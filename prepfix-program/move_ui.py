@@ -229,7 +229,8 @@ def draw_table(cv, cols, rows, cell, head_w=92, head_h=40, rh=52, min_cw=86, fon
 class MoveScreen:
     """The full-screen working place. It works on tab.board (a copy of the timetable) until you press Finish."""
 
-    def __init__(self, tab, mode="move"):
+    def __init__(self, tab, mode="preview"):
+        mode = "preview"                                     # look only: moving lessons is not part of PREPFIX
         self.tab, self.app = tab, tab.app
         self.mode_name = mode                                # "preview" (look only) or "move"
         self.alive = True
@@ -248,7 +249,7 @@ class MoveScreen:
 
         ttk.Style(self.app.root).configure("Card.TRadiobutton", background="white")
         win = self.win = tk.Toplevel(self.app.root)
-        win.title("PREPFIX — Move lessons")
+        win.title("PREPFIX — Preview")
         win.configure(bg=U.CREAM)
         win.geometry("1280x800+0+0")
         win.minsize(900, 600)
@@ -412,6 +413,7 @@ class MoveScreen:
         ttk.Button(r2, text="Check for clashes", command=self._report).pack(side="left", fill="x", expand=True)
 
     def _set_mode(self, mode):
+        mode = "preview"                                     # look only: PREPFIX never moves lessons
         self.mode_name = mode
         self.sel, self.status, self.drag_from, self.best = None, {}, None, None
         self.b_best.configure(state="disabled")
@@ -1017,7 +1019,8 @@ class MoveTab:
         self.untouched = bool(first) and mode != "move"
         self.open_screen(mode)
 
-    def open_screen(self, mode="move"):
+    def open_screen(self, mode="preview"):
+        mode = "preview"                                     # PREPFIX never moves lessons: the screen is for looking only
         if self.screen_open():
             self.screen.win.lift()
             return

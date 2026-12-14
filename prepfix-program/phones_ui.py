@@ -209,7 +209,19 @@ class Phones:
                 return False
         return True
 
+    def _pw(self, what):
+        """Adding, changing or removing teachers (and their sign-ins) needs the PREPFIX password - asked once each
+        time this window is opened."""
+        if getattr(self, "_pw_ok", False):
+            return True
+        if hasattr(self.app, "need_pw") and not self.app.need_pw(what):
+            return False
+        self._pw_ok = True
+        return True
+
     def add(self):
+        if not self._pw("Add a teacher."):
+            return
         p = self._dialog()
         if p and self._no_double(p["phone"]):
             p["pin"] = p.get("pin") or LOCK.new_pin()
@@ -220,6 +232,8 @@ class Phones:
         s = self.sel()
         if not s:
             return
+        if not self._pw("Change a teacher."):
+            return
         p = self._dialog(self.people[s[0]])
         if p and self._no_double(p["phone"], skip=s[0]):
             self.people[s[0]] = p
@@ -228,7 +242,8 @@ class Phones:
     def remove(self):
         s = self.sel()
         if s and messagebox.askyesno("Teachers & phones", f"Remove {len(s)} teacher(s) from the list? Their phones "
-                                     "stop opening new timetables once the list is saved.", parent=self.win):
+                                     "stop opening new timetables once the list is saved.", parent=self.win) \
+                and self._pw("Remove teachers."):
             self.people = [p for i, p in enumerate(self.people) if i not in s]
             self._changed()
 
@@ -244,6 +259,8 @@ class Phones:
         return best
 
     def paste(self):
+        if not self._pw("Add teachers from a list."):
+            return
         d = tk.Toplevel(self.win)
         d.title("Paste a list")
         d.geometry("640x460")
@@ -285,6 +302,8 @@ class Phones:
         self.app.front(d)
 
     def fill(self):
+        if not self._pw("Change the teachers' list."):
+            return
         have = {p.get("t") for p in self.people}
         new = [{"name": n or c, "phone": "", "t": c, "pin": LOCK.new_pin()} for c, n in self.teachers if c not in have]
         if not new:
@@ -297,6 +316,8 @@ class Phones:
                             "one and type the phone number.", parent=self.win)
 
     def new_pin(self):
+        if not self._pw("Give a teacher a new PIN."):
+            return
         s = self.sel()
         if not s:
             messagebox.showinfo("New PIN", "Click the teacher first.", parent=self.win)
@@ -393,6 +414,8 @@ class Phones:
         threading.Thread(target=work, daemon=True).start()
 
     def toggle_lock(self):
+        if not self._pw("Lock or unlock the school."):
+            return
         on = not self.sch.get("lock")
         if on and not (self.pub.s.get("push_url") and self.pub.owner_key()):
             messagebox.showinfo("Lock this school", "First, on the Setup tab: the PREPFIX service link (Lesson reminders "
@@ -422,6 +445,8 @@ class Phones:
     def rekey(self):
         if not self.sch.get("lock"):
             return
+        if not self._pw("Give the school a new key."):
+            return
         if not messagebox.askyesno("New key", "Give the school a NEW key? Every phone must type its number again "
                                    "(use this after a teacher left, so their old phone stops getting new timetables).",
                                    parent=self.win):
@@ -440,6 +465,8 @@ class Phones:
         if not messagebox.askyesno("Remove sign-in", f"Remove the sign-in of {p.get('name')}'s number? The phone using "
                                    "it now is signed out, and the rightful teacher can sign in (number + a new PIN).",
                                    parent=self.win):
+            return
+        if not self._pw("Remove a teacher's sign-in."):
             return
 
         def go():

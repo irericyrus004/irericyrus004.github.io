@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import re
+
+import subject_rules as SR
 import mimetypes
 import os
 import shutil
@@ -134,6 +136,20 @@ def mark_collisions(bundle: dict) -> dict:
         out.append({"g": g, "s": key, "t": text})
         for kind, name in [("teachers", t)] + [("classes", cl) for cl in classes] + [("master", cl) for cl in classes]:
             cells.setdefault((kind, name, d, p), (g, text))
+    # subject errors in a class's week: double + single the same day, 3 in a day, a day without it
+    try:
+        probs = SR.problems(b)
+    except Exception:
+        probs = []
+    lab = {}
+    for pr in probs:
+        g = groups.setdefault(pr["subject"], len(groups))
+        out.append({"g": g, "s": pr["subject"], "t": pr["msg"], "k": pr["kind"]})
+        for d, p in pr["cells"]:
+            for kind, name in [("classes", pr["cls"]), ("master", pr["cls"])] + [("teachers", t) for t in pr["teachers"]]:
+                if (kind, name, d, p) not in cells:
+                    cells[(kind, name, d, p)] = (g, pr["msg"])
+                    lab[(kind, name, d, p)] = pr["label"]
     if not out:
         return b
     for kind in ("teachers", "classes", "master"):
@@ -144,6 +160,8 @@ def mark_collisions(bundle: dict) -> dict:
                     hit = cells.get((kind, nm, d, p))
                     if hit and isinstance(cell, dict):
                         cell["cl"], cell["clt"] = hit
+                        if (kind, nm, d, p) in lab:
+                            cell["clk"] = lab[(kind, nm, d, p)]
     b["pv_clashes"] = out
     return b
 

@@ -75,9 +75,7 @@ class MyRules:
         ttk.Button(bar, text="Save", command=lambda: (self.save(), self.app.run.log("✔ My rules saved."))
                    ).pack(side="left")
         self.obs_var = tk.BooleanVar(value=self.observe())
-        ttk.Checkbutton(bar, variable=self.obs_var, command=self.save,
-                        text="Make the timetable OBSERVE my rules — moves never break them, and “Streamline” moves "
-                             "lessons to keep them").pack(side="left", padx=14)
+        # (PREPFIX never moves lessons: no "observe / streamline" switch here any more)
         top = ttk.Frame(w, style="Card.TFrame", padding=(14, 10))
         top.pack(fill="x", padx=10, pady=(10, 0))
         ttk.Label(top, text=f"My rules — {sch['name']}", style="H.TLabel").pack(anchor="w")
@@ -168,17 +166,5 @@ class MyRules:
                                    f"\n{core.LOCKED_BRAND} {core.LOCKED_CONTACT}\n", encoding="utf-8")
         ttk.Button(bar, text="Save the result…", command=save).pack(side="left")
         ttk.Button(bar, text="Continue", style="Accent.TButton", command=w.destroy).pack(side="right")
-        ttk.Button(bar, text="✎  Move lessons", command=lambda: (w.destroy(), self.close(),
-                                                                 self.app.run_once(True, mode="move"))
-                   ).pack(side="right", padx=8)
-        if any(r["ok"] is False for r in res):
-            def streamline():
-                if not self.observe():
-                    self.obs_var.set(True)
-                    self.save()
-                w.destroy()
-                self.close()
-                self.app.path_fix()
-            ttk.Button(bar, text="🛠  Streamline: move lessons to keep my rules", style="Gold.TButton",
-                       command=streamline).pack(side="right", padx=8)
+        # PREPFIX never moves lessons: a rule that is broken is corrected in the timetable program, then imported again
         self.app.front(w)

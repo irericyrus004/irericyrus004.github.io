@@ -37,7 +37,7 @@ def show_report(root, rep, can_continue=False, title="Constraint report", on_fix
     if not rep["issues"]:
         txt.insert("end", "Every rule passed.")
     else:
-        heads = ((K.ERR, "BROKEN — a rule set at 100 % (you may correct it by moving lessons; publishing is still allowed)"
+        heads = ((K.ERR, "BROKEN — a rule set at 100 % (correct it in the timetable program and import again; publishing is still allowed)"
                   if info else "MUST FIX — publishing is blocked", "err"),
                  (K.WARN, "WARNINGS — preferred rules" if info else "WARNINGS — publishing is allowed", "warn"))
         for sev, title_, tag in heads:
@@ -225,14 +225,14 @@ class ConstraintsTab:
         top.pack(fill="x", pady=(4, 2))
         ttk.Button(top, text="▶  Run the extra checks on the timetable", style="Accent.TButton",
                    command=app.run_extra).pack(side="left")
-        ttk.Label(top, text="  for your information — they never block moving or publishing",
+        ttk.Label(top, text="  for your information — they never block publishing",
                   style="CardMuted.TLabel").pack(side="left")
         app.btn_run2 = ttk.Button(top, text="▶  Run again", style="Accent.TButton", command=lambda: app.run_once(True),
                                   state="normal" if getattr(app, "ran", False) else "disabled")
 
         ttk.Label(f, text="Rules that may have been left out when the timetable was made. Tick the ones to run (click "
                           "the box). If the timetable passes, well; if not, the report shows what to correct — correcting "
-                          "is up to you. Moves never depend on these: moves keep the rules in operation (above).",
+                          "is up to you (in the timetable program, then import again). PREPFIX never moves lessons.",
                   style="CardMuted.TLabel", wraplength=940,
                   justify="left").pack(anchor="w", pady=(2, 8))
         bar = ttk.Frame(f, style="Card.TFrame")

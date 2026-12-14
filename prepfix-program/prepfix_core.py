@@ -432,7 +432,8 @@ def shell_files() -> dict:
         files[name] = _app_bytes(name)
     for p in sorted((TEACHER_APP_DIR / "icons").glob("*.png")):
         files["icons/" + p.name] = p.read_bytes()
-    for p in sorted([*(TEACHER_APP_DIR / "brand").glob("*.png"), *(TEACHER_APP_DIR / "brand").glob("*.jpg")]):
+    for p in sorted([*(TEACHER_APP_DIR / "brand").glob("*.png"), *(TEACHER_APP_DIR / "brand").glob("*.jpg"),
+                     *(TEACHER_APP_DIR / "brand").glob("*.woff2")]):      # .woff2 = the easy-read font (Inter)
         if p.name in PC_ONLY_PICTURES:                  # the big opening-screen logos stay on the computer
             continue
         files["brand/" + p.name] = p.read_bytes()
@@ -506,7 +507,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-14T16:00:00+03:00"
+PROGRAM_BUILD = "2026-12-15T00:15:00+03:00"
 
 
 def _when(s):
@@ -518,7 +519,7 @@ def _when(s):
 
 
 PACKAGE_FILES = ["prepfix_timetable.py", "prepfix_core.py", "prepfix_ui.py", "prepfix_licence.py", "fet_reader.py",
-                 "constraints.py", "constraints_ui.py", "move_logic.py", "move_ui.py", "checks.py", "preview_server.py", "asc_reader.py", "asc_pdf.py", "any_timetable.py", "notes_file.py", "notes_word.py",
+                 "constraints.py", "constraints_ui.py", "move_logic.py", "move_ui.py", "checks.py", "subject_rules.py", "preview_server.py", "asc_reader.py", "asc_pdf.py", "any_timetable.py", "notes_file.py", "notes_word.py",
                  "rules_word.py", "rules_more.py", "autofix.py", "transfer.py", "transfer_ui.py", "fet_rules.py", "my_rules.py", "my_rules_ui.py", "prepfix_lock.py", "phones_ui.py", "sheet_reader.py", "pin_sheet.py",
                  "Start PREPFIX.bat", "README.txt", "SETUP GUIDE.html"]
 # every program file must be in a school copy, or the copy cannot start: check it here, once, when PREPFIX opens
@@ -842,6 +843,151 @@ class Publisher:
         lst.append(entry)
         idx[code] = sorted(lst, key=lambda t: (t.get("created") or t.get("updated") or ""))
         self.s.set("timetables", idx)
+
+    # ---- UPLOAD RECORD: every upload (published, replaced, withdrawn, republished, put back), newest first, each with
+    #      a copy of the timetable as it was - so it can be opened again or republished, even after a withdrawal.
+    def _record_path(self) -> Path:
+        return DATA_DIR / "upload_record.json"
+
+    def _record_load(self) -> list:
+        p = self._record_path()
+        if p.exists():
+            try:
+                return list(json.loads(p.read_text("utf-8")))
+            except (OSError, ValueError):
+                return []
+        return self._record_backfill()
+
+    def _record_save(self, rec: list):
+        try:
+            self._record_path().write_text(json.dumps(rec[:400], ensure_ascii=False, indent=0), "utf-8")
+        except OSError:
+            pass
+
+    def _record_backfill(self) -> list:
+        """The first time: the uploads this computer already kept (history folders), withdrawals included."""
+        rec = []
+        root = DATA_DIR / "history"
+        if not root.exists():
+            return rec
+        names = {}
+        for code_dir in root.iterdir():
+            if not code_dir.is_dir():
+                continue
+            code = code_dir.name
+            sch = self.school(code) or {}
+            for tdir in code_dir.iterdir():
+                if not tdir.is_dir():
+                    continue
+                m = re.match(r"deleted-(.+)-(\d{8})-(\d{6})$", tdir.name)
+                tid = m.group(1) if m else tdir.name
+                snaps = sorted(tdir.glob("2*.json"))
+                for f in snaps:
+                    try:
+                        doc = json.loads(f.read_text("utf-8"))
+                    except (OSError, ValueError):
+                        continue
+                    b = doc.get("bundle", {})
+                    nm = (doc.get("timetable") or {}).get("name") or tid.upper()
+                    names[(code, tid)] = nm
+                    w = f.stem
+                    when = f"{w[0:4]}-{w[4:6]}-{w[6:8]}T{w[8:10]}:{w[10:12]}:{w[12:14] or '00'}" if len(w) >= 12 else w
+                    keep = DATA_DIR / "uploads" / code / f"{w}-{tid}.json"    # the record's own copy (never moved)
+                    try:
+                        keep.parent.mkdir(parents=True, exist_ok=True)
+                        if not keep.exists():
+                            shutil.copyfile(f, keep)
+                    except OSError:
+                        keep = f
+                    rec.append({"when": when, "code": code, "school": sch.get("name", code), "tid": tid, "name": nm,
+                                "action": "published", "teachers": len(b.get("teachers", [])),
+                                "classes": len(b.get("classes", [])), "note": (doc.get("school") or {}).get("note", ""),
+                                "file": str(keep.relative_to(DATA_DIR))})
+                if m and snaps:
+                    d, t = m.group(2), m.group(3)
+                    last = rec[-1]["file"] if rec and rec[-1]["tid"] == tid else ""
+                    rec.append({"when": f"{d[0:4]}-{d[4:6]}-{d[6:8]}T{t[0:2]}:{t[2:4]}:{t[4:6]}", "code": code,
+                                "school": sch.get("name", code), "tid": tid, "name": names.get((code, tid), tid.upper()),
+                                "action": "withdrawn", "teachers": "", "classes": "", "note": "", "file": last})
+        rec.sort(key=lambda e: e["when"], reverse=True)
+        self._record_save(rec)
+        return rec
+
+    def record_upload(self, code, tid, name, action, doc=None, note=""):
+        """Note one upload in the record, with a copy of the timetable (kept apart, never moved or deleted)."""
+        try:
+            sch = self.school(code) or {}
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            rel = ""
+            if doc is not None:
+                d = DATA_DIR / "uploads" / code
+                d.mkdir(parents=True, exist_ok=True)
+                f = d / f"{stamp}-{tid}.json"
+                f.write_bytes(compact_json(doc))
+                rel = str(f.relative_to(DATA_DIR))
+            b = (doc or {}).get("bundle", {})
+            rec = self._record_load()
+            rec.insert(0, {"when": now_iso(), "code": code, "school": sch.get("name", code), "tid": tid, "name": name,
+                           "action": action, "teachers": len(b.get("teachers", [])) if doc else "",
+                           "classes": len(b.get("classes", [])) if doc else "", "note": note or "", "file": rel})
+            self._record_save(rec)
+        except Exception:
+            pass                                               # the record must never stop an upload
+
+    def upload_record(self, code=None) -> list:
+        """[{when, code, school, tid, name, action, teachers, classes, note, file, live}] newest first. live = this
+        timetable is on teachers' phones now."""
+        rec = [dict(e) for e in self._record_load() if code is None or e.get("code") == code]
+        on = {(c, t["id"]) for c in {e["code"] for e in rec} for t in self.timetables(c)}
+        for e in rec:
+            e["live"] = (e["code"], e["tid"]) in on
+        return rec
+
+    def record_doc(self, entry) -> dict | None:
+        """The timetable kept with one upload in the record."""
+        rel = entry.get("file") or ""
+        if not rel:                                            # a withdrawal: the last copy of that timetable
+            for e in self._record_load():
+                if e["code"] == entry["code"] and e["tid"] == entry["tid"] and e.get("file") and e["when"] <= entry["when"]:
+                    rel = e["file"]
+                    break
+        p = DATA_DIR / rel if rel else None
+        if not p or not p.exists():
+            return None
+        try:
+            return json.loads(p.read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def record_forget(self, code, tid, when=None) -> int:
+        """Delete from the upload record: one upload (when given) or every upload of a timetable. Its kept copies go too."""
+        rec = self._record_load()
+        gone = [e for e in rec if e.get("code") == code and e.get("tid") == tid and (when is None or e.get("when") == when)]
+        keep = [e for e in rec if e not in gone]
+        self._record_save(keep)
+        used = {e.get("file") for e in keep}
+        for e in gone:
+            f = e.get("file")
+            if f and f not in used:
+                try:
+                    (DATA_DIR / f).unlink()
+                except OSError:
+                    pass
+        return len(gone)
+
+    def last_upload(self, code) -> dict | None:
+        """The newest upload of a school that is still on teachers' phones (else the newest of all)."""
+        rec = self.upload_record(code)
+        return next((e for e in rec if e["live"] and e.get("file")), None) or next((e for e in rec if e.get("file")), None)
+
+    def republish(self, entry, progress=lambda p: None) -> dict:
+        """Put a timetable from the record on the website and teachers' phones again (with its own name)."""
+        doc = self.record_doc(entry)
+        if not doc:
+            raise PublishError("The copy of this timetable is no longer on this computer.")
+        note = (doc.get("school") or {}).get("note", "")
+        return self.publish(entry["code"], entry["name"], doc.get("bundle", {}), note, progress=progress,
+                            action="republished")
 
     def history(self, code) -> list:
         """Every publish of every timetable of a school, newest first (from this computer)."""
@@ -2200,7 +2346,8 @@ class Publisher:
         progress(100)
         return sch
 
-    def publish(self, code: str, timetable_name: str, data: dict, note: str, progress=lambda p: None) -> dict:
+    def publish(self, code: str, timetable_name: str, data: dict, note: str, progress=lambda p: None,
+                action: str | None = None) -> dict:
         check_brand_files()
         sch = self.school(code)
         if not sch:
@@ -2260,6 +2407,7 @@ class Publisher:
             raise
         progress(70)
         self._store_doc(code, tid, doc, entry)
+        self.record_upload(code, tid, tname, action or ("replaced" if old else "published"), doc, entry.get("note", ""))
         self.log("  ✔ Uploaded. Waiting for the website to switch over…")
         self._wait_live(sha)
         self.autosave()
@@ -2293,6 +2441,7 @@ class Publisher:
         newer = cur.read_bytes()
         cur.write_bytes(compact_json(doc))
         prev.write_bytes(newer)
+        self.record_upload(code, tid, entry.get("name", tid.upper()), "put back (undo)", doc)
         self._wait_live(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "put back (undo)")
@@ -2327,6 +2476,12 @@ class Publisher:
             self.s.set("timetables", idx)
             raise
         progress(70)
+        try:                                                  # the record keeps the withdrawn timetable, to republish it
+            cur = DATA_DIR / "history" / code / tid / "current.json"
+            wdoc = json.loads(cur.read_text("utf-8")) if cur.exists() else None
+        except (OSError, ValueError):
+            wdoc = None
+        self.record_upload(code, tid, old["name"], "withdrawn", wdoc)
         try:                                                  # keep the history, out of the way
             d = DATA_DIR / "history" / code / tid
             if d.exists():
@@ -2500,6 +2655,7 @@ class Publisher:
         progress(40)
         sha = self._upload(files, f"Restore {entry.get('name', tid)} for {sch['name']} from the Google Sheet")
         self._store_doc(code, tid, doc, entry)
+        self.record_upload(code, tid, entry.get("name", tid.upper()), "put back (from the backup)", doc)
         self._wait_live(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "restored from the sheet")
