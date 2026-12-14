@@ -345,6 +345,10 @@ const own = isOwner();
     IDX.colours = map;
   }
   const colourFor = (kind, c, own) => (isLesson(c) && IDX.colours) ? IDX.colours[colKey(kind === 'master' ? 'master' : kind, c, own)] || null : null;
+  // PREVIEW: collision marks (one colour per subject). Only the preview's copy carries them: never printed, saved or published.
+  const CLC = ['#E8590C', '#7048E8', '#0B7285', '#C2255C', '#2B8A3E', '#1864AB', '#B08900', '#862E9C'];
+  const clCls = c => (c && typeof c === 'object' && c.cl != null) ? ` clc clc${c.cl % 8}` : '';
+  const clTag = c => (c && typeof c === 'object' && c.cl != null) ? `<span class="cltag clb${c.cl % 8}">COLLISION</span>` : '';
   const hlStyle = (c, kind = 'teachers', own = '') => { if (!isLesson(c)) return ''; const f = colourFor(kind, c, own);
     return f ? ` data-fc style="--hl:${subjHue(c.s || '')};--fb:${f[0]};--ff:${f[1]};--fd:${f[2] || f[1]}"` : ''; };
   // longest run of lessons with no class after lunch (3 or 4 in a row = a free afternoon)
@@ -765,7 +769,27 @@ const own = isOwner();
     if (!l || l.rel === 'manifest') return;
     const m = document.createElement('link'); m.rel = 'manifest'; m.href = l.getAttribute('href'); document.head.appendChild(m); l.remove();
   }
-  function setData(d) { enableInstall(); state.data = d; B = d.bundle; buildIndex(); buildColours(); if (remOn()) setTimeout(() => pushSubscribe(false), 1500); }
+  function setData(d) { enableInstall(); state.data = d; B = d.bundle; buildIndex(); buildColours(); if (remOn()) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI(); }
+  // PREVIEW: the collisions found, with their colours - shown on this computer only; publishing is still allowed
+  function pvClashUI() {
+    const list = (B && B.pv_clashes) || [];
+    let btn = document.getElementById('pvcl'), box = document.getElementById('pvclbox');
+    if (!list.length) { if (btn) btn.remove(); if (box) box.remove(); return; }
+    const strip = document.getElementById('pvstrip');
+    if (!btn && strip) { btn = document.createElement('button'); btn.type = 'button'; btn.id = 'pvcl'; strip.insertBefore(btn, strip.querySelector('.pvnav')); }
+    if (btn) btn.textContent = `⚠ ${list.length} collision${list.length === 1 ? '' : 's'}`;
+    if (!box) { box = document.createElement('div'); box.id = 'pvclbox'; document.body.appendChild(box); }
+    const subs = [...new Map(list.map(x => [x.g, x.s])).entries()];
+    box.innerHTML = `<div class="pvclhd"><b>⚠ ${list.length} collision${list.length === 1 ? '' : 's'}</b> — a teacher in two classes at the same time
+        <button type="button" class="pvclx" aria-label="Close">✕</button></div>
+      <p class="pvclkey">${subs.map(([g, s]) => `<span class="clkey"><i style="background:${CLC[g % 8]}"></i>${esc(s === 'MIXED' ? 'Different subjects' : s)}</span>`).join('')}</p>
+      <ol>${list.map(x => `<li><i style="background:${CLC[x.g % 8]}"></i>${esc(x.t)}</li>`).join('')}</ol>
+      <p class="pvclnote">The coloured <b>COLLISION</b> marks appear <b>only in this preview</b>. They are <b>not</b> on printed or saved copies, and <b>not</b> on the teachers' app.<br>
+      A collision does not stop you: you can still publish, or correct it in the school's timetable file and import it again.</p>`;
+    box.querySelector('.pvclx').onclick = () => box.classList.remove('open');
+    btn.onclick = () => box.classList.toggle('open');
+    if (!state.pvclShown) { state.pvclShown = true; box.classList.add('open'); }
+  }
   async function sync(reason = '') {
     if (state.syncing) return;
     state.syncing = true; renderStatus();
@@ -1502,8 +1526,8 @@ const own = isOwner();
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '');
       if (isCont(item, d, j)) return `<li class="cont ${cls}"><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div><div class="pc">${tag}<span class="muted">↳ continues (double lesson)</span></div></li>`;
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
-      return `<li class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}"${L && c.bad ? ` title="${esc(c.bad)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
-        <div class="pc">${tag}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small>${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}${isDoubleStart(item, d, j) ? '<span class="dbl">double</span>' : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
+      return `<li class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
+        <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small>${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}${isDoubleStart(item, d, j) ? '<span class="dbl">double</span>' : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
     return `${dayTabs(d)}<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · swipe for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
@@ -1527,7 +1551,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}"${L && c.bad ? ` title="${esc(c.bad)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${L[1] ? `<small>${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${L[1] ? `<small>${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -2279,6 +2303,13 @@ const own = isOwner();
         const fc = !bw && L ? colourFor(kind, c, row.item.name) : null;
         ctx.fillStyle = fc ? fc[0] : '#ffffff'; ctx.fillRect(cx, y, cw, rowH);
         ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH);
+        if (marks && L && c && typeof c === 'object' && c.cl != null && !c.bad) {   // preview only: a collision
+          const col = CLC[c.cl % 8];
+          ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.strokeRect(cx + 3.5, y + 3.5, cw - 7, rowH - 7); ctx.restore();
+          ctx.font = '800 10px Poppins, Arial'; const tw = Math.min(cw - 10, ctx.measureText('COLLISION').width + 10);
+          ctx.fillStyle = col; ctx.fillRect(cx + 5, y + 5, tw, 16); ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
+          ctx.fillText('COLLISION', cx + 10, y + 17, tw - 8);
+        }
         if (marks && L && c && typeof c === 'object' && (c.bad || c.mv)) {      // preview only: moved / breaks a rule
           ctx.save(); ctx.strokeStyle = '#D11F1F'; ctx.lineWidth = c.bad ? 5 : 3; if (!c.bad) ctx.setLineDash([9, 6]);
           ctx.strokeRect(cx + 3.5, y + 3.5, cw - 7, rowH - 7); ctx.restore();

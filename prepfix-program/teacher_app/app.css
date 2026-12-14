@@ -1262,3 +1262,19 @@ html.pgfull .pages.h .pgsheet img{object-fit:cover;object-position:top}
 body.force-land #brandbar{left:0;right:0;top:auto;bottom:0;width:auto!important;height:calc(var(--brandh) + var(--safe-b));padding:0 0 var(--safe-b);transform:none}
 body.force-land #app,body.fullv.force-land #app{width:calc(100vh - var(--brandh) - var(--safe-b))!important;width:calc(100dvh - var(--brandh) - var(--safe-b))!important;padding-bottom:0}
 body.force-land .vtools{bottom:0}
+
+/* PREVIEW: collisions (one colour per subject) - preview only, never printed, saved or published */
+table.wk td.l.clc,.dayview li.clc{outline:4px solid var(--clc,#E8590C);outline-offset:-4px}
+.clc0{--clc:#E8590C}.clc1{--clc:#7048E8}.clc2{--clc:#0B7285}.clc3{--clc:#C2255C}.clc4{--clc:#2B8A3E}.clc5{--clc:#1864AB}.clc6{--clc:#B08900}.clc7{--clc:#862E9C}
+.cltag{display:inline-block;color:#fff!important;font:800 9px/1.4 Poppins,Arial,sans-serif;letter-spacing:.06em;border-radius:5px;padding:0 5px;margin-bottom:2px}
+.clb0{background:#E8590C}.clb1{background:#7048E8}.clb2{background:#0B7285}.clb3{background:#C2255C}.clb4{background:#2B8A3E}.clb5{background:#1864AB}.clb6{background:#B08900}.clb7{background:#862E9C}
+#pvstrip #pvcl{background:#FFF3BF;color:#8A3B00}
+#pvclbox{display:none;position:fixed;top:54px;right:14px;z-index:8999;width:min(470px,calc(100vw - 28px));max-height:70vh;overflow:auto;background:#fff;border:2px solid #B5463A;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:12px 14px;font:13.5px/1.45 Poppins,"Segoe UI",Arial,sans-serif;color:#1B2333}
+#pvclbox.open{display:block}
+#pvclbox .pvclhd{display:flex;gap:8px;align-items:baseline;color:#B5463A}
+#pvclbox .pvclx{margin-left:auto;border:0;background:#F2EDE0;border-radius:8px;padding:2px 9px;cursor:pointer;font-weight:800}
+#pvclbox ol{margin:6px 0;padding-left:20px}#pvclbox li{margin:4px 0}
+#pvclbox li i,.clkey i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.clkey{display:inline-block;margin-right:12px;font-weight:700}
+.pvclnote{background:#FFF8E1;border-radius:10px;padding:8px 10px;margin:8px 0 0;font-size:12.5px}
+@media print{#pvclbox,.cltag{display:none!important}table.wk td.l.clc,.dayview li.clc{outline:none!important}}

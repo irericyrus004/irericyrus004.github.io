@@ -14,6 +14,7 @@ is what teachers will get. Nothing is uploaded. The server stops when PREPFIX is
 from __future__ import annotations
 
 import json
+import re
 import mimetypes
 import os
 import shutil
@@ -45,6 +46,8 @@ def build_files(code: str, school_name: str, data: dict, title: str = "PREVIEW",
     bundle["published"] = core.now_iso()
     if marks and (marks.get("moved") or marks.get("bad")):
         bundle = _mark_moved(bundle, marks.get("moved") or [], marks.get("bad") or [])
+    bundle.pop("_clashes", None)
+    bundle = mark_collisions(bundle)                  # preview only: every collision marked, coloured by subject
     tname = core.tt_name(title) or "PREVIEW"
     entry = {"id": PREVIEW_TT, "name": tname, "version": "preview-" + bundle["published"], "updated": bundle["published"],
              "note": "Preview on this computer - not published yet.", "institution": bundle.get("institution", ""),
@@ -90,6 +93,58 @@ def _mark_moved(bundle: dict, moved, bad=()) -> dict:
                         c["mv"] = 1
                     if isinstance(c, dict) and (kind, nm, d, p) in why:
                         c["bad"] = why[(kind, nm, d, p)]
+    return b
+
+
+def _codes(t) -> list:
+    """The teacher numbers in a lesson box: '6', '6, 9', '6 / 9'."""
+    return [x.strip() for x in re.split(r"\s*(?:,|/|&|\+)\s*", str(t or "")) if x.strip()]
+
+
+def mark_collisions(bundle: dict) -> dict:
+    """PREVIEW ONLY. Finds every teacher who is in two (or more) classes at the same time, from the classes'
+    timetables, and marks those lesson boxes in the teacher's, the classes' and the master timetable:
+    "cl" = the colour group (one colour per subject: every ENG collision the same colour), "clt" = what it is.
+    The list goes in "pv_clashes" for the preview's collisions panel. Printing, saving and publishing never
+    carry these marks (Publish builds its own files; the printed pages are drawn without marks)."""
+    b = json.loads(json.dumps(bundle))
+    days = [d.get("label", "") for d in b.get("days", [])]
+    pers = b.get("periods", [])
+    tname = {str(t.get("code")): (t.get("name") or str(t.get("code"))) for t in b.get("teachers", [])}
+    at = {}                                            # (teacher, day, period) -> [(class, subject)]
+    for c in b.get("classes", []):
+        for d, row in enumerate(c.get("grid", [])):
+            for p, cell in enumerate(row):
+                if isinstance(cell, dict):
+                    for t in _codes(cell.get("t")):
+                        at.setdefault((t, d, p), []).append((str(c.get("name")), str(cell.get("s", ""))))
+    groups, out, cells = {}, [], {}
+    for (t, d, p), lst in sorted(at.items(), key=lambda kv: (kv[0][1], kv[0][2], kv[0][0])):
+        classes = list(dict.fromkeys(cl for cl, _ in lst))
+        if len(classes) < 2:
+            continue
+        subs = list(dict.fromkeys(s for _, s in lst))
+        key = subs[0] if len(subs) == 1 else "MIXED"
+        g = groups.setdefault(key, len(groups))
+        who = tname.get(t, t)
+        who = who if who == t else f"{who} ({t})"
+        when = (days[d] if d < len(days) else f"day {d + 1}") + " " + \
+            (pers[p].get("label", f"L{p + 1}") if p < len(pers) else f"L{p + 1}")
+        text = f"{who} – {when}: " + "  AND  ".join(f"{cl} {s}" for cl, s in lst)
+        out.append({"g": g, "s": key, "t": text})
+        for kind, name in [("teachers", t)] + [("classes", cl) for cl in classes] + [("master", cl) for cl in classes]:
+            cells.setdefault((kind, name, d, p), (g, text))
+    if not out:
+        return b
+    for kind in ("teachers", "classes", "master"):
+        for it in b.get(kind, []):
+            nm = str(it.get("code") if kind == "teachers" else it.get("name"))
+            for d, row in enumerate(it.get("grid", [])):
+                for p, cell in enumerate(row):
+                    hit = cells.get((kind, nm, d, p))
+                    if hit and isinstance(cell, dict):
+                        cell["cl"], cell["clt"] = hit
+    b["pv_clashes"] = out
     return b
 
 
