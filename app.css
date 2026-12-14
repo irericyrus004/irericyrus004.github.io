@@ -1466,3 +1466,9 @@ html.theme-dark .lhero h1,html.theme-dark .lf b,html.theme-dark .lhow h2,html.th
 html.theme-dark .ltabs{background:var(--cream)}html.theme-dark .ltabs button{background:var(--card);color:var(--ink)}
 html.theme-dark .lshot,html.theme-dark .lsteps li,html.theme-dark .ltick{background:var(--card)}html.theme-dark .lsteps b,html.theme-dark .lh,html.theme-dark .lshot figcaption{color:#F2F5FB}
 html.theme-dark .lstory{background:#3A3212;color:var(--ink)}
+/* the install step right after signing in */
+.inststep{text-align:center}
+.inststep .instok{width:64px;height:64px;margin:4px auto 8px;border-radius:50%;background:var(--green);color:#fff;font-size:34px;font-weight:800;display:grid;place-items:center}
+.inststep h3{margin:0 0 6px}.inststep p{margin:0 0 12px}
+.inststep .steps{text-align:left;margin:12px 0}
+.instbig{font-size:18px;padding:15px;display:flex;align-items:center;justify-content:center;gap:8px}
