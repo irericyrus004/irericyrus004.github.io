@@ -440,6 +440,8 @@ def shell_files() -> dict:
     for k, v in REMOTE_SHELL.items():                  # newest pictures / icons from Cyrus Ireri's website
         if k.startswith(("icons/", "brand/")):
             files[k] = v
+    for p in sorted((TEACHER_APP_DIR / "site").glob("*.jpg")):   # the website's front-page pictures (Cyrus's copy only)
+        files["site/" + p.name] = p.read_bytes()
     files["index.html"] = _app_bytes("index.html").replace(b"__TITLE__", PRODUCT_NAME.encode())
     build = hashlib.sha1(b"".join(files[k] for k in sorted(files))).hexdigest()[:8]
     raw = {k: (_app_bytes(k) if k == "index.html" else files[k]) for k in files}
@@ -507,7 +509,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-15T00:15:00+03:00"
+PROGRAM_BUILD = "2026-12-15T00:30:00+03:00"
 
 
 def _when(s):
@@ -1837,7 +1839,7 @@ class Publisher:
             "__GITHUB__", "").encode("utf-8")
         for fp in TEACHER_APP_DIR.rglob("*"):
             rel = fp.relative_to(TEACHER_APP_DIR).as_posix()
-            if fp.is_file() and not rel.startswith("owner/"):
+            if fp.is_file() and not rel.startswith(("owner/", "site/")):     # site/ = Cyrus's website pictures only
                 out["teacher_app/" + rel] = fp.read_bytes()
         return out
 
@@ -1915,7 +1917,7 @@ class Publisher:
             man = requests.get(f"{base}/shell.json", params={"t": int(time.time())}, timeout=30).json()
             got = {}
             for path in man.get("files", []):
-                if path in ("config.js", "schools.json", "shell.json", ".nojekyll") or path.startswith("s/"):
+                if path in ("config.js", "schools.json", "shell.json", ".nojekyll") or path.startswith(("s/", "site/")):
                     continue
                 r = requests.get(f"{base}/{path}", params={"t": int(time.time())}, timeout=60)
                 if r.status_code != 200:

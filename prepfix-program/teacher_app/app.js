@@ -141,40 +141,97 @@ const own = isOwner();
       <div class="searchbox">${icon('search')}<input id="fq" type="search" autocomplete="off" placeholder="Search a school…"></div>
       <div id="flist">${fetRows(list, '')}</div>`, wire: () => { const i = document.getElementById('fq'), b = document.getElementById('flist'); if (i && b) i.addEventListener('input', () => { b.innerHTML = fetRows(list, i.value.trim()); }); } };
   }
-  // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): what PREPFIX timetables give a school, how to get them, schools served
+  // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): PREPFIX Timetable Toolkit, from importing to teachers' phones
   async function renderRootDirectory() {
     const el0 = document.getElementById('app');
-    el0.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>School timetables</h2><p>Loading…</p></div>`;
+    document.title = 'PREPFIX Timetable Toolkit — school timetables on every teacher’s phone';
+    el0.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>PREPFIX Timetable Toolkit</h2><p>Loading…</p></div>`;
     const F = await fetPageHTML();
-    document.title = 'PREPFIX Timetables — school timetables on every teacher\u2019s phone';
     const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
     const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like PREPFIX timetables for my school.')}`;
-    const feats = [
-      ['✅', 'Clash-free timetables', 'Made with FET: no teacher or class in two places, doubles and lab lessons in the right places.'],
-      ['📱', 'On every teacher’s phone', 'Own timetable, classes, master — always the latest, also without internet.'],
-      ['⏰', 'Lesson reminders', 'An alarm 10 minutes before each lesson, with the sound the teacher chooses.'],
-      ['🧑‍🏫', 'Free teachers & cover', 'Who is free now, free afternoons, who can stand in, a time for a meeting.'],
-      ['🖨️', 'Print everything on A4', 'Teachers, classes, master, labs and a free-teachers sheet — colour or black & white.'],
-      ['🔊', 'Easy reading & voice', 'Bigger text, clear font, read aloud, and “Where is Mrs …?” by voice.'],
-      ['🔒', 'Only your teachers', 'Opens only on the phones of the teachers the school registers.'],
-      ['💸', 'No extra cost', 'Nothing more to pay for teachers or for the school’s phones.'],
+    const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" onerror="this.closest('figure').remove()"><figcaption>${esc(alt)}</figcaption></figure>`;
+    const contact = `<section class="lcontact"><h2>Interested? Talk to Cyrus Ireri</h2>
+      <p>Timetables for your school — made, printed and on every teacher’s phone.</p>
+      <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
+        <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a>
+        <a class="btn ghost" href="sms:+${tel}">💬 SMS</a></div>
+      <p class="muted small">Ireri Venture · PREPFIX Timetable Toolkit · ${esc(LOCKED_BRAND)}</p></section>`;
+    const TABS = [
+      ['home', '🏠 Home', `
+        <section class="lhero">
+          <p class="lstory">This website was first made for <b>CBC revision materials</b> (CBC Revision Hub). It has now been turned into the home of <b>timetabling solutions</b>: the PREPFIX Timetable Toolkit.</p>
+          <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." onerror="this.remove()">
+          <h1>From the timetable program to every teacher’s phone</h1>
+          <p class="lsub">PREPFIX takes a school’s timetable — from FET, aSc or a PDF, Excel or Word file — checks it, prints it beautifully on A4 and puts it on every teacher’s phone, always up to date.</p>
+          <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a>
+            <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a>
+            <button type="button" class="btn ghost" data-ltab="how">How it works →</button></div>
+          <p class="lteach">👩‍🏫 <b>Teacher?</b> Open your school’s timetables with the link or QR code from your school.</p>
+        </section>
+        <div class="lduo">${img('phone-home', 'The teachers’ app: what is on now and next', 'ph')}${img('pc-week', 'A teacher’s week on a computer')}</div>
+        <section class="lfeat">${[
+          ['📥', 'Imports any timetable', 'FET folder, aSc PDF, or the school’s own PDF, Excel or Word file.'],
+          ['🔍', 'Finds the mistakes', 'Teachers in two places, double + single of a subject on one day, too many of a subject in a day.'],
+          ['🖨️', 'Prints on A4', 'Teachers, classes, master, labs, free teachers — colour or black & white.'],
+          ['📱', 'On every phone', 'Always the latest timetable, works without internet once opened.'],
+          ['⏰', 'Lesson reminders', 'An alarm before each lesson, with the sound the teacher chooses.'],
+          ['🎤', 'Ask by voice', '“Where is Mr Kamau?” “What is my next class?” — answered on screen and aloud.'],
+          ['🔒', 'Only your teachers', 'Locked: opens only on phones the school registers.'],
+          ['💸', 'No extra cost', 'Nothing more to pay for teachers’ phones.']].map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</section>`],
+      ['how', '⚙️ How it works', `
+        <h2 class="lh">Five steps, from the timetable program to teachers’ phones</h2>
+        <ol class="lsteps">
+          <li><div><b>1 · Import</b><p>Open the FET folder, the aSc PDF printouts, or any timetable in PDF, Excel or Word. PREPFIX reads the classes, teachers, subjects, rooms, times and breaks by itself, with a progress bar.</p></div>${img('desk-import', 'PREPFIX on the computer: Import & Run')}</li>
+          <li><div><b>2 · Check</b><p>Every problem is listed and marked in colour: a teacher in two classes at once, a double and a single of the same subject on one day, a subject with more than 5 lessons that is not 1–2 every day. Nothing is changed by PREPFIX — the school decides.</p></div>${img('pc-collisions', 'Collisions marked in the preview (never printed)')}</li>
+          <li><div><b>3 · Preview & print</b><p>See every teacher, class and the master timetable exactly as they print on A4 — in colour or black & white, with the school’s name and notes.</p></div>${img('print-teacher', 'A teacher’s timetable on A4')}</li>
+          <li><div><b>4 · Publish</b><p>One click puts it on the school’s page. Every upload is kept: withdraw it, restore it or republish it any time — each with a password.</p></div>${img('desk-publish', 'PREPFIX: Publish to teachers’ phones')}</li>
+          <li><div><b>5 · Teachers’ phones</b><p>Teachers open the school’s link or QR code once and sign in with their number and own PIN. From then on the newest timetable is always there.</p></div>${img('phone-day', 'My timetable on the phone: the current lesson highlighted', 'ph')}</li>
+        </ol>`],
+      ['app', '📱 Teachers’ app', `
+        <h2 class="lh">Everything a teacher needs, in the pocket</h2>
+        <div class="lgrid ph">${img('phone-home', 'Now and next lesson, reminders', 'ph')}${img('phone-day', 'My day, lesson by lesson', 'ph')}${img('phone-free', 'Who is free now — find cover', 'ph')}
+          ${img('phone-ask', 'Ask by voice or typing', 'ph')}${img('phone-easy', 'Easy reading: bigger text, clear font, contrast, read aloud', 'ph')}${img('phone-sound', 'Choose the reminder sound', 'ph')}${img('phone-dark-large', 'Dark mode and large text', 'ph')}</div>
+        <ul class="ltick"><li>Teachers, classes, master, labs & fields</li><li>Day and week view, rotate for the whole week</li><li>Free teachers, free afternoons, find cover, meeting finder, where is…?</li>
+          <li>Lesson reminders with a choice of sounds</li><li>Ask by voice: where is a teacher, my next class, what a class is having, when teachers can meet</li>
+          <li>Normal, large and extra-large text, easy-read font, strong contrast, dark mode, read aloud on touch</li><li>Works without internet once opened · Android, iPhone and computer</li></ul>`],
+      ['desk', '💻 Computer', `
+        <h2 class="lh">PREPFIX on the computer</h2>
+        <div class="lgrid">${img('desk-import', 'Import & Run: any timetable, read by itself')}${img('desk-publish', 'Publish, withdraw, restore — with a password')}
+          ${img('pc-week', 'A teacher’s week — fills the whole screen')}${img('pc-master', 'Master timetable: every class, day by day')}${img('pc-analysis', 'Staff analysis: lessons per teacher and subject')}${img('pc-home', 'The dashboard on a computer')}</div>
+        <ul class="ltick"><li>Reads FET, aSc PDF and the school’s own PDF, Excel or Word timetables</li><li>Lists collisions and subject errors — never blocks, never changes a lesson</li>
+          <li>Upload record: see what was uploaded, withdraw, restore, republish or delete</li><li>Teachers & phones: who is registered and who has the app</li><li>Password for every change teachers would see</li></ul>`],
+      ['print', '🖨️ Printing', `
+        <h2 class="lh">Beautiful A4 printouts, ready for the staffroom</h2>
+        <div class="lgrid">${img('print-teacher', 'Teacher — with the total lessons')}${img('print-class', 'Class — subject and teacher number')}${img('print-master', 'Master — all classes, one page per day')}
+          ${img('print-free', 'Free teachers at every lesson, Monday to Friday')}${img('print-afternoons', 'Free afternoons')}</div>
+        <p class="lnote">One PDF for everything, or straight to the printer · colour or black & white.</p>`],
+      ['safe', '🔒 Safe & free', `
+        <h2 class="lh">Safe for the school, free for teachers</h2>
+        <div class="lfeat">${[
+          ['🔐', 'Locked timetables', 'Each school’s timetable is locked with its own key; only registered teachers’ phones can open it.'],
+          ['📞', 'One phone per number', 'A teacher signs in with their number and own PIN; the admin can remove a sign-in.'],
+          ['🔑', 'Password for changes', 'Unpublishing, restoring, deleting and changing teachers need the PREPFIX password.'],
+          ['✍️', 'Signed updates', 'Program updates carry Cyrus Ireri’s signature, so a changed copy is refused.'],
+          ['💾', 'Every version kept', 'Every published timetable is backed up and can be put back.'],
+          ['💸', 'No extra cost', 'Teachers and the school pay nothing more for the app, reminders or voice.']].map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</div>`],
+      ['schools', `🏫 Schools <small>${F.n}</small>`, `<section class="lschools"><h2>Schools we serve <small>${F.n}</small></h2>${F.html}</section>`],
+      ['contact', '📞 Contact', ''],
     ];
     el0.innerHTML = `<main class="land">
-      <section class="lhero">
-        <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present.">
-        <h1>School timetables that reach every teacher</h1>
-        <p class="lsub">Clash-free timetables made with FET, on every teacher’s phone — with reminders, free teachers, printing and more.</p>
-        <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a>
-          <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a></div>
-        <p class="lteach">👩‍🏫 <b>Teacher?</b> Open your school’s timetables with the link or QR code from your school.</p>
-      </section>
-      <section class="lfeat">${feats.map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</section>
-      <section class="lhow"><h2>How a school gets it</h2>
-        <ol><li><b>Send</b> your subjects, classes, teachers and lessons.</li><li><b>Get</b> a clash-free FET timetable, printed and on the app.</li>
-        <li><b>Teachers open it</b> with the school’s link or QR code, once — it stays up to date.</li></ol></section>
-      <section class="lschools"><h2>Schools we serve <small>${F.n}</small></h2>${F.html}</section>
-      <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>`;
+      <nav class="ltabs" role="tablist">${TABS.map(([k, l], i) => `<button type="button" role="tab" data-ltab="${k}" class="${i ? '' : 'on'}" aria-selected="${!i}">${l}</button>`).join('')}</nav>
+      ${TABS.map(([k, , h], i) => `<div class="lpane" data-lpane="${k}" ${i ? 'hidden' : ''}>${h}${contact}</div>`).join('')}
+      <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>
+      <div class="lbox" id="lbox" hidden><img alt=""><button type="button" aria-label="Close">✕</button></div>`;
     F.wire();
+    const show = k => { $$('[data-ltab]').forEach(b => { if (b.closest('.ltabs')) { const on = b.dataset.ltab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); } });
+      $$('[data-lpane]').forEach(p => p.hidden = p.dataset.lpane !== k); window.scrollTo({ top: 0 });
+      try { history.replaceState(null, '', k === 'home' ? location.pathname : '#' + k); } catch { } };
+    el0.addEventListener('click', e => {
+      const t = e.target.closest('[data-ltab]'); if (t) { show(t.dataset.ltab); return; }
+      const im = e.target.closest('.lshot img'); if (im) { const bx = $('#lbox'); bx.querySelector('img').src = im.dataset.full; bx.querySelector('img').alt = im.alt; bx.hidden = false; }
+    });
+    $('#lbox').addEventListener('click', () => { $('#lbox').hidden = true; });
+    const start = (location.hash || '').slice(1); if (TABS.some(t => t[0] === start)) show(start);
   }
   async function renderRootDirectoryOld() {
     const el = document.getElementById('app');
