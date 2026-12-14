@@ -30,7 +30,7 @@ import re
 import secrets
 import shutil
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -98,6 +98,8 @@ OWNER_GITHUB = f"https://{LOCKED_GITHUB_OWNERS[0]}.github.io" if LOCKED_GITHUB_O
 # Cyrus Ireri's own web address. The website is still kept on GitHub, but every link, QR poster, school list and
 # licence check uses this address, so github.io is never shown. (Old github.io links still work: GitHub forwards them.)
 OWNER_DOMAIN = "https://cbcrevisionhub.co.ke"
+# the earlier address: copies made with it (their licence names it) now use OWNER_DOMAIN
+OLD_DOMAINS = {"https://prepfix.co.ke", "https://www.prepfix.co.ke"}
 OWNER_SITE = OWNER_DOMAIN or OWNER_GITHUB
 LICENCE_KEY_PATH = "licence-key.json"
 DIRECTORY_URL = OWNER_SITE + "/schools.json" if OWNER_SITE else "/schools.json"
@@ -501,8 +503,21 @@ def school_meta(sch: dict, timetables: list) -> dict:
 # Publisher
 # ---------------------------------------------------------------------------
 
+# When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
+# website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
+PROGRAM_BUILD = "2026-12-14T12:00:00+03:00"
+
+
+def _when(s):
+    try:
+        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone(timedelta(hours=3)))
+    except Exception:
+        return None
+
+
 PACKAGE_FILES = ["prepfix_timetable.py", "prepfix_core.py", "prepfix_ui.py", "prepfix_licence.py", "fet_reader.py",
-                 "constraints.py", "constraints_ui.py", "move_logic.py", "move_ui.py", "checks.py", "preview_server.py", "asc_reader.py", "asc_pdf.py", "notes_file.py", "notes_word.py",
+                 "constraints.py", "constraints_ui.py", "move_logic.py", "move_ui.py", "checks.py", "preview_server.py", "asc_reader.py", "asc_pdf.py", "any_timetable.py", "notes_file.py", "notes_word.py",
                  "rules_word.py", "rules_more.py", "autofix.py", "transfer.py", "transfer_ui.py", "fet_rules.py", "my_rules.py", "my_rules_ui.py", "prepfix_lock.py", "phones_ui.py", "sheet_reader.py", "pin_sheet.py",
                  "Start PREPFIX.bat", "README.txt", "SETUP GUIDE.html"]
 # every program file must be in a school copy, or the copy cannot start: check it here, once, when PREPFIX opens
@@ -525,7 +540,7 @@ PREPFIX gives it a clean look, prints it and sends it to teachers' phones. It ne
 Nothing else to set up.</div>
 <h2>Every time a timetable is ready</h2>
 <div class="card"><span class="n">1</span>Open <b>Start PREPFIX.bat</b> → <b>Import &amp; Run</b>.</div>
-<div class="card"><span class="n">2</span>Add the timetable: the folder FET made, or the PDFs printed from aSc Timetables (the class and the teacher timetables, both together).</div>
+<div class="card"><span class="n">2</span>Add the timetable: the folder FET made, the PDFs printed from aSc Timetables (the class and the teacher timetables, both together), or any other timetable in PDF, Excel or Word that shows the school's name, the classes, the teachers' numbers and the times.</div>
 <div class="card"><span class="n">3</span>Add notes if you wish → <b>Preview</b> → print. Press <b>Publish</b> to send it to teachers' phones.</div>
 <h2>Teachers who may open the timetables</h2>
 <div class="card">Only teachers this school registers can open its timetables on a phone — nobody from another school.
@@ -606,17 +621,17 @@ class Publisher:
         if not self.licence or self._lic_ok:
             return
         try:
-            r = requests.get(f"{self.licence.get('owner_site') or OWNER_SITE}/{LICENCE_KEY_PATH}",
+            r = requests.get(f"{self.owner_base()}/{LICENCE_KEY_PATH}",
                              params={"t": int(time.time())}, timeout=30)
             pub = r.json() if r.status_code == 200 else None
         except Exception:
             raise PublishError("No internet connection (the licence is checked online). Connect and try again.")
         if not pub or not ireri_licence.verify(self.licence, pub) or \
                 (self.licence.get("owner_site") and OWNER_SITE and
-                 self.licence["owner_site"].rstrip("/") not in {OWNER_SITE, OWNER_GITHUB}):
+                 self.licence["owner_site"].rstrip("/") not in {OWNER_SITE, OWNER_GITHUB} | OLD_DOMAINS):
             raise PublishError("This copy's licence is not valid. Contact Cyrus Ireri, " + LOCKED_CONTACT + ".")
         try:
-            d = requests.get(f"{self.licence.get('owner_site') or OWNER_SITE}/schools.json",
+            d = requests.get(f"{self.owner_base()}/schools.json",
                              params={"t": int(time.time())}, timeout=30).json()
             me = next((x for x in d.get("schools", []) if x.get("code") == self.licence.get("code")), {})
         except Exception:
@@ -631,7 +646,7 @@ class Publisher:
     def owner_entry(self) -> dict | None:
         """School copies: this school's line in Cyrus Ireri's list of schools (None = could not check)."""
         try:
-            d = requests.get(f"{self.licence.get('owner_site') or OWNER_SITE}/schools.json",
+            d = requests.get(f"{self.owner_base()}/schools.json",
                              params={"t": int(time.time())}, timeout=20).json()
         except Exception:
             return None
@@ -682,10 +697,15 @@ class Publisher:
             d = "https://" + d
         return d
 
+    def owner_base(self) -> str:
+        """Cyrus Ireri's website for this copy: the licence's address, or the new one when it names the old one."""
+        site = ((self.licence or {}).get("owner_site") or OWNER_SITE).rstrip("/")
+        return OWNER_SITE.rstrip("/") if site in OLD_DOMAINS and OWNER_SITE else site
+
     @property
     def site_url(self) -> str:
         if self.relay:
-            return ((self.licence or {}).get("owner_site") or OWNER_SITE).rstrip("/")
+            return self.owner_base()
         return self.domain or self.github_url
 
     def same_site(self, url) -> bool:
@@ -1131,7 +1151,7 @@ class Publisher:
         if not self.is_school or not self.licence:
             return True
         try:
-            d = requests.get(f"{self.licence.get('owner_site') or OWNER_SITE}/schools.json",
+            d = requests.get(f"{self.owner_base()}/schools.json",
                              params={"t": int(time.time())}, timeout=20).json()
         except Exception:
             return None
@@ -1659,7 +1679,7 @@ class Publisher:
         sums = {k: hashlib.sha256(v).hexdigest() for k, v in sorted(files.items())}
         ver = hashlib.sha256(json.dumps(sums, sort_keys=True).encode()).hexdigest()[:16]
         man = ireri_licence.sign({"v": 1, "what": "PREPFIX program", "version": ver, "made": now_iso(),
-                                  "files": sums}, self.signing_key())
+                                  "build": PROGRAM_BUILD, "files": sums}, self.signing_key())
         up = {f"{self.PROGRAM_DIR}/{k}": v for k, v in files.items()}
         up[f"{self.PROGRAM_DIR}/manifest.json"] = json.dumps(man, indent=1).encode("utf-8")
         if not self.s.get("key_live"):
@@ -1673,7 +1693,7 @@ class Publisher:
         files changed (0 = already up to date, or offline). Data, licence and teachers' list are never touched."""
         if not self.is_school:
             return 0
-        base = (self.licence.get("owner_site") or OWNER_SITE).rstrip("/")
+        base = (self.owner_base()).rstrip("/")
         try:
             man = requests.get(f"{base}/{self.PROGRAM_DIR}/manifest.json", params={"t": int(time.time())}, timeout=20).json()
             pub = requests.get(f"{base}/{LICENCE_KEY_PATH}", params={"t": int(time.time())}, timeout=20).json()
@@ -1681,6 +1701,10 @@ class Publisher:
             return 0                                     # offline: open the version already here
         if not ireri_licence.verify(man, pub) or not isinstance(man.get("files"), dict):
             return 0                                     # not signed by Cyrus Ireri: ignored
+        theirs, mine = _when(man.get("build") or man.get("made")), _when(PROGRAM_BUILD)
+        if not theirs or (mine and theirs < mine):
+            log("ℹ The website has an older PREPFIX than this one - this newer version is kept.")
+            return 0                                     # never go back to an older program
         todo = []
         for rel, want in man["files"].items():
             parts = rel.split("/")
@@ -1716,7 +1740,7 @@ class Publisher:
         global REMOTE_SHELL
         if not self.is_school:
             return ""
-        base = (self.licence.get("owner_site") or OWNER_SITE).rstrip("/")
+        base = (self.owner_base()).rstrip("/")
         try:
             man = requests.get(f"{base}/shell.json", params={"t": int(time.time())}, timeout=30).json()
             got = {}
@@ -1889,6 +1913,16 @@ class Publisher:
         host = self.domain.replace("https://", "").replace("http://", "").strip("/")
         if host and "CNAME" not in files:                      # keeps GitHub's custom-domain setting on every publish
             files = dict(files, CNAME=host.encode())
+        if host and getattr(self, "_domain_set", "") != host:  # the website answers at this address (once a session)
+            try:
+                g, owner = self.gh(), self.s.get("owner")
+                r = g.req("GET", f"/repos/{owner}/{self.repo}/pages", ok=(200, 404))
+                if r.status_code == 200 and (r.json().get("cname") or "").lower() != host.lower():
+                    g.req("PUT", f"/repos/{owner}/{self.repo}/pages", ok=(204, 400, 409, 422), json={"cname": host})
+                    self.log(f"✔ Website address set to {host}.")
+                self._domain_set = host
+            except Exception:
+                pass
         return self.gh().commit_files(self.s.get("owner"), self.repo, self.branch, files, message, delete_prefixes)
 
     def _relay_upload(self, files, message, delete_prefixes=()):
@@ -2162,6 +2196,7 @@ class Publisher:
         data.pop("institutions", None)
         data.pop("_lessons", None)
         data.pop("_unplaced", None)
+        data.pop("_clashes", None)
         data["published"] = now_iso()
         entry = {"id": tid, "name": tname, "version": version, "updated": data["published"], "note": (note or "").strip(),
                  "institution": data.get("institution", ""), "teachers": len(data.get("teachers", [])),

@@ -15,6 +15,7 @@ from tkinter import ttk, filedialog, messagebox, simpledialog
 import prepfix_core as core
 import fet_reader
 import asc_pdf
+import any_timetable
 import notes_file
 import notes_word
 import constraints as K
@@ -296,9 +297,15 @@ class App:
         ttk.Button(t, text="📁  FET folder", style="Gold.TButton", command=self.add_folder).pack(side="right")
         ttk.Button(t, text="📄  aSc PDF", style="Gold.TButton", command=self.import_sheet
                    ).pack(side="right", padx=6)
-        self.folder_lbl = ttk.Label(s1, text="A ready timetable, as it is: the folder FET created, or from aSc Timetables "
+        ttk.Button(t, text="📑  Other timetable (PDF / Excel / Word)", style="Gold.TButton", command=self.import_any
+                   ).pack(side="right")
+        ttk.Button(t, text="👥  Teachers' list", command=self.import_teacher_list
+                   ).pack(side="right", padx=6)
+        self.folder_lbl = ttk.Label(s1, text="A ready timetable, as it is: the folder FET created, from aSc Timetables "
                                              "its PDF printouts (the class and the teacher timetables - pick both PDFs "
-                                             "together). PREPFIX never changes it.",
+                                             "together), or any other timetable in PDF, Excel or Word that shows the "
+                                             "school's name, the classes, the teachers' numbers and the times. PREPFIX "
+                                             "never changes it.",
                                     style="CardMuted.TLabel")
         self.folder_lbl.pack(anchor="w", pady=(4, 2))
         nmr = ttk.Frame(s1, style="Card.TFrame")                     # the timetable's name - typed here, at once
@@ -2023,6 +2030,249 @@ class App:
             self.run.ui(lambda: self.after_scan(data, lines, [sch["name"], tname]))
         self.run.run(go)
 
+    def school_by_name(self, name):
+        """The registered school with exactly this name (spaces and dots aside): MAKINI PRI. SCHOOL == Makini Pri School.
+        Not a near name: MAKINI PRI. SCHOOL is not MAKINI SEN. SCHOOL."""
+        key = lambda n: re.sub(r"[^A-Z0-9]", "", (n or "").upper())
+        for s in self.pub.schools():
+            if key(s["name"]) == key(name):
+                return s
+        return None
+
+    def import_any(self):
+        """Any timetable not made with FET or aSc: PDF, Excel or Word. It must show the school's name; that name is the
+        school's registered name."""
+        fs = filedialog.askopenfilenames(
+            title="Choose the timetable file(s): PDF, Excel or Word (class timetables, master, teachers - all together)",
+            filetypes=[("Timetables (PDF, Excel, Word)", "*.pdf *.xlsx *.xlsm *.docx *.xls *.doc"),
+                       ("PDF", "*.pdf"), ("Excel", "*.xlsx *.xlsm *.xls"), ("Word", "*.docx *.doc")])
+        if not fs:
+            return
+        paths = [Path(f) for f in fs]
+        self.folder = paths[0]
+        self.folder_lbl.configure(text="File: " + "  +  ".join(str(p) for p in paths))
+        self.data = None
+        self.reset_run()
+        self.check_lbl.configure(text="", style="Card.TLabel")
+        typed = core.tt_name(self.tt_var.get())
+
+        def go():
+            self.run.log("Reading " + ", ".join(p.name for p in paths) + " … (the bar below shows how far it has got)")
+            try:
+                data = any_timetable.read_files(paths, log=self.run.log, progress=self.run.progress)
+            except any_timetable.ReadError as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror("Timetable", str(e)))
+                return
+            except Exception as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror(
+                    "Timetable", f"The file could not be read: {e}\n\nIf it is a scan or a photo, ask the school "
+                                 "for the Word or Excel file."))
+                return
+            self.run.ui(lambda: self._after_any(data, paths, typed))
+        self.run.run(go)
+
+    def _after_any(self, data, paths, typed):
+        name = data["school_found"]
+        sch = self.school_by_name(name)
+        if self.pub.is_school and self.pub.bound_school:
+            if not sch or sch["code"] != self.pub.bound_school["code"]:
+                msg = (f"✖  This timetable is for {name}, not {self.pub.bound_school['name']}. This copy publishes "
+                       "only its own school's timetables (the school's name in the file must be its registered name).")
+                self.check_lbl.configure(text=msg, style="Bad.TLabel")
+                self.set_summary("School in the file:  " + name)
+                return
+        if not sch:
+            if not self.pub.can_register():
+                self.check_lbl.configure(text=f"⚠  {name} is not registered.", style="Bad.TLabel")
+                self.set_summary("School in the file:  " + name)
+                return
+            if not messagebox.askyesno(
+                    "New school",
+                    f"The timetable is for:\n\n{name}\n\nwhich is not registered yet.\n\nRegister it now, with "
+                    "exactly this name as it is in the file?\n(Its own PREPFIX copy is made in FOR_SCHOOLS.)\n\n"
+                    "If the name in the file is wrong, choose No, ask the school to correct it in the file, and add "
+                    "it again."):
+                self.check_lbl.configure(text=f"⚠  {name} is not registered. Register it to publish.",
+                                         style="Bad.TLabel")
+                return
+            try:
+                sch = self.pub.register_school(name)
+                self.apply_edition()
+                self.fill_schools_local()
+            except core.PublishError as e:
+                messagebox.showerror("Problem", str(e))
+                return
+        tname = typed or core.tt_name(data.get("title_found") or "") or core.tt_name(paths[0].stem.replace("_", " "))
+        il = [sch["name"].upper()] + ([tname] if tname else [])
+        data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
+        rep = data.get("_report", {})
+        P = data["periods"]
+        lessons = [p for p in P if not p["brk"]]
+        lines = [
+            "School:   " + sch["name"] + ("" if core.clean_name(name).upper() == sch["name"].upper()
+                                          else f"   (in the file: {name})"),
+            "Timetable:  " + (tname or "-"),
+            "Source:  " + ", ".join(p.name for p in paths),
+            "",
+            f"Teachers: {len(data['teachers'])}   ·   Classes: {len(data['classes'])}   ·   "
+            f"Lessons: {len(data['_lessons'])}",
+            f"Days: {', '.join(x['label'] for x in data['days'])}    ·    Lessons a day: {len(lessons)}"
+            + (f"  ({lessons[0]['time'].split('-')[0]} – {lessons[-1]['time'].split('-')[-1]})"
+               if lessons and lessons[0]['time'] else ""),
+            f"Breaks: {', '.join(p['label'] for p in P if p['brk']) or 'none'}",
+            "Times: " + ("✔ found" if rep.get("timed") else "⚠ not found in the file - lesson numbers only"),
+            "Teacher names: " + (f"✔ all {len(data['teachers'])}" if not rep.get("unnamed") else
+                                 f"⚠ {len(rep['unnamed'])} number(s) without a name: {', '.join(rep['unnamed'][:10])}"
+                                 " (a list like “12 - MR. KAMAU J” in the file gives the names)"),
+        ] + ([f"⚠ {rep['no_teacher']} lesson(s) have no teacher's number in their box."] if rep.get("no_teacher") else []) + \
+            ([f"Days: numbered in the file ({', '.join(rep['counted_days'][:7])}) - read as "
+              + ", ".join(x['label'] for x in data['days'])] if rep.get("counted_days") else [])
+        clashes = data.get("_clashes") or []
+        if clashes:
+            lines += ["", f"⚠ COLLISIONS: {len(clashes)}  (a teacher or a class in two places at the same time)"]
+            lines += ["   • " + c["msg"] for c in clashes[:12]]
+            if len(clashes) > 12:
+                lines.append(f"   … and {len(clashes) - 12} more (Full check shows them all)")
+            lines += ["   You may publish as it is, or correct them in the school's file and import it again."]
+        else:
+            lines += ["", "✔ Collisions: none (no teacher or class is in two places at the same time)."]
+        lines += ["", "Check these numbers against the school's file before you publish."]
+        self.after_scan(data, lines, il, school=sch)
+        if clashes and self.data is data:
+            self.show_collisions(clashes)
+
+    def show_collisions(self, clashes):
+        """The collisions found in a school's PDF / Word / Excel timetable: shown, never blocking."""
+        win = tk.Toplevel(self.root)
+        win.title(f"Collisions found: {len(clashes)}")
+        win.geometry("860x480")
+        win.configure(bg=U.CREAM)
+        win.transient(self.root)
+        tk.Label(win, text=f"⚠  {len(clashes)} collision(s): a teacher or a class in two places at the same time.",
+                 bg=U.CREAM, fg=U.RED, font=("Segoe UI Semibold", 11), wraplength=820, justify="left"
+                 ).pack(anchor="w", padx=14, pady=(12, 2))
+        tk.Label(win, text="This does NOT stop you. You can preview and publish as it is, or correct these in the "
+                           "school's file (PDF / Word / Excel) and import it again.",
+                 bg=U.CREAM, fg=U.NAVY, wraplength=820, justify="left").pack(anchor="w", padx=14, pady=(0, 8))
+        box = tk.Frame(win)
+        box.pack(fill="both", expand=True, padx=14)
+        sb = ttk.Scrollbar(box)
+        sb.pack(side="right", fill="y")
+        txt = tk.Text(box, wrap="word", font=("Consolas", 10), bg="white", relief="flat", padx=10, pady=8,
+                      yscrollcommand=sb.set)
+        txt.pack(fill="both", expand=True)
+        sb.config(command=txt.yview)
+        text = "\n".join(f"{i + 1}.  {c['msg']}" for i, c in enumerate(clashes))
+        txt.insert("1.0", text)
+        txt.configure(state="disabled")
+        bb = tk.Frame(win, bg=U.CREAM)
+        bb.pack(fill="x", padx=14, pady=10)
+
+        def save():
+            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile="PREPFIX collisions.txt",
+                                             filetypes=[("Text", "*.txt")])
+            if f:
+                sch = self.current_school() or {}
+                Path(f).write_text(f"COLLISIONS - {sch.get('name', '')}\n\n{text}\n\n"
+                                   f"{core.LOCKED_BRAND} {core.LOCKED_CONTACT}\n", encoding="utf-8")
+        ttk.Button(bb, text="Save list as text…", command=save).pack(side="left")
+        ttk.Button(bb, text="Continue", command=win.destroy).pack(side="right")
+
+    @staticmethod
+    def made_lines(data):
+        """What PREPFIX made from what was given: master and teacher timetables come from the class timetables (and the
+        other way round), so a school that gives only some of them still gets all three."""
+        g = data.get("_given")
+        if not g:
+            return []
+        made = []
+        if not g.get("master") and data.get("master"):
+            made.append("the master timetable")
+        if not g.get("teachers") and data.get("teachers"):
+            made.append("the teachers' timetables")
+        if not g.get("classes") and data.get("classes"):
+            made.append("the class timetables")
+        return ["", "Made by PREPFIX from what was given: " + ", ".join(made) + "."] if made else []
+
+    def _saved_lists(self):
+        return dict(self.pub.s.get("teacher_lists", {}) or {})
+
+    def apply_saved_list(self, data, sch):
+        """The school's teachers' list (saved when it was imported) names the teachers by their codes."""
+        lst = self._saved_lists().get(sch["code"]) or {}
+        n = 0
+        for t in data.get("teachers", []):
+            nm = lst.get(any_timetable.code_key(t.get("code", "")))
+            if nm and t.get("name") != nm:
+                t["name"] = nm
+                n += 1
+        if n:
+            self.run.log(f"✔ {n} teacher name(s) from {sch['name']}'s saved teachers' list.")
+        return n
+
+    def import_teacher_list(self):
+        """A list of the teachers' names and codes (PDF, Excel, Word, CSV) for the timetable that is in: each code in the
+        timetable gets its teacher's name, so classes, master and teachers' timetables all show the same names. The
+        list is kept for the school and used again with its next timetables."""
+        if self.data is None:
+            messagebox.showinfo("Teachers' list", "Add the timetable first (FET folder, aSc PDF or Other timetable). "
+                                                  "The list is matched to the teachers' codes in it.")
+            return
+        sch = self.current_school()
+        if not sch:
+            messagebox.showinfo("Teachers' list", "Choose the school at the top first.")
+            return
+        fs = filedialog.askopenfilenames(
+            title="Choose the teachers' list: names and codes (PDF, Excel, Word or CSV)",
+            filetypes=[("Teachers' list", "*.pdf *.xlsx *.xlsm *.docx *.csv *.txt"), ("All files", "*.*")])
+        if not fs:
+            return
+        paths = [Path(f) for f in fs]
+        codes = [t["code"] for t in self.data["teachers"]]
+
+        def go():
+            try:
+                names, rep = any_timetable.teacher_list(paths, codes=codes, log=self.run.log)
+            except Exception as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror("Teachers' list", str(e)))
+                return
+            self.run.ui(lambda: self._use_list(sch, names, rep))
+        self.run.run(go)
+
+    def _use_list(self, sch, names, rep):
+        if not names:
+            messagebox.showwarning(
+                "Teachers' list", "None of the codes in this list are in the timetable.\n\nThe list needs each "
+                "teacher's code exactly as it is in the lesson boxes (e.g. 12 in “MAT 12”) next to the teacher's name.")
+            return
+        miss, extra = rep["not_in_list"], rep["not_in_timetable"]
+        sample = "\n".join(f"   {c}  →  {nm}" for c, nm in list(names.items())[:8])
+        msg = (f"{len(names)} of {len(self.data['teachers'])} teachers in the timetable are in the list:\n\n{sample}"
+               + ("\n   …" if len(names) > 8 else "")
+               + (f"\n\n⚠ In the timetable but not in the list ({len(miss)}): {', '.join(miss[:15])}" if miss else "")
+               + (f"\n\nℹ In the list but not teaching in this timetable ({len(extra)}): {', '.join(extra[:15])}"
+                  if extra else "")
+               + "\n\nUse these names? They are kept for " + sch["name"] + " and used again with its next timetables.")
+        if not messagebox.askyesno("Teachers' list", msg):
+            return
+        for d in {id(self.data): self.data, id(self.orig_data): self.orig_data}.values():
+            if not d:
+                continue
+            for t in d.get("teachers", []):
+                if t["code"] in names:
+                    t["name"] = names[t["code"]]
+        lists = self._saved_lists()
+        own = dict(lists.get(sch["code"]) or {})
+        own.update({any_timetable.code_key(c): nm for c, nm in names.items()})
+        lists[sch["code"]] = own
+        self.pub.s.set("teacher_lists", lists)
+        self.run.log(f"✔ Teachers' list: {len(names)} name(s) set" + (f", {len(miss)} still without a name" if miss
+                                                                       else "") + ".")
+        self.after_import_check()
+
     def ask_ui(self, fn):
         """Run a dialog on the window thread from the worker thread and return its answer."""
         import threading
@@ -2031,9 +2281,10 @@ class App:
         ev.wait()
         return box[0]
 
-    def after_scan(self, data, lines, il):
+    def after_scan(self, data, lines, il, school=None):
+        lines = list(lines) + self.made_lines(data)
         self.set_summary("\n".join(lines))
-        sch = self.match_school(data)
+        sch = school if school is not None else self.match_school(data)
         if self.pub.is_school and self.pub.bound_school and not sch:
             self.check_lbl.configure(text=f"✖  This FET timetable is not for {self.pub.bound_school['name']}. This copy "
                                           "publishes only its own school's timetables.", style="Bad.TLabel")
@@ -2064,6 +2315,10 @@ class App:
                                      style="Bad.TLabel")
             return
         self.reload_schools(select=sch["name"])
+        n = self.apply_saved_list(data, sch)
+        if n:
+            self.set_summary("\n".join(lines + [f"Teacher names: {n} from the school's saved teachers' list "
+                                                 "(👥 Teachers' list to change it)."]))
         given = core.tt_name(" ".join(il[1:]))                      # the name FET / aSc gave it (can be changed)
         if given or not self.pub.timetables(sch["code"]):
             self.set_tt(given or core.tt_name(sch["name"]))
@@ -2130,8 +2385,8 @@ class App:
 
     def step(self, fn):
         if self.data is None:
-            messagebox.showinfo("Timetable", "First add the timetable: step 1 at the top — “FET folder”, or "
-                                             "“aSc PDF”.")
+            messagebox.showinfo("Timetable", "First add the timetable: step 1 at the top — “FET folder”, "
+                                             "“aSc PDF” or “Other timetable”.")
             return
         fn()
 
@@ -2144,6 +2399,8 @@ class App:
         src, st = str(data.get("source") or ""), data.get("fet") or {}
         if src.startswith("aSc"):
             text = "Created with aSc Timetables"
+        elif src.startswith("School file"):
+            return {"path": "A", "text": ""}                     # made by the school: no program is named
         else:
             text = "Created with FET" + (f" {st['version']}" if st.get("version") else "")
         if st.get("when"):

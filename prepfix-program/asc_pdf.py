@@ -413,6 +413,7 @@ def scan_pdfs(paths, school: str = "", timetable: str = "", log=print) -> dict:
         "pdf_school": first["school"],
         "_lessons": out_lessons,
         "_unplaced": [],
+        "_given": {"classes": bool(cls_pages), "teachers": bool(tch_pages), "master": False},
     }
     unnamed = [c for c in tcode if names[c] == c] if tch_pages else []
     log(f"✔ aSc PDF: {len(cls_pages)} class page(s), {len(tch_pages)} teacher page(s) → {len(tcode)} teachers · "
