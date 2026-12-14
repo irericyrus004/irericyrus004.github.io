@@ -506,7 +506,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-14T13:00:00+03:00"
+PROGRAM_BUILD = "2026-12-14T16:00:00+03:00"
 
 
 def _when(s):
@@ -1253,6 +1253,8 @@ class Publisher:
                 "deleted": self.s.get("deleted", []),
                 "tk_pw": ({"salt": self.s.get("tk_pw_salt"), "hash": self.s.get("tk_pw_hash")}
                           if self.s.get("tk_pw_hash") else None),
+                "tk_ph": ({"salt": self.s.get("tk_ph_salt"), "hash": self.s.get("tk_ph_hash")}
+                          if self.s.get("tk_ph_hash") else None),
                 "phones": self.s.get("phones", {}) or {},                  # teachers' names and numbers
                 "lock_keys": (self.s.get("lock_keys", {}) or {}) if not self.is_school else None,
                 "owner_key": self.owner_key() if not self.is_school else None,
@@ -1326,6 +1328,9 @@ class Publisher:
         if (doc.get("tk_pw") or {}).get("hash") and not self.s.get("tk_pw_hash"):
             self.s.set("tk_pw_salt", doc["tk_pw"].get("salt", ""))
             self.s.set("tk_pw_hash", doc["tk_pw"]["hash"])
+        if (doc.get("tk_ph") or {}).get("hash") and not self.s.get("tk_ph_hash"):
+            self.s.set("tk_ph_salt", doc["tk_ph"].get("salt", ""))
+            self.s.set("tk_ph_hash", doc["tk_ph"]["hash"])
         if doc.get("owner_key") and not self.is_school and not self.owner_key():
             self.s.set("owner_key", doc["owner_key"])
         if not (tok and owner):
@@ -1380,6 +1385,24 @@ class Publisher:
         salt = secrets.token_hex(16)
         self.s.set("tk_pw_salt", salt)
         self.s.set("tk_pw_hash", self._tk_hash(pw, salt))
+
+    # The admin's phone number, typed when the password is made: "Forgot password?" asks for it and lets the admin
+    # make a new password at once (no code from Cyrus). Kept only scrambled, like the password.
+    def has_tk_phone(self) -> bool:
+        return bool(self.s.get("tk_ph_hash"))
+
+    def set_tk_phone(self, phone: str):
+        n = LOCK.normalize_phone(phone)
+        if not n:
+            raise PublishError("Type a phone number, e.g. 0712 345 678.")
+        salt = secrets.token_hex(16)
+        self.s.set("tk_ph_salt", salt)
+        self.s.set("tk_ph_hash", self._tk_hash(n, salt))
+
+    def check_tk_phone(self, phone: str) -> bool:
+        n = LOCK.normalize_phone(phone)
+        h, salt = self.s.get("tk_ph_hash"), self.s.get("tk_ph_salt")
+        return bool(h and salt and n) and hmac.compare_digest(self._tk_hash(n, salt), h)
 
     def reset_code(self, code=None, day=None) -> str:
         """A one-day code Cyrus gives a school that forgot its PREPFIX password (made from the school's key)."""

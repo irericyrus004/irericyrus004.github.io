@@ -13,6 +13,7 @@ from pathlib import Path
 from tkinter import ttk, filedialog, messagebox, simpledialog
 
 import prepfix_core as core
+import prepfix_lock as LOCK
 import fet_reader
 import asc_pdf
 import any_timetable
@@ -2477,7 +2478,7 @@ class App:
             self.update_pub_state()
 
     # ---- TOOLKIT PASSWORD: Cyrus's PREPFIX opens only with it; delete / suspend / restore / send ask for it again ----
-    def _pw_box(self, title, lines, fields=1, forgot=False, err=""):
+    def _pw_box(self, title, lines, fields=1, forgot=False, err="", phone_field=False, plain=False):
         """A small password window. Returns the typed password(s), "FORGOT", or None (cancel).
         A mistake is shown in red inside the window itself (a separate message could open behind the opening
         screen and PREPFIX would look stuck)."""
@@ -2502,14 +2503,20 @@ class App:
             if fields > 1:
                 tk.Label(d, text=("Password" if i == 0 else "Type it again"), bg=U.CREAM, fg="#667085").pack(
                     anchor="w", padx=18)
-            e = ttk.Entry(d, show="•", width=32, font=("Segoe UI", 12))
+            e = ttk.Entry(d, show="" if plain else "•", width=32, font=("Segoe UI", 12))
+            e.pack(padx=18, pady=(0, 8), anchor="w")
+            es.append(e)
+        if phone_field:                                  # the admin's number: used if the password is forgotten
+            tk.Label(d, text="Your phone number (if you forget the password, you type this number to make a new one)",
+                     bg=U.CREAM, fg="#667085", wraplength=380, justify="left").pack(anchor="w", padx=18)
+            e = ttk.Entry(d, width=32, font=("Segoe UI", 12))
             e.pack(padx=18, pady=(0, 8), anchor="w")
             es.append(e)
         bar = tk.Frame(d, bg=U.CREAM)
         bar.pack(fill="x", padx=18, pady=(4, 14))
 
         def ok(_=None):
-            res["v"] = [e.get() for e in es] if fields > 1 else es[0].get()
+            res["v"] = [e.get() for e in es] if len(es) > 1 else es[0].get()
             d.destroy()
 
         def fg():
@@ -2533,17 +2540,23 @@ class App:
 
     def _new_tk_password(self, why):
         err = ""
+        ask_ph = self.pub.is_school                     # a school's admin also types their number (for a forgotten password)
         while True:
             v = self._pw_box("PREPFIX — password", why + "\n\nChoose a password (at least 4 characters). You will "
                              "type it to open PREPFIX and before deleting, suspending, restoring or sending to phones.", 2,
-                             err=err)
+                             err=err, phone_field=ask_ph)
             if v is None:
                 return False
             if v[0] != v[1]:
                 err = "The two passwords are not the same. Try again."
                 continue
+            if ask_ph and not LOCK.normalize_phone(v[2]):
+                err = "Type your phone number, e.g. 0712 345 678. You will need it if you forget the password."
+                continue
             try:
                 self.pub.set_tk_password(v[0])
+                if ask_ph:
+                    self.pub.set_tk_phone(v[2])
             except core.PublishError as e:
                 err = str(e)
                 continue
@@ -2562,9 +2575,18 @@ class App:
             if v is None:
                 return False
             if v == "FORGOT":
-                if self.pub.is_school:
-                    k = self._pw_box("Forgot password", "Call Cyrus Ireri, " + core.LOCKED_CONTACT + ", for today's "
-                                     "reset code, then type it here.")
+                if self.pub.is_school and self.pub.has_tk_phone():
+                    k = self._pw_box("Forgot password", "Type the phone number you gave when you made the password. "
+                                     "Then you make a new password.", plain=True)
+                    if k is None:
+                        continue
+                    if self.pub.check_tk_phone(k):
+                        return self._new_tk_password("Number accepted. Make a new password.")
+                    err = "That is not the phone number saved with this password."
+                    continue
+                if self.pub.is_school:                    # copies made before: no number saved yet
+                    k = self._pw_box("Forgot password", "No phone number was saved with this password yet. Call Cyrus "
+                                     "Ireri, " + core.LOCKED_CONTACT + ", for today's reset code, then type it here.")
                     ok = k is not None and self.pub.reset_code_ok(k)
                 else:
                     k = self._pw_box("Forgot password", "Type your OWNER KEY (the same key as in Setup) to choose a new "
@@ -2577,10 +2599,30 @@ class App:
                 err = "That code is not right." if self.pub.is_school else "That is not your owner key."
                 continue
             if self.pub.check_tk_password(v):
+                if self.pub.is_school and not self.pub.has_tk_phone():
+                    self._add_tk_phone()
                 return True
             left = 4 - tries
             err = f"Wrong password. {left} more tr{'ies' if left != 1 else 'y'}." if left else ""
         return False
+
+    def _add_tk_phone(self):
+        """Schools whose password was made before: save the admin's number once, for a forgotten password."""
+        err = ""
+        while True:
+            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password. If you ever forget "
+                             "the password, you press “Forgot password?”, type this number and make a new one - no need "
+                             "to call anyone.", err=err, plain=True)
+            if k is None:
+                return False
+            try:
+                self.pub.set_tk_phone(k)
+                self.pub.autosave()
+                return True
+            except core.PublishError as e:
+                err = str(e)
+            except Exception:
+                return True
 
     def need_pw(self, what):
         """Vital actions on Cyrus's PREPFIX ask for the password again."""
