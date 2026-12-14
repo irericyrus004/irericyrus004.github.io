@@ -41,6 +41,15 @@ def style(root):
     st.configure("Treeview", rowheight=26)
     st.configure("Treeview.Heading", font=("Segoe UI Semibold", 10))
     st.configure("Horizontal.TProgressbar", troughcolor="#EDE6D3", background=GREEN)
+    try:                                                  # the bottom bar: fills up and shows its percentage inside
+        st.layout("Pct.Horizontal.TProgressbar",
+                  [("Horizontal.Progressbar.trough", {"sticky": "nswe", "children": [
+                      ("Horizontal.Progressbar.pbar", {"side": "left", "sticky": "ns"})]}),
+                   ("Horizontal.Progressbar.label", {"sticky": ""})])
+        st.configure("Pct.Horizontal.TProgressbar", troughcolor="#EDE6D3", background=GREEN, thickness=20,
+                     text="", foreground=NAVY, font=("Segoe UI Semibold", 9), anchor="center")
+    except tk.TclError:
+        pass
     st.configure("TCheckbutton", background="white")
 
 
@@ -88,6 +97,8 @@ class Runner:
         self.root, self.logbox, self.prog = root, logbox, prog
         self.q = queue.Queue()
         self.busy = False
+        self.pct = 0.0                                   # what the bar shows, 0-100
+        self.real = False                                # the task reports its own progress
         self.after_done = after_done
         root.after(100, self._pump)
 
@@ -110,14 +121,46 @@ class Runner:
                     self.logbox.see("end")
                     self.logbox.configure(state="disabled")
                 elif kind == "prog":
-                    self.prog.stop()
-                    self.prog.configure(mode="determinate")
-                    self.prog["value"] = val
+                    try:
+                        v = float(val)
+                    except (TypeError, ValueError):
+                        continue
+                    if 0 < v <= 1 and not float(v).is_integer():
+                        v *= 100                         # a fraction (0.45) is 45 %
+                    self.real = True
+                    if self.busy:
+                        self._show(max(self.pct, min(v, 99)))
                 elif kind == "call":
                     val()
         except queue.Empty:
             pass
         self.root.after(100, self._pump)
+
+    def _show(self, v, text=None):
+        """Put the bar at v % and write the percentage in it."""
+        self.pct = max(0.0, min(100.0, v))
+        self.prog.stop()
+        self.prog.configure(mode="determinate")
+        self.prog["value"] = self.pct
+        txt = text if text is not None else f"{int(self.pct)} %"
+        try:
+            ttk.Style(self.root).configure("Pct.Horizontal.TProgressbar", text=txt,
+                                           foreground="white" if self.pct >= 55 else NAVY)
+        except tk.TclError:
+            pass
+        if getattr(self, "pct_lbl", None) is not None:
+            self.pct_lbl.configure(text=txt)
+
+    def _creep(self):
+        """While a task runs the bar keeps moving forward: it follows the task's own steps when it reports them,
+        and in between (or for tasks that do not report) it moves on slowly, never past 95 % before the end."""
+        if not self.busy:
+            return
+        top = 95.0
+        if self.pct < top:
+            step = (top - self.pct) * (0.004 if self.real else 0.02)
+            self._show(self.pct + max(step, 0.05))
+        self.root.after(150, self._creep)
 
     def run(self, fn, quiet=False, after=None):
         """after: called on the window when fn finished without a problem."""
@@ -126,9 +169,10 @@ class Runner:
                 messagebox.showinfo("Please wait", "Still working on the previous task…")
             return
         self.busy = True
+        self.real = False
         self.root.config(cursor="watch")
-        self.prog.configure(mode="indeterminate")
-        self.prog.start(12)
+        self._show(0)
+        self.root.after(150, self._creep)
 
         ok = []
 
@@ -151,8 +195,15 @@ class Runner:
                 def done():
                     self.busy = False
                     self.root.config(cursor="")
-                    self.prog.stop()
-                    self.prog.configure(mode="determinate")
+                    if ok:
+                        self._show(100, "100 %  ✔ Done")
+                    else:
+                        self._show(self.pct, f"{int(self.pct)} %  ✖ Stopped")
+
+                    def clear():
+                        if not self.busy:
+                            self._show(0, "")
+                    self.root.after(4000, clear)
                     if self.after_done:
                         self.after_done()
                     if after and ok:
@@ -165,7 +216,10 @@ class Runner:
 def bottom_log(root):
     bottom = ttk.Frame(root, padding=(12, 8, 12, 10))
     bottom.pack(fill="x", side="bottom")
-    prog = ttk.Progressbar(bottom, mode="determinate", maximum=100)
+    try:
+        prog = ttk.Progressbar(bottom, mode="determinate", maximum=100, style="Pct.Horizontal.TProgressbar")
+    except tk.TclError:
+        prog = ttk.Progressbar(bottom, mode="determinate", maximum=100)
     prog.pack(fill="x")
     logbox = tk.Text(bottom, height=3 if root.winfo_screenheight() < 900 else 6, bg=NAVY2, fg="#E6ECF5", insertbackground="white", font=("Consolas", 9),
                      relief="flat", wrap="word", padx=8, pady=6)
