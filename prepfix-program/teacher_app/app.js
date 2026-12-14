@@ -612,7 +612,34 @@ const own = isOwner();
   function openSignOut() {
     openSheet(`<div class="grab"></div><h3>Sign out</h3><p>Your number becomes free to sign in on another phone. Type your PIN to sign out.</p>
       <input id="soPin" type="password" inputmode="numeric" maxlength="4" placeholder="Your PIN" style="font:600 20px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;text-align:center;width:100%">
-      <p class="joinmsg" id="soMsg"></p><button class="btn wide" data-act="signOutGo">Sign out</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+      <p class="joinmsg" id="soMsg"></p><button class="btn wide" data-act="signOutGo">Sign out</button>
+      <button class="btn ghost wide" data-act="newPin">Forgot your PIN? Make a new one</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  // FORGOT PIN: on the phone signed in with the number, the teacher makes a new PIN at once (the phone itself shows it
+  // is theirs - no admin needed). On another phone this is not possible: ask the administrator to remove the sign-in.
+  function openNewPin() {
+    openSheet(`<div class="grab"></div><h3>Make a new PIN</h3><p>This phone is signed in with your number, so you can make a new 4-number PIN now. The old PIN stops working.</p>
+      <input id="npPin" type="password" inputmode="numeric" maxlength="4" placeholder="New PIN (4 numbers)" autocomplete="new-password" style="font:600 20px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;text-align:center;width:100%;margin-bottom:8px">
+      <input id="npPin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type it again" autocomplete="new-password" style="font:600 20px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;text-align:center;width:100%">
+      <p class="joinmsg" id="npMsg"></p><button class="btn wide" data-act="newPinGo">Save my new PIN</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  async function newPinGo() {
+    const m = $('#npMsg'), pin = ($('#npPin').value || '').replace(/\D/g, ''), pin2 = ($('#npPin2').value || '').replace(/\D/g, '');
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    if (pin.length !== 4) { m.textContent = 'Make a PIN of 4 numbers.'; return; }
+    if (pin !== pin2) { m.textContent = 'The two PINs are not the same. Type them again.'; return; }
+    m.textContent = 'Saving…';
+    try {
+      const r = await fetch(CFG.push + '/newpin', { method: 'POST', body: JSON.stringify({ school: CODE, ph, did: DID, pin }) });
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) {
+        m.textContent = j.error === 'not-this-phone' ? 'This phone is no longer signed in with your number. Sign in again.'
+          : r.status === 404 ? 'This is not ready yet on the school\'s service. Ask the timetable administrator.'
+          : j.error === 'too-many' ? 'Too many tries. Wait an hour.' : 'Could not save the new PIN. Try again.';
+        return;
+      }
+    } catch { m.textContent = 'You need the internet to make a new PIN.'; return; }
+    closeSheet(); toast('✓ New PIN saved. Use it from now on.', 4000);
   }
   async function signOutGo() {
     const m = $('#soMsg'), pin = ($('#soPin').value || '').replace(/\D/g, '');
@@ -664,7 +691,7 @@ const own = isOwner();
       <input id="joinpin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type the PIN again" aria-label="Type the PIN again" autocomplete="new-password">
       <button class="btn" type="submit">Open the timetables</button></form>
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
-      <p class="muted small">One phone per number. Changing phones? Sign out on the old phone first (menu ☰ → Sign out).</p>
+      <p class="muted small">One phone per number. Changing phones? Sign out on the old phone first (menu ☰ → Sign out). Forgot your PIN? On that phone: menu ☰ → Forgot your PIN?</p>
       <p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></div>`;
     $('#joinf').addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -2505,7 +2532,8 @@ const own = isOwner();
       <button class="mrow" data-act="theme">${icon('info')}<span>Appearance: ${({ auto: 'Auto (like my phone)', light: 'Light', dark: 'Dark' })[getTheme()]}<small>Tap to switch Light · Dark · Auto</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact Cyrus Ireri<small>WhatsApp · call · SMS — ${esc(LOCKED_CONTACT)}</small></span></button>
       <button class="mrow" data-act="about">${icon('info')}<span>About<small>${esc(BRAND_LINE)}</small></span></button>
-      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Frees your number to sign in on another phone · needs your PIN</small></span></button>` : ''}
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Frees your number to sign in on another phone · needs your PIN</small></span></button>
+      <button class="mrow" data-act="newPin">${icon('info')}<span>Forgot your PIN?<small>Make a new PIN on this phone - no admin needed</small></span></button>` : ''}
       ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: all schools<small>Open any school's timetables · tap to choose a school</small></span></button><button class="mrow" data-act="ownerOff">${icon('info')}<span>Turn off owner mode<small>This phone goes back to normal</small></span></button>` : ''}
       <p class="muted small center-t" data-act="verTap" style="padding:6px 0 2px">Version V1 · build ${esc(CFG.build || '-')}</p>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
@@ -2658,6 +2686,8 @@ const own = isOwner();
       case 'about': openAbout(); break;
       case 'signOut': openSignOut(); break;
       case 'signOutGo': await signOutGo(); break;
+      case 'newPin': openNewPin(); break;
+      case 'newPinGo': await newPinGo(); break;
       case 'nrSend': nrSend(); break;
       case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
       case 'contact': openContact(); break;
