@@ -479,10 +479,11 @@ class App:
         ttk.Button(row2, text="🔑  Password reset code…", command=self.show_reset_code).pack(side="left", padx=6)
         ttk.Button(row2, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
 
-        cols = ("school", "registered", "paid", "status", "timetables", "last")
+        cols = ("school", "registered", "paid", "status", "phones", "timetables", "last")
         self.sch_tree = ttk.Treeview(f, columns=cols, show="headings", height=9)
-        for c, t, w in (("school", "School", 260), ("registered", "Registered", 120), ("paid", "Paid until (days left)", 180),
-                        ("status", "Status", 100), ("timetables", "Timetables", 280), ("last", "Last published", 140)):
+        for c, t, w in (("school", "School", 240), ("registered", "Registered", 115), ("paid", "Paid until (days left)", 170),
+                        ("status", "Status", 95), ("phones", "Phones signed in", 130), ("timetables", "Timetables", 250),
+                        ("last", "Last published", 135)):
             self.sch_tree.heading(c, text=t)
             self.sch_tree.column(c, width=w, anchor="w")
         self.sch_tree.pack(fill="x")
@@ -529,11 +530,14 @@ class App:
             tag = ("susp",) if s.get("suspended") or (dl is not None and dl < 0) else ("due",) if dl is not None and dl <= 30 else ()
             self.sch_tree.insert("", "end", iid=s["code"], tags=tag, values=(
                 s["name"], when(s.get("registered", "")), paid, "⏸ Suspended" if s.get("suspended") else
-                ("⛔ Not paid" if dl is not None and dl < 0 else "✔ Active"),
+                ("⛔ Not paid" if dl is not None and dl < 0 else "✔ Active"), self._phones_text(s),
                 ", ".join(names) or "— none yet —", when(last) if last else "—"))
         n = len(self.pub.schools())
         ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
-        self.sch_count.configure(text=f"{n} school{'s' if n != 1 else ''}" + (f" · {ns} suspended" if ns else ""))
+        pc = getattr(self, "phone_counts", {}) or {}
+        nph = sum(v[0] for v in pc.values() if isinstance(v, tuple))
+        self.sch_count.configure(text=f"{n} school{'s' if n != 1 else ''}" + (f" · {ns} suspended" if ns else "")
+                                 + (f" · 📱 {nph} phone{'s' if nph != 1 else ''} signed in" if pc else ""))
         self.sch_tree.tag_configure("susp", foreground="#B5463A")
         self.sch_tree.tag_configure("due", foreground="#8A5A12")
         if activity is not None:
@@ -541,6 +545,30 @@ class App:
             for a in activity:
                 self.act_tree.insert("", "end", values=(when(a.get("time", "")), a.get("name", ""), a.get("timetable", ""),
                                                         a.get("what", ""), a.get("note", "")))
+
+    def _phones_text(self, s):
+        """How many of the school's registered teachers have signed in on a phone: '3 of 12'."""
+        v = (getattr(self, "phone_counts", {}) or {}).get(s["code"])
+        if v is None:
+            return "…" if s.get("lock") else "— open link"
+        if isinstance(v, tuple):
+            j, n = v
+            return f"📱 {j} of {n}" if n else "no teachers yet"
+        return str(v)
+
+    def count_phones(self):
+        """Owner: ask the sign-in service, school by school, how many phones are signed in."""
+        pc = {}
+        for sc in self.pub.schools():
+            if not sc.get("lock"):
+                continue
+            try:
+                ppl = self.pub.roster_people(sc["code"])
+                pc[sc["code"]] = (sum(1 for x in ppl if x.get("joined")), len(ppl))
+            except Exception:
+                pc[sc["code"]] = "? (no internet)"
+        self.phone_counts = pc
+        return pc
 
     def load_schools(self):
         if not self.pub.ready:
@@ -561,6 +589,11 @@ class App:
                 except Exception:
                     pass
             self.web_meta = wm
+            if not self.pub.is_school:
+                try:
+                    self.count_phones()
+                except Exception:
+                    pass
             self.run.ui(lambda: (setattr(self, "sch_loaded", True), self.fill_schools_local(d.get("activity", [])),
                                  self.reload_schools()))
         self.run.run(go)

@@ -83,8 +83,7 @@ SLOGAN = "Prepare. Perfect. Present."
 LOCKED_GITHUB_OWNERS: list = ["irericyrus004"]
 # Cyrus's Google Sheet (the same one the church toolkits use): every published timetable is also kept there,
 # with its last 25 versions - a safe backup the website does not need. Setup can point it elsewhere ("sheet_url").
-# (14 Dec 2026: the timetable service in irericyrus004@gmail.com - "PREPFIX Timetable Service" sheet; the earlier one
-#  stopped answering)
+# (14 Dec 2026: the "PREPFIX Timetable Service" sheet in Cyrus's main Google account; the earlier one stopped answering)
 SHEET_URL = "https://script.google.com/macros/s/AKfycbz4z0AErsZPVRB7z9XPRZL23x2MxJ5Z45wI6Ye347ZeTPYkACW-b-YZUYI6lag60GQVeA/exec"
 SETUP_FILE = "prepfix-setup.json"        # private: goes in the saved folder, never on the website
 OLD_SETUP_FILE = "ireri-setup.json"      # name used by earlier versions (still read)
