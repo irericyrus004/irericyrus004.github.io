@@ -583,7 +583,12 @@ class App:
                          "registered school).")
             self.run.ui(self.fill_schools_local)
         self.run.ui(lambda: (self.reload_schools(), self.apply_edition()))
-        self.pub.sheet_link_website()                    # quietly, at every start
+        if self.pub.sheet_link_website():                # at every start: schools publish through the Google Sheet
+            self.run.log(f"✔ Google Sheet linked to your website ({self.pub.s.get('owner')}/{self.pub.repo}): "
+                         "school copies can publish.")
+        elif not self.pub.is_school:
+            self.run.log("⚠ The Google Sheet could not be linked to your website - school copies cannot publish "
+                         "until it is: " + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
         try:
             n = self.pub.sheet_backup_all()                   # timetables not yet in the Google Sheet go there now
             if n:
@@ -2156,19 +2161,19 @@ class App:
         tk.Label(win, text="This does NOT stop you. You can preview and publish as it is, or correct these in the "
                            "school's file (PDF / Word / Excel) and import it again.",
                  bg=U.CREAM, fg=U.NAVY, wraplength=820, justify="left").pack(anchor="w", padx=14, pady=(0, 8))
+        bb = tk.Frame(win, bg=U.CREAM)                    # the buttons first, at the bottom: the list never squeezes them
+        bb.pack(side="bottom", fill="x", padx=14, pady=10)
         box = tk.Frame(win)
         box.pack(fill="both", expand=True, padx=14)
         sb = ttk.Scrollbar(box)
         sb.pack(side="right", fill="y")
         txt = tk.Text(box, wrap="word", font=("Consolas", 10), bg="white", relief="flat", padx=10, pady=8,
-                      yscrollcommand=sb.set)
+                      yscrollcommand=sb.set, height=12)
         txt.pack(fill="both", expand=True)
         sb.config(command=txt.yview)
         text = "\n".join(f"{i + 1}.  {c['msg']}" for i, c in enumerate(clashes))
         txt.insert("1.0", text)
         txt.configure(state="disabled")
-        bb = tk.Frame(win, bg=U.CREAM)
-        bb.pack(fill="x", padx=14, pady=10)
 
         def save():
             f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile="PREPFIX collisions.txt",
@@ -2945,5 +2950,27 @@ def main():
         pass
 
 
+def _crash_report(exc_type, exc, tb):
+    """PREPFIX runs without a black window, so a crash would be silent: write it down and say so."""
+    import traceback
+    text = "".join(traceback.format_exception(exc_type, exc, tb))
+    try:
+        (core.DATA_DIR / "crash.txt").write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{text}", encoding="utf-8")
+    except Exception:
+        pass
+    try:
+        messagebox.showerror("PREPFIX stopped", "PREPFIX met a problem and has to close.\n\n"
+                             f"{exc_type.__name__}: {exc}\n\nThe details are in prepfix_data\\crash.txt - "
+                             "send that file to Cyrus Ireri, 0720872582.")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    sys.excepthook = _crash_report
+    tk.Tk.report_callback_exception = lambda self, *a: _crash_report(*a)
+    try:
+        main()
+    except Exception:
+        _crash_report(*sys.exc_info())

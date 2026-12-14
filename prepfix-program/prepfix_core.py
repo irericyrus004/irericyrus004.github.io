@@ -83,7 +83,9 @@ SLOGAN = "Prepare. Perfect. Present."
 LOCKED_GITHUB_OWNERS: list = ["irericyrus004"]
 # Cyrus's Google Sheet (the same one the church toolkits use): every published timetable is also kept there,
 # with its last 25 versions - a safe backup the website does not need. Setup can point it elsewhere ("sheet_url").
-SHEET_URL = "https://script.google.com/macros/s/AKfycbyU3Qfwfsu_sF0gC5GGuclMPkMfcFBmTKdw41-2GZRS2zGWbHHU1AJdZ48JyEHNa74e/exec"
+# (14 Dec 2026: the timetable service in irericyrus004@gmail.com - "PREPFIX Timetable Service" sheet; the earlier one
+#  stopped answering)
+SHEET_URL = "https://script.google.com/macros/s/AKfycbz4z0AErsZPVRB7z9XPRZL23x2MxJ5Z45wI6Ye347ZeTPYkACW-b-YZUYI6lag60GQVeA/exec"
 SETUP_FILE = "prepfix-setup.json"        # private: goes in the saved folder, never on the website
 OLD_SETUP_FILE = "ireri-setup.json"      # name used by earlier versions (still read)
 LICENCE_FILE = "prepfix-licence.json"    # in a school copy: the school's signed licence
@@ -505,7 +507,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-14T12:00:00+03:00"
+PROGRAM_BUILD = "2026-12-14T13:00:00+03:00"
 
 
 def _when(s):
@@ -1951,10 +1953,18 @@ class Publisher:
             raise PublishError("Could not reach the PREPFIX service. Check the internet and try again.")
         if j.get("error"):
             e = str(j["error"])
-            raise PublishError("This copy's school key was not accepted. Contact Cyrus Ireri, " + LOCKED_CONTACT + "."
-                               if e == "key" else "Publishing did not go through: " + (
-                                   e if len(e) < 90 and "google" not in e.lower() and "http" not in e.lower()
-                                   else "the PREPFIX service is not ready. Try again later, or call Cyrus Ireri, " + LOCKED_CONTACT + "."))
+            try:                                         # the full answer stays on this computer, for Cyrus Ireri
+                (DATA_DIR / "publish-problem.txt").write_text(f"{now_iso()}  ttPublish {code}: {e}\n", encoding="utf-8")
+            except Exception:
+                pass
+            if e == "key":
+                raise PublishError("This copy's school key was not accepted. Contact Cyrus Ireri, " + LOCKED_CONTACT + ".")
+            short = e if len(e) < 90 and "google" not in e.lower() and "http" not in e.lower() else \
+                "the PREPFIX service is not ready. Try again later, or call Cyrus Ireri, " + LOCKED_CONTACT + "."
+            detail = re.sub(r"\s+", " ", e).strip()[:300]
+            self.log("  Details from the PREPFIX service: " + detail)
+            raise PublishError("Publishing did not go through: " + short +
+                               ("" if short == e else "\n\nDetails (for Cyrus Ireri): " + detail))
         return j.get("commit") or "relay"
 
     def _wait_live(self, sha):
@@ -2336,13 +2346,22 @@ class Publisher:
     def sheet_link_website(self) -> bool:
         """Owner: tell the Google Sheet how to put school copies' timetables on this website (the GitHub key stays in
         the sheet's private Script properties, which only Cyrus can see). Done quietly at every start."""
-        if self.is_school or not (self.s.get("token") and self.s.get("owner") and self.owner_key()):
+        self.sheet_link_note = ""
+        if self.is_school:
+            return False
+        if not (self.s.get("token") and self.s.get("owner") and self.owner_key()):
+            self.sheet_link_note = ("not sent: " + ", ".join(x for x, ok in (("GitHub key", self.s.get("token")),
+                                    ("GitHub name", self.s.get("owner")), ("owner key", self.owner_key())) if not ok)
+                                    + " missing on this computer")
             return False
         try:
             j = self._sheet({"action": "ttSite", "key": self.owner_key(), "school": "owner", "token": self.s.get("token"),
                              "owner": self.s.get("owner"), "repo": self.repo, "branch": self.branch}, timeout=40)
+            if not j.get("ok"):
+                self.sheet_link_note = "the Google Sheet said: " + re.sub(r"\s+", " ", str(j.get("error") or j))[:200]
             return bool(j.get("ok"))
-        except Exception:
+        except Exception as e:
+            self.sheet_link_note = f"could not reach the Google Sheet ({type(e).__name__})"
             return False
 
     # ---- SCHOOLS USING FET: Cyrus's list, shown in the teachers' app (teacher_app/fet_schools.json) ------------
