@@ -19,6 +19,19 @@
   }
   applyTheme();
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch { }
+  // EASY READING (for teachers who need it): text size, easy-read font, strong contrast, read aloud on touch
+  const A11Y = {
+    get: (k, d) => { try { const v = localStorage.getItem('ireri:' + k); return v == null ? d : v; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem('ireri:' + k, v); } catch { } },
+  };
+  const ttsOn = () => A11Y.get('tts', '0') === '1';
+  function applyA11y() {
+    const h = document.documentElement, fs = A11Y.get('fs', 'n');
+    h.classList.toggle('fs-l', fs === 'l'); h.classList.toggle('fs-xl', fs === 'xl');
+    h.classList.toggle('f-easy', A11Y.get('font', '0') === '1');
+    h.classList.toggle('hc', A11Y.get('hc', '0') === '1');
+  }
+  applyA11y();
   (function brandSplash() {                      // PREPFIX logo every time the app opens, on every device
     const t0 = Date.now();
     const hide = () => { const el = document.getElementById('brandsplash'); if (!el) return; el.classList.add('out'); setTimeout(() => el.remove(), 600); };
@@ -27,7 +40,7 @@
   })();
   (function addBrandBar() {                      // frozen footer, always visible
     const add = () => { if (document.getElementById('brandbar')) return; const f = document.createElement('div'); f.id = 'brandbar';
-      f.innerHTML = `<span>${LOCKED_BRAND}</span><button type="button" data-act="contact" aria-label="Contact Cyrus Ireri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/></svg>${LOCKED_CONTACT}</button>`; document.body.appendChild(f); };
+      f.innerHTML = `<button type="button" id="dkmenu" class="dk" data-act="rail" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2.2H3zm0 4.9h18v2.2H3zm0 4.9h18V18H3z"/></svg><em>MENU</em></button><span class="bbtxt">${LOCKED_BRAND}</span><button type="button" data-act="contact" class="bbcall" aria-label="Contact Cyrus Ireri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/></svg>${LOCKED_CONTACT}</button><button type="button" id="dkask" class="dk" data-act="askOpen" aria-label="Ask the timetable by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z"/></svg><em>ASK</em></button>`; document.body.appendChild(f); };
     if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
   })();
   (function addWatermarkStyle() {
@@ -128,13 +141,39 @@ const own = isOwner();
       <div class="searchbox">${icon('search')}<input id="fq" type="search" autocomplete="off" placeholder="Search a school…"></div>
       <div id="flist">${fetRows(list, '')}</div>`, wire: () => { const i = document.getElementById('fq'), b = document.getElementById('flist'); if (i && b) i.addEventListener('input', () => { b.innerHTML = fetRows(list, i.value.trim()); }); } };
   }
+  // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): what PREPFIX timetables give a school, how to get them, schools served
   async function renderRootDirectory() {
     const el0 = document.getElementById('app');
     el0.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>School timetables</h2><p>Loading…</p></div>`;
     const F = await fetPageHTML();
-    el0.innerHTML = `<header class="top"><div class="brandrow"><div class="logo" aria-hidden="true"></div><div class="titles"><h1>Schools using FET</h1><p class="sub">${F.n} school${F.n === 1 ? '' : 's'}</p></div></div></header>
-      <main class="page wide"><p class="hint-box">To open your school's timetables, use the link or QR code from your school.</p>${F.html}
-      <footer class="foot">${esc(BRAND_LINE)}</footer></main>`;
+    document.title = 'PREPFIX Timetables — school timetables on every teacher\u2019s phone';
+    const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
+    const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like PREPFIX timetables for my school.')}`;
+    const feats = [
+      ['✅', 'Clash-free timetables', 'Made with FET: no teacher or class in two places, doubles and lab lessons in the right places.'],
+      ['📱', 'On every teacher’s phone', 'Own timetable, classes, master — always the latest, also without internet.'],
+      ['⏰', 'Lesson reminders', 'An alarm 10 minutes before each lesson, with the sound the teacher chooses.'],
+      ['🧑‍🏫', 'Free teachers & cover', 'Who is free now, free afternoons, who can stand in, a time for a meeting.'],
+      ['🖨️', 'Print everything on A4', 'Teachers, classes, master, labs and a free-teachers sheet — colour or black & white.'],
+      ['🔊', 'Easy reading & voice', 'Bigger text, clear font, read aloud, and “Where is Mrs …?” by voice.'],
+      ['🔒', 'Only your teachers', 'Opens only on the phones of the teachers the school registers.'],
+      ['💸', 'No extra cost', 'Nothing more to pay for teachers or for the school’s phones.'],
+    ];
+    el0.innerHTML = `<main class="land">
+      <section class="lhero">
+        <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present.">
+        <h1>School timetables that reach every teacher</h1>
+        <p class="lsub">Clash-free timetables made with FET, on every teacher’s phone — with reminders, free teachers, printing and more.</p>
+        <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a>
+          <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a></div>
+        <p class="lteach">👩‍🏫 <b>Teacher?</b> Open your school’s timetables with the link or QR code from your school.</p>
+      </section>
+      <section class="lfeat">${feats.map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</section>
+      <section class="lhow"><h2>How a school gets it</h2>
+        <ol><li><b>Send</b> your subjects, classes, teachers and lessons.</li><li><b>Get</b> a clash-free FET timetable, printed and on the app.</li>
+        <li><b>Teachers open it</b> with the school’s link or QR code, once — it stays up to date.</li></ol></section>
+      <section class="lschools"><h2>Schools we serve <small>${F.n}</small></h2>${F.html}</section>
+      <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>`;
     F.wire();
   }
   async function renderRootDirectoryOld() {
@@ -339,18 +378,17 @@ const own = isOwner();
     ['classes', 'master', 'rooms'].forEach(k => (B[k] || []).forEach(it => it.grid.forEach(r => r.forEach(c => { if (isLesson(c)) keys.add(colKey(k, c, it.name)); }))));
     const L = [74, 60, 84, 67, 52], S = [78, 70, 85, 62, 72], map = {};
     [...keys].sort().forEach((k, i) => { const h = (i * 137.508) % 360, l = L[i % 5], sat = S[(i >> 1) % 5];
-      const light = l >= 66 || (h > 40 && h < 200 && l >= 60);
       const bg = hslHex(h, sat, l);
-      map[k] = [bg, light ? '#0B1B36' : '#FFFFFF', bestInk(bg)]; });
+      map[k] = [bg, bestInk(bg), bestInk(bg)]; });     // black or white, whichever reads best on that colour
     IDX.colours = map;
   }
   const colourFor = (kind, c, own) => (isLesson(c) && IDX.colours) ? IDX.colours[colKey(kind === 'master' ? 'master' : kind, c, own)] || null : null;
   // PREVIEW: collision marks (one colour per subject). Only the preview's copy carries them: never printed, saved or published.
   const CLC = ['#E8590C', '#7048E8', '#0B7285', '#C2255C', '#2B8A3E', '#1864AB', '#B08900', '#862E9C'];
   const clCls = c => (c && typeof c === 'object' && c.cl != null) ? ` clc clc${c.cl % 8}` : '';
-  const clTag = c => (c && typeof c === 'object' && c.cl != null) ? `<span class="cltag clb${c.cl % 8}">COLLISION</span>` : '';
+  const clTag = c => (c && typeof c === 'object' && c.cl != null) ? `<span class="cltag clb${c.cl % 8}">⚠ ${esc(c.clk || 'COLLISION')}</span>` : '';
   const hlStyle = (c, kind = 'teachers', own = '') => { if (!isLesson(c)) return ''; const f = colourFor(kind, c, own);
-    return f ? ` data-fc style="--hl:${subjHue(c.s || '')};--fb:${f[0]};--ff:${f[1]};--fd:${f[2] || f[1]}"` : ''; };
+    return f ? ` data-fc style="--hl:${subjHue(c.s || '')};--fb:${f[0]};--ff:${f[1]};--fd:${f[2] || f[1]};--fo:${f[1] === '#FFFFFF' ? '#000000' : '#FFFFFF'}"` : ''; };
   // longest run of lessons with no class after lunch (3 or 4 in a row = a free afternoon)
   function afternoonFree(t, d) {
     const pm = IDX.lessons.filter(j => IDX.P[j].pm); if (!pm.length) return null;
@@ -777,15 +815,19 @@ const own = isOwner();
     if (!list.length) { if (btn) btn.remove(); if (box) box.remove(); return; }
     const strip = document.getElementById('pvstrip');
     if (!btn && strip) { btn = document.createElement('button'); btn.type = 'button'; btn.id = 'pvcl'; strip.insertBefore(btn, strip.querySelector('.pvnav')); }
-    if (btn) btn.textContent = `⚠ ${list.length} collision${list.length === 1 ? '' : 's'}`;
+    const nS = list.filter(x => x.k).length, nC = list.length - nS;
+    const head = [nC ? `${nC} collision${nC === 1 ? '' : 's'}` : '', nS ? `${nS} subject error${nS === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+    if (btn) btn.textContent = `⚠ ${head}`;
     if (!box) { box = document.createElement('div'); box.id = 'pvclbox'; document.body.appendChild(box); }
     const subs = [...new Map(list.map(x => [x.g, x.s])).entries()];
-    box.innerHTML = `<div class="pvclhd"><b>⚠ ${list.length} collision${list.length === 1 ? '' : 's'}</b> — a teacher in two classes at the same time
+    const li = x => `<li><i style="background:${CLC[x.g % 8]}"></i>${esc(x.t)}</li>`;
+    box.innerHTML = `<div class="pvclhd"><b>⚠ ${head}</b>
         <button type="button" class="pvclx" aria-label="Close">✕</button></div>
       <p class="pvclkey">${subs.map(([g, s]) => `<span class="clkey"><i style="background:${CLC[g % 8]}"></i>${esc(s === 'MIXED' ? 'Different subjects' : s)}</span>`).join('')}</p>
-      <ol>${list.map(x => `<li><i style="background:${CLC[x.g % 8]}"></i>${esc(x.t)}</li>`).join('')}</ol>
-      <p class="pvclnote">The coloured <b>COLLISION</b> marks appear <b>only in this preview</b>. They are <b>not</b> on printed or saved copies, and <b>not</b> on the teachers' app.<br>
-      A collision does not stop you: you can still publish, or correct it in the school's timetable file and import it again.</p>`;
+      ${nC ? `<h4 class="pvclh">Collisions — a teacher in two classes at the same time</h4><ol>${list.filter(x => !x.k).map(li).join('')}</ol>` : ''}
+      ${nS ? `<h4 class="pvclh">Subject errors — double + single of a subject on one day; a subject with more than 5 lessons a week must have 1 or 2 every day (never 3, never none)</h4><ol>${list.filter(x => x.k).map(li).join('')}</ol>` : ''}
+      <p class="pvclnote">The coloured <b>⚠</b> marks appear <b>only in this preview</b>. They are <b>not</b> on printed or saved copies, and <b>not</b> on the teachers' app.<br>
+      None of these stop you: you can still publish, or correct them in the timetable program and import again.</p>`;
     box.querySelector('.pvclx').onclick = () => box.classList.remove('open');
     btn.onclick = () => box.classList.toggle('open');
     if (!state.pvclShown) { state.pvclShown = true; box.classList.add('open'); }
@@ -802,8 +844,8 @@ const own = isOwner();
       const list = Array.isArray(meta.timetables) ? meta.timetables : null;
       state.tts = list || [];
       try { localStorage.setItem(`ireri:${CODE}:tts`, JSON.stringify(state.tts)); } catch { }
-      if (list && !list.length) {                      // every timetable was deleted: phones stop showing the old one
-        state.data = null; B = null;
+      if (list && !list.length) {                      // none published yet, or every one withdrawn: the app still opens
+        state.data = null; B = null; state.noneSchool = meta.name || '';
         try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
         try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
         throw new NotFound('none');
@@ -841,7 +883,7 @@ const own = isOwner();
         try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
         render(); return;
       }
-      if (e instanceof NotFound) state.error = 'notfound';
+      if (e instanceof NotFound) state.error = e.message === 'none' ? 'none' : 'notfound';
       else if (!state.data && state.error !== 'locked') state.error = state.online ? 'failed' : 'offline';
       if (!state.data) render();
       if (reason === 'manual') toast(navigator.onLine ? 'Could not reach the server. Showing saved copy.' : 'You are offline. Showing saved copy.');
@@ -874,7 +916,7 @@ const own = isOwner();
     return [['home', 'grid', 'Dashboard', ''], ['me', 'star', 'My timetable', me ? `view/${me.id}` : ''], ['teachers', 'teacher', 'Teachers', 'list/teachers'],
       ['classes', 'classes', 'Classes', 'list/classes'], ['master', 'grid', 'Master', 'master'], ['rooms', 'lab', 'Labs & Fields', 'list/rooms'],
       ['free', 'free', 'Free teachers', 'free'], ['cover', 'cover', 'Find cover', 'cover'], ['where', 'pin', 'Where is…?', 'where'],
-      ['meet', 'classes', 'Meeting', 'meet'], ['analysis', 'chart', 'Analysis', 'analysis'], ['pages', 'print', 'As printed (A4)', 'pages/teachers'], ['printall', 'print', 'Print all', '@allSheet'], ['schools', 'info', 'Schools', 'schools']];
+      ['ask', 'search', 'Ask by voice', '@askOpen'], ['meet', 'classes', 'Meeting', 'meet'], ['analysis', 'chart', 'Analysis', 'analysis'], ['pages', 'print', 'As printed (A4)', 'pages/teachers'], ['printall', 'print', 'Print all', '@allSheet'], ['easy', 'info', 'Easy reading', '@easy'], ['schools', 'info', 'Schools', 'schools']];
   }
   function ensureRail() {
     if (POSTER || !state.data || $('#railtab')) return;
@@ -891,7 +933,7 @@ const own = isOwner();
     rail.classList.add('open'); document.body.classList.add('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'true');
   }
   function closeRail() { const r = $('#rail'); if (r) r.classList.remove('open'); document.body.classList.remove('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'false'); }
-  document.addEventListener('click', e => { if (document.body.classList.contains('rail-open') && !e.target.closest('#rail,#railtab')) closeRail(); }, true);
+  document.addEventListener('click', e => { if (document.body.classList.contains('rail-open') && !e.target.closest('#rail,#railtab,#dkmenu')) closeRail(); }, true);
   let edgeX = null;
   document.addEventListener('touchstart', e => { const t = e.touches[0]; edgeX = t.clientX < 18 ? t.clientX : null; }, { passive: true });
   document.addEventListener('touchend', e => { if (edgeX == null) return; const dx = e.changedTouches[0].clientX - edgeX; edgeX = null; if (dx > 50 && !document.body.classList.contains('rail-open')) toggleRail(); }, { passive: true });
@@ -902,13 +944,14 @@ const own = isOwner();
   }
   function render() {
     if (POSTER) return renderPoster();
-    ensureRail();
+    ensureRail(); ensureAsk();
     document.documentElement.classList.toggle('on-pages', route().name === 'pages');
     document.body.classList.toggle('desk', isDesk());
     document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name));
     document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name));
     if ((state.full || state.force) && !['view', 'master'].includes(route().name)) releaseRotate();
     if (state.error === 'join') return renderJoin();
+    if (state.error === 'none') return renderNone();
     if (state.error === 'locked') return renderMsg('Timetables not available', state.lockMsg || 'This school\'s timetable service is suspended. Please contact the school office.', false);
     if (!state.data) return renderEmpty();
     const r = route();
@@ -1058,6 +1101,19 @@ const own = isOwner();
     const [t, m] = msgs[state.error] || ['Loading timetables…', 'Please wait a moment.'];
     renderMsg(t, m, !!state.error);
   }
+  // NO TIMETABLE on the website now (none published yet, or withdrawn): the app opens and says so, and checks again
+  function renderNone() {
+    const nm = state.noneSchool || state.joinSchool || '';
+    document.title = (nm || 'School') + ' · Timetables';
+    app.innerHTML = `<div class="splash nonebox"><div class="splash-logo"></div>${nm ? `<h2>${esc(nm)}</h2>` : ''}
+      <div class="none-ic" aria-hidden="true">📅</div>
+      <h3>No timetable published right now</h3>
+      <p>The school has not published a timetable yet, or the last one was withdrawn. When the school publishes one, it appears here by itself.</p>
+      <button class="btn" data-act="retry">Check again</button>
+      <p class="muted small">${esc(BRAND_LINE)}</p></div>`;
+    clearTimeout(state.noneTimer);
+    state.noneTimer = setTimeout(() => { if (state.error === 'none' && navigator.onLine) sync('none'); }, 120e3);
+  }
   function renderMsg(t, m, retry) {
     app.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>${esc(t)}</h2><p>${esc(m)}</p>${retry ? '<button class="btn" data-act="retry">Try again</button>' : ''}</div>`;
   }
@@ -1088,7 +1144,7 @@ const own = isOwner();
     } else if (!me) {
       mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Choose “My timetable” to see your lessons here</button>`;
     }
-    const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${REMIND_MIN} minutes before each of your lessons</small></span><i class="sw"><em></em></i></button>` : '';
+    const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${REMIND_MIN} minutes before each of your lessons</small></span><i class="sw"><em></em></i></button><button class="remtone" type="button" data-act="toneSheet">🔔 Sound: <b>${esc(TONES[toneNow()])}</b> · change</button>` : '';
     return `<section class="now-card"><div class="now-when">${icon('clock', 'tiny')}<span>${esc(when)}</span></div>${mine}${rem}</section>`;
   }
 
@@ -1113,21 +1169,54 @@ const own = isOwner();
       if (now >= L.start - REMIND_MIN && now < L.start) { fired.add(key); store.set('fired:' + key, 1); fireReminder(L, L.start - now); }
     }
   }
-  function beep() {
+  // REMINDER SOUND: the teacher chooses the tone (played by the app while it is open; free, works offline)
+  const TONES = { beep: 'Beep beep', bell: 'Bell', chime: 'Chime', school: 'School bell', soft: 'Soft', alarm: 'Alarm clock' };
+  const toneNow = () => { const t = A11Y.get('tone', 'beep'); return TONES[t] ? t : 'beep'; };
+  function playTone(name = toneNow(), times = A11Y.get('toneLong', '0') === '1' ? 3 : 1) {
     try {
-      const A = new (window.AudioContext || window.webkitAudioContext)(); let t = A.currentTime;
-      [880, 660, 880, 660, 988].forEach((f, i) => { const o = A.createOscillator(), g = A.createGain(); o.type = 'sine'; o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
-        o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + 0.34); t += 0.38; });
+      const A = new (window.AudioContext || window.webkitAudioContext)(); let t = A.currentTime + 0.05;
+      const note = (f, at, dur, vol = 0.35, type = 'sine', decay = true) => { const o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+        if (decay) g.gain.exponentialRampToValueAtTime(0.0001, at + dur); else { g.gain.setValueAtTime(vol, at + dur - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); }
+        o.connect(g); g.connect(A.destination); o.start(at); o.stop(at + dur + 0.02); };
+      for (let r = 0; r < times; r++) {
+        if (name === 'bell') { [0, 0.9, 1.8].forEach(k => { note(1046, t + k, 1.4, 0.32); note(2093, t + k, 0.9, 0.12); note(3136, t + k, 0.5, 0.06); }); t += 2.9; }
+        else if (name === 'chime') { [523, 659, 784, 1046].forEach((f, i) => note(f, t + i * 0.28, 1.1, 0.3, 'triangle')); t += 2.0; }
+        else if (name === 'school') { for (let i = 0; i < 26; i++) { note(i % 2 ? 1500 : 1900, t + i * 0.075, 0.07, 0.22, 'square', false); } t += 2.3; }
+        else if (name === 'soft') { note(587, t, 0.9, 0.18); note(784, t + 0.55, 1.1, 0.18); t += 1.9; }
+        else if (name === 'alarm') { for (let i = 0; i < 4; i++) { [0, 0.12, 0.24, 0.36].forEach(k => note(2000, t + i * 0.8 + k, 0.08, 0.3, 'square', false)); } t += 3.3; }
+        else { [880, 660, 880, 660, 988].forEach((f, i) => note(f, t + i * 0.38, 0.32)); t += 2.1; }
+      }
+      setTimeout(() => { try { A.close(); } catch { } }, (t - A.currentTime + 1) * 1000);
     } catch { }
+  }
+  function beep() { playTone(); }
+  const vibOn = () => A11Y.get('toneVib', '1') === '1';
+  function openToneSheet() {
+    const cur = toneNow();
+    openSheet(`<div class="grab"></div><h3>🔔 Lesson reminder sound</h3>
+      <p class="muted small">Tap a sound to choose it (it plays once so you can hear it).</p>
+      <div class="tonelist">${Object.entries(TONES).map(([k, l]) => `<button type="button" class="tone ${k === cur ? 'on' : ''}" data-tone="${k}" aria-pressed="${k === cur}"><i>${k === cur ? '✓' : ''}</i><b>${l}</b><span>▶</span></button>`).join('')}</div>
+      <button type="button" class="remrow easysw ${A11Y.get('toneLong', '0') === '1' ? 'on' : ''}" data-tsw="toneLong" role="switch" aria-checked="${A11Y.get('toneLong', '0') === '1'}"><span><b>Ring longer</b><small>The sound plays 3 times</small></span><i class="sw"><em></em></i></button>
+      <button type="button" class="remrow easysw ${vibOn() ? 'on' : ''}" data-tsw="toneVib" role="switch" aria-checked="${vibOn()}"><span><b>Vibrate</b><small>The phone also vibrates</small></span><i class="sw"><em></em></i></button>
+      <div class="hint-box tonenote"><b>When the app is closed</b>, the reminder comes as a notification with your <b>phone's own notification sound</b>. To change it on Android: <b>Settings → Apps → Chrome</b> (or the timetable app) <b>→ Notifications</b> → choose the sound. On iPhone: Settings → Sounds &amp; Haptics.</div>
+      <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
+    const sh = $('.sheet'); if (!sh) return;
+    sh.addEventListener('click', e => {
+      const b = e.target.closest('[data-tone]'), w = e.target.closest('[data-tsw]');
+      if (b) { A11Y.set('tone', b.dataset.tone); $$('[data-tone]', sh).forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.querySelector('i').textContent = on ? '✓' : ''; });
+        playTone(b.dataset.tone, 1); }
+      else if (w) { const on = !w.classList.contains('on'); w.classList.toggle('on', on); w.setAttribute('aria-checked', on); A11Y.set(w.dataset.tsw, on ? '1' : '0');
+        if (w.dataset.tsw === 'toneVib' && on) try { navigator.vibrate && navigator.vibrate([300, 120, 300]); } catch { } }
+    });
   }
   function fireReminder(L, mins) {
     const title = `⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${IDX.P[L.j].label} at ${hm(L.start)}`;
     const body = `${L.lines[0]}${L.lines[1] ? ' · ' + L.lines[1] : ''}${L.cell.r ? ' · ' + L.cell.r : ''}`;
-    try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 800]); } catch { }
+    try { if (vibOn()) navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 800]); } catch { }
     try {
       if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
-        navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: `lesson-${IDX.D[todayIndex()]?.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: location.href } })).catch(() => { });
+        navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: `lesson-${IDX.D[todayIndex()]?.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: vibOn() ? [400, 150, 400, 150, 800] : [], data: { url: location.href } })).catch(() => { });
       }
     } catch { }
     if (document.visibilityState === 'visible') {
@@ -1480,15 +1569,15 @@ const own = isOwner();
         <button class="icon-btn fv-only fv-nav" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
         <div class="seg"><button class="${layout === 'day' ? 'on' : ''}" data-layout="day">Day</button><button class="${layout === 'week' ? 'on' : ''}" data-layout="week">Week</button></div>
         <button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button>
-        ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>
+        ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${zoomCtl('ztool')}
       </div>
       <main class="tt" id="tt">${instBlock('small', ownerLine(kind, item))}${layout === 'day' ? dayView(item) : weekGrid(item)}${notesHTML(item)}</main>
       <div class="vtools">
         <button class="icon-btn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
         <span class="vcur">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1} of ${sib.length}</small></span>
         <button class="icon-btn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
-      </div>${zoomCtl()}`;
-    if (layout === 'week') fitGrid();
+      </div>${zoomCtl('zfloat')}`;
+    if (layout === 'week') { fitGrid(); requestAnimationFrame(() => fitGrid()); }
     focusCurrent('view:' + id + ':' + layout + ':' + state.day + ':' + (state.full ? 'f' : 'n'), layout);
   }
   // ROTATE = full-screen landscape, whatever the phone's auto-rotate setting. The whole week fits on the screen.
@@ -1527,7 +1616,7 @@ const own = isOwner();
       if (isCont(item, d, j)) return `<li class="cont ${cls}"><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div><div class="pc">${tag}<span class="muted">↳ continues (double lesson)</span></div></li>`;
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
       return `<li class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
-        <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small>${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}${isDoubleStart(item, d, j) ? '<span class="dbl">double</span>' : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
+        <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}${isDoubleStart(item, d, j) ? '<span class="dbl">double</span>' : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
     return `${dayTabs(d)}<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · swipe for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
@@ -1551,7 +1640,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${L[1] ? `<small>${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -1564,7 +1653,7 @@ const own = isOwner();
   // around); the Day list zooms its text. The size is remembered on this phone.
   const zmGet = k => { const v = state['zm' + k]; return v == null ? (state['zm' + k] = Number(store.get('zm' + k, 1)) || 1) : v; };
   const zKind = () => (route().name === 'master' || effectiveLayout() === 'week') ? 'Week' : 'Day';
-  function zoomCtl() { return `<div class="zoomctl" role="group" aria-label="Zoom"><button data-act="zoomOut" aria-label="Zoom out">−</button><button class="fit" data-act="zoomFit" aria-label="Fit to screen">Fit</button><button data-act="zoomIn" aria-label="Zoom in">+</button></div>`; }
+  function zoomCtl(extra = '') { return `<div class="zoomctl ${extra}" role="group" aria-label="Zoom"><button data-act="zoomOut" aria-label="Zoom out">−</button><button class="fit" data-act="zoomFit" aria-label="Fit to screen">Fit</button><button data-act="zoomIn" aria-label="Zoom in">+</button></div>`; }
   function setZoom(v, noSave) {
     const k = zKind(), lim = k === 'Week' ? [fillOn() ? 1 : 0.5, 3.5] : [0.85, 2.2];
     v = Math.round(Math.max(lim[0], Math.min(lim[1], v)) * 100) / 100;
@@ -1576,7 +1665,9 @@ const own = isOwner();
     wrap.scrollLeft = cx * wrap.scrollWidth - wrap.clientWidth / 2; wrap.scrollTop = cy * wrap.scrollHeight - wrap.clientHeight / 2;
   }
   function applyUserZoom() {
-    const wrap = $('#gridwrap'), tb = $('#wk'); const m = zmGet('Week'); if (!wrap || !tb || Math.abs(m - 1) < 0.01) return;
+    // Large / Extra large text: the week stays big (slide it sideways) instead of being shrunk to the screen's width
+    const fsx = fillOn() ? 1 : ({ l: 1.2, xl: 1.42 })[A11Y.get('fs', 'n')] || 1;
+    const wrap = $('#gridwrap'), tb = $('#wk'); const m = zmGet('Week') * fsx; if (!wrap || !tb || Math.abs(m - 1) < 0.01) return;
     const W = wrap.clientWidth - 2, z0 = parseFloat(tb.style.zoom) || 1, z = z0 * m;
     $$('tbody tr', tb).forEach(r => { r.style.height = ''; });
     tb.style.zoom = z; tb.style.width = ''; tb.style.minWidth = (W / z) + 'px'; wrap.classList.add('scroll2');
@@ -1587,7 +1678,7 @@ const own = isOwner();
     tb.style.minWidth = ''; wrap.classList.remove('scroll2');
     tb.style.zoom = 1; tb.style.width = '';
     if (fillOn()) {                                     // whole week on one screen: fill the width, fit the height
-      const W = wrap.clientWidth - 2, H = wrap.clientHeight - 2, rows = $$('tbody tr', tb);
+      const W = wrap.clientWidth - 2, H = wrap.clientHeight - 18, rows = $$('tbody tr', tb);   // a little room so nothing is cut off
       rows.forEach(r => { r.style.height = ''; });
       const at = z => { tb.style.zoom = z; tb.style.width = (W / z) + 'px'; return tb.offsetHeight * z; };
       let lo = 0.2, hi = 1.5;                            // largest size at which the whole week still fits
@@ -1617,10 +1708,10 @@ const own = isOwner();
     const body = list.map((m, i) => `<tr class="${i > 0 && gradeOf(list[i - 1].name) !== gradeOf(m.name) ? 'gstart' : ''}"><th>${esc(m.name)}</th>${rowCells(m, 'master', d, n, i, list.length, 34)}</tr>`).join('');
     document.title = 'Master · ' + dayLabel(d);
     app.innerHTML = `${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit' : 'Rotate'}</span></button><button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>`)}
-      <div class="mbar">${dayTabs(d)}${gradeChips()}</div>
+      <div class="mbar">${dayTabs(d)}${gradeChips()}${zoomCtl()}</div>
       <main class="tt"><div class="gridwrap" id="gridwrap"><table class="wk master dc${d % 5}" id="wk"><thead><tr><th>Class</th>${headCells(d, n)}</tr></thead><tbody>${body}</tbody></table></div>
-      <p class="swipe-hint"><b>Tap a lesson</b> to see the teacher · slide the table sideways · swipe here for the next section (Labs &amp; Fields) · press Rotate for the whole day on one screen</p></main>${zoomCtl()}`;
-    if (fillOn() || Math.abs(zmGet('Week') - 1) > 0.01) fitGrid();
+      <p class="swipe-hint"><b>Tap a lesson</b> to see the teacher · slide the table sideways · swipe here for the next section (Labs &amp; Fields) · press Rotate for the whole day on one screen</p></main>${zoomCtl('zfloat')}`;
+    if (fillOn() || Math.abs(zmGet('Week') - 1) > 0.01) { fitGrid(); requestAnimationFrame(() => fitGrid()); }
     focusCurrent('master:' + state.grade + ':' + d + ':' + (state.full ? 'f' : 'n'), 'week');
   }
 
@@ -1655,6 +1746,7 @@ const own = isOwner();
         <p class="muted small">A free afternoon = no class at all from after lunch to the end of the day (${IDX.lessons.filter(j => IDX.P[j].pm).map(j => esc(IDX.P[j].label)).join(', ')}).</p>`;
     }
     app.innerHTML = `${topBar('Free teachers', 'At any lesson, and free afternoons')}
+      <button class="btn wide freeprint" data-act="freePrint">${icon('print')} Print / save: free teachers at every lesson${hasPM() ? ' + free afternoons' : ''}</button>
       <div class="seg wide-seg"><button class="${tab === 'now' ? 'on' : ''}" data-freetab="now">Free at a lesson</button><button class="${tab === 'pm' ? 'on' : ''}" data-freetab="pm">Free afternoon</button></div>
       <main class="page">${inner}</main>`;
   }
@@ -2053,6 +2145,353 @@ const own = isOwner();
     wireSchoolSearch(j, cur);
   }
 
+  // ------------------------------------------------------------------ EASY READING sheet
+  function openEasy() {
+    const fs = A11Y.get('fs', 'n'), th = getTheme();
+    const seg = (name, cur, opts) => `<div class="seg easyseg" data-easy="${name}">${opts.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
+    const sw = (name, on, title, sub) => `<button type="button" class="remrow easysw ${on ? 'on' : ''}" data-easy="${name}" role="switch" aria-checked="${on}"><span><b>${title}</b><small>${sub}</small></span><i class="sw"><em></em></i></button>`;
+    openSheet(`<div class="grab"></div><h3>Easy reading &amp; voice</h3>
+      <p class="easylab">Text size</p>${seg('fs', fs, [['n', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']])}
+      <p class="easylab">Colours</p>${seg('theme', th, [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Like my phone']])}
+      ${sw('font', A11Y.get('font', '0') === '1', 'Easy-read font', 'Inter: clear, open letters that are easy to tell apart')}
+      ${sw('hc', A11Y.get('hc', '0') === '1', 'Strong contrast', 'Darker text and thicker lines')}
+      ${sw('tts', ttsOn(), '🔊 Read aloud when I touch', 'The phone says what you touch, with a soft click')}
+      ${sw('sayTyped', A11Y.get('sayTyped', '0') === '1', '🔊 Read typed answers aloud', 'When you type a question in Ask, the answer is also spoken')}
+      <button class="btn wide askbig" data-act="askOpen">${MIC} Ask the timetable by voice</button>
+      <p class="muted small center-t">These settings are kept on this phone only.</p>
+      <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
+    const sh = $('.sheet'); if (!sh) return;
+    sh.addEventListener('click', e => {
+      const b = e.target.closest('[data-easy] button[data-v]'), s = e.target.closest('button.easysw');
+      if (b) {
+        const name = b.parentElement.dataset.easy, v = b.dataset.v;
+        $$('button', b.parentElement).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+        if (name === 'theme') { try { localStorage.setItem('ireri:theme', v); } catch { } applyTheme(); }
+        else { A11Y.set(name, v); applyA11y(); }
+      } else if (s) {
+        const name = s.dataset.easy, on = !s.classList.contains('on');
+        s.classList.toggle('on', on); s.setAttribute('aria-checked', on);
+        A11Y.set(name, on ? '1' : '0'); applyA11y();
+        if (name === 'tts') { if (on) { tick(); say('Read aloud is on. Touch anything and I will read it to you.', true); } else { try { speechSynthesis.cancel(); } catch { } } }
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ READ ALOUD (speech on the phone, works offline)
+  const SUBJ_WORDS = { ENG: 'English', KIS: 'Kiswahili', KISW: 'Kiswahili', KSW: 'Kiswahili', MAT: 'Mathematics', MATH: 'Mathematics', MATHS: 'Mathematics',
+    BIO: 'Biology', CHE: 'Chemistry', CHEM: 'Chemistry', PHY: 'Physics', PHYS: 'Physics', GEO: 'Geography', HIS: 'History', HIST: 'History',
+    CRE: 'C R E', IRE: 'I R E', HRE: 'H R E', BST: 'Business Studies', BS: 'Business Studies', BUS: 'Business Studies', AGR: 'Agriculture', AGRI: 'Agriculture',
+    AGRIC: 'Agriculture', COMP: 'Computer Studies', CS: 'Computer Science', ICT: 'I C T', HSC: 'Home Science', MUS: 'Music', FRE: 'French', FRN: 'French',
+    GER: 'German', ARB: 'Arabic', PE: 'P E', PPI: 'P P I', LIB: 'Library', SST: 'Social Studies', ISC: 'Integrated Science', PTS: 'Pre-Technical Studies',
+    CSL: 'Community Service Learning', LS: 'Life Skills', CA: 'Creative Arts', CAS: 'Creative Arts and Sports', ADS: 'Art and Design', TR: 'Teacher' };
+  function spoken(t) {
+    return String(t || '').replace(/\s+/g, ' ')
+      .replace(/(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/g, '$1 to $2')
+      .replace(/\bL(\d{1,2})\b/g, 'lesson $1')
+      .replace(/\b([A-Z]{2,6})\b/g, (m, w) => SUBJ_WORDS[w] || m)
+      .replace(/\s*[·|]\s*/g, ', ').replace(/\s*\/\s*/g, ' and ').replace(/[●✓⚠✕✔]/g, '').trim();
+  }
+  let VOICE = null;
+  function pickVoice() {
+    try { const vs = speechSynthesis.getVoices();
+      VOICE = vs.find(v => /en[-_]KE/i.test(v.lang)) || vs.find(v => /en[-_]GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; } catch { }
+  }
+  try { pickVoice(); speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch { }
+  function say(text, force) {
+    if (!('speechSynthesis' in window) || (!force && !ttsOn())) return;
+    const t = spoken(text).slice(0, 600); if (!t) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-GB';
+      u.rate = 0.95; speechSynthesis.speak(u); } catch { }
+  }
+  let ACX = null;
+  function tick() {                                     // the soft click when a teacher touches something
+    try { ACX = ACX || new (window.AudioContext || window.webkitAudioContext)(); if (ACX.state === 'suspended') ACX.resume();
+      const o = ACX.createOscillator(), g = ACX.createGain(), t0 = ACX.currentTime;
+      o.type = 'sine'; o.frequency.setValueAtTime(880, t0); o.frequency.exponentialRampToValueAtTime(520, t0 + 0.07);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+      o.connect(g); g.connect(ACX.destination); o.start(t0); o.stop(t0 + 0.1);
+      if (navigator.vibrate) navigator.vibrate(12);
+    } catch { }
+  }
+  function lessonSpeech(id, d, j) {
+    const item = IDX.byId[id]; if (!item) return '';
+    const c = cellAt(item, d, j), P = IDX.P[j] || {};
+    const when = `${dayLabel(d)}, ${P.label || ''}${P.time ? ', ' + P.time : ''}.`;
+    if (!isLesson(c)) return `${when} ${c === 'X' ? 'Not available' : 'Free'}.`;
+    const subj = c.s || '', room = c.r ? `, in ${c.r}` : '', cl = c.cl != null ? ' Collision.' : '';
+    if (item.kind === 'teachers') return `${when} ${classesText(c.c)}, ${subj}${room}.${cl}`;
+    return `${when} ${subj}${c.c && item.kind !== 'classes' ? ', ' + classesText(c.c) : ''}${c.t ? ', with ' + teachersText(c.t) : ''}${room}.${cl}`;
+  }
+  function speakTarget(el) {
+    if (!el || !el.closest) return '';
+    const cv = el.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); return lessonSpeech(id, +d, +j); }
+    const td = el.closest('table td'); if (td && !td.innerText.trim()) return td.classList.contains('x') ? 'Not available' : 'Free';
+    const n = el.closest('button,a,[role="button"],[role="switch"],.row,li,td,th,h1,h2,h3,h4,p,label,.nowcur,.nx,small,b,span');
+    if (!n || n === document.body) return '';
+    const t = (n.getAttribute('aria-label') || '') + ' ' + (n.innerText || n.textContent || '');
+    return t.replace(/\s+/g, ' ').trim().slice(0, 400);
+  }
+  document.addEventListener('click', e => {
+    if (!ttsOn() || e.target.closest('button.easysw[data-easy="tts"]')) return;
+    const t = speakTarget(e.target); tick(); if (t) say(t);
+  }, true);
+
+  // ------------------------------------------------------------------ ASK THE TIMETABLE (by voice or typing)
+  const MIC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z"/></svg>';
+  const SRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function ensureAsk() {                                // MENU and ASK live in the bottom bar: nothing floats over the timetable
+    const on = !POSTER && !!state.data;
+    document.body.classList.toggle('dock', on);
+    const f = $('#askfab'); if (f) f.remove();
+  }
+  function askExamples() {
+    const me = meTeacher(), t1 = B.teachers.find(t => t !== me) || B.teachers[0], t2 = B.teachers.find(t => t !== me && t !== t1), c1 = B.classes[0];
+    const nm = t => t ? teacherLabel(t).replace(/\.$/, '') : '';
+    return [t1 && `Where is ${nm(t1)} now?`, 'What is my next class?', c1 && `What is ${c1.name} having now?`,
+      t1 && t2 && `When can ${nm(t1)} and ${nm(t2)} meet for 2 lessons?`, 'What do I have tomorrow?', 'Who is free now?'].filter(Boolean);
+  }
+  function openAsk() {
+    openSheet(`<div class="grab"></div><h3>${MIC} Ask the timetable</h3>
+      <div id="askans" class="askans" aria-live="polite"></div>
+      <p class="muted small askhelp">Tap the microphone and speak, or type your question. Speaking needs the internet; the answer comes from the school's timetable on this phone.</p>
+      <div class="askrow"><input id="askq" type="search" autocomplete="off" enterkeyhint="go" placeholder="Where is …? My next class? …">
+        <button type="button" class="askmic" id="askmic" aria-label="Speak your question">${MIC}</button></div>
+      <p class="askhear" id="askhear" hidden></p>
+      <button type="button" class="btn wide" id="askgo">Ask</button>
+      <button type="button" class="remrow easysw ${A11Y.get('sayTyped', '0') === '1' ? 'on' : ''}" id="asksaytyped" role="switch" aria-checked="${A11Y.get('sayTyped', '0') === '1'}"><span><b>🔊 Read typed answers aloud</b><small>Spoken questions are always answered aloud</small></span><i class="sw"><em></em></i></button>
+      <p class="easylab">Try asking</p><div class="askex">${askExamples().map(x => `<button type="button" class="chip" data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const q = $('#askq'), mic = $('#askmic'), hear = $('#askhear');
+    let voiced = false, rec = null;
+    const run = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } showAnswer(askAnswer(v), voiced); voiced = false; };
+    $('#askgo').addEventListener('click', run);
+    $('#asksaytyped').addEventListener('click', e => { const b = e.currentTarget, on = !b.classList.contains('on');
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', on); A11Y.set('sayTyped', on ? '1' : '0'); });
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+    $$('[data-ex]').forEach(b => b.addEventListener('click', () => { q.value = b.dataset.ex; run(); }));
+    if (!SRec) { mic.classList.add('off'); }
+    mic.addEventListener('click', () => {
+      if (!SRec) { toast('This phone cannot listen here. Use the microphone on your keyboard, or type.', 5000); q.focus(); return; }
+      if (!navigator.onLine) { toast('Speaking needs the internet. You can type your question.', 5000); q.focus(); return; }
+      if (rec) { try { rec.stop(); } catch { } return; }
+      try { speechSynthesis.cancel(); } catch { }
+      const start = lang => {
+        rec = new SRec(); rec.lang = lang; rec.interimResults = true; rec.maxAlternatives = 1;
+        mic.classList.add('on'); hear.hidden = false; hear.textContent = '🎤 Listening… speak now';
+        rec.onresult = e => { let txt = ''; for (const r of e.results) txt += r[0].transcript; q.value = txt; hear.textContent = '“' + txt + '”';
+          if (e.results[e.results.length - 1].isFinal) { voiced = true; } };
+        rec.onerror = e => { if (e.error === 'language-not-supported' && lang !== 'en-GB') { rec = null; start('en-GB'); return; }
+          hear.textContent = e.error === 'not-allowed' ? 'Allow the microphone for this app, then try again.' : e.error === 'no-speech' ? 'I did not hear anything. Tap the microphone and speak.' : 'Could not listen (' + e.error + '). Check the internet, or type.'; };
+        rec.onend = () => { mic.classList.remove('on'); rec = null; if (voiced && q.value.trim()) { hear.hidden = true; run(); } };
+        try { rec.start(); } catch { mic.classList.remove('on'); rec = null; }
+      };
+      start('en-KE');
+    });
+  }
+  let ASK_ITEMS = [];                                    // the teachers / classes the last answer was about
+  function showAnswer(lines, speak) {
+    const box = $('#askans'); if (!box) return;
+    const q = $('#askq'); if (q) q.blur();                 // the keyboard goes away so the answer is seen
+    const open = ASK_ITEMS.slice(0, 3).map(it => `<button type="button" class="btn askopen" data-askopen="${esc(it.id)}">${icon(it.kind === 'teachers' ? 'teacher' : 'classes')} Open ${esc(it.kind === 'teachers' ? teacherLabel(it) : it.name)}’s timetable</button>`).join('');
+    box.innerHTML = `<div class="askcard"><p class="asktag">ANSWER</p>${lines.map((l, i) => i === 0 ? `<p class="askhd">${esc(l)}</p>` : `<p>${esc(l)}</p>`).join('')}
+      <div class="askbtns"><button type="button" class="btn ghost" id="asksay">🔊 Read aloud</button>${open}</div></div>`;
+    $('#asksay').addEventListener('click', e => { e.stopPropagation(); say(lines.join('. '), true); });
+    $$('[data-askopen]', box).forEach(b => b.addEventListener('click', () => { closeSheet(); go('view/' + b.dataset.askopen); }));
+    const up = () => { box.scrollIntoView({ block: 'start' }); const sh = box.closest('.sheet'); if (sh) sh.scrollTop = 0; const bg = box.closest('.sheet-bg'); if (bg) bg.scrollTop = 0; };
+    up(); setTimeout(up, 120); setTimeout(up, 450);       // again after the phone's keyboard has closed
+    box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+    if (speak || ttsOn() || A11Y.get('sayTyped', '0') === '1') say(lines.join('. '), true);
+  }
+  // --- understanding the question (no outside service: names, classes, days and times from this school's timetable)
+  const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+    first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, single: 1, double: 2, triple: 3,
+    '1st': 1, '2nd': 2, '3rd': 3, '4th': 4, '5th': 5, '6th': 6, '7th': 7, '8th': 8, '9th': 9, '10th': 10 };
+  const normQ = s => String(s || '').toLowerCase().replace(/double\s*-?\s*u\b/g, 'w').replace(/[^a-z0-9:\s]/g, ' ')
+    .split(/\s+/).filter(Boolean).map(w => NUMW[w] != null ? String(NUMW[w]) : w).join(' ');
+  const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'madam', 'madame', 'mdm', 'mwalimu', 'tr', 'teacher', 'sir', 'prof', 'rev', 'fr', 'sr', 'pst', 'pastor', 'the', 'of', 'and']);
+  const QSTOP = new Set(['where', 'is', 'what', 'when', 'who', 'my', 'next', 'class', 'lesson', 'lessons', 'now', 'today', 'tomorrow', 'having', 'have', 'has', 'does',
+    'do', 'i', 'me', 'we', 'can', 'meet', 'meeting', 'for', 'at', 'on', 'in', 'free', 'a', 'an', 'teach', 'teaching', 'period', 'periods', 'with', 'are', 'all', 'and']);
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return 9; const m = []; for (let i = 0; i <= a.length; i++) m[i] = [i];
+    for (let j = 1; j <= b.length; j++) m[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return m[a.length][b.length];
+  }
+  function findTeachers(qn) {
+    const words = qn.split(' ').filter(w => !QSTOP.has(w)), found = [];
+    const codeM = qn.match(/\b(?:teacher|tr|number|no|code)\s+(\w+)/);
+    if (codeM && IDX.tByCode[codeM[1].toUpperCase()] ) found.push({ t: IDX.tByCode[codeM[1].toUpperCase()], hit: [codeM[1]], n: 9 });
+    else if (codeM && IDX.tByCode[codeM[1]]) found.push({ t: IDX.tByCode[codeM[1]], hit: [codeM[1]], n: 9 });
+    B.teachers.forEach(t => {
+      const toks = normQ(teacherLabel(t)).split(' ').filter(w => w && !TITLES.has(w) && !/^\d+$/.test(w)); if (!toks.length) return;
+      const hit = toks.filter(tk => words.some(w => w === tk || (tk.length >= 5 && w.length >= 4 && lev(w, tk) <= 1)));
+      if (hit.length && !found.some(f => f.t === t)) found.push({ t, hit, n: hit.length / toks.length + hit.length });
+    });
+    found.sort((a, b) => b.n - a.n);
+    const used = new Set(), out = [];
+    found.forEach(f => { if (f.n === 9 || f.hit.some(h => !used.has(h))) { out.push(f); f.hit.forEach(h => used.add(h)); } });
+    const pos = f => Math.min(...f.hit.map(h => { const i = words.findIndex(w => w === h || (h.length >= 5 && lev(w, h) <= 1)); return i < 0 ? 99 : i; }));
+    return out.sort((a, b) => pos(a) - pos(b)).map(f => f.t);
+  }
+  function classKeys(c) {
+    const comp = normQ(c.name).replace(/\s+/g, ''), keys = new Set([comp]);
+    const m = comp.match(/^(?:form|grade|f|g|class|std|standard)(\d.*)$/); if (m) keys.add(m[1]);
+    if (/^\d/.test(comp)) { keys.add('form' + comp); keys.add('grade' + comp); }
+    return [...keys].filter(k => !/^\d+$/.test(k));
+  }
+  function findClasses(qn) {
+    const w = qn.split(' '), out = [];
+    const K = B.classes.map(c => ({ c, keys: classKeys(c) }));
+    for (let len = 4; len >= 1; len--) for (let i = 0; i + len <= w.length; i++) {
+      const comp = w.slice(i, i + len).join('');
+      K.forEach(({ c, keys }) => { if (!out.includes(c) && keys.includes(comp)) out.push(c); });
+      if (!out.length) {                               // "form 4 west" for FORM 4 W
+        const m = comp.match(/^(?:form|grade)?(\d+)([a-z]{3,})$/);
+        if (m) K.forEach(({ c, keys }) => { if (!out.includes(c) && keys.some(k => k === m[1] + m[2][0] || k === 'form' + m[1] + m[2][0])) out.push(c); });
+      }
+    }
+    return out;
+  }
+  const DAYN = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  function findDay(qn) {
+    const wd = new Date().getDay();
+    if (/\btomorrow\b/.test(qn)) return { wd: (wd + 1) % 7, word: 'Tomorrow' };
+    if (/\btoday\b|\btonight\b/.test(qn)) return { wd, word: 'Today' };
+    for (let i = 0; i < 7; i++) if (new RegExp(`\\b(${DAYN[i]}|${DAYN[i].slice(0, 3)}|${DAYN[i].slice(0, 4)})\\b`).test(qn)) return { wd: i, word: DAYN[i][0].toUpperCase() + DAYN[i].slice(1) };
+    return null;
+  }
+  function findPeriod(qn) {
+    let m = qn.match(/\b(?:l|lesson|period)\s*(\d{1,2})\b/) || qn.match(/\b(\d{1,2})\s*(?:lesson|period)\b(?!s)/);
+    if (m && !/\b(?:for|meet)\b/.test(qn.slice(Math.max(0, m.index - 6), m.index))) {
+      const n = +m[1]; const byLab = IDX.P.findIndex(p => !p.brk && new RegExp(`^(l|lesson|p|period)?\\s*${n}$`, 'i').test(String(p.label).trim()));
+      if (byLab >= 0) return byLab; if (IDX.lessons[n - 1] != null) return IDX.lessons[n - 1];
+    }
+    m = qn.match(/\b(?:at|by|around)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a m|p m|o clock)?\b/) || qn.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a m|p m)\b/) || qn.match(/\b(\d{1,2}):(\d{2})\b()/);
+    if (m) {
+      let h = +m[1]; const mi = +(m[2] || 0), ap = (m[3] || '').replace(/\s/g, '');
+      if (ap === 'pm' && h < 12) h += 12; else if (ap === 'am' && h === 12) h = 0; else if (!ap.endsWith('m') && h >= 1 && h <= 5) h += 12;
+      const t = h * 60 + mi, j = IDX.P.findIndex(p => p.start != null && t >= p.start && t < p.end);
+      if (j >= 0) return j;
+      return { outside: true };
+    }
+    return null;
+  }
+  const dayName = d => { const w = IDX.D[d] && IDX.D[d].wd; return w != null && w >= 0 && w < 7 ? DAYN[w][0].toUpperCase() + DAYN[w].slice(1) : dayLabel(d); };
+  function dayIndexFor(wd) { return IDX.D.findIndex(d => d.wd === wd); }
+  const tr = j => { const p = IDX.P[j]; return p ? `${p.label}${p.time ? ' (' + p.time + ')' : ''}` : ''; };
+  const nmT = t => teacherLabel(t);
+  function teacherSays(t, c) {
+    if (!isLesson(c)) return c === 'X' ? `${nmT(t)} is not available` : `${nmT(t)} is free`;
+    return `${nmT(t)} is with ${classesText(c.c) || 'a class'}, ${c.s || ''}${c.r ? ', in ' + c.r : ''}`;
+  }
+  function classSays(cl, c) {
+    if (!isLesson(c)) return `${cl.name} has no lesson`;
+    return `${cl.name} has ${c.s || 'a lesson'}${c.t ? ' with ' + teachersText(c.t) : ''}${c.r ? ', in ' + c.r : ''}`;
+  }
+  function nextLesson(item, d, after) {                  // the next lesson of a teacher or class after period 'after' of day d
+    for (let k = 0; k < IDX.D.length + 1; k++) {
+      const dd = (d + k) % IDX.D.length;
+      for (const j of IDX.lessons) { if (k === 0 && j <= after) continue; const c = cellAt(item, dd, j); if (isLesson(c) && !isCont(item, dd, j)) return { d: dd, j, c, k, from: d }; }
+    }
+    return null;
+  }
+  const whenWord = N => N.from === todayIndex() && N.k === 0 ? 'today' : N.from === todayIndex() && N.k === 1 && dayIndexFor((new Date().getDay() + 1) % 7) === N.d ? 'tomorrow' : 'on ' + dayName(N.d);
+  function nextText(item, d, after, who) {
+    const N = nextLesson(item, d, after);
+    if (!N) return `${who} has no lessons this week.`;
+    const what = item.kind === 'teachers' ? `${classesText(N.c.c)}, ${N.c.s || ''}${N.c.r ? ', in ' + N.c.r : ''}` : `${N.c.s || ''}${N.c.t ? ' with ' + teachersText(N.c.t) : ''}`;
+    return `${who === 'You' ? 'Your' : who + '’s'} next lesson: ${whenWord(N)} at ${tr(N.j)}: ${what}.`;
+  }
+  function dayList(item, d, label) {
+    const L = IDX.lessons.filter(j => isLesson(cellAt(item, d, j)) && !isCont(item, d, j));
+    const name = item.kind === 'teachers' ? nmT(item) : item.name;
+    if (!L.length) return [`${label}: ${name} has no lessons.`];
+    return [`${label}: ${name} has ${L.length} lesson${L.length > 1 ? 's' : ''}.`,
+      ...L.map(j => { const c = cellAt(item, d, j); return `${tr(j)}: ${item.kind === 'teachers' ? `${classesText(c.c)}, ${c.s || ''}` : `${c.s || ''}${c.t ? ' with ' + teachersText(c.t) : ''}`}${c.r ? ', ' + c.r : ''}`; })];
+  }
+  // which lesson a question is about: {d, j, word} or {msg}
+  function whenOf(qn) {
+    const day = findDay(qn), per = findPeriod(qn), n = nowSlot();
+    if (per && per.outside) return { msg: 'There are no lessons at that time.' };
+    if (day) {
+      const d = dayIndexFor(day.wd);
+      if (d < 0) return { msg: `${day.word} is not a school day.` };
+      if (per != null) return { d, j: per, word: `${day.word === 'Today' || day.word === 'Tomorrow' ? day.word : 'On ' + day.word}, ${tr(per)}` };
+      return { d, whole: true, word: day.word === 'Today' || day.word === 'Tomorrow' ? day.word : dayName(d) };
+    }
+    if (per != null) { const d = n.d >= 0 ? n.d : 0; return { d, j: per, word: `${n.d >= 0 ? 'Today' : dayName(d)}, ${tr(per)}` }; }
+    if (n.status === 'noday') return { now: true, msg: 'There are no lessons today.' };
+    if (n.status === 'after') return { now: true, d: n.d, after: true, msg: 'Lessons are over for today.' };
+    if (n.status === 'lesson') return { now: true, d: n.d, j: n.j, word: `Now, ${tr(n.j)}` };
+    const nj = IDX.lessons.find(j => j >= Math.max(0, n.j)) ?? IDX.lessons[0];
+    return { now: true, d: n.d, j: nj, word: `${n.status === 'break' ? `It is ${IDX.P[n.j].label} now. ` : n.status === 'before' ? 'Lessons have not started. ' : ''}At ${tr(nj)}` };
+  }
+  function askAnswer(raw) {
+    if (!B || !IDX) return ['The timetable is not loaded yet.'];
+    const qn = normQ(raw), me = meTeacher();
+    const meWord = /\b(my|i|me|mine|us|we)\b/.test(qn);
+    const T = findTeachers(qn), C = findClasses(qn);
+    ASK_ITEMS = [];
+    const n = nowSlot();
+    const afterNow = n.status === 'after' ? 999 : n.status === 'before' ? -1 : n.status === 'noday' ? 999 : n.j;
+    // 1. a meeting: when are these teachers all free?
+    if (/\b(meet|meeting|meetings|together|common)\b/.test(qn) || (/\ball\b|\bboth\b/.test(qn) && /\bfree\b/.test(qn) && T.length > 1)) {
+      const sel = [...T]; if (meWord && me && !sel.includes(me)) sel.unshift(me);
+      ASK_ITEMS = sel.slice();
+      if (!sel.length) return ['Which teachers should meet?', 'Say their names, for example: “When can Mrs Jane and Mr Kamau meet for 2 lessons?”'];
+      const km = qn.match(/\b(\d)\s*(?:lesson|lessons|period|periods)\b/); const k = Math.max(1, Math.min(4, km ? +km[1] : 1));
+      const day = findDay(qn), days = [];
+      if (day) { const d = dayIndexFor(day.wd); if (d < 0) return [`${day.word} is not a school day.`]; days.push(d); }
+      else for (let i = 0; i < IDX.D.length; i++) days.push(((n.d >= 0 ? n.d : 0) + i) % IDX.D.length);
+      const res = [];
+      days.forEach((d, i) => meetBlocks(d, sel, k, false).forEach(w => {
+        if (!day && i === 0 && n.d === d && w[0] <= afterNow) return;
+        res.push(`${!day && i === 0 && n.d === d ? 'Today' : dayName(d)}, ${IDX.P[w[0]].label}${w.length > 1 ? ' to ' + IDX.P[w[w.length - 1]].label : ''}${timeRange(w[0], w[w.length - 1]) ? ' (' + timeRange(w[0], w[w.length - 1]) + ')' : ''}`);
+      }));
+      const who = sel.map(nmT).join(sel.length > 2 ? ', ' : ' and ').replace(/, ([^,]*)$/, ' and $1');
+      if (!res.length) return [`There is no time when ${who} ${sel.length > 2 ? 'are all' : sel.length > 1 ? 'are both' : 'is'} free for ${k} lesson${k > 1 ? 's' : ''}${day ? ' on ' + dayName(dayIndexFor(day.wd)) : ' this week'}.`, 'Try a shorter meeting, or another day.'];
+      return [`${who} ${sel.length > 2 ? 'are all' : sel.length > 1 ? 'are both' : 'is'} free for ${k} lesson${k > 1 ? 's' : ''} at ${res.length} time${res.length > 1 ? 's' : ''}${res.length > 6 ? '. The first 6:' : ':'}`, ...res.slice(0, 6)];
+    }
+    // 2. who is free?
+    if (/\bwho\b/.test(qn) && /\bfree\b/.test(qn) && !T.length) {
+      const W = whenOf(qn); if (W.msg) return [W.msg];
+      if (W.whole) return ['Ask for one lesson, for example: “Who is free on Monday lesson 3?”'];
+      const free = B.teachers.filter(t => cellAt(t, W.d, W.j) === '');
+      return [`${W.word}: ${free.length} teacher${free.length === 1 ? ' is' : 's are'} free.`, free.slice(0, 25).map(nmT).join(', ') + (free.length > 25 ? ` and ${free.length - 25} more` : '')];
+    }
+    // 3. the people / classes the question is about
+    let items = T.length ? T : C.length ? C : [];
+    if (!items.length && meWord) {
+      if (!me) return ['First choose your own timetable: open Menu, then My timetable. Then ask again.'];
+      items = [me];
+    }
+    if (!items.length) return ['Sorry, I did not catch a teacher or class name.', 'Try: “Where is Mrs Jane?”, “What is my next class?”, “What is 10U having now?” or “When can Mrs Jane and Mr Kamau meet for 2 lessons?”'];
+    if (items.length > 4) items = items.slice(0, 4);
+    ASK_ITEMS = items.slice();
+    const out = [];
+    const nextAsked = /\bnext\b/.test(qn);
+    items.forEach(it => {
+      const isT = it.kind === 'teachers', who = isT ? (it === me && meWord && !T.length ? 'You' : nmT(it)) : it.name;
+      if (nextAsked) {
+        const d = n.d >= 0 ? n.d : 0;
+        const N = nextLesson(it, d, n.d >= 0 ? (n.status === 'lesson' ? n.j : afterNow) : 999);
+        if (!N) { out.push(`${who} has no lessons this week.`); return; }
+        const what = isT ? `${classesText(N.c.c)}, ${N.c.s || ''}${N.c.r ? ', in ' + N.c.r : ''}` : `${N.c.s || ''}${N.c.t ? ' with ' + teachersText(N.c.t) : ''}`;
+        out.push(`${who === 'You' ? 'Your' : who + '’s'} next lesson is ${whenWord(N)} at ${tr(N.j)}: ${what}.`);
+        return;
+      }
+      const W = whenOf(qn);
+      if (W.whole) { out.push(...dayList(it, W.d, W.word)); return; }
+      if (W.msg) { out.push(W.msg + ' ' + nextText(it, n.d >= 0 ? n.d : 0, 999, who)); return; }
+      const c = cellAt(it, W.d, W.j);
+      let line = isT ? teacherSays(it, c) : classSays(it, c);
+      if (who === 'You') line = line.replace(nmT(it) + ' is', 'You are').replace(nmT(it) + ' has', 'You have');
+      out.push(`${W.word}: ${line}.`);
+      if (W.now && !isLesson(c)) out.push(nextText(it, W.d, W.j, who));
+    });
+    return out;
+  }
+
   // ------------------------------------------------------------------ MEETING FINDER
   function meetBlocks(d, sel, k, pmOnly) {
     // windows of k adjacent lessons (not split by lunch) in which every chosen teacher is free
@@ -2305,10 +2744,18 @@ const own = isOwner();
         ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH);
         if (marks && L && c && typeof c === 'object' && c.cl != null && !c.bad) {   // preview only: a collision
           const col = CLC[c.cl % 8];
-          ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.strokeRect(cx + 3.5, y + 3.5, cw - 7, rowH - 7); ctx.restore();
-          ctx.font = '800 10px Poppins, Arial'; const tw = Math.min(cw - 10, ctx.measureText('COLLISION').width + 10);
-          ctx.fillStyle = col; ctx.fillRect(cx + 5, y + 5, tw, 16); ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
-          ctx.fillText('COLLISION', cx + 10, y + 17, tw - 8);
+          ctx.save(); ctx.beginPath(); ctx.rect(cx, y, cw, rowH); ctx.clip();          // stripes in the subject's colour
+          ctx.globalAlpha = 0.38; ctx.strokeStyle = col; ctx.lineWidth = 7;
+          for (let k = -rowH; k < cw + rowH; k += 16) { ctx.beginPath(); ctx.moveTo(cx + k, y + rowH); ctx.lineTo(cx + k + rowH, y); ctx.stroke(); }
+          ctx.restore();
+          ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(cx + 9, y + 9, cw - 18, rowH - 18);
+          ctx.strokeStyle = col; ctx.lineWidth = 8; ctx.strokeRect(cx + 4, y + 4, cw - 8, rowH - 8); ctx.restore();
+          if (rowH >= 84) {                                   // the label only where it cannot touch the lesson's words
+          ctx.font = '900 15px Poppins, Arial'; const lab = '⚠ ' + (c.clk || 'COLLISION'), tw = Math.min(cw - 12, ctx.measureText(lab).width + 14);
+          const lx = cx + (cw - tw) / 2;
+          ctx.fillStyle = '#fff'; ctx.fillRect(lx - 2, y + 5, tw + 4, 26); ctx.fillStyle = col; ctx.fillRect(lx, y + 7, tw, 22);
+          ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(lab, lx + 7, y + 24, tw - 10);
+          }
         }
         if (marks && L && c && typeof c === 'object' && (c.bad || c.mv)) {      // preview only: moved / breaks a rule
           ctx.save(); ctx.strokeStyle = '#D11F1F'; ctx.lineWidth = c.bad ? 5 : 3; if (!c.bad) ctx.setLineDash([9, 6]);
@@ -2322,8 +2769,11 @@ const own = isOwner();
         if (L) {
           const blockH = T.a.length * 18 * S * T.k + T.b.length * 15 * S + (T.t.length ? T.t.length * 14 * S + 10 * S : 0);
           let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
-          ctx.fillStyle = fc ? fc[1] : INK; ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty); ty += 18 * S * T.k; });
-          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty); ty += 15 * S; });
+          // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
+          const ink = fc ? fc[1] : INK, edge = fc ? (String(fc[1]).toUpperCase() === '#FFFFFF' ? '#000000' : '#FFFFFF') : null;
+          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'round'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy); };
+          ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 3.2 * S * T.k); ty += 18 * S * T.k; });
+          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 2.6 * S); ty += 15 * S; });
           if (T.t.length) {                                    // teacher numbers (or a teacher's subject) in their own box and colour
             ctx.font = `700 ${12 * S}px Poppins, Arial`;
             const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
@@ -2474,10 +2924,92 @@ const own = isOwner();
     imgs.forEach(im => { if (im.complete) { if (--left === 0) go(); } else im.onload = im.onerror = () => { if (--left === 0) go(); }; });
   }
   // ---- ALL timetables at once: one PDF (or straight to the printer), coloured or black & white
-  function openAllSheet() {
+  // FREE TEACHERS on A4: every lesson of every day (all the teachers free at it) and the free afternoons
+  const hasPM = () => IDX.lessons.some(j => IDX.P[j].pm);
+  function drawFreePage(bw, which, logoImg = null, SCALE = 1.6) {
+    const W = 1600, H = Math.round(1600 / Math.SQRT2), pad = 28, top = 156, foot = 46;
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+    const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE); ctx.textBaseline = 'alphabetic';
+    const INK = '#000000', NAVY = bw ? '#000000' : '#12284C', GOLD = bw ? '#000000' : '#C9A227', GREEN = bw ? '#000' : '#1E7F5C';
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const lh = 82, lw = logoImg ? lh * logoImg.width / logoImg.height : 0;
+    if (logoImg) { ctx.save(); if (bw) ctx.filter = 'grayscale(1) contrast(1.15)'; ctx.drawImage(logoImg, W - pad - lw, 8, lw, lh); ctx.restore(); }
+    const textW = W - pad * 2 - lw - 20, sname = (state.data.school?.name || '').toUpperCase(), ttn = (state.data.ttName || '').toUpperCase();
+    let fs = 34; ctx.fillStyle = NAVY; ctx.font = `800 ${fs}px Poppins, Arial`;
+    while (ctx.measureText(sname).width > textW && fs > 18) { fs--; ctx.font = `800 ${fs}px Poppins, Arial`; }
+    ctx.fillText(sname, pad, 42);
+    ctx.fillStyle = GREEN; ctx.font = '800 26px Poppins, Arial'; ctx.fillText(ttn, pad, 78);
+    ctx.fillStyle = GOLD; ctx.fillRect(pad, 94, W - pad * 2, 4);
+    const band = (tag, name) => {
+      ctx.fillStyle = NAVY; ctx.fillRect(pad, 104, W - pad * 2, 42);
+      ctx.font = '700 15px Poppins, Arial'; const tw = ctx.measureText(tag + '   ').width; ctx.font = '800 26px Poppins, Arial'; const nw = ctx.measureText(name).width;
+      const sx = W / 2 - (tw + nw) / 2; ctx.textAlign = 'left';
+      ctx.font = '700 15px Poppins, Arial'; ctx.fillStyle = bw ? '#fff' : '#E8D48A'; ctx.fillText(tag, sx, 131);
+      ctx.font = '800 26px Poppins, Arial'; ctx.fillStyle = '#fff'; ctx.fillText(name, sx + tw, 134);
+    };
+    const nm = t => t.name ? String(t.name) : 'Tr ' + t.code;
+    const box = (x, y, w, h, fill) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, y, w, h); };
+    const bodyB = H - foot - 14;
+    if (which === 'lessons') {
+      band('FREE TEACHERS', 'AT EVERY LESSON · ' + IDX.D.map(d => dayShort(d.label)).filter((x, i, a) => i === 0 || i === a.length - 1).join(' TO '));
+      const L = IDX.lessons, ND = IDX.D.length, headW = 84, hh = 52, colW = (W - pad * 2 - headW) / L.length, rowH = (bodyB - top - hh) / ND;
+      const cells = IDX.D.map((_, d) => L.map(j => B.teachers.filter(t => cellAt(t, d, j) === '').map(nm).sort(natural)));
+      let f = 16;
+      const fits = s => cells.every(row => row.every(names => { ctx.font = `600 ${s}px Poppins, Arial`;
+        return wrapText(ctx, names.join(', '), colW - 12).length * s * 1.22 + 28 <= rowH; }));
+      while (f > 7 && !fits(f)) f -= 0.5;
+      L.forEach((j, k) => { const x = pad + headW + k * colW; box(x, top, colW, hh, bw ? '#fff' : '#F3EEDF'); ctx.textAlign = 'center';
+        ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(IDX.P[j].label, x + colW / 2, top + 22);
+        ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(IDX.P[j].time || '', x + colW / 2, top + 42); });
+      IDX.D.forEach((dd, d) => {
+        const y = top + hh + d * rowH;
+        box(pad, y, headW, rowH, bw ? '#fff' : NAVY); ctx.textAlign = 'center'; ctx.fillStyle = bw ? INK : '#fff'; ctx.font = '800 17px Poppins, Arial';
+        ctx.fillText(dayShort(dd.label), pad + headW / 2, y + rowH / 2 + 6);
+        L.forEach((j, k) => {
+          const x = pad + headW + k * colW, names = cells[d][k];
+          box(x, y, colW, rowH, '#fff');
+          ctx.textAlign = 'left'; ctx.fillStyle = names.length ? GREEN : '#B5463A'; ctx.font = '800 12.5px Poppins, Arial';
+          ctx.fillText(names.length ? `${names.length} FREE` : 'NONE FREE', x + 6, y + 17);
+          ctx.save(); ctx.beginPath(); ctx.rect(x, y, colW, rowH); ctx.clip();          // never past the box
+          ctx.fillStyle = INK; ctx.font = `600 ${f}px Poppins, Arial`;
+          wrapText(ctx, names.join(', '), colW - 12).forEach((ln, i) => ctx.fillText(ln, x + 6, y + 26 + (i + 1) * f * 1.22 - f * 0.22));
+          ctx.restore();
+        });
+      });
+    } else {
+      const pm = IDX.lessons.filter(j => IDX.P[j].pm);
+      const t0 = String(IDX.P[pm[0]].time || '').split('-')[0], t1 = String(IDX.P[pm[pm.length - 1]].time || '').split('-').pop();
+      band('FREE AFTERNOONS', `NO LESSON FROM ${IDX.P[pm[0]].label} TO ${IDX.P[pm[pm.length - 1]].label}${t0 && t1 ? ` (${t0}–${t1})` : ''}`);
+      const ND = IDX.D.length, hh = 46, colW = (W - pad * 2) / ND, colH = bodyB - top - hh - 24;
+      const lists = IDX.D.map((_, d) => B.teachers.filter(t => afternoonFree(t, d)).map(nm).sort(natural));
+      let f = 20;
+      const fits = s => lists.every(l => { ctx.font = `600 ${s}px Poppins, Arial`; return l.reduce((a, n) => a + wrapText(ctx, n, colW - 20).length, 0) * s * 1.3 <= colH - 10; });
+      while (f > 7 && !fits(f)) f -= 0.5;
+      IDX.D.forEach((dd, d) => {
+        const x = pad + d * colW; box(x, top, colW, hh, bw ? '#fff' : NAVY);
+        ctx.textAlign = 'center'; ctx.fillStyle = bw ? INK : '#fff'; ctx.font = '800 18px Poppins, Arial';
+        ctx.fillText(`${dayShort(dd.label)} · ${lists[d].length} FREE`, x + colW / 2, top + 30);
+        box(x, top + hh, colW, colH, '#fff');
+        ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.font = `600 ${f}px Poppins, Arial`; let yy = top + hh + 6;
+        if (!lists[d].length) { ctx.fillStyle = '#B5463A'; ctx.fillText('Nobody', x + 10, yy + f * 1.3); }
+        lists[d].forEach(n => wrapText(ctx, n, colW - 20).forEach((ln, i) => { yy += f * 1.3; ctx.fillText((i ? '   ' : '• ') + ln, x + 10, yy - f * 0.25); }));
+      });
+      ctx.fillStyle = INK; ctx.font = 'italic 600 13px Poppins, Arial'; ctx.textAlign = 'left';
+      ctx.fillText('A free afternoon = no class at all from after lunch to the end of the day.', pad, top + hh + colH + 18);
+    }
+    const fy = H - 46 + 8;
+    ctx.fillStyle = NAVY; ctx.fillRect(pad, fy, W - pad * 2, 30);
+    ctx.fillStyle = '#fff'; ctx.font = '800 14px Poppins, Arial'; ctx.textAlign = 'center';
+    ctx.fillText(`${LOCKED_BRAND} ${LOCKED_CONTACT}  ·  ${WATERMARK}`, W / 2, fy + 20);
+    ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
+    ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
+    return cv;
+  }
+  function openAllSheet(only) {
+    if (only) store.set('allSel', only);
     const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), col = store.get('saveCol', 'colour'), out = store.get('allOut', 'pdf');
-    const n = { teachers: B.teachers.length, classes: B.classes.length, rooms: (B.rooms || []).length, master: IDX.D.length };
-    const lab = { teachers: 'Teachers', classes: 'Classes', rooms: 'Labs & Fields', master: 'Master (one page per day)' };
+    const n = { teachers: B.teachers.length, classes: B.classes.length, rooms: (B.rooms || []).length, master: IDX.D.length, free: hasPM() ? 2 : 1 };
+    const lab = { teachers: 'Teachers', classes: 'Classes', rooms: 'Labs & Fields', master: 'Master (one page per day)', free: hasPM() ? 'Free teachers: every lesson + free afternoons' : 'Free teachers at every lesson' };
     const total = Object.keys(n).reduce((a, k) => a + (sel[k] ? n[k] : 0), 0);
     openSheet(`<div class="grab"></div><h3>🖨 Print / save ALL timetables</h3>
       <p class="muted small">${esc(state.data?.school?.name || '')} · ${esc(state.data?.ttName || '')}</p>
@@ -2498,6 +3030,7 @@ const own = isOwner();
     if (sel.classes) B.classes.forEach(c => T.push({ id: c.id }));
     if (sel.rooms) (B.rooms || []).forEach(r => T.push({ id: r.id }));
     if (sel.master) IDX.D.forEach((_, d) => T.push({ master: true, d, grade: 'all' }));
+    if (sel.free) { T.push({ free: 'lessons' }); if (hasPM()) T.push({ free: 'pm' }); }
     if (!T.length) return;
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
     const logo = await loadLogo(), pages = [], urls = [];
@@ -2505,7 +3038,7 @@ const own = isOwner();
     document.body.appendChild(box);
     try {
       for (let i = 0; i < T.length; i++) {
-        const cv = drawTimetablePage(bw, T[i], logo, 1.6);
+        const cv = T[i].free ? drawFreePage(bw, T[i].free, logo, 1.6) : drawTimetablePage(bw, T[i], logo, 1.6);
         if (out === 'print') urls.push(URL.createObjectURL(await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9))));
         else pages.push({ jpeg: await canvasJpeg(cv, 0.86), w: cv.width, h: cv.height });
         cv.width = cv.height = 1;
@@ -2513,7 +3046,7 @@ const own = isOwner();
         await new Promise(r => setTimeout(r, 0));
       }
     } finally { box.remove(); }
-    const what = Object.keys(sel).filter(k => sel[k]).length === 4 ? 'ALL TIMETABLES' : Object.keys(sel).filter(k => sel[k]).map(k => ({ teachers: 'TEACHERS', classes: 'CLASSES', rooms: 'LABS', master: 'MASTER' })[k]).join(' + ');
+    const what = ['teachers', 'classes', 'rooms', 'master'].every(k => sel[k]) && !sel.free ? 'ALL TIMETABLES' : Object.keys(sel).filter(k => sel[k]).map(k => ({ teachers: 'TEACHERS', classes: 'CLASSES', rooms: 'LABS', master: 'MASTER', free: 'FREE TEACHERS' })[k]).join(' + ');
     const name = `${state.data?.school?.name || 'School'} - ${state.data?.ttName || ''} - ${what}${bw ? ' (B&W)' : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (out === 'print') { printPictures(urls, name); return; }
     deliverFile(pdfFromPages(pages, name), name + '.pdf', name);
@@ -2541,7 +3074,8 @@ const own = isOwner();
 
   // ------------------------------------------------------------------ sheets: menu, share, poster
   function openSheet(html) {
-    closeSheet(); const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+    closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
+    const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-act="closeSheet"]')) closeSheet(); }); document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('show'));
   }
   let ownTaps = 0, ownLast = 0;
@@ -2558,9 +3092,10 @@ const own = isOwner();
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
       <button class="mrow" data-go="schools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
-      ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>` : ''}
+      ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>
+      <button class="mrow" data-act="toneSheet">${icon('bell')}<span>Reminder sound: ${esc(TONES[toneNow()])}<small>Bell, chime, school bell… · ring longer · vibrate</small></span></button>` : ''}
       <button class="mrow" data-act="allSheet">${icon('print')}<span>Print / save ALL timetables<small>One PDF or straight to the printer · colour or black & white</small></span></button>
-      <button class="mrow" data-act="theme">${icon('info')}<span>Appearance: ${({ auto: 'Auto (like my phone)', light: 'Light', dark: 'Dark' })[getTheme()]}<small>Tap to switch Light · Dark · Auto</small></span></button>
+      <button class="mrow mrow-easy" data-act="easy">${icon('info')}<span>Easy reading &amp; voice<small>Text size · easy-read font · contrast · dark mode · read aloud · ask by voice</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact Cyrus Ireri<small>WhatsApp · call · SMS — ${esc(LOCKED_CONTACT)}</small></span></button>
       <button class="mrow" data-act="about">${icon('info')}<span>About<small>${esc(BRAND_LINE)}</small></span></button>
       ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Frees your number to sign in on another phone · needs your PIN</small></span></button>
@@ -2682,6 +3217,7 @@ const own = isOwner();
       case 'next': stepItem(1); break;
       case 'save': openSaveSheet(); break;
       case 'allSheet': closeRail(); openAllSheet(); break;
+      case 'freePrint': openAllSheet({ free: true }); break;
       case 'pgbw': store.set('pgBW', !store.get('pgBW', false)); render(); break;
       case 'pgpick': pgPick(); break;
       case 'pgfull': pgFull(); break;
@@ -2708,6 +3244,7 @@ const own = isOwner();
         break;
       case 'menu': openMenu(); break;
       case 'remToggle': await remToggle(); break;
+      case 'toneSheet': openToneSheet(); break;
       case 'remCal': remCalendar(); break;
       case 'refresh': closeSheet(); await checkUpdates(); break;
       case 'appUpdate': await applyAppUpdate(); break;
@@ -2723,6 +3260,8 @@ const own = isOwner();
       case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
       case 'contact': openContact(); break;
       case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode' })[t]); break; }
+      case 'easy': closeRail(); openEasy(); break;
+      case 'askOpen': closeRail(); openAsk(); break;
       case 'getapp': openGetApp(); break;
       case 'zoomIn': setZoom(zmGet(zKind()) * 1.25); break;
       case 'zoomOut': setZoom(zmGet(zKind()) / 1.25); break;
@@ -2819,6 +3358,8 @@ const own = isOwner();
       <a href="#pages/teachers" class="pvpg">📄 As printed</a>
       <button type="button" id="pvfs"></button><button type="button" id="pvclose">✕ Close preview</button>`;
     document.body.prepend(strip);
+    const pvh = () => document.documentElement.style.setProperty('--pvh', getComputedStyle(strip).position === 'fixed' ? '0px' : strip.offsetHeight + 'px');
+    pvh(); addEventListener('resize', pvh); try { new ResizeObserver(pvh).observe(strip); } catch { }
     const fsOn = () => !!document.fullscreenElement || (innerHeight >= screen.height - 2 && innerWidth >= screen.width - 2);
     const label = () => { const b = document.getElementById('pvfs'); if (b) b.textContent = fsOn() ? '⤡ Exit full screen' : '⛶ Full screen'; };
     // Full screen on/off without the F11 key: PREPFIX (on this computer) presses it for the window, or the browser's own full screen is used
