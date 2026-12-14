@@ -26,7 +26,8 @@
   };
   const ttsOn = () => A11Y.get('tts', '0') === '1';
   function applyA11y() {
-    const h = document.documentElement, fs = A11Y.get('fs', 'n');
+    const h = document.documentElement; let fs = A11Y.get('fs', 'n');
+    if (fs === 'xl') { fs = 'l'; A11Y.set('fs', 'l'); }   // Extra large was removed: it becomes Large
     h.classList.toggle('fs-l', fs === 'l'); h.classList.toggle('fs-xl', fs === 'xl');
     h.classList.toggle('f-easy', A11Y.get('font', '0') === '1');
     h.classList.toggle('hc', A11Y.get('hc', '0') === '1');
@@ -40,8 +41,23 @@
   })();
   (function addBrandBar() {                      // frozen footer, always visible
     const add = () => { if (document.getElementById('brandbar')) return; const f = document.createElement('div'); f.id = 'brandbar';
-      f.innerHTML = `<button type="button" id="dkmenu" class="dk" data-act="rail" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2.2H3zm0 4.9h18v2.2H3zm0 4.9h18V18H3z"/></svg><em>MENU</em></button><span class="bbtxt">${LOCKED_BRAND}</span><button type="button" data-act="contact" class="bbcall" aria-label="Contact Cyrus Ireri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/></svg>${LOCKED_CONTACT}</button><button type="button" id="dkask" class="dk" data-act="askOpen" aria-label="Ask the timetable by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z"/></svg><em>ASK</em></button>`; document.body.appendChild(f); };
+      const SV = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+      f.innerHTML = `<button type="button" id="dkback" class="dk" data-act="back" aria-label="Back">${SV('M15.4 4.6 8 12l7.4 7.4-1.8 1.8L4.4 12l9.2-9.2z')}<em>BACK</em></button>` +
+        `<button type="button" id="dkhome" class="dk" data-act="home" aria-label="Home">${SV('M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z')}<em>HOME</em></button>` +
+        `<span class="bbmid"><span class="bbtxt">${LOCKED_BRAND}</span><button type="button" data-act="contact" class="bbcall" aria-label="Contact Cyrus Ireri">${SV('M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z')}${LOCKED_CONTACT}</button></span>` +
+        `<button type="button" id="dkmenu" class="dk" data-act="rail" aria-label="Open menu">${SV('M3 6h18v2.2H3zm0 4.9h18v2.2H3zm0 4.9h18V18H3z')}<em>MENU</em></button>` +
+        `<button type="button" id="dkask" class="dk" data-act="askOpen" aria-label="Ask the timetable by voice">${SV('M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z')}<em>ASK</em></button>`; document.body.appendChild(f); };
     if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
+  })();
+  (function appLike() {                          // behaves like an installed app: the page never zooms or slides sideways
+    const m = document.querySelector('meta[name="viewport"]');
+    if (m) m.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    document.documentElement.classList.add('applike');
+    document.addEventListener('gesturestart', e => e.preventDefault());          // iPhone ignores user-scalable=no
+    let lastT = 0;
+    document.addEventListener('touchend', e => {                                   // no double-tap zoom
+      const n = Date.now(); if (n - lastT < 300 && !e.target.closest('input,textarea,select')) e.preventDefault(); lastT = n;
+    }, { passive: false });
   })();
   (function addWatermarkStyle() {
     const st = document.createElement('style');
@@ -981,7 +997,11 @@ const own = isOwner();
   }
   // Navigation: every page knows how deep it is, so the dashboard is always "home"
   let pushing = false;
-  const go = h => { pushing = true; location.hash = h; };
+  let replacing = false;
+  const go = h => {
+    if (route().name === 'home') { pushing = true; location.hash = h; return; }
+    replacing = true; location.replace('#' + h);       // Back (or the phone's Back) from here goes straight Home
+  };
   const depthNow = () => (history.state && history.state.d) || 0;
   if (!history.state) history.replaceState({ d: 0 }, '');
   state.lastDepth = depthNow();
@@ -1011,7 +1031,7 @@ const own = isOwner();
   document.addEventListener('click', e => { if (document.body.classList.contains('rail-open') && !e.target.closest('#rail,#railtab,#dkmenu')) closeRail(); }, true);
   let edgeX = null;
   document.addEventListener('touchstart', e => { const t = e.touches[0]; edgeX = t.clientX < 18 ? t.clientX : null; }, { passive: true });
-  document.addEventListener('touchend', e => { if (edgeX == null) return; const dx = e.changedTouches[0].clientX - edgeX; edgeX = null; if (dx > 50 && !document.body.classList.contains('rail-open')) toggleRail(); }, { passive: true });
+  document.addEventListener('touchend', () => { edgeX = null; }, { passive: true });   // menu opens from the MENU button only
   function goHome() {
     closeSheet(); closeRail();
     const d = depthNow();
@@ -1021,6 +1041,8 @@ const own = isOwner();
     if (POSTER) return renderPoster();
     ensureRail(); ensureAsk();
     document.documentElement.classList.toggle('on-pages', route().name === 'pages');
+    document.body.classList.toggle('at-home', route().name === 'home');
+    document.body.classList.toggle('on-view', ['view', 'master'].includes(route().name));
     document.body.classList.toggle('desk', isDesk());
     document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name));
     document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name));
@@ -1057,7 +1079,7 @@ const own = isOwner();
     const bad = (B.teachers.concat(B.classes)).some(it => (it.grid || []).some(r => r.some(c => c && typeof c === 'object' && c.bad)));
     document.title = (sch.name || 'School') + ' · As printed';
     app.innerHTML = `
-      <header class="top pghead"><div class="brandrow">${CFG.preview ? '' : `<button class="iconbtn" data-act="home" aria-label="Back">${icon('back')}</button>`}
+      <header class="top pghead"><div class="brandrow">
         <div class="titles"><h1>As printed · A4</h1><p class="sub">${esc(sch.name || '')}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''} — exactly what the printer gets</p></div></div>
         <nav class="pgtabs">${kinds.map(([k, l, n]) => k === kind ? `<a class="on" href="#pages/${k}">${esc(l)}</a><button type="button" class="pgnum" data-act="pgpick" title="Choose one">☰ ${n}</button>` : `<a href="#pages/${k}">${esc(l)} <small>${n}</small></a>`).join('')}
           ${kind === 'classes' && IDX.grades.length > 1 ? `<span class="pgjump">Go to:${IDX.grades.map(g => `<button type="button" data-pgjump="${B.classes.findIndex(c => gradeOf(c.name) === g)}">${esc(g)}</button>`).join('')}</span>` : ''}
@@ -1156,7 +1178,7 @@ const own = isOwner();
       </main>`;
   }
   function topBar(title, sub = '', right = '', html = '') {
-    return `<header class="vtop"><button class="navbtn nb-back" data-act="back" aria-label="Back">${icon('back')}<span>Back</span></button><button class="navbtn nb-home" data-act="home" aria-label="Dashboard (home)">${icon('home')}<span>Home</span></button>
+    return `<header class="vtop">
       <div class="vtitles"><h2${html ? ' class="big"' : ''}>${html || esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right || '<span class="icon-btn ghost"></span>'}</header>`;
   }
   function renderStatus() {
@@ -1403,20 +1425,34 @@ const own = isOwner();
     const name = sch.name || B.school || 'School';
     const me = meTeacher();
     document.title = name + ' · Timetables';
-    const tiles = [
-      ['me', 'star', 'My timetable', me ? teacherLabel(me) : 'Tap to choose', me ? `view/${me.id}` : ''],
-      ['teachers', 'teacher', 'Teachers', `${B.teachers.length} timetables`, 'list/teachers'],
-      ['classes', 'classes', 'Classes', `${B.classes.length} timetables`, 'list/classes'],
-      ['master', 'grid', 'Master', 'Day by day', 'master'],
-      ['rooms', 'lab', 'Labs & Fields', `${B.rooms.length} timetables`, 'list/rooms'],
-      ['free', 'free', 'Free teachers', 'Now & free afternoon', 'free'],
-      ['cover', 'cover', 'Find cover', 'Who can stand in', 'cover'],
-      ['where', 'pin', 'Where is…?', 'Find a teacher', 'where'],
-      ['meet', 'classes', 'Meeting finder', 'When are teachers all free', 'meet'],
-      ['analysis', 'chart', 'Staff analysis', 'Subjects, classes & load', 'analysis'],
-      ['printall', 'print', 'Print all timetables', 'Colour or black & white', ''],
-      ['schools', 'grid', 'Schools using FET', fetCount(), 'schools'],
+    const groups = [
+      ['Timetables', [
+        ['me', 'star', 'My timetable', me ? teacherLabel(me) : 'Tap to choose', me ? `view/${me.id}` : ''],
+        ['teachers', 'teacher', 'Teachers', `${B.teachers.length}`, 'list/teachers'],
+        ['classes', 'classes', 'Classes', `${B.classes.length}`, 'list/classes'],
+        ['master', 'grid', 'Master', 'Day by day', 'master'],
+        ['rooms', 'lab', 'Labs & Fields', `${B.rooms.length}`, 'list/rooms'],
+        ['printall', 'print', 'Print all', 'Colour or B&W', '@allSheet'],
+      ]],
+      ['Find', [
+        ['free', 'free', 'Free teachers', 'Now & afternoon', 'free'],
+        ['cover', 'cover', 'Find cover', 'Who can stand in', 'cover'],
+        ['where', 'pin', 'Where is…?', 'Find a teacher', 'where'],
+        ['meet', 'classes', 'Meeting', 'All free together', 'meet'],
+        ['analysis', 'chart', 'Staff analysis', 'Load & subjects', 'analysis'],
+        ['ask', 'search', 'Ask', 'By voice', '@askOpen'],
+      ]],
+      ['More', [
+        ['easy', 'info', 'Easy reading', 'Size & colours', '@easy'],
+        ['pages', 'print', 'As printed', 'A4 pages', 'pages/teachers'],
+        ['schools', 'grid', 'Schools', fetCount(), 'schools'],
+      ]],
     ];
+    const lastTile = store.get('lastTile', '');
+    const recent = (store.get('recent', []) || []).map(x => IDX.byId[x]).filter(Boolean).slice(0, 6);
+    const recentHTML = recent.length ? `<h3 class="hsec">Opened lately</h3><div class="recent">${recent.map((x, i) => `<button class="rchip${i === 0 ? ' lastt' : ''}" data-go="view/${esc(x.id)}">${x.kind === 'teachers' ? `<i>${esc(x.code)}</i>` : ''}<b>${esc(x.kind === 'teachers' ? teacherLabel(x) : x.name)}</b><small>${({ teachers: 'Teacher', classes: 'Class', rooms: 'Lab / Field' })[x.kind] || ''}</small></button>`).join('')}</div>` : '';
+    const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
+    const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     app.innerHTML = `
       <header class="top"><div class="brandrow">
         <div class="logo" aria-hidden="true"></div>
@@ -1424,14 +1460,15 @@ const own = isOwner();
         <button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div>
       </header>
       <main class="home">
+        <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
         ${ttSwitcher()}
-        ${instBlock()}
+        ${instBlock('slimh')}
         <div id="banners"></div>
         ${nowCard()}
-        <nav class="tiles">${tiles.map(([k, ic, t, s, href]) => `
-          <button class="tile t-${k}" ${k === 'printall' ? 'data-act="allSheet"' : href ? `data-go="${href}"` : 'data-act="pickMe"'}>
-            <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(s)}</small></button>`).join('')}
-        </nav>
+        ${recentHTML}
+        ${groups.map(([g, list]) => `<h3 class="hsec">${esc(g)}</h3><nav class="tiles apps">${list.map(([k, ic, t, sub, href]) => `
+          <button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>
+            <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}</nav>`).join('')}
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
     renderStatus(); renderBanners();
@@ -1575,6 +1612,7 @@ const own = isOwner();
         ${kind === 'classes' ? gradeChips() : ''}
         <ul class="list" id="list"></ul>
       </main>`;
+    const last = store.get('last:' + kind, '');
     const draw = () => {
       const me = String(store.get('me'));
       let rows = listItems(kind);
@@ -1583,13 +1621,14 @@ const own = isOwner();
         if (mine) rows = [mine, ...rows.filter(x => x !== mine)];
       }
       $('#list').innerHTML = rows.length ? rows.map(x => `
-        <li${kind === 'teachers' && String(x.code) === me ? ' class="mine"' : ''}><button class="row" data-go="view/${esc(x.id)}">
+        <li class="${kind === 'teachers' && String(x.code) === me ? 'mine' : ''}${x.id === last ? ' lastseen' : ''}"><button class="row" data-go="view/${esc(x.id)}">
           <span class="av av-${kind}">${kind === 'teachers' ? esc(String(x.code).slice(0, 4)) : kind === 'rooms' ? icon('lab') : esc(String(x.name).replace(/\s+/g, '').slice(0, 4))}</span>
           <span class="nm">${esc(kind === 'teachers' ? teacherLabel(x) : x.name)}${kind === 'teachers' ? `<small>${x.name ? 'No. ' + esc(x.code) + ' · ' : ''}${plural(x.load || 0, 'lesson')} a week</small>` : ''}</span>
-          ${kind === 'teachers' && String(x.code) === me ? '<span class="me-tag">★ Me</span>' : ''}
+          ${x.id === last ? '<span class="last-tag">Opened last</span>' : ''}${kind === 'teachers' && String(x.code) === me ? '<span class="me-tag">★ Me</span>' : ''}
           ${icon('chev', 'chev')}</button></li>`).join('') : `<li class="empty">Nothing matches.</li>`;
     };
     draw();
+    const ls = $('#list li.lastseen'); if (ls) requestAnimationFrame(() => { try { ls.scrollIntoView({ block: 'center' }); } catch { } });
     $('#q').addEventListener('input', e => { state.query[kind] = e.target.value; draw(); });
     $$('#chips .chip').forEach(b => b.addEventListener('click', () => { state.grade = b.dataset.grade; $$('#chips .chip').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
   }
@@ -1636,9 +1675,10 @@ const own = isOwner();
     if (state.day == null) state.day = Math.max(0, todayIndex());
     const layout = effectiveLayout();
     document.title = title + ' · Timetable';
+    store.set('last:' + kind, id);                                      // the list outlines it next time
+    store.set('recent', [id, ...(store.get('recent', []) || []).filter(x => x !== id && IDX.byId[x])].slice(0, 6));
     app.innerHTML = `
-      ${topBar(title, sub, kind === 'teachers' ? `<button class="icon-btn star ${isMe ? 'on' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : '', titleHTML)}
-      <div class="vbar">
+      <div class="vbar vtopbar">
         <button class="icon-btn fv-only fv-nav" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
         <span class="fv-only fv-title">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1}/${sib.length}</small></span>
         <button class="icon-btn fv-only fv-nav" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
@@ -1646,7 +1686,13 @@ const own = isOwner();
         <button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button>
         ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${zoomCtl('ztool')}
       </div>
-      <main class="tt" id="tt">${instBlock('small', ownerLine(kind, item))}${layout === 'day' ? dayView(item) : weekGrid(item)}${notesHTML(item)}</main>
+      <main class="tt" id="tt">
+        <div class="vname">
+          <button class="vnv" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
+          <div class="vnm"><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}</p></div>
+          <button class="vnv" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
+          ${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
+        </div>${instBlock('small slimv', ownerLine(kind, item))}${layout === 'day' ? dayView(item) : weekGrid(item)}${notesHTML(item)}</main>
       <div class="vtools">
         <button class="icon-btn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
         <span class="vcur">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1} of ${sib.length}</small></span>
@@ -1693,7 +1739,7 @@ const own = isOwner();
       return `<li class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
         <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}${isDoubleStart(item, d, j) ? '<span class="dbl">double</span>' : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
-    return `${dayTabs(d)}<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · swipe for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
+    return `${dayTabs(d)}<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
   function headCells(d, n) {
     return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b><small>${esc(p.time)}</small>`}</th>`).join('');
@@ -1773,6 +1819,10 @@ const own = isOwner();
     }
     const z = Math.min(1, (wrap.clientWidth - 2) / tb.scrollWidth);
     if (z < 1) tb.style.zoom = Math.max(isLandscape() ? 0.55 : 0.62, z);
+    if (document.body.classList.contains('frame')) {         // phone: spread the days over the whole height (no empty space below)
+      const zz = parseFloat(tb.style.zoom) || 1, rows = $$('tbody tr', tb), H = wrap.clientHeight - 14, h = tb.offsetHeight * zz;
+      if (rows.length && h < H - 4) { const extra = (H - h) / zz / rows.length; rows.forEach(r => { r.style.height = (r.offsetHeight + extra) + 'px'; }); }
+    }
   }
 
   // ------------------------------------------------------------------ MASTER — day by day
@@ -1785,7 +1835,7 @@ const own = isOwner();
     app.innerHTML = `${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit' : 'Rotate'}</span></button><button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>`)}
       <div class="mbar">${dayTabs(d)}${gradeChips()}${zoomCtl()}</div>
       <main class="tt"><div class="gridwrap" id="gridwrap"><table class="wk master dc${d % 5}" id="wk"><thead><tr><th>Class</th>${headCells(d, n)}</tr></thead><tbody>${body}</tbody></table></div>
-      <p class="swipe-hint"><b>Tap a lesson</b> to see the teacher · slide the table sideways · swipe here for the next section (Labs &amp; Fields) · press Rotate for the whole day on one screen</p></main>${zoomCtl('zfloat')}`;
+      <p class="swipe-hint"><b>Tap a lesson</b> to see the teacher · slide the table sideways · press Rotate for the whole day on one screen</p></main>${zoomCtl('zfloat')}`;
     if (fillOn() || Math.abs(zmGet('Week') - 1) > 0.01) { fitGrid(); requestAnimationFrame(() => fitGrid()); }
     focusCurrent('master:' + state.grade + ':' + d + ':' + (state.full ? 'f' : 'n'), 'week');
   }
@@ -2226,7 +2276,7 @@ const own = isOwner();
     const seg = (name, cur, opts) => `<div class="seg easyseg" data-easy="${name}">${opts.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
     const sw = (name, on, title, sub) => `<button type="button" class="remrow easysw ${on ? 'on' : ''}" data-easy="${name}" role="switch" aria-checked="${on}"><span><b>${title}</b><small>${sub}</small></span><i class="sw"><em></em></i></button>`;
     openSheet(`<div class="grab"></div><h3>Easy reading &amp; voice</h3>
-      <p class="easylab">Text size</p>${seg('fs', fs, [['n', 'Normal'], ['l', 'Large'], ['xl', 'Extra large']])}
+      <p class="easylab">Text size</p>${seg('fs', fs, [['n', 'Normal'], ['l', 'Large']])}
       <p class="easylab">Colours</p>${seg('theme', th, [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Like my phone']])}
       ${sw('font', A11Y.get('font', '0') === '1', 'Easy-read font', 'Inter: clear, open letters that are easy to tell apart')}
       ${sw('hc', A11Y.get('hc', '0') === '1', 'Strong contrast', 'Darker text and thicker lines')}
@@ -2846,9 +2896,9 @@ const own = isOwner();
           let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
           // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
           const ink = fc ? fc[1] : INK, edge = fc ? (String(fc[1]).toUpperCase() === '#FFFFFF' ? '#000000' : '#FFFFFF') : null;
-          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'round'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy); };
-          ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 3.2 * S * T.k); ty += 18 * S * T.k; });
-          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 2.6 * S); ty += 15 * S; });
+          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy); };
+          ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
+          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S); ty += 15 * S; });
           if (T.t.length) {                                    // teacher numbers (or a teacher's subject) in their own box and colour
             ctx.font = `700 ${12 * S}px Poppins, Arial`;
             const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
@@ -3256,6 +3306,7 @@ const own = isOwner();
     if (sib[i]) location.replace('#view/' + encodeURIComponent(sib[i].id)); else stepSection(item.kind, dir);
   }
   document.addEventListener('click', async e => {
+    const tl = e.target.closest('.tile[data-tile]'); if (tl) store.set('lastTile', tl.dataset.tile);
     const g = e.target.closest('[data-go]'); if (g) { closeSheet(); closeRail(); if (g.dataset.go === location.hash.slice(1)) return; go(g.dataset.go); return; }
     const ttb = e.target.closest('[data-tt]'); if (ttb) { switchTT(ttb.dataset.tt); return; }
     const swb = e.target.closest('[data-swap]'); if (swb) { const [id, d, j] = swb.dataset.swap.split('|'); openSwapSheet(id, +d, +j); return; }
@@ -3281,7 +3332,7 @@ const own = isOwner();
     if (ds.covercell) { const [cd, cj] = ds.covercell.split('|'); state.day = +cd; state.coverTime = +cj; render(); return; }
     if (ds.covert) { state.coverTeacher = ds.covert; state.coverPick = false; state.coverSlot = null; render(); return; }
     switch (ds.act) {
-      case 'back': if (depthNow() > 0) history.back(); else goHome(); break;
+      case 'back': goHome(); break;
       case 'home': goHome(); break;
       case 'rail': toggleRail(); break;
       case 'rotate': toggleRotate(); break;
@@ -3375,7 +3426,7 @@ const own = isOwner();
     const lay = rn === 'master' ? 'week' : effectiveLayout();
     if (lay !== 'day' && !(lay === 'week' && !tScroll)) return;
     const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
-    if (Date.now() - tt < 700 && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) stepItem(dx < 0 ? 1 : -1);
+    void dx; void dy;                                 // swiping sideways no longer changes the timetable (use the arrows)
   }, { passive: true });
 
   const SCROLL_AT = {};                          // where each page was scrolled to: Back comes back to the same place
@@ -3387,6 +3438,7 @@ const own = isOwner();
   addEventListener('hashchange', () => {
     const r = route();
     if (pushing) { pushing = false; history.replaceState({ d: (state.lastDepth || 0) + 1 }, ''); }
+    else if (replacing) { replacing = false; history.replaceState({ d: Math.max(1, depthNow() || state.lastDepth || 1) }, ''); }
     else if (!history.state) history.replaceState({ d: r.name === 'home' ? 0 : (state.lastDepth || 0) }, '');
     state.lastDepth = depthNow(); state.navDepth = state.lastDepth;
     state.focusKey = null;

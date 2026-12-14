@@ -70,6 +70,11 @@ class App:
         self.logbox, self.prog = U.bottom_log(root)
         self.run = U.Runner(root, self.logbox, self.prog)
         self.pub = core.Publisher(log=self.run.log)
+        try:                                             # account / storage names that must never show on screen
+            U.PRIVATE_WORDS.update(w for w in (*core.LOCKED_GITHUB_OWNERS, self.pub.s.get("owner") or "", self.pub.repo or "",
+                                               *(x.get("github") or "" for x in self.pub.s.get("schools", []))) if w)
+        except Exception:
+            pass
         if True:                                 # nothing on screen names the tools behind PREPFIX (GitHub…)
             _log = self.run.log
             self.run.log = lambda m, *a, **k: _log(core.public_text(m, self.pub.is_school), *a, **k)
@@ -645,11 +650,10 @@ class App:
             self.run.ui(self.fill_schools_local)
         self.run.ui(lambda: (self.reload_schools(), self.apply_edition()))
         if self.pub.sheet_link_website():                # at every start: schools publish through the Google Sheet
-            self.run.log(f"✔ Google Sheet linked to your website ({self.pub.s.get('owner')}/{self.pub.repo}): "
-                         "school copies can publish.")
+            self.run.log("✔ Timetable service ready: school copies can publish.")
         elif not self.pub.is_school:
-            self.run.log("⚠ The Google Sheet could not be linked to your website - school copies cannot publish "
-                         "until it is: " + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
+            self.run.log("⚠ The timetable service is not ready - school copies cannot publish until it is: "
+                         + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
         try:
             n = self.pub.sheet_backup_all()                   # timetables not yet in the Google Sheet go there now
             if n:
@@ -1161,7 +1165,7 @@ class App:
         elif self.pub.is_school:
             L = self.pub.licence
             ttk.Label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
-            ttk.Label(h, text=f"Very first time only: sign in to the GitHub account “{L['github']}”, open the token page, "
+            ttk.Label(h, text="Very first time only: sign in to the school's website account, open the token page, "
                               "create the token and paste it here. PREPFIX remembers it on this computer — it is never asked for again, "
                               "even when you put a new version of PREPFIX in place.", style="CardMuted.TLabel", wraplength=900,
                       justify="left").pack(anchor="w", pady=(2, 6))
@@ -1821,7 +1825,7 @@ class App:
     def set_summary(self, text):
         self.summary.configure(state="normal")
         self.summary.delete("1.0", "end")
-        self.summary.insert("1.0", text)
+        self.summary.insert("1.0", U.hide_private(text))
         self.summary.configure(state="disabled")
 
     # ------------------------------------------------------------------ actions

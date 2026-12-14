@@ -1384,7 +1384,7 @@ body.fullv .zoomctl.ztool{display:none}
 /* ===== EVERY WORD READABLE ON ANY LESSON COLOUR =====
    Text is black or white (whichever reads best on that colour) with an outline in the other one.
    The subject sits in its own white box with dark-blue letters, so it never looks like the class. */
-[data-fc]{--ol:-1px -1px 0 var(--fo,#000),1px -1px 0 var(--fo,#000),-1px 1px 0 var(--fo,#000),1px 1px 0 var(--fo,#000),0 -1.4px 0 var(--fo,#000),0 1.4px 0 var(--fo,#000),-1.4px 0 0 var(--fo,#000),1.4px 0 0 var(--fo,#000)}
+[data-fc]{--ol:none;--ow:.7px}
 table.wk td.l[data-fc] b,table.wk td.l[data-fc] small.rm,
 .dayview li.has[data-fc] .pt b,.dayview li.has[data-fc] .pt em,.dayview li.has[data-fc] .pc strong,.dayview li.has[data-fc] .pc small.rm{color:var(--ff)!important;text-shadow:var(--ol)}
 html.theme-dark table.wk td.l[data-fc] b,html.theme-dark table.wk td.l[data-fc] small.rm,
@@ -1392,7 +1392,7 @@ html.theme-dark .dayview li.has[data-fc] .pt b,html.theme-dark .dayview li.has[d
 table.wk td.l small.sj,.dayview li.has .pc small.sj,table.wk td.l small.tn,.dayview li.has .tn{display:inline-block;background:#fff!important;color:#0B3D91!important;border:1.5px solid #0B3D91!important;border-radius:7px;padding:0 7px;margin-top:2px;font-weight:800;text-shadow:none!important;line-height:1.5}
 html.theme-dark table.wk td.l small.sj,html.theme-dark .dayview li.has .pc small.sj,html.theme-dark table.wk td.l small.tn,html.theme-dark .dayview li.has .tn{background:#fff!important;color:#0B3D91!important}
 .wsub[data-fc]{color:var(--ff)!important;text-shadow:var(--ol)}
-html.hc [data-fc]{--ol:-1.5px -1.5px 0 var(--fo,#000),1.5px -1.5px 0 var(--fo,#000),-1.5px 1.5px 0 var(--fo,#000),1.5px 1.5px 0 var(--fo,#000),0 -2px 0 var(--fo,#000),0 2px 0 var(--fo,#000),-2px 0 0 var(--fo,#000),2px 0 0 var(--fo,#000)}
+html.hc [data-fc]{--ow:1px}
 #pvclbox .pvclh{margin:10px 0 2px;font-size:13px;color:#B5463A}
 /* ===== REMINDER SOUND ===== */
 .remtone{display:block;width:100%;margin-top:6px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.3);color:#E8D48A;font-size:13px;text-align:left}
@@ -1472,3 +1472,134 @@ html.theme-dark .lstory{background:#3A3212;color:var(--ink)}
 .inststep h3{margin:0 0 6px}.inststep p{margin:0 0 12px}
 .inststep .steps{text-align:left;margin:12px 0}
 .instbig{font-size:18px;padding:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+
+/* ===================== V1 · 14 Dec 2026 — feels like a normal phone app ===================== */
+/* the page never zooms, bounces or slides sideways */
+html.applike{overflow-x:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html.applike body{overflow-x:clip;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html.applike #app{max-width:100vw;overflow-x:clip}
+html.applike button,html.applike .tile,html.applike #brandbar,html.applike .daytabs,html.applike .vbar{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* bottom bar, always there: BACK · HOME · developer · MENU · ASK */
+body.dock{--brandh:58px}
+body.dock #brandbar{grid-template-columns:auto auto minmax(0,1fr) auto auto;grid-template-rows:1fr;gap:0 5px;padding:0 6px var(--safe-b)}
+body.dock #brandbar .dk{grid-row:1;min-width:54px;height:46px;padding:0 6px;gap:2px;font-size:9.5px;letter-spacing:.08em}
+body.dock #brandbar #dkback{grid-column:1;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.55);color:#fff}
+body.dock #brandbar #dkhome{grid-column:2;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.55);color:#fff}
+body.dock #brandbar #dkmenu{grid-column:4}
+body.dock #brandbar #dkask{grid-column:5}
+body.dock.at-home #brandbar #dkhome{background:#fff;color:var(--navy);border-color:#fff}
+body.dock.at-home #brandbar #dkback{opacity:.35}
+body.dock #brandbar .dk:active{transform:scale(.94)}
+#brandbar .bbmid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0}
+body.dock #brandbar .bbmid .bbtxt{grid-column:auto;grid-row:auto;margin:0;align-self:auto;white-space:normal;text-align:center;font-size:9px;line-height:1.15;letter-spacing:.06em;max-width:100%}
+body.dock #brandbar .bbmid .bbcall{margin:0;padding:3px 8px;font-size:11px}
+#brandbar:not(:has(.bbmid)) .bbmid{display:none}
+body:not(.dock) #brandbar .bbmid{flex-direction:row;gap:10px}
+
+/* one timetable: the name and the arrows on one slim line, the tools on one row, the lessons get the screen */
+body.dock .vtools,.vbar .fv-only{display:none!important}
+.vtop.vhead,body:not(.fullv) .vtop.vhead:has(h2.big){flex-wrap:nowrap;gap:4px;padding:calc(4px + var(--safe-t)) 6px 4px;row-gap:0}
+body:not(.fullv) .vtop.vhead:has(h2.big) .vtitles,.vtop.vhead .vtitles{order:0;flex:1 1 0;min-width:0;padding:0;text-align:center}
+body:not(.fullv) .vtop.vhead .vtitles h2.big,.vtop.vhead .vtitles h2.big{justify-content:center;font-size:18px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex}
+.vtop.vhead .vtitles h2.big .tcode{flex:none}
+.vtop.vhead .vtitles p{font-size:11px;line-height:1.2;margin-top:1px}
+.vtop.vhead .vnav{flex:none;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.14);color:#fff}
+.vtop.vhead .vnav:disabled{opacity:.28}
+.vtop.vhead .vnav .ic{width:26px;height:26px}
+body.dock:not(.fullv) .vbar{flex-wrap:nowrap;gap:6px;padding:4px 8px;overflow:hidden}
+body.dock:not(.fullv) .vbar .seg button{padding:6px 12px}
+@media (max-width:640px){
+  body.dock:not(.fullv) .vbar .btn{padding:6px 9px;min-height:0}
+  body.dock:not(.fullv) .vbar .btn .lbl,body.dock:not(.fullv) .vbar .btn.rot span{display:none}
+  body.dock:not(.fullv) .vbar .zoomctl.ztool button{min-width:34px;height:32px;font-size:18px;padding:0 6px}
+  /* school name: one slim line above the lessons (the name of the teacher/class is already in the title) */
+  body:not(.fullv) .inst.slimv{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:8px;row-gap:0;padding:5px 10px!important;margin:0 0 6px;border-top-width:3px;border-radius:10px;text-align:center}
+  body:not(.fullv) .inst.slimv .inst-logo{position:static;transform:none;height:20px!important;order:0}
+  body:not(.fullv) .inst.slimv b{display:inline;font-size:12px;letter-spacing:.3px}
+  body:not(.fullv) .inst.slimv span{display:inline;font-size:10.5px;margin:0}
+  body:not(.fullv) .inst.slimv .owner{display:none}
+  body:not(.fullv) .inst.slimv .origin{margin-top:2px;font-size:10.5px}
+}
+
+/* home: a hello line, the school on one slim line, tiles grouped three across */
+.home .hello{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 2px 8px}
+.home .hello b{font-size:16px;font-weight:700;color:var(--navy)}
+.home .hello span{font-size:12px;font-weight:600;color:var(--muted)}
+.inst.slimh{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:10px;row-gap:0;padding:7px 12px!important;border-top-width:3px;text-align:center}
+.inst.slimh .inst-logo{position:static!important;transform:none!important;height:24px!important}
+.inst.slimh b{display:inline;font-size:14px}
+.inst.slimh span{display:inline;font-size:11.5px;margin:0}
+.home .hsec{margin:14px 4px 6px;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.tiles.apps{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tiles.apps .tile{align-items:center;text-align:center;justify-content:flex-start;min-height:0;padding:12px 4px 10px;border-radius:16px;gap:1px}
+.tiles.apps .tic{width:46px;height:46px;border-radius:14px;margin:0 0 5px}
+.tiles.apps .tic .ic{width:24px;height:24px}
+.tiles.apps .tile strong{font-size:13px;line-height:1.2;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tiles.apps .tile small{font-size:10.5px;line-height:1.25;white-space:nowrap}
+@media (min-width:760px){.tiles.apps{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.t-ask .tic{background:#0B4FE0;color:#fff}
+.t-easy .tic{background:#7A3E9D;color:#fff}
+.t-pages .tic{background:#0F766E;color:#fff}
+html.theme-dark .home .hello b{color:#F2F5FB}
+html.theme-dark .home .hsec{color:#A9B4C8}
+@media print{#brandbar{display:none!important}}
+@media (max-width:640px){body.dock:not(.fullv) .vbar .zoomctl.ztool button.fit{font-size:12px;min-width:38px}}
+/* short notices sit in the middle of the bottom bar: BACK, HOME, MENU and ASK stay usable */
+body.dock:not(.fullv):not(.force-land) #toast{left:126px;right:126px;height:calc(var(--brandh) - 6px);bottom:calc(var(--safe-b) + 3px);border-top:0;border-radius:12px;padding:0 8px;font-size:12px!important;line-height:1.2;text-align:center;zoom:1!important;background:var(--navy);box-shadow:0 0 0 2px var(--gold)}
+/* master: class chips and zoom on one row */
+.mbar{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
+.mbar > .daytabs{flex:1 0 100%}
+.mbar > .chips{flex:1 1 0;min-width:0;width:auto}
+.mbar > .zoomctl{margin-left:auto}
+/* Large text: the timetable tools take two short rows instead of running off the screen */
+@media (max-width:640px){html.fs-l body.dock:not(.fullv) .vbar{flex-wrap:wrap;row-gap:4px}html.fs-l body.dock:not(.fullv) .vbar .zoomctl.ztool{margin-left:auto}}
+@media (max-width:379px){body.dock:not(.fullv) .vbar{flex-wrap:wrap;row-gap:4px}body.dock:not(.fullv) .vbar .zoomctl.ztool{margin-left:auto}}
+
+/* outline: every letter on its own, a hair-thin edge in the opposite colour (no thick shadow joining the letters) */
+table.wk td.l[data-fc] b,table.wk td.l[data-fc] small.rm,.wsub[data-fc],
+.dayview li.has[data-fc] .pt b,.dayview li.has[data-fc] .pt em,.dayview li.has[data-fc] .pc strong,.dayview li.has[data-fc] .pc small.rm{
+  text-shadow:none!important;-webkit-text-stroke:var(--ow,.7px) var(--fo,#000);paint-order:stroke fill}
+
+/* ===================== V1 · 14 Dec 2026 (b) — the timetable gets the screen ===================== */
+/* tools (Day/Week, rotate, profile, save, zoom) fixed at the very top */
+.vbar.vtopbar{padding-top:calc(4px + var(--safe-t))!important;box-shadow:0 2px 8px rgba(11,27,54,.12);position:relative;z-index:15}
+body:not(.frame):not(.fullv) .vbar.vtopbar{position:sticky;top:0}
+/* then the name, with ‹ › to the next one */
+.vname{display:flex;align-items:center;gap:6px;background:var(--navy);color:#fff;border-radius:14px;padding:5px 6px;margin:0 0 6px}
+.vname .vnv{flex:none;width:38px;height:38px;border-radius:11px;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center;border:0}
+.vname .vnv:disabled{opacity:.28}
+.vname .vnv .ic{width:24px;height:24px}
+.vname .vnv.star{background:transparent;color:var(--gold)}
+.vname .vnm{flex:1 1 0;min-width:0;text-align:center}
+.vname h2{margin:0;display:flex;align-items:center;justify-content:center;gap:7px;font-size:18px;line-height:1.15;color:#fff!important;font-weight:800;letter-spacing:.02em}
+.vname h2 .vnt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.vname h2 .tcode{flex:none;min-width:28px;height:28px;padding:0 6px;border-radius:8px;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-size:15px}
+.vname p{margin:1px 0 0;font-size:11px;line-height:1.2;color:#C9D3E6}
+body.fullv .vname{padding:2px 4px;margin:0 0 3px;border-radius:9px}
+body.fullv .vname .vnv{width:30px;height:28px}
+body.fullv .vname h2{font-size:14px}body.fullv .vname p{display:none}
+body.fullv main.tt > .vname{display:flex!important}
+/* the week grid fills what is left of the screen */
+body.frame main.tt > .gridwrap{flex:1 1 auto;height:auto;min-height:260px}
+/* where you were: the timetable opened last is outlined in its list, the button used last on Home too */
+.list li.lastseen .row{outline:3px solid var(--gold);outline-offset:-3px;background:#FFF8E1}
+.last-tag{flex:none;font-size:10.5px;font-weight:800;letter-spacing:.04em;color:var(--navy);background:var(--gold);border-radius:8px;padding:3px 7px;margin-right:4px}
+.tiles.apps .tile.lastt{outline:3px solid var(--gold);outline-offset:-3px}
+.recent{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none;overscroll-behavior-x:contain}
+.recent::-webkit-scrollbar{display:none}
+.rchip{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:170px;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:8px 12px;text-align:left;box-shadow:var(--shadow);color:var(--navy)}
+.rchip i{font-style:normal;font-size:11px;font-weight:800;background:var(--gold);border-radius:6px;padding:0 6px}
+.rchip b{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:146px}
+.rchip small{font-size:10.5px;color:var(--muted);font-weight:600}
+.rchip.lastt{outline:3px solid var(--gold);outline-offset:-3px}
+html.theme-dark .rchip{background:var(--card);color:#F2F5FB;border-color:#2A3550}
+html.theme-dark .list li.lastseen .row{background:#3A3212}
+/* the school and "Created with…" on one slim line under the name, on every screen */
+body:not(.fullv) .inst.slimv{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:8px;row-gap:0;padding:5px 10px!important;margin:0 0 6px;border-top-width:3px;border-radius:10px;text-align:center}
+body:not(.fullv) .inst.slimv .inst-logo{position:static;transform:none;height:20px!important;order:0}
+body:not(.fullv) .inst.slimv b{display:inline;font-size:12px;letter-spacing:.3px}
+body:not(.fullv) .inst.slimv span{display:inline;font-size:10.5px;margin:0}
+body:not(.fullv) .inst.slimv .owner{display:none}
+body:not(.fullv) .inst.slimv .origin{margin-top:2px;font-size:10.5px}
+.vname h2 .vnt{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center}

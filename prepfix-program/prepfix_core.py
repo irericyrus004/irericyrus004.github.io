@@ -509,7 +509,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-15T01:00:00+03:00"
+PROGRAM_BUILD = "2026-12-15T02:30:00+03:00"
 
 
 def _when(s):

@@ -90,6 +90,50 @@ def header(root, title):
     return right
 
 
+# ---------------------------------------------------------------- PRIVATE DETAILS NEVER SHOWN
+# Nothing on screen may show email addresses, the website host's name, accounts or storage names: they are hidden from
+# every log line, summary and message box. Extra private words (account / storage names) are added at start.
+import re as _re
+PRIVATE_WORDS = set()
+_EMAIL = _re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_GHURL = _re.compile(r"https?://(?:www\.)?(?:api\.)?github(?:usercontent)?\.com\S*", _re.I)
+_GHIO = _re.compile(r"(?:https?://)?\b[\w-]+\.github\.io\S*", _re.I)
+
+
+def hide_private(text):
+    t = str(text)
+    t = _EMAIL.sub("(hidden)", t)
+    t = _GHURL.sub("(the website host)", t)
+    t = _GHIO.sub("your website", t)
+    for w in sorted((w for w in PRIVATE_WORDS if w and len(w) >= 4), key=len, reverse=True):
+        t = _re.sub(_re.escape(w), "(hidden)", t, flags=_re.I)
+    t = _re.sub(r"\(hidden\)\s*/\s*\(hidden\)", "(hidden)", t)
+    t = _re.sub(r"\s*\(\s*\(hidden\)\s*\)", "", t)
+    t = _re.sub(r"\bGit[Hh]ub\b", "the website host", t)
+    return t
+
+
+def _wrap_messageboxes():
+    from tkinter import messagebox as _mb, simpledialog as _sd
+    for name in ("showinfo", "showwarning", "showerror", "askyesno", "askokcancel", "askyesnocancel", "askretrycancel",
+                 "askquestion"):
+        f = getattr(_mb, name, None)
+        if f and not getattr(f, "_private", False):
+            def g(title=None, message=None, *a, _f=f, **k):
+                return _f(hide_private(title or ""), hide_private(message or ""), *a, **k)
+            g._private = True
+            setattr(_mb, name, g)
+    for name in ("askstring", "askinteger"):
+        f = getattr(_sd, name, None)
+        if f and not getattr(f, "_private", False):
+            def g(title, prompt, *a, _f=f, **k):
+                return _f(hide_private(title), hide_private(prompt), *a, **k)
+            g._private = True
+            setattr(_sd, name, g)
+
+
+_wrap_messageboxes()
+
 class Runner:
     """Runs slow work in a thread and keeps the window responsive."""
 
@@ -103,7 +147,7 @@ class Runner:
         root.after(100, self._pump)
 
     def log(self, msg):
-        self.q.put(("log", str(msg)))
+        self.q.put(("log", hide_private(msg)))
 
     def progress(self, p):
         self.q.put(("prog", p))
