@@ -2576,13 +2576,19 @@ class App:
                 return False
             if v == "FORGOT":
                 if self.pub.is_school and self.pub.has_tk_phone():
-                    k = self._pw_box("Forgot password", "Type the phone number you gave when you made the password. "
-                                     "Then you make a new password.", plain=True)
-                    if k is None:
-                        continue
-                    if self.pub.check_tk_phone(k):
-                        return self._new_tk_password("Number accepted. Make a new password.")
-                    err = "That is not the phone number saved with this password."
+                    perr = ""                             # a wrong number: try the number again (up to 5 times)
+                    for ptry in range(5):
+                        k = self._pw_box("Forgot password", "Type the phone number you gave when you made the password. "
+                                         "Then you make a new password.", plain=True, err=perr)
+                        if k is None:
+                            break                         # Cancel: back to the password
+                        if self.pub.check_tk_phone(k):
+                            return self._new_tk_password("Number accepted. Make a new password.")
+                        left = 4 - ptry
+                        perr = (f"That is not the phone number saved with this password. Check it and try again "
+                                f"({left} more tr{'ies' if left != 1 else 'y'}).") if left else ""
+                    else:
+                        err = "Too many wrong numbers. Close PREPFIX and try again later."
                     continue
                 if self.pub.is_school:                    # copies made before: no number saved yet
                     k = self._pw_box("Forgot password", "No phone number was saved with this password yet. Call Cyrus "
