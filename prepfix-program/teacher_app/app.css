@@ -1223,6 +1223,12 @@ body:has(.pages.h){overflow:hidden}
 .joinbox input{font:600 20px/1.2 Poppins,"Segoe UI",Arial,sans-serif;padding:12px 14px;border:2px solid var(--navy,#12284C);border-radius:12px;text-align:center;letter-spacing:.04em}
 .joinbox .btn{font-size:16px;padding:12px}
 .joinmsg{min-height:1.4em;font-weight:700;color:#B3261E}
+.notreg .nr-icon{width:64px;height:64px;border-radius:50%;background:#FDECEA;color:#B3261E;border:3px solid #B3261E;font:800 38px/58px Poppins,"Segoe UI",Arial,sans-serif;margin:4px auto 6px}
+.notreg h2{color:#B3261E;margin:4px 0}
+.notreg .nr-num{font:700 20px/1.3 Poppins,"Segoe UI",Arial,sans-serif;letter-spacing:.04em;margin:2px 0 8px}
+.notreg .nr-steps{text-align:left;background:#fff;border:1px solid #E3DCC8;border-radius:14px;padding:10px 14px;margin:10px auto;width:min(380px,100%)}
+.notreg .nr-steps p{margin:0 0 4px}.notreg .nr-steps ol{margin:0;padding-left:20px}.notreg .nr-steps li{margin:6px 0}
+.notreg .nr-btns{display:flex;flex-direction:column;gap:10px;width:min(340px,100%);margin:8px auto}
 
 /* As printed: the open kind's number lists every timetable - tap one to go straight to it */
 .pgtabs .pgnum{background:#fff;color:#12284C;border-color:#fff;margin-left:-6px;border-radius:0 10px 10px 0;padding:10px 12px}

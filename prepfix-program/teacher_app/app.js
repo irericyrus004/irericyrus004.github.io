@@ -587,11 +587,12 @@ const own = isOwner();
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`prepfix|${CODE}|${n}`)));
     return Array.from(h, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
   }
-  // still this number's phone? Asked when online (at most every 20 minutes). If the timetable office freed the
-  // number or took the teacher off the list, this phone forgets the school and asks again.
+  // still this number's phone? Asked when online: every time the app is opened or comes back to the screen, and every
+  // 2 minutes while it is open. If the timetable office changed the number, took the teacher off the list or freed
+  // the sign-in, this phone forgets the school straight away and asks for the number again.
   async function stillMine() {
     if (!CFG.push || CFG.preview || !lockKey()) return;
-    const k = 'ireri:chk:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 20 * 60e3) return; } catch { }
+    const k = 'ireri:chk:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 25e3) return; } catch { }
     let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
     if (!ph) return;
     try {
@@ -602,7 +603,7 @@ const own = isOwner();
         try { [LK_KEY, PH_KEY, k].forEach(x => localStorage.removeItem(x)); Object.keys(localStorage).filter(x => x.startsWith(`ireri:${CODE}:data3:`)).forEach(x => localStorage.removeItem(x)); } catch { }
         try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
         state.data = null; B = null; state.error = 'join';
-        state.joinMsg = 'You were signed out by the timetable office. Type your number and make a PIN to sign in again.';
+        state.joinMsg = 'You have been signed out: the school\'s timetable administrator changed or removed your number. Sign in with the number now on the teachers\' list, or ask the administrator.';
         render();
       }
     } catch { }
@@ -632,7 +633,29 @@ const own = isOwner();
     const k = 'ireri:ping:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 6 * 3600e3) return; localStorage.setItem(k, Date.now()); } catch { }
     fetch(CFG.push + '/hit', { method: 'POST', body: JSON.stringify({ did: DID, ev: 'open', school: CODE, name: store.get('myname', '') || '', plat: PLAT }) }).catch(() => { });
   }
+  // NOT REGISTERED: a clear page, not a small red line - who to ask, and a ready message to send them
+  function renderNotRegistered() {
+    const nm = (state.joinSchool || CODE).replace(/</g, ''), num = state.notReg || '';
+    const ask = `Hello, please register me for the ${nm} timetable app (PREPFIX).\nName: \nPhone: ${num}`;
+    app.innerHTML = `<div class="splash joinbox notreg"><div class="nr-icon" aria-hidden="true">!</div>
+      <h2>Not registered yet</h2>
+      <p class="nr-num">${esc(num)}</p>
+      <p>This number is <b>not on ${esc(nm)}'s teachers' list</b>, so the timetables cannot open on this phone yet.</p>
+      <div class="nr-steps"><p><b>What to do</b></p>
+        <ol><li>Ask your school's <b>timetable administrator</b> (the person who manages the timetables at ${esc(nm)}) to add your <b>name</b> and <b>this phone number</b> to the teachers' list.</li>
+        <li>When they tell you it is done, come back here and sign in with the same number.</li></ol></div>
+      <div class="nr-btns"><button class="btn" data-act="nrSend">Send my request</button>
+        <button class="btn ghost" data-act="nrRetry">Try another number</button></div>
+      <p class="muted small">Typed the number wrongly? Press <b>Try another number</b>.</p></div>`;
+    state.notRegAsk = ask;
+  }
+  async function nrSend() {
+    const text = state.notRegAsk || '';
+    try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(text);   // WhatsApp: choose the administrator
+  }
   function renderJoin() {
+    if (state.notReg) return renderNotRegistered();
     const nm = (state.joinSchool || CODE).replace(/</g, '');
     app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2>${esc(nm)}</h2>
       <p>This school's timetables are for its teachers. Type <b>the phone number you registered with</b> and <b>make your own 4-number PIN</b>. You stay signed in on this phone.</p>
@@ -664,8 +687,10 @@ const own = isOwner();
           toast(j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
           renderEmpty(); sync('manual'); return;
         }
-        msg.textContent = (j.error === 'no-match' || j.error === 'not-registered') ? 'This number is not registered for this school. Check it, or ask the timetable office.'
-          : j.error === 'in-use' ? 'This number is already signed in on another phone. If that is not you, tell the timetable office - they will remove that sign-in.'
+        if (j.error === 'no-match' || j.error === 'not-registered') {
+          state.notReg = $('#joinph').value.trim() || n; state.joinMsg = ''; renderJoin(); return;
+        }
+        msg.textContent = j.error === 'in-use' ? 'This number is already signed in on another phone. If that is not you, tell the timetable office - they will remove that sign-in.'
           : j.error === 'need-pin' ? 'Make a PIN of 4 numbers.'
           : j.error === 'too-many' ? 'Too many tries. Wait an hour and try again.'
           : j.error === 'not-locked' ? 'Please try again in a minute.' : 'Could not check the number. Try again.';
@@ -2633,6 +2658,8 @@ const own = isOwner();
       case 'about': openAbout(); break;
       case 'signOut': openSignOut(); break;
       case 'signOutGo': await signOutGo(); break;
+      case 'nrSend': nrSend(); break;
+      case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
       case 'contact': openContact(); break;
       case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode' })[t]); break; }
       case 'getapp': openGetApp(); break;
@@ -2705,6 +2732,8 @@ const own = isOwner();
     if (Date.now() - state.lastSync > 60000) sync('visible');
     if (state.data && route().name === 'home') render();
   });
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && state.data) stillMine(); }, 120e3);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data) stillMine(); });
   setInterval(() => { if (document.visibilityState === 'visible' && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); } }, 60000);
   setInterval(checkReminders, 15000);
   try { if (sessionStorage.getItem('prepfix:updated')) { sessionStorage.removeItem('prepfix:updated'); setTimeout(() => toast('✓ PREPFIX updated to the newest version', 3500), 2200); } } catch { }
