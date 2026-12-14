@@ -809,6 +809,7 @@ const own = isOwner();
           try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { }   // keep it: do not let the browser clear it
           if (j.t) store.set('me', j.t);
           if (j.name) store.set('myname', j.name);
+          store.set('askInstall', true);                  // the next step after signing in: install the app
           state.error = null; state.joinMsg = '';
           toast(j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
           renderEmpty(); sync('manual'); return;
@@ -864,7 +865,24 @@ const own = isOwner();
     if (!l || l.rel === 'manifest') return;
     const m = document.createElement('link'); m.rel = 'manifest'; m.href = l.getAttribute('href'); document.head.appendChild(m); l.remove();
   }
-  function setData(d) { enableInstall(); state.data = d; B = d.bundle; buildIndex(); buildColours(); if (remOn()) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI(); }
+  function setData(d) { enableInstall(); state.data = d; B = d.bundle; buildIndex(); buildColours(); if (remOn()) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
+    if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); if (!isStandalone()) setTimeout(openInstallStep, 1400); } }
+  // RIGHT AFTER SIGNING IN: install the app (before signing in there is no way to install it - the manifest is off)
+  function openInstallStep() {
+    if (isStandalone() || POSTER) return;
+    const me = platformName(), name = store.get('myname', '');
+    const steps = me === 'ios' ? ['Tap <b>Share ⬆</b> at the bottom of Safari.', 'Choose <b>Add to Home Screen</b>.', 'Tap <b>Add</b>.']
+      : state.installEvt ? ['Tap <b>Install the app</b> above, then <b>Install</b>.', 'The app appears on your home screen.']
+      : me === 'android' ? ['Tap the Chrome menu <b>⋮</b> (top right).', 'Choose <b>Install app</b> (or <b>Add to Home screen</b>).', 'Tap <b>Install</b>.']
+      : ['Click the <b>Install</b> icon at the right end of the address bar (Chrome or Edge),', 'or the browser menu → <b>Install</b>.'];
+    openSheet(`<div class="grab"></div><div class="inststep" id="instStep"><div class="instok">✔</div>
+      <h3>${name ? `Welcome, ${esc(name)}!` : 'You are signed in'}</h3>
+      <p><b>Next: install the app on this ${me === 'desktop' ? 'computer' : 'phone'}.</b> One tap opens your timetable — it works without internet and reminds you before lessons.</p>
+      ${state.installEvt ? `<button class="btn wide instbig" data-act="install">${icon('install')} Install the app</button>` : ''}
+      <ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+      <button class="btn ghost wide" data-act="closeSheet">Later</button>
+      <p class="muted small center-t">You can install it any time: menu ☰ → Get the app.</p></div>`);
+  }
   // PREVIEW: the collisions found, with their colours - shown on this computer only; publishing is still allowed
   function pvClashUI() {
     const list = (B && B.pv_clashes) || [];
@@ -3211,7 +3229,8 @@ const own = isOwner();
     app.innerHTML = `<div class="poster"><img class="plogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present."><div class="ptop"><div class="logo big"></div><div><h1>${esc(name || 'School')} Timetables</h1><p>On your phone · Always up to date · Works offline</p></div></div>
       <div class="pmain"><div class="pqr" id="pqr"></div><ol>
         <li><b>Scan</b> this QR code with your phone camera.</li>
-        <li><b>Get the app</b> — Android (Chrome): tap <b>Install</b>. iPhone (Safari): Share ⬆ → <b>Add to Home Screen</b>. Computer (Chrome/Edge): click <b>Install</b> in the address bar.</li>
+        <li><b>Sign in</b> with the phone number the school registered and make your own 4-number PIN.</li>
+        <li><b>Install the app</b> — it is offered straight after signing in (Android: <b>Install</b> · iPhone: Share ⬆ → <b>Add to Home Screen</b> · computer: <b>Install</b> in the address bar).</li>
         <li>Tap <b>My timetable</b>, find your name and tap <b>☆</b> to make it <b>My timetable</b>.</li></ol></div>
       <p class="plink">${esc(link)}</p><p class="pfoot">${esc(BRAND_LINE)}</p>
       <button class="btn noprint" onclick="window.print()">Print poster</button></div>`;
@@ -3399,7 +3418,7 @@ const own = isOwner();
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoCheckApp(); });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.installEvt = e; if (state.data && route().name === 'home') renderBanners(); });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.installEvt = e; if (state.data && route().name === 'home') renderBanners(); if (document.getElementById('instStep') && !document.querySelector('#instStep .instbig')) openInstallStep(); });
   addEventListener('appinstalled', () => { state.installEvt = null; toast('Installed ✓'); });
   if ('serviceWorker' in navigator && !CFG.preview) {
     navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(err => console.warn('SW', err));
