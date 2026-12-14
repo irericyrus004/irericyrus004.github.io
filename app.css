@@ -1433,3 +1433,36 @@ html.theme-dark .lhero,html.theme-dark .lf,html.theme-dark .lhow,html.theme-dark
 html.theme-dark .lhero h1,html.theme-dark .lf b,html.theme-dark .lhow h2,html.theme-dark .lschools h2{color:#F2F5FB}
 @media (min-width:900px){.lschools .list{display:grid;grid-template-columns:repeat(3,1fr)}.lschools .list li + li{border-top:0}}
 @media (max-width:600px){.lfeat{grid-template-columns:1fr 1fr;gap:8px}.lf{padding:10px}.lf i{font-size:22px}.lf b{font-size:14px}.lf span{font-size:12.5px}}
+/* website: tabs, pictures, steps */
+.ltabs{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:10px 2px;margin:-8px 0 12px;background:var(--cream);scrollbar-width:none}
+.ltabs::-webkit-scrollbar{display:none}
+.ltabs button{flex:none;padding:10px 14px;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--navy);font-weight:700;font-size:14px;white-space:nowrap}
+.ltabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.ltabs button small{background:var(--gold);color:var(--navy);border-radius:99px;padding:0 6px;font-size:11px;margin-left:4px}
+.lstory{margin:0 auto 12px;max-width:720px;background:#FFF7DD;border:1.5px dashed var(--gold);border-radius:12px;padding:10px 14px;font-size:14.5px;color:var(--ink)}
+.lh{color:var(--navy);font-size:clamp(20px,3.4vw,28px);margin:6px 0 14px;text-align:center}
+.lshot{margin:0;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:var(--shadow)}
+.lshot img{display:block;width:100%;height:auto;border-radius:10px;cursor:zoom-in;background:#eee}
+.lshot figcaption{font-size:13.5px;font-weight:600;color:var(--navy);text-align:center;padding:8px 4px 2px}
+.lshot.ph{max-width:340px;margin:0 auto}
+.lduo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:14px;align-items:start;margin:16px 0}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:16px}
+.lgrid.ph{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.lsteps{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:16px}
+.lsteps li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow)}
+.lsteps li:nth-child(even){grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.lsteps li:nth-child(even) > div{order:2}
+.lsteps b{display:block;font-size:20px;color:var(--navy);margin-bottom:4px}.lsteps p{margin:0;font-size:15px;line-height:1.55}
+.lsteps .lshot{box-shadow:none}
+.ltick{list-style:none;margin:0 0 18px;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:16px;display:grid;gap:6px;font-size:15px}
+.ltick li::before{content:"✔ ";color:var(--green);font-weight:800}
+.lnote{text-align:center;font-weight:600;color:var(--navy)}
+.lcontact{text-align:center;background:var(--navy);color:#fff;border-radius:20px;padding:20px 16px;margin:18px 0}
+.lcontact h2{margin:0 0 6px;color:#fff}.lcontact p{margin:0 0 12px}.lcontact .muted{color:#C9D3E6!important;margin-top:12px}
+.lcontact .btn.ghost{background:#fff;color:var(--navy)}
+.lbox{position:fixed;inset:0;z-index:100;background:rgba(5,12,25,.92);display:flex;align-items:center;justify-content:center;padding:14px}
+.lbox[hidden]{display:none}.lbox img{max-width:100%;max-height:100%;border-radius:8px;background:#fff}
+.lbox button{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:50%;background:#fff;color:var(--navy);font-size:20px;font-weight:800}
+@media (max-width:760px){.lduo{grid-template-columns:1fr}.lsteps li,.lsteps li:nth-child(even){grid-template-columns:1fr}.lsteps li:nth-child(even) > div{order:0}}
+html.theme-dark .ltabs{background:var(--cream)}html.theme-dark .ltabs button{background:var(--card);color:var(--ink)}
+html.theme-dark .lshot,html.theme-dark .lsteps li,html.theme-dark .ltick{background:var(--card)}html.theme-dark .lsteps b,html.theme-dark .lh,html.theme-dark .lshot figcaption{color:#F2F5FB}
+html.theme-dark .lstory{background:#3A3212;color:var(--ink)}
