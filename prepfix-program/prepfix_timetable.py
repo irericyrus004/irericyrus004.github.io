@@ -512,23 +512,47 @@ class App:
         ttk.Button(row2, text="🔑  Password reset code…", command=self.show_reset_code).pack(side="left", padx=6)
         ttk.Button(row2, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
 
-        cols = ("school", "registered", "paid", "status", "phones", "timetables", "last")
-        self.sch_tree = ttk.Treeview(f, columns=cols, show="headings", height=9)
-        for c, t, w in (("school", "School", 240), ("registered", "Registered", 115), ("paid", "Paid until (days left)", 170),
-                        ("status", "Status", 95), ("phones", "Phones signed in", 130), ("timetables", "Timetables", 250),
-                        ("last", "Last published", 135)):
+        # every registered school: show by month or term of registering, sort, days left
+        frow = ttk.Frame(f, style="Card.TFrame")
+        frow.pack(fill="x", pady=(0, 6))
+        ttk.Label(frow, text="Show:", style="Card.TLabel").pack(side="left")
+        self.sch_show = tk.StringVar(value="All schools")
+        self.sch_show_cb = ttk.Combobox(frow, textvariable=self.sch_show, state="readonly", width=30)
+        self.sch_show_cb.pack(side="left", padx=(4, 12))
+        self.sch_show_cb.bind("<<ComboboxSelected>>", lambda e: self.fill_schools_local())
+        ttk.Label(frow, text="Sort:", style="Card.TLabel").pack(side="left")
+        self.sch_sort = tk.StringVar(value="Newest registered first")
+        cb2 = ttk.Combobox(frow, textvariable=self.sch_sort, state="readonly", width=24,
+                           values=["Newest registered first", "Oldest registered first", "Name A–Z", "Fewest days left first"])
+        cb2.pack(side="left", padx=4)
+        cb2.bind("<<ComboboxSelected>>", lambda e: self.fill_schools_local())
+        self.sch_shown = ttk.Label(frow, text="", style="CardMuted.TLabel")
+        self.sch_shown.pack(side="left", padx=12)
+        ttk.Label(frow, text="Terms: 1 = Jan–Apr · 2 = May–Aug · 3 = Sep–Dec", style="CardMuted.TLabel").pack(side="right")
+
+        cols = ("school", "registered", "term", "paid", "left", "status", "phones", "timetables", "last")
+        tw = ttk.Frame(f, style="Card.TFrame")
+        tw.pack(fill="both", expand=True)
+        self.sch_tree = ttk.Treeview(tw, columns=cols, show="headings", height=12)
+        for c, t, w in (("school", "School", 240), ("registered", "Registered", 128), ("term", "Term", 95),
+                        ("paid", "Paid until", 110), ("left", "Days left", 80),
+                        ("status", "Status", 95), ("phones", "Phones signed in", 125), ("timetables", "Timetables", 230),
+                        ("last", "Last published", 130)):
             self.sch_tree.heading(c, text=t)
             self.sch_tree.column(c, width=w, anchor="w")
-        self.sch_tree.pack(fill="x")
+        sb = ttk.Scrollbar(tw, orient="vertical", command=self.sch_tree.yview)
+        self.sch_tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.sch_tree.pack(side="left", fill="both", expand=True)
         self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
 
         ttk.Label(f, text="Activity — everything that happened, newest first", style="H.TLabel").pack(anchor="w", pady=(10, 2))
-        self.act_tree = ttk.Treeview(f, columns=("when", "school", "tt", "what", "note"), show="headings", height=8)
+        self.act_tree = ttk.Treeview(f, columns=("when", "school", "tt", "what", "note"), show="headings", height=6)
         for c, t, w in (("when", "When", 150), ("school", "School", 250), ("tt", "Timetable", 190),
                         ("what", "What happened", 170), ("note", "Message to teachers", 200)):
             self.act_tree.heading(c, text=t)
             self.act_tree.column(c, width=w, anchor="w")
-        self.act_tree.pack(fill="both", expand=True)
+        self.act_tree.pack(fill="x")
         self.sch_loaded = False
 
     def on_tab(self):
@@ -546,10 +570,63 @@ class App:
                 else:
                     self.load_schools()
 
+    @staticmethod
+    def _reg_date(s):
+        try:
+            return datetime.strptime(str(s.get("registered") or "")[:10], "%Y-%m-%d")
+        except Exception:
+            return None
+
+    @staticmethod
+    def _term_of(d):
+        return None if d is None else (1 if d.month <= 4 else 2 if d.month <= 8 else 3)
+
+    def _school_filters(self, schools):
+        """'All schools', then every term and month that has registrations (newest first)."""
+        terms, months = set(), set()
+        for s in schools:
+            d = self._reg_date(s)
+            if d:
+                terms.add((d.year, self._term_of(d)))
+                months.add((d.year, d.month))
+        vals = ["All schools"]
+        vals += [f"Term {t} {y}  (registered)" for y, t in sorted(terms, reverse=True)]
+        vals += [f"{datetime(y, m, 1).strftime('%B %Y')}  (registered)" for y, m in sorted(months, reverse=True)]
+        return vals
+
+    def _school_shown(self, s, pick):
+        if not pick or pick == "All schools":
+            return True
+        d = self._reg_date(s)
+        if d is None:
+            return False
+        p = pick.replace("  (registered)", "")
+        if p.startswith("Term "):
+            t, y = p[5:].split()
+            return d.year == int(y) and self._term_of(d) == int(t)
+        return d.strftime("%B %Y") == p
+
     def fill_schools_local(self, activity=None):
         self.sch_tree.delete(*self.sch_tree.get_children())
         web = getattr(self, "web_meta", {}) or {}
-        for s in self.pub.schools():
+        allsch = self.pub.schools()
+        if hasattr(self, "sch_show_cb"):
+            vals = self._school_filters(allsch)
+            self.sch_show_cb.configure(values=vals)
+            if self.sch_show.get() not in vals:
+                self.sch_show.set("All schools")
+        pick = self.sch_show.get() if hasattr(self, "sch_show") else "All schools"
+        rows = [s for s in allsch if self._school_shown(s, pick)]
+        srt = self.sch_sort.get() if hasattr(self, "sch_sort") else ""
+        if srt.startswith("Name"):
+            rows.sort(key=lambda s: s.get("name", "").lower())
+        elif srt.startswith("Fewest"):
+            rows.sort(key=lambda s: (core.days_left(core.sub_until(s)) if core.days_left(core.sub_until(s)) is not None else 10 ** 6))
+        else:
+            rows.sort(key=lambda s: str(s.get("registered") or ""), reverse=not srt.startswith("Oldest"))
+        if hasattr(self, "sch_shown"):
+            self.sch_shown.configure(text=f"Showing {len(rows)} of {len(allsch)}")
+        for s in rows:
             tts = self.pub.timetables(s["code"])
             names = [t["name"] for t in tts]
             last = max((t.get("updated", "") for t in tts), default="")
@@ -559,10 +636,13 @@ class App:
                 names, last = [t.get("name", "") for t in wt], wm.get("updated", "") or last
             u = core.sub_until(s)
             dl = core.days_left(u)
-            paid = "—" if dl is None else (f"ENDED {core.nice_day(u)}" if dl < 0 else f"{core.nice_day(u)}  ({dl} days)")
+            paid = "—" if dl is None else (f"ENDED {core.nice_day(u)}" if dl < 0 else core.nice_day(u))
+            left = "—" if dl is None else ("ended" if dl < 0 else "today" if dl == 0 else f"{dl} day{'s' if dl != 1 else ''}")
+            rd = self._reg_date(s)
+            term = f"Term {self._term_of(rd)} {rd.year}" if rd else "—"
             tag = ("susp",) if s.get("suspended") or (dl is not None and dl < 0) else ("due",) if dl is not None and dl <= 30 else ()
             self.sch_tree.insert("", "end", iid=s["code"], tags=tag, values=(
-                s["name"], when(s.get("registered", "")), paid, "⏸ Suspended" if s.get("suspended") else
+                s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
                 ("⛔ Not paid" if dl is not None and dl < 0 else "✔ Active"), self._phones_text(s),
                 ", ".join(names) or "— none yet —", when(last) if last else "—"))
         n = len(self.pub.schools())
@@ -1807,10 +1887,16 @@ class App:
         def go():
             s = self.pub.register_school(name)
             self.run.ui(lambda: (self.reload_schools(select=s["name"]), self.fill_schools_local(), self.apply_edition(),
-                                 messagebox.showinfo("Registered", f"{s['name']} is registered.\n\nIts own PREPFIX copy:\n"
+                                 messagebox.showinfo("Registered", f"{s['name']} is registered.\n\n{self._sub_line(s)}\n\nIts own PREPFIX copy:\n"
                                                      f"{self.pub.copy_path(s)}" if self.pub.has_copy(s) else
-                                                     f"{s['name']} is registered.")))
+                                                     f"{s['name']} is registered.\n\n{self._sub_line(s)}")))
         self.run.run(go)
+
+    @staticmethod
+    def _sub_line(s):
+        u = core.sub_until(s)
+        dl = core.days_left(u)
+        return "" if dl is None else f"Paid until {core.nice_day(u)} — {dl} day{'s' if dl != 1 else ''} left."
 
     def open_link(self, extra):
         if self.link_var.get().startswith("http"):

@@ -899,6 +899,7 @@ const own = isOwner();
     try { const r = await fetch(DIRECTORY + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return '';
       const j = await r.json(); const me = (j.schools || []).find(x => x.code === CODE);
       if (!me) return '';
+      try { if (me.until) localStorage.setItem(`ireri:${CODE}:until`, String(me.until).slice(0, 10)); if (me.registered) localStorage.setItem(`ireri:${CODE}:regd`, String(me.registered).slice(0, 10)); } catch { }
       if (me.suspended) return 'suspended';
       if (me.until) { const t = new Date(), d = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
         if (d > String(me.until).slice(0, 10)) return "This school's PREPFIX subscription has ended. Please contact the school office or Cyrus Ireri, 0720872582.";
@@ -3293,8 +3294,19 @@ const own = isOwner();
     setTimeout(() => { const i = $('#ownpw'); if (i) i.focus(); }, 150);
   }
   function closeSheet() { $$('.sheet-bg').forEach(n => n.remove()); }
+  // the school's PREPFIX subscription: days left (from Cyrus Ireri's list of schools, remembered for offline)
+  function subInfo() {
+    let u = ''; try { u = localStorage.getItem(`ireri:${CODE}:until`) || ''; } catch { }
+    if (!u) return null;
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const left = Math.round((Date.parse(u + 'T00:00:00') - t.getTime()) / 864e5);
+    const nice = new Date(u + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    return { left, nice };
+  }
   function openMenu() {
+    const si = CFG.preview ? null : subInfo();
     openSheet(`<div class="grab"></div>
+      ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 ? 'warn' : ''}"><b>${si.left < 0 ? 'Subscription ended' : si.left === 0 ? 'Subscription ends today' : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
       <button class="mrow" data-act="refresh">${icon('refresh')}<span>Check for updates<small>New timetables and PREPFIX improvements · ${state.lastSync ? 'Last checked ' + ago(state.lastSync) : ''}</small></span></button>
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
