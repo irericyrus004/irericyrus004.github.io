@@ -734,12 +734,37 @@ class App:
         elif not self.pub.is_school:
             self.run.log("⚠ The timetable service is not ready - school copies cannot publish until it is: "
                          + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
+        self.warn_token()
         try:
             n = self.pub.sheet_backup_all()                   # timetables not yet in the Google Sheet go there now
             if n:
                 self.run.log(f"☁ {n} timetable(s) saved in your Google Sheet (backup).")
         except Exception:
             pass
+
+    def warn_token(self):
+        """The website key has a last day. From 30 days before it, say so at every start (and in the log)."""
+        exp = self.pub.check_token_expiry()
+        if not exp:
+            return
+        dl = core.token_days_left()
+        if dl is None:
+            return
+        day = core.nice_day(exp)
+        if dl < 0:
+            msg = (f"Your website key ENDED on {day}. Publishing and everything online has stopped.\n\n"
+                   "Make a new key on the website host (Settings → Developer settings → Personal access tokens → "
+                   "Fine-grained tokens) and paste it in Setup.")
+        elif dl <= 30:
+            msg = (f"Your website key stops working on {day} - {dl} day{'s' if dl != 1 else ''} from today.\n\n"
+                   "Before then, make a new key on the website host (Settings → Developer settings → Personal access "
+                   "tokens → Fine-grained tokens → PrepFix Publisher → Regenerate) and paste it in Setup. "
+                   "If it runs out, publishing stops.")
+        else:
+            self.run.log(f"🔑 Website key good until {day} ({dl} days).")
+            return
+        self.run.log("⚠ " + msg.split("\n")[0])
+        self.run.ui(lambda: messagebox.showwarning("Website key", msg))
 
     def import_folder(self):
         d = filedialog.askdirectory(title="Choose your saved folder (the one with prepfix-setup.json and 'site', "

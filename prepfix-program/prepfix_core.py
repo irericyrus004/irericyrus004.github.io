@@ -291,6 +291,14 @@ class Settings:
 # GitHub (free hosting)
 # ---------------------------------------------------------------------------
 
+TOKEN_EXPIRES = ""                    # the website key's last day (YYYY-MM-DD), read from the website host's answers
+
+
+def token_days_left():
+    """Days until the website key stops working (None = unknown / never expires)."""
+    return days_left(TOKEN_EXPIRES) if TOKEN_EXPIRES else None
+
+
 class GitHub:
     def __init__(self, token: str):
         self.token = (token or "").strip()
@@ -314,6 +322,10 @@ class GitHub:
             if (r.status_code in (500, 502, 503, 504) or limited) and attempt < 3:
                 time.sleep(4 + attempt * 6)
                 continue
+            exp = r.headers.get("GitHub-Authentication-Token-Expiration")   # e.g. "2027-10-31 00:00:00 UTC"
+            if exp:
+                global TOKEN_EXPIRES
+                TOKEN_EXPIRES = str(exp)[:10]
             if r.status_code == 401:
                 raise PublishError("GitHub did not accept the token. Create a new one (see the Setup guide) "
                                    "and paste it again.")
@@ -509,7 +521,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-15T13:30:00+03:00"
+PROGRAM_BUILD = "2026-12-15T15:20:00+03:00"
 
 
 def _when(s):
@@ -735,6 +747,16 @@ class Publisher:
     def own_account(self, sch) -> bool:
         """Owner edition: this school publishes for itself on its own GitHub account."""
         return bool(not self.is_school and sch and sch.get("site") and not self.same_site(sch["site"]))
+
+    def check_token_expiry(self):
+        """Owner copy: ask the website host once (a free call) so its answer says when the key expires."""
+        if self.is_school or not self.s.get("token"):
+            return None
+        try:
+            self.gh().req("GET", "/rate_limit")
+        except Exception:
+            return None
+        return TOKEN_EXPIRES or None
 
     def gh(self) -> GitHub:
         if not self.ready:
