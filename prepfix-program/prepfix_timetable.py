@@ -1516,7 +1516,7 @@ class App:
 
     def notes_template(self):
         sch = self.current_school()
-        name = "PREPFIX notes" + (f" - {re.sub(r'[^A-Za-z0-9 .-]+', '', sch['name'])[:40]}" if sch else "") + ".docx"
+        name = U.file_name("PREPFIX notes template", sch["name"] if sch else "", ".docx")
         f = filedialog.asksaveasfilename(title="Save the notes template (Word)", defaultextension=".docx", initialfile=name,
                                          filetypes=[("Word document", "*.docx")])
         if not f:
@@ -2630,7 +2630,7 @@ class App:
         txt.configure(state="disabled")
 
         def save():
-            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile="PREPFIX problems.txt",
+            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile=U.file_name("PREPFIX problems", (self.current_school() or {}).get("name", "")),
                                              filetypes=[("Text", "*.txt")])
             if f:
                 sch = self.current_school() or {}
@@ -3217,7 +3217,7 @@ class App:
             win.destroy()
 
         def save():
-            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile="PREPFIX fix report.txt",
+            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile=U.file_name("PREPFIX fix report", sch.get("name", "")),
                                              filetypes=[("Text", "*.txt")])
             if f:
                 Path(f).write_text(AF.report_text(res, sch.get("name", "")) + f"\n\n{core.LOCKED_BRAND} · "
@@ -3261,7 +3261,7 @@ class App:
         bb.pack(fill="x", padx=14, pady=10)
 
         def save():
-            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile="PREPFIX check report.txt",
+            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile=U.file_name("PREPFIX check report", (self.current_school() or {}).get("name", "")),
                                              filetypes=[("Text", "*.txt")])
             if f:
                 Path(f).write_text(text + f"\n\n{core.LOCKED_BRAND} {core.LOCKED_CONTACT}\n", encoding="utf-8")

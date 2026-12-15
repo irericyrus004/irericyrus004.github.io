@@ -100,6 +100,18 @@ _GHURL = _re.compile(r"https?://(?:www\.)?(?:api\.)?github(?:usercontent)?\.com\
 _GHIO = _re.compile(r"(?:https?://)?\b[\w-]+\.github\.io\S*", _re.I)
 
 
+def file_name(what, school="", ext=".txt"):
+    """A save name that says what it is, for which school and when, so files are never overwritten or renamed by hand:
+    'PREPFIX problems - KIANYAGA SEN. SCHOOL - 15 Dec 2026 16.07.txt'"""
+    import datetime as _dt
+    stamp = _dt.datetime.now().strftime("%d %b %Y %H.%M")
+    parts = [what, (school or "").strip(), stamp]
+    name = " - ".join(p for p in parts if p)
+    name = _re.sub(r'[\\/:*?"<>|]+', " ", name)
+    name = _re.sub(r"\s+", " ", name).strip().rstrip(".")
+    return name[:150] + ext
+
+
 def hide_private(text):
     t = str(text)
     t = _EMAIL.sub("(hidden)", t)

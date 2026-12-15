@@ -159,7 +159,7 @@ class MyRules:
         bar.pack(fill="x", padx=14, pady=10)
 
         def save():
-            f = filedialog.asksaveasfilename(parent=w, defaultextension=".txt", initialfile="PREPFIX my rules.txt",
+            f = filedialog.asksaveasfilename(parent=w, defaultextension=".txt", initialfile=U.file_name("PREPFIX my rules", sch.get("name", "")),
                                              filetypes=[("Text", "*.txt")])
             if f:
                 Path(f).write_text(R.report_text(res, sch.get("name", "")) +

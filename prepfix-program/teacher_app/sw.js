@@ -91,6 +91,21 @@ self.addEventListener('push', event => {
   event.waitUntil((async () => {
     let plan = null;
     try { const c = await caches.open('prepfix-rem'); const r = await c.match('/__reminders'); if (r) plan = await r.json(); } catch (e) { }
+    // a NEW TIMETABLE alert? (the service keeps a short note for this phone; no note = a lesson reminder)
+    try {
+      const sub = await self.registration.pushManager.getSubscription();
+      if (plan && plan.push && sub) {
+        const r = await fetch(plan.push + '/what', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) });
+        const j = await r.json(), notes = (j && j.notes) || [];
+        if (notes.length) {
+          const names = [...new Set(notes.map(n => n.title).filter(Boolean))];
+          await self.registration.showNotification(`🆕 New timetable published${plan.school ? ' · ' + plan.school : ''}`, {
+            body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it.`, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
+            tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: plan.url || '/' } });
+          return;
+        }
+      }
+    } catch (e) { }
     const now = new Date(), wd = now.getDay(), m = now.getHours() * 60 + now.getMinutes();
     const L = plan && (plan.lessons || []).filter(x => x.wd === wd && x.start - m >= 2 && x.start - m <= 17).sort((a, b) => a.start - b.start)[0];
     const fmt = mm => { const h = Math.floor(mm / 60); return `${h > 12 ? h - 12 : h}:${String(mm % 60).padStart(2, '0')}`; };

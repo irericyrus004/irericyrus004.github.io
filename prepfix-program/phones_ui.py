@@ -340,7 +340,7 @@ class Phones:
             messagebox.showinfo("PIN sheet", "Add the teachers first.", parent=self.win)
             return
         f = filedialog.asksaveasfilename(parent=self.win, defaultextension=".docx",
-                                         initialfile=f"PIN sheet - {self.sch['name']}.docx",
+                                         initialfile=U.file_name("PIN sheet", self.sch['name'], ".docx"),
                                          filetypes=[("Word document", "*.docx")])
         if not f:
             return

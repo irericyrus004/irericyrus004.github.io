@@ -840,7 +840,7 @@ class MoveScreen:
         if not self.board:
             return
         f = filedialog.asksaveasfilename(parent=self.win, title="Save the timetable (with your moves) as an Excel list",
-                                         defaultextension=".xlsx", initialfile="timetable-moved.xlsx",
+                                         defaultextension=".xlsx", initialfile=U.file_name("Timetable with moves", (self.app.current_school() or {}).get("name", ""), ".xlsx"),
                                          filetypes=[("Excel", "*.xlsx")])
         if f:
             try:

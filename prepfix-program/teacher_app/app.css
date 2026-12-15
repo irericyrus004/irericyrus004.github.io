@@ -1720,3 +1720,141 @@ body.fullv .tclasses{display:none}
 .subrow.warn{background:#FFF4E0;border-color:#C77700;color:#7A4A00}
 .subrow.bad{background:#FDECEA;border-color:#C0392B;color:#8A1F14}
 html.theme-dark .subrow{background:#12382B;color:#CFF2E0}html.theme-dark .subrow.warn{background:#3A2A0A;color:#FFE1A8}html.theme-dark .subrow.bad{background:#4A1F1B;color:#FFD3CC}
+/* CURRENT lesson ring: bolder (thick, bright running red) — and a break that is on NOW rings its whole column */
+.dayview li.now::after,table.wk td.now::after,.dayview.myday.now1 li::after{padding:6px;
+  background:conic-gradient(from var(--ring),#FF0000 0deg,#FF0000 110deg,#B00000 150deg,rgba(200,0,0,.55) 200deg,rgba(200,0,0,.55) 320deg,#FF0000 360deg);
+  filter:drop-shadow(0 0 3px rgba(255,0,0,.75))}
+table.wk td.now::after{padding:5px}
+table.wk td.b.brknow{background:#FFE9A8!important;color:var(--navy)!important}
+table.wk td.b.brknow .curtag{position:absolute;top:4px;left:50%;transform:translateX(-50%);z-index:4;white-space:nowrap;font-size:9px}
+table.wk td.now .curtag{z-index:4}
+/* BLACK & WHITE on the screen (button ◐ B&W): white cells, black writing, grey headings */
+.bwbtn.on{background:#111!important;color:#fff!important;border-color:#111!important}
+.bwbtn .bwic{width:16px;height:16px;vertical-align:-3px}
+html.bwv table.wk thead th,html.bwv table.wk tbody th,html.bwv table.wk td.b,html.bwv .dtabs,html.bwv .daytabs,html.bwv .dayview li .pt,html.bwv .mbar,html.bwv .tclasses,html.bwv .vname .tcode{filter:grayscale(1)}
+html.bwv table.wk td.l,html.bwv .dayview li.has{background:#fff!important;color:#000!important}
+html.bwv table.wk td.l small.sj,html.bwv table.wk td.l small.rm,html.bwv .dayview li small.sj{background:#fff!important;color:#000!important;border:1.5px solid #000!important}
+html.bwv table.wk td,html.bwv table.wk th{border-color:#000!important}
+html.bwv .clt,html.bwv .clktag{filter:grayscale(1)}
+html.bwv table.wk td.l small.sj,html.bwv table.wk td.l small.tn,html.bwv table.wk td.l small.rm,html.bwv .dayview li.has .pc small.sj,html.bwv .dayview li.has .tn,html.bwv table.wk td small{background:#fff!important;color:#000!important;border-color:#000!important}
+html.bwv .dayview li.has{box-shadow:inset 0 0 0 1px #000}
+.icon-btn.bwbtn .lbl{display:none}
+.icon-btn.bwbtn .bwic{width:22px;height:22px}
+/* Published timetables: the one ON SCREEN is plain to see; the others are clearly "not showing" */
+.ttlist .ttrow.on{background:var(--navy)!important;border:3px solid var(--gold)!important;box-shadow:0 0 0 3px rgba(212,160,23,.35),var(--shadow)}
+.ttlist .ttrow.on .ttdot{width:28px;height:28px;font-size:16px}
+.ttlist .ttshow{font-style:normal;font-size:12px;font-weight:900;letter-spacing:.06em;background:var(--gold);color:var(--navy)!important;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.ttlist .ttrow.off{background:#F3F1EA!important;border:1.5px dashed #9AA4B8!important;box-shadow:none;opacity:.92}
+.ttlist .ttrow.off .ttn b{color:#4A5468!important;font-weight:700}
+.ttlist .ttoff{font-style:normal;font-size:11px;font-weight:700;color:#5B6478;border:1px solid #9AA4B8;border-radius:999px;padding:3px 8px;white-space:nowrap;background:#fff}
+html.theme-dark .ttlist .ttrow.off{background:#1A2236!important}html.theme-dark .ttlist .ttrow.off .ttn b{color:#AEB8CC!important}
+html.theme-dark .ttlist .ttoff{background:#0F1626;color:#AEB8CC}
+.ttlist .ttoff{display:inline-block;margin-top:4px;font-style:normal;font-size:11px;letter-spacing:.03em}
+/* Not registered: the "contact the timetabler" box is always readable (dark writing on white) */
+.notreg .nr-steps,.notreg .nr-steps *{color:#1B2333!important}
+.notreg .nr-steps{border:2px solid #B3261E!important}
+.notreg .nr-big{font-size:17px;font-weight:600;line-height:1.35}
+.notreg .nr-tel{font-size:16px;margin:6px 0!important}.notreg .nr-tel a{text-decoration:none;color:#0B3D91!important;font-size:19px}
+.notreg .nr-btns a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.notreg .nr-foot{font-size:14px;opacity:.9}
+/* Lessons taught: a numbered list a teacher can check against their work */
+.tclasses.lsum{display:block;background:#fff;border:1.5px solid var(--navy);border-radius:12px;padding:8px 12px;font-size:14px;max-width:560px}
+.tclasses.lsum>b{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.tclasses.lsum ol{margin:0;padding-left:24px}
+.tclasses.lsum li{margin:3px 0;color:var(--ink)}
+.tclasses.lsum span{background:none;border:0;padding:0;border-radius:0}
+.tclasses.lsum .lsj{font-weight:800;color:var(--navy)}
+.tclasses.lsum .lcl{font-weight:700;color:var(--navy)}
+.tclasses.lsum li b,.tclasses.lsum .ltot b{color:var(--ink);font-weight:800;margin:0}
+.tclasses.lsum .ltot{margin:6px 0 0;padding-top:6px;border-top:1.5px solid var(--navy);font-size:15px}
+html.theme-dark .tclasses.lsum{background:var(--card);border-color:#5A6B8F}
+html.theme-dark .tclasses.lsum li,html.theme-dark .tclasses.lsum .lsj,html.theme-dark .tclasses.lsum .lcl,html.theme-dark .tclasses.lsum b{color:#F2F5FB!important;background:none}
+/* Free afternoon: one day per tab, with how many are free that afternoon */
+.daytabs.pmtabs{position:sticky;top:0;z-index:5;margin:6px 0 8px}
+.daytabs.pmtabs button{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.daytabs.pmtabs button small{font-size:10px;font-weight:700;opacity:.9}
+.pmtabs ~ .namegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.pmtabs ~ .namegrid button{min-width:0}.pmtabs ~ .namegrid button small{white-space:normal}
+/* Find cover by day & time: the DAYS on the left stay put; only the lessons and times slide */
+.cvgrid.cvh .hd.dh,.cvgrid.cvh .hd.corner{position:sticky;left:0;top:auto;z-index:4;background:var(--cream);box-shadow:4px 0 6px -4px rgba(0,0,0,.35)}
+.cvgrid.cvh .hd.dh b{background:var(--navy);color:#fff;border-radius:8px;padding:6px 8px;display:block;min-width:44px}
+html.theme-dark .cvgrid.cvh .hd.dh,html.theme-dark .cvgrid.cvh .hd.corner{background:var(--dk-bg,#0E1526)}
+/* The lesson that needs someone: black writing (thin white edge) on its colour, in light AND dark mode */
+.cvsel,html.theme-dark .cvsel{border:3px solid #000!important}
+.cvsel small,.cvsel b,.cvsel strong,.cvsel span,html.theme-dark .cvsel small,html.theme-dark .cvsel b,html.theme-dark .cvsel strong,html.theme-dark .cvsel span{color:#000!important;-webkit-text-stroke:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
+.cvsel small{font-size:12px!important}
+.cvsel span{display:inline-block;align-self:flex-start;background:#fff!important;border:1.5px solid #000;border-radius:7px;padding:0 8px;text-shadow:none!important}
+/* Find cover / swap grids with many lessons: the DAYS on the left stay put; only the lessons and times slide */
+.cvgrid.cvh .hd.dh,.cvgrid.cvh .hd.corner{position:sticky;left:0;top:auto;z-index:4;background:var(--cream);box-shadow:4px 0 6px -4px rgba(0,0,0,.35)}
+.sheet .cvgrid.cvh .hd.dh,.sheet .cvgrid.cvh .hd.corner{background:#fff}
+html.theme-dark .cvgrid.cvh .hd.dh,html.theme-dark .cvgrid.cvh .hd.corner{background:var(--dk-bg,#0E1526)}
+/* The lesson that needs someone: black writing (thin white edge) on its colour, in light AND dark mode */
+.cvsel,html.theme-dark .cvsel{border:3px solid #000!important}
+.cvsel small,.cvsel b,.cvsel strong,.cvsel span,html.theme-dark .cvsel small,html.theme-dark .cvsel b,html.theme-dark .cvsel strong,html.theme-dark .cvsel span{color:#000!important;-webkit-text-stroke:0;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff}
+.cvsel small{font-size:12px!important}
+.cvsel span{display:inline-block;align-self:flex-start;background:#fff!important;border:1.5px solid #000;border-radius:7px;padding:0 8px;text-shadow:none!important}
+/* Where is…: the search, day and time stay fixed at the top while the teachers scroll (phone and computer) */
+.wstick{position:sticky;top:var(--vtoph,60px);z-index:8;background:var(--cream);padding:6px 0 2px;margin:-6px 0 4px;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
+.wstick .sect{margin-bottom:4px}
+html.theme-dark .wstick{background:var(--dk-bg,#0E1526)}
+/* Meeting: "Almost" times — who can be there for only part of the meeting */
+.malmost{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin:0 0 10px}
+.mal{background:#FFF8E6;border:1.5px solid #E0B44A;border-left:6px solid var(--dc,#C77700);border-radius:12px;padding:8px 10px}
+.mal>b{font-size:15px;color:var(--navy)}.mal>small{display:block;font-size:12px;color:#5B4636;margin-bottom:4px}
+.mal ul{margin:0;padding-left:18px}.mal li{font-size:13px;margin:2px 0;color:#1B2333}.mal li span{font-weight:800}.mal li b{color:#B54708}
+html.theme-dark .mal{background:#2E2410;border-color:#7A5A1A}html.theme-dark .mal>b,html.theme-dark .mal li{color:#F2F5FB}html.theme-dark .mal>small{color:#E5D3BE}html.theme-dark .mal li b{color:#FFC879}
+/* Meeting "Week at a glance": tidy and readable — each box keeps its width (slide sideways for more lessons), the days stay fixed */
+.meetwk table.mx{border-collapse:separate;border-spacing:0;min-width:100%}
+.meetwk table.mx th.c{min-width:54px;white-space:nowrap;font-size:13px;padding:6px 4px}
+.meetwk table.mx th.c small{font-size:10px;white-space:nowrap}
+.meetwk table.mx td.c{min-width:54px;height:46px;padding:2px 4px;white-space:nowrap;font-size:16px}
+.meetwk table.mx td.c b{font-size:16px;font-weight:800;display:block;line-height:1}
+.meetwk table.mx td.c small{font-size:10px;display:block;line-height:1.1}
+.meetwk table.mx th.dh{position:sticky;left:0;z-index:2;min-width:48px;white-space:nowrap;font-size:13px;padding:4px 6px;writing-mode:horizontal-tb}
+.meetwk table.mx thead th:first-child{position:sticky;left:0;z-index:3;background:#fff}
+html.theme-dark .meetwk table.mx thead th:first-child{background:var(--card)}
+/* Staff analysis: subjects listed one under another (no boxes); long names continue on the next line */
+.svlist{list-style:none;margin:0 0 12px;padding:0;border-top:1.5px solid var(--line);columns:1}
+@media (min-width:760px){.svlist{columns:2;column-gap:24px}}
+.svlist li{break-inside:avoid;border-bottom:1px solid var(--line)}
+.svlist button{display:grid;grid-template-columns:1fr auto;grid-template-areas:"n go" "s go";align-items:center;gap:0 10px;width:100%;text-align:left;background:none;border:0;padding:9px 4px;color:var(--ink)}
+.svlist .svn{grid-area:n;font-weight:800;font-size:15px;color:var(--navy);white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.svlist small{grid-area:s;font-size:12px;color:var(--muted)}
+.svlist .svgo{grid-area:go;font-style:normal;font-size:12px;font-weight:700;color:#0B3D91;white-space:nowrap}
+.svpick{display:flex;align-items:center;gap:10px;margin:6px 0 10px;padding:8px 10px;border-left:5px solid var(--gold);background:#FFF8E1;border-radius:8px}
+.svpick b{display:block;font-size:16px;color:var(--navy);white-space:normal;overflow-wrap:anywhere}.svpick small{font-size:12px;color:var(--muted)}
+.asubj em{white-space:normal!important;overflow-wrap:anywhere}
+html.theme-dark .svlist .svn,html.theme-dark .svpick b{color:#F2F5FB}html.theme-dark .svlist .svgo{color:#9EC1FF}html.theme-dark .svpick{background:#2E2410}
+/* Selected choice is unmistakable in LIGHT colours too (Day/Week, Coloured/Black & white, tabs …): dark blue with white writing */
+.seg button.on,.seg.wide-seg button.on,.seg.sv button.on,.easyseg button.on{background:var(--navy)!important;color:#fff!important;box-shadow:0 2px 6px rgba(11,27,54,.35)!important;font-weight:800}
+.seg button:not(.on){color:#3B4458}
+.seg button.on::before{content:"✓ ";font-weight:900}
+html.theme-dark .seg button.on{background:var(--gold)!important;color:var(--navy)!important}
+html.theme-dark .seg button:not(.on){color:#C3CDE0}
+.voicerow{display:flex;gap:8px;align-items:center;margin:4px 0}
+.voicerow select{flex:1;min-width:0;padding:10px;border-radius:10px;border:1.5px solid var(--navy);font-size:14px;background:#fff;color:#1B2333}
+.vbar .seg button.on::before,.mbar .seg button.on::before{content:none}
+/* Lesson headings L1, L2 … and their times: a little bigger and bold; break / lunch times too */
+table.wk thead th b{font-size:19px!important;font-weight:900!important;letter-spacing:.02em}
+table.wk thead th small{font-size:15px!important;font-weight:800!important;color:#0B1B36!important}
+.bt{font-size:12px!important;font-weight:800!important;color:#0B1B36}
+.bt b{font-weight:900}
+.dayview li .pt b{font-size:17px!important;font-weight:900!important}
+.dayview li .pt em{font-size:13.5px!important;font-weight:800!important;font-style:normal;color:#0B1B36}
+.dayview li.brk span,.dayview li.brk em{font-weight:900!important;font-size:14px!important}
+html.theme-dark table.wk thead th small,html.theme-dark .bt,html.theme-dark .dayview li .pt em{color:#E7ECF5!important}
+table.wk thead th.b,table.wk td.b{min-width:46px!important;width:46px!important;max-width:none!important}
+.instfoot{margin-top:14px}
+/* The week table always gets the whole screen height; Lessons taught and the PREPFIX footer come below it (scroll down) */
+body.fillv main.tt > .gridwrap,body.fullv main.tt > .gridwrap{flex:0 0 calc(100% - 4px)!important;min-height:220px}
+body.fillv main.tt > .tclasses,body.fillv main.tt > .instfoot,body.fillv main.tt > .tnotes,body.fullv main.tt > .instfoot{flex-shrink:0}
+body.frame main.tt > .gridwrap{flex:0 0 calc(100% - 4px)!important;height:auto!important}
+/* Quote of the day (Home, under the greeting) */
+.qotd{position:relative;margin:8px 0 14px;padding:16px 18px 12px 22px;border-radius:18px;overflow:hidden;
+  background:linear-gradient(135deg,#0B1B36 0%,#1C3A6B 55%,#2A5298 100%);color:#fff;box-shadow:0 8px 22px rgba(11,27,54,.28);border-left:6px solid var(--gold)}
+.qotd::after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,rgba(212,160,23,.35),transparent 70%)}
+.qotd .qmark{position:absolute;left:10px;top:-18px;font:900 96px/1 Georgia,"Times New Roman",serif;color:rgba(212,160,23,.35)}
+.qotd figcaption{position:relative;font-size:11.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-2,#F2C94C)}
+.qotd blockquote{position:relative;margin:6px 0 8px;font:italic 600 17px/1.45 Georgia,"Times New Roman",serif;color:#fff}
+.qotd .qby{position:relative;display:block;text-align:right;font-size:11px;font-weight:700;letter-spacing:.04em;color:#C9D3E6}
+html.bwv .qotd{background:#111;border-left-color:#fff}

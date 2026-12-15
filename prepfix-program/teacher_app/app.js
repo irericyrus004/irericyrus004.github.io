@@ -289,6 +289,7 @@ const own = isOwner();
     return;
   }
   try { localStorage.setItem('ireri:last', CODE); } catch { }
+  if (store.get('bwView', false)) document.documentElement.classList.add('bwv');
 
   const state = {
     data: null, online: navigator.onLine, syncing: false, lastSync: 0, error: null, installEvt: null,
@@ -339,6 +340,9 @@ const own = isOwner();
   const classShort = n => String(n || '').replace(/^\s*(form|grade)\s*/i, '').trim() || String(n || '');
   function buildIndex() {
     const P = B.periods, D = B.days;
+    // every SUBJECT name in capitals, the same as the teachers' names (screen, print, save, voice, search)
+    for (const k of ['teachers', 'classes', 'rooms', 'master']) (B[k] || []).forEach(x => (x.grid || []).forEach(row => (row || []).forEach(c => {
+      if (c && typeof c === 'object' && typeof c.s === 'string') c.s = c.s.toUpperCase(); })));
     const lessons = P.map((p, i) => i).filter(i => !P[i].brk);
     const tByCode = {};
     B.teachers.forEach(t => { tByCode[t.code] = t; });
@@ -482,7 +486,10 @@ const own = isOwner();
   const CLC = ['#E8590C', '#7048E8', '#0B7285', '#C2255C', '#2B8A3E', '#1864AB', '#B08900', '#862E9C'];
   const clCls = c => (c && typeof c === 'object' && c.cl != null) ? ` clc clc${c.cl % 8}` : '';
   const clTag = c => (c && typeof c === 'object' && c.cl != null) ? `<span class="cltag clb${c.cl % 8}">⚠ ${esc(c.clk || 'COLLISION')}</span>` : '';
+  const bwOn = () => !!store.get('bwView', false);      // BLACK & WHITE on the screen (a choice, remembered on this device)
+  const bwBtn = (cls = 'btn small ghost') => `<button class="${cls} bwbtn${bwOn() ? ' on' : ''}" data-act="bwView" aria-pressed="${bwOn()}" aria-label="${bwOn() ? 'Show in colour' : 'Show in black and white'}"><svg class="bwic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg> <span class="lbl">${bwOn() ? 'Colour' : 'B&amp;W'}</span></button>`;
   const hlStyle = (c, kind = 'teachers', own = '') => { if (!isLesson(c)) return ''; const f = colourFor(kind, c, own);
+    if (f && bwOn()) return ` data-fc style="--hl:#000000;--fb:#FFFFFF;--ff:#000000;--fd:#000000;--fo:#FFFFFF"`;
     return f ? ` data-fc style="--hl:${subjHue(c.s || '')};--fb:${f[0]};--ff:#000000;--fd:#000000;--fo:#FFFFFF"` : ''; };
   // longest run of lessons with no class after lunch (3 or 4 in a row = a free afternoon)
   function afternoonFree(t, d) {
@@ -651,7 +658,7 @@ const own = isOwner();
     const dh = i => `<div class="hd dh"><b>${esc(IDX.D[i].label.slice(0, 6))}</b></div>`;
     const grid = !horiz
       ? `<div class="cvgrid" style="grid-template-columns:minmax(52px,auto) repeat(${ND},minmax(0,1fr))"><div></div>${IDX.D.map((_, i) => dh(i)).join('')}${LS.map((p, k) => lh(k, p) + IDX.D.map((_, i) => cell(i, p)).join('')).join('')}</div>`
-      : `<div class="cvscroll"><div class="cvgrid" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div></div>${LS.map((p, k) => lh(k, p)).join('')}${IDX.D.map((_, i) => dh(i) + LS.map(p => cell(i, p)).join('')).join('')}</div></div>`;
+      : `<div class="cvscroll"><div class="cvgrid cvh" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div class="hd corner"></div>${LS.map((p, k) => lh(k, p)).join('')}${IDX.D.map((_, i) => dh(i) + LS.map(p => cell(i, p)).join('')).join('')}</div></div>`;
     const nOk = Object.values(opt).filter(o => o.st === 'move' || o.st === 'swap').length;
     openSheet(`<div class="grab"></div><h3>⇄ Move or swap this lesson</h3>
       <div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
@@ -814,24 +821,27 @@ const own = isOwner();
   }
   // NOT REGISTERED: a clear page, not a small red line - who to ask, and a ready message to send them
   function renderNotRegistered() {
-    const nm = (state.joinSchool || CODE).replace(/</g, ''), num = state.notReg || '';
-    const ask = `Hello, please register me for the ${nm} timetable app (PREPFIX).\nName: \nPhone: ${num}`;
+    const nm = (state.joinSchool || CODE).replace(/</g, ''), num = state.notReg || '', tel = state.joinContact || '';
+    const ask = `Hello, please register my number for the ${nm} timetable app (PREPFIX).\nName: \nPhone: ${num}`;
     app.innerHTML = `<div class="splash joinbox notreg"><div class="nr-icon" aria-hidden="true">!</div>
       <h2>Not registered yet</h2>
       <p class="nr-num">${esc(num)}</p>
-      <p>This number is <b>not on ${esc(nm)}'s teachers' list</b>, so the timetables cannot open on this phone yet.</p>
-      <div class="nr-steps"><p><b>What to do</b></p>
-        <ol><li>Ask your school's <b>timetable administrator</b> (the person who manages the timetables at ${esc(nm)}) to add your <b>name</b> and <b>this phone number</b> to the teachers' list.</li>
+      <p>This number is <b>not on ${esc(nm)}'s teachers' list</b>, so the timetables cannot open on this device yet.</p>
+      <div class="nr-steps"><p class="nr-big">📞 Contact the <b>timetabler</b> to have your number registered.</p>
+        ${tel ? `<p class="nr-tel">Timetabler: <a href="tel:${esc(tel)}"><b>${esc(tel)}</b></a></p>` : ''}
+        <ol><li>Give the timetabler your <b>name</b> and <b>this phone number</b>.</li>
         <li>When they tell you it is done, come back here and sign in with the same number.</li></ol></div>
-      <div class="nr-btns"><button class="btn" data-act="nrSend">Send my request</button>
+      <div class="nr-btns">${tel ? `<a class="btn" href="tel:${esc(tel)}">📞 Call the timetabler</a>` : ''}
+        <button class="btn${tel ? ' ghost' : ''}" data-act="nrSend">💬 ${tel ? 'WhatsApp the timetabler' : 'Send my request'}</button>
         <button class="btn ghost" data-act="nrRetry">Try another number</button></div>
-      <p class="muted small">Typed the number wrongly? Press <b>Try another number</b>.</p></div>`;
+      <p class="nr-foot">Typed the number wrongly? Press <b>Try another number</b>.</p></div>`;
     state.notRegAsk = ask;
   }
   async function nrSend() {
-    const text = state.notRegAsk || '';
+    const text = state.notRegAsk || '', tel = state.joinContact || '';
+    if (tel) { const intl = tel.replace(/^\+/, '').replace(/^0/, '254'); location.href = `https://wa.me/${intl}?text=` + encodeURIComponent(text); return; }
     try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-    location.href = 'https://wa.me/?text=' + encodeURIComponent(text);   // WhatsApp: choose the administrator
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(text);   // WhatsApp: choose the timetabler
   }
   function renderJoin() {
     if (state.notReg) return renderNotRegistered();
@@ -1002,7 +1012,7 @@ const own = isOwner();
     const m = document.createElement('link'); m.rel = 'manifest'; m.href = l.getAttribute('href'); document.head.appendChild(m); l.remove();
   }
   function setData(d) { enableInstall(); state.data = d; B = d.bundle;
-    try { const nm = (d.school && d.school.name) || (d.bundle && d.bundle.school) || ''; if (nm && CODE) { localStorage.setItem(`ireri:${CODE}:sname`, nm); if (self.__splashSchool) self.__splashSchool(); } } catch { } buildIndex(); buildColours(); if (remOn()) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
+    try { const nm = (d.school && d.school.name) || (d.bundle && d.bundle.school) || ''; if (nm && CODE) { localStorage.setItem(`ireri:${CODE}:sname`, nm); if (self.__splashSchool) self.__splashSchool(); } } catch { } buildIndex(); buildColours(); if (remOn() || newsReady()) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
     if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); if (!isStandalone()) setTimeout(openInstallStep, 1400); } }
   // RIGHT AFTER SIGNING IN: install the app (before signing in there is no way to install it - the manifest is off)
   function openInstallStep() {
@@ -1069,7 +1079,7 @@ const own = isOwner();
         tt = t.id; ver = t.version; path = `t/${encodeURIComponent(t.id)}/data.json`;
         if (want !== tt) store.set('tt', tt);
       }
-      state.joinSchool = meta.name || '';
+      state.joinSchool = meta.name || ''; state.joinContact = String(meta.contact || '').replace(/[^\d+]/g, '');
       if (meta.locked && !lockKey() && !CFG.preview) throw new NeedJoin('no key');
       if (!state.data || state.data.tt !== tt || state.data.version !== ver) {
         const switching = state.data && state.data.tt !== tt;
@@ -1292,11 +1302,11 @@ const own = isOwner();
       <header class="top"><div class="brandrow"><div class="logo" aria-hidden="true"></div>
         <div class="titles"><h1>${esc(sch.name || 'School')}</h1><p class="sub">Preview · not published yet</p></div></div></header>
       <main class="home pvhome">
-        ${instBlock()}
         <nav class="tiles pvtiles">${tiles.map(([k, ic, t, sub, href]) => `
           <button class="tile t-${k}" ${k === 'printall' ? 'data-act="allSheet"' : `data-go="${href}"`}>
             <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}
         </nav>
+        <div class="instfoot">${instBlock()}</div>
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
   }
@@ -1465,36 +1475,51 @@ const own = isOwner();
     }); });
     return { me, alarms, lessons };
   }
-  async function saveReminderCache(plan) {
+  async function saveReminderCache(plan, off) {
     try { const c = await caches.open('prepfix-rem');
-      if (!plan) { await c.delete('/__reminders'); return; }
-      await c.put('/__reminders', new Response(JSON.stringify({ min: REMIND_MIN, url: location.origin + location.pathname, teacher: teacherLabel(plan.me), school: state.data?.school?.name || '', lessons: plan.lessons }), { headers: { 'Content-Type': 'application/json' } }));
+      if (off) { await c.delete('/__reminders'); return; }
+      await c.put('/__reminders', new Response(JSON.stringify({ min: REMIND_MIN, url: location.origin + location.pathname, push: PUSH, code: CODE, teacher: plan ? teacherLabel(plan.me) : '', school: state.data?.school?.name || '', lessons: plan && remOn() ? plan.lessons : [] }), { headers: { 'Content-Type': 'application/json' } }));
     } catch { }
   }
+  function newsOn() { return store.get('ttNews', true) !== false; }   // alerts for NEW TIMETABLES (on unless the teacher switched them off)
   async function pushSubscribe(force, perm) {
-    const plan = myAlarmPlan(); if (!plan) return 'none';
+    const plan = myAlarmPlan(), rem = !!(plan && remOn()), news = newsOn();
+    if (!rem && !news) return 'none';
     await saveReminderCache(plan);
     if (!pushPossible()) return 'unsupported';
     if (isIOS() && !isStandalone()) return 'ios-install';
     if ((perm || Notification.permission) !== 'granted') return 'blocked';
-    const sig = `${state.data.tt}|${state.data.version}|${plan.me.code}|${plan.alarms.join(',')}`;
+    const sig = `${state.data.tt}|${state.data.version}|${plan ? plan.me.code : ''}|${rem ? plan.alarms.join(',') : ''}|${news ? 'N' : ''}`;
     if (!force && store.get('pushSig') === sig) return 'ok';
     try {
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
       if (!sub) { const k = await (await fetch(PUSH + '/vapid')).json(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k.key) }); }
-      const r = await fetch(PUSH + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: plan.alarms, school: CODE, teacher: plan.me.code }) });
+      const r = await fetch(PUSH + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: rem ? plan.alarms : [], school: CODE, teacher: plan ? plan.me.code : '', news }) });
       if (!r.ok) throw new Error('service');
       store.set('pushSig', sig); return 'ok';
     } catch { return 'error'; }
   }
   async function pushUnsubscribe() {
-    store.del('pushSig'); await saveReminderCache(null);
+    store.del('pushSig'); await saveReminderCache(null, true);
     try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
       if (sub) { fetch(PUSH + '/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => { }); await sub.unsubscribe(); } } catch { }
   }
+  async function newsToggle() {
+    if (newsOn() && store.get('ttNewsAsked', false) && pushPossible() && Notification.permission === 'granted') {
+      store.set('ttNews', false); if (remOn()) pushSubscribe(true); else pushUnsubscribe(); toast('New timetable alerts OFF'); render(); return; }
+    store.set('ttNews', true); store.set('ttNewsAsked', true);
+    let perm = 'default';
+    try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch { }
+    const ps = !pushPossible() ? 'unsupported' : perm === 'granted' ? await pushSubscribe(true, perm) : 'blocked';
+    render();
+    toast({ ok: '🔔 You will be told when a new timetable is published', 'ios-install': 'On iPhone: add this app to your Home Screen first, open it from there, then turn alerts on.',
+      blocked: 'Notifications are blocked: allow them for this app in your phone settings, then try again.', unsupported: 'This browser cannot show alerts. Use Chrome or the installed app.',
+      error: 'Could not reach the alert service now (check internet). It will try again next time.' }[ps] || '', 5000);
+  }
+  function newsReady() { return pushPossible() && 'Notification' in window && Notification.permission === 'granted' && newsOn() && store.get('ttNewsAsked', false); }
   async function remToggle() {
-    if (remOn()) { store.set('remind', false); pushUnsubscribe(); toast('Lesson reminder OFF'); render(); return; }
+    if (remOn()) { store.set('remind', false); if (newsOn()) pushSubscribe(true); else pushUnsubscribe(); toast('Lesson reminder OFF'); render(); return; }
     store.set('remind', true);
     let perm = 'default';
     try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch { }
@@ -1534,7 +1559,7 @@ const own = isOwner();
     });
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PREPFIX//Timetables//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:PREPFIX · ${escI(teacherLabel(me))}`, ...ev, 'END:VCALENDAR'].join('\r\n');
     const blob = new Blob([ics], { type: 'text/calendar' }), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `PREPFIX reminders - ${teacherLabel(me).replace(/[\\/:*?"<>|]+/g, ' ').replace(/[.\s]+$/, '')}.ics`;
+    a.href = URL.createObjectURL(blob); a.download = `PREPFIX reminders - ${teacherLabel(me).replace(/[\\/:*?"<>|]+/g, ' ').replace(/[.\s]+$/, '')} - ${stampNow()}.ics`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast(`Calendar file saved — open it to add ${ev.length} weekly lessons with a ${REMIND_MIN}-minute alarm`, 5000);
   }
@@ -1542,6 +1567,64 @@ const own = isOwner();
     try { const j = JSON.parse(localStorage.getItem('ireri:schools') || 'null'); const n = j && j.schools ? j.schools.length : 0; if (n) return `${n} school${n === 1 ? '' : 's'}`; } catch { }
     fetchSchools().then(j => { const el = document.querySelector('.t-schools small'); if (el && j && j.schools) el.textContent = `${j.schools.length} school${j.schools.length === 1 ? '' : 's'}`; });
     return 'See all schools';
+  }
+  // QUOTE OF THE DAY: a new word of encouragement for teachers every day (same for everyone on that day; works offline)
+  const QUOTES = [
+    'Every lesson you teach today plants a seed someone will harvest for a lifetime.',
+    'You do not need a perfect day to make a difference. Show up, teach, and the difference follows.',
+    'A learner who leaves your class a little braver is a lesson well taught.',
+    'Small steps in class add up to big journeys in life.',
+    'Your patience today is the confidence your learners will carry tomorrow.',
+    'Teach with heart; the timetable only tells you where, you decide how well.',
+    'The best lessons are not only in the notes; they are in how you make learners feel.',
+    'One kind word from a teacher can outlast a whole term of marks.',
+    'Prepared teachers make calm classrooms. Prepare, perfect, present.',
+    'Some days you teach a subject; every day you teach a person.',
+    'Progress, not perfection: celebrate every learner who improved today.',
+    'Your voice in the classroom may be the encouragement a learner did not get at home.',
+    'Great teaching is quiet work with loud results.',
+    'When the day feels long, remember the learner who finally understood.',
+    'Curiosity is contagious. Bring yours to every lesson.',
+    'Rest is part of the work. A refreshed teacher teaches better.',
+    'Be the teacher you would have wanted to sit in front of.',
+    'Plan the lesson, but teach the learners in front of you.',
+    'Every question a learner asks is a door you get to open.',
+    'Consistency beats intensity: the same care, every lesson, every day.',
+    'You are building more than results; you are building futures.',
+    'Mistakes are where learning lives. Make your classroom a safe place to make them.',
+    'A smile at the door sets the tone for the whole lesson.',
+    'What you do on an ordinary Tuesday shapes an extraordinary future.',
+    'Teamwork among teachers makes the whole school stronger. Lend a hand today.',
+    'The chalk dust settles, but the lessons stay.',
+    'Encourage effort, and achievement will follow.',
+    'Listen as much as you speak; learners teach us too.',
+    'Today is a fresh page. Write a good lesson on it.',
+    'Your dedication is noticed, even on days no one says it.',
+    'Clear goals, kind words, firm steps: that is how a class moves forward.',
+    'Believe in every learner, especially the one who has stopped believing in themselves.',
+    'A well-kept timetable is respect for everyone\'s time. Thank you for keeping yours.',
+    'Teach today as if one of your learners will change the world, because one might.',
+    'Strong foundations are built one lesson at a time.',
+    'Energy is borrowed by the class from the teacher. Bring a little extra today.',
+    'The difference between trying and triumph is a little more effort.',
+    'Feedback is a gift. Give it kindly and receive it gladly.',
+    'A calm teacher is a learner\'s safe place.',
+    'Hard work in the classroom is never wasted; it simply waits to bloom.',
+    'Make it simple, make it clear, make it stick.',
+    'You may not see the fruit today, but you are planting the orchard.',
+    'Every learner has a gift. Your job is to help them find it.',
+    'Arrive prepared, leave proud.',
+    'A good teacher explains; a great teacher inspires.',
+    'Start strong, finish strong, and be kind in between.',
+    'The future sits in your classroom every day.',
+    'Turn "I can\'t" into "I can\'t yet" for at least one learner today.',
+    'Your example teaches louder than your words.',
+    'Thank you for showing up. Schools run on people like you.',
+  ];
+  function quoteCard() {
+    const d = new Date(), day = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);
+    const q = QUOTES[(day + d.getFullYear()) % QUOTES.length];
+    return `<figure class="qotd" aria-label="Quote of the day"><span class="qmark" aria-hidden="true">“</span><figcaption>✦ Quote of the day</figcaption><blockquote>${esc(q)}</blockquote><span class="qby">PREPFIX · Prepare. Perfect. Present.</span></figure>`;
   }
   function renderHome() {
     const sch = state.data.school || {};
@@ -1573,7 +1656,7 @@ const own = isOwner();
     ];
     const lastTile = store.get('lastTile', '');
     const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
-    const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     app.innerHTML = `
       <header class="top"><div class="brandrow">
         <div class="logo" aria-hidden="true"></div>
@@ -1582,13 +1665,14 @@ const own = isOwner();
       </header>
       <main class="home">
         <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
+        ${quoteCard()}
         ${ttSwitcher()}
-        ${instBlock('slimh')}
         <div id="banners"></div>
         ${nowCard()}
         ${groups.map(([g, list]) => `<h3 class="hsec">${esc(g)}</h3><nav class="tiles apps">${list.map(([k, ic, t, sub, href]) => `
           <button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>
             <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}</nav>`).join('')}
+        <div class="instfoot">${instBlock('slimh')}</div>
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
     renderStatus(); renderBanners();
@@ -1608,11 +1692,13 @@ const own = isOwner();
     const og = B && B.origin && B.origin.text ? `<p class="origin o-${esc(B.origin.path || 'A')}">${esc(B.origin.text)}</p>` : '';
     return `<div class="inst ${extra}${owner ? ' has-owner' : ''}"><img class="inst-logo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit"><b>${esc(L[0])}</b>${L.slice(1).map(x => `<span>${esc(x)}</span>`).join('')}${owner ? `<div class="owner"><i>${esc(owner.tag)}</i><strong>${esc(owner.name)}</strong></div>` : ''}${og}</div>`;
   }
+  // ALL published timetables stay listed on Home (Got it only clears the NEW mark). The one on the screen is unmistakable.
   function ttSwitcher() {
-    const list = state.tts || [];
-    if (list.length < 2) return state.data && state.data.ttName ? `<p class="ttone">${esc(state.data.ttName)}</p>` : '';
-    return `<div class="ttlist" role="list" aria-label="Choose timetable"><h3 class="ttl-h">Timetables published · tap one to open</h3>${list.map(t => { const on = t.id === state.data.tt;
-      return `<button class="ttrow ${on ? 'on' : ''}" data-tt="${esc(t.id)}" role="listitem"><span class="ttdot">${on ? '✓' : ''}</span><span class="ttn"><b>${esc(t.name)}</b><small>${t.updated ? 'Updated ' + esc(fmtDate(t.updated)) : ''}</small></span>${isNewTT(t) ? '<em class="ttnew">NEW</em>' : ''}${on ? '<em class="ttshow">Showing</em>' : icon('chev', 'chev')}</button>`; }).join('')}</div>`;
+    const list = (state.tts && state.tts.length) ? state.tts : (state.data && state.data.tt ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable', updated: B && B.published, version: state.data.version }] : []);
+    if (!list.length) return '';
+    const one = list.length === 1;
+    return `<div class="ttlist" role="list" aria-label="Timetables published"><h3 class="ttl-h">Timetables published (${list.length})${one ? '' : ' · tap one to open it'}</h3>${list.map(t => { const on = t.id === state.data.tt;
+      return `<button class="ttrow ${on ? 'on' : 'off'}" data-tt="${esc(t.id)}" role="listitem" aria-current="${on}"><span class="ttdot">${on ? '✓' : ''}</span><span class="ttn"><b>${esc(t.name || 'Timetable')}</b><small>${t.updated ? 'Updated ' + esc(fmtDate(t.updated)) : ''}</small>${on ? '' : '<i class="ttoff">NOT SHOWING · tap to open</i>'}</span>${isNewTT(t) ? '<em class="ttnew">NEW</em>' : ''}${on ? '<em class="ttshow">ON SCREEN</em>' : ''}</button>`; }).join('')}</div>`;
   }
   const seenMap = () => store.get('seenTT', {}) || {};
   const isNewTT = t => seenMap()[t.id] !== t.version;
@@ -1700,6 +1786,9 @@ const own = isOwner();
       const items = fresh.map(t => `<b>${esc(t.name || 'Timetable')}</b> · ${esc(fmtDate(t.updated))}${t.note ? ' — ' + esc(t.note) : ''}`).join('<br>');
       out.push(`<div class="banner new"><div><strong>🆕 ${fresh.length > 1 ? 'New timetables published' : 'New timetable published'}</strong><span>${items}</span></div><button class="txt-btn" data-act="seen">Got it</button></div>`);
     }
+    if (pushPossible() && !newsReady() && 'Notification' in window && Notification.permission !== 'denied' && !(isIOS() && !isStandalone())
+      && Date.now() - +(store.get('ttNewsLater', 0) || 0) > 7 * 864e5)
+      out.push(`<div class="banner tip"><div><span><strong>🔔 Get told when a new timetable is published</strong> — an alert on this phone, even when the app is closed.</span></div><div class="banner-actions"><button class="btn small" data-act="newsToggle">Turn on</button><button class="txt-btn" data-act="newsLater">Later</button></div></div>`);
     if (!isStandalone() && !store.get('hideInstallTip')) {
       if (state.installEvt) out.push(`<div class="banner tip"><div>${icon('install')}<span><strong>Install this app</strong> for one-tap access, even offline.</span></div><div class="banner-actions"><button class="btn small" data-act="install">Install</button><button class="txt-btn" data-act="getapp">Other devices</button><button class="txt-btn" data-act="hideInstall">Later</button></div></div>`);
       else out.push(`<div class="banner tip"><div>${icon('install')}<span><strong>Get the app</strong> on your Android, iPhone or computer — one tap, works offline.</span></div><div class="banner-actions"><button class="btn small" data-act="getapp">Get the app</button><button class="txt-btn" data-act="hideInstall">Later</button></div></div>`);
@@ -1807,7 +1896,7 @@ const own = isOwner();
         <button class="icon-btn fv-only fv-nav" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
         <div class="seg"><button class="${layout === 'day' ? 'on' : ''}" data-layout="day">Day</button><button class="${layout === 'week' ? 'on' : ''}" data-layout="week">Week</button></div>
         <button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button>
-        ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${zoomCtl('ztool')}
+        ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${bwBtn()}${zoomCtl('ztool')}
       </div>
       <div class="vhead2">
         <div class="vname${isMe ? ' mine' : ''}">
@@ -1818,7 +1907,7 @@ const own = isOwner();
         </div>
         ${layout === 'day' ? dayTabs(state.vday) : ''}
       </div>
-      <main class="tt" id="tt">${layout === 'day' ? dayView(item) : weekGrid(item)}${instBlock('small slimv', ownerLine(kind, item))}${tcls.length ? `<div class="tclasses"><b>Classes taught</b>${tcls.map(C => `<span>${esc(classShort(C.name))} <i>${C.periods}</i></span>`).join('')}</div>` : ''}${notesHTML(item)}</main>
+      <main class="tt" id="tt">${layout === 'day' ? dayView(item) : weekGrid(item)}${tcls.length ? lessonSummary(item) : ''}${notesHTML(item)}<div class="instfoot">${instBlock('small slimv', ownerLine(kind, item))}</div></main>
       <div class="vtools">
         <button class="icon-btn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
         <span class="vcur">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1} of ${sib.length}</small></span>
@@ -1914,7 +2003,10 @@ const own = isOwner();
   function rowCells(item, kind, d, n, ri = 0, nrows = 1, rowH = 46) {
     let tds = '';
     for (let j = 0; j < IDX.P.length; j++) {
-      if (IDX.P[j].brk) { if (ri === 0) tds += `<td class="b bl" rowspan="${nrows}">${stackText(IDX.P[j].label, nrows, rowH)}</td>`; continue; }
+      if (IDX.P[j].brk) {
+        if (ri === 0) { const bn = n.status === 'break' && n.j === j && n.d >= 0;   // break time NOW: the whole break column is ringed
+          tds += `<td class="b bl${bn ? ' now brknow' : ''}" rowspan="${nrows}">${bn ? '<span class="curtag sm">● NOW</span>' : ''}${stackText(IDX.P[j].label, nrows, rowH)}</td>`; }
+        continue; }
       if (isCont(item, d, j)) continue;
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
@@ -1990,7 +2082,7 @@ const own = isOwner();
     const list = B.master.filter(m => state.grade === 'all' || gradeOf(m.name) === state.grade);
     const body = list.map((m, i) => `<tr class="${i > 0 && gradeOf(list[i - 1].name) !== gradeOf(m.name) ? 'gstart' : ''}"><th>${esc(m.name)}</th>${rowCells(m, 'master', d, n, i, list.length, 34)}</tr>`).join('');
     document.title = 'Master · ' + dayLabel(d);
-    app.innerHTML = `${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit' : 'Rotate'}</span></button><button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>`)}
+    app.innerHTML = `${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit' : 'Rotate'}</span></button><button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>${bwBtn('icon-btn')}`)}
       <div class="mbar">${dayTabs(d)}${gradeChips()}${zoomCtl()}</div>
       <main class="tt"><div class="gridwrap" id="gridwrap"><table class="wk master dc${d % 5}" id="wk"><thead><tr><th>Class</th>${headCells(d, n)}</tr></thead><tbody>${body}</tbody></table></div>
       <p class="swipe-hint"><b>Tap a lesson</b> to see the teacher · slide the table sideways · press Rotate for the whole day on one screen</p></main>${zoomCtl('zfloat')}`;
@@ -2022,9 +2114,13 @@ const own = isOwner();
       const none = B.teachers.filter(t => !IDX.D.some((_, dd) => afternoonFree(t, dd)));
       const myFA = me ? IDX.D.map((_, dd) => dd).filter(dd => afternoonFree(me, dd)) : null;
       const nm = t => esc(t.name || 'Tr ' + t.code);
+      // one day at a time: tap MON, TUE … and that afternoon's free teachers are all there (no scrolling past other days)
+      if (state.pmday == null || state.pmday >= IDX.D.length) state.pmday = Math.max(0, todayIndex());
+      const pd = state.pmday, ti = todayIndex();
       inner = `${myFA ? `<div class="hint-box">Your free afternoons: <b>${myFA.length ? myFA.map(dayLabel).join(', ') : 'none this week'}</b></div>` : ''}
-        ${IDX.D.map((dd, i) => `<h3 class="sect dsect dc${i % 5}">${esc(dd.label)} afternoon · ${byDay[i].length} free</h3>
-          <div class="namegrid">${byDay[i].map(x => `<button data-go="view/${x.t.id}" class="${x.r.full ? 'full' : ''} ${me && me.id === x.t.id ? 'me' : ''}"><b>${nm(x.t)}</b><small>${esc(runLabel(x.r))}</small></button>`).join('') || '<span class="muted">Nobody</span>'}</div>`).join('')}
+        <div class="daytabs pmtabs">${IDX.D.map((dd, i) => `<button class="dc${i % 5} ${i === pd ? 'on' : ''}" data-pmday="${i}">${esc(dayShort(dd.label))}${i === ti ? '<i></i>' : ''}<small>${byDay[i].length} free</small></button>`).join('')}</div>
+        <h3 class="sect dsect dc${pd % 5}">${esc(IDX.D[pd].label)} afternoon · ${byDay[pd].length} free</h3>
+        <div class="namegrid">${byDay[pd].map(x => `<button data-go="view/${x.t.id}" class="${x.r.full ? 'full' : ''} ${me && me.id === x.t.id ? 'me' : ''}"><b>${nm(x.t)}</b><small>${esc(runLabel(x.r))}</small></button>`).join('') || '<span class="muted">Nobody has a free afternoon on this day</span>'}</div>
         ${none.length ? `<h3 class="sect warn">No free afternoon this week · ${none.length}</h3><div class="namegrid">${none.map(t => `<button data-go="view/${t.id}"><b>${nm(t)}</b></button>`).join('')}</div>` : ''}
         <p class="muted small">A free afternoon = no class at all from after lunch to the end of the day (${IDX.lessons.filter(j => IDX.P[j].pm).map(j => esc(IDX.P[j].label)).join(', ')}).</p>`;
     }
@@ -2054,7 +2150,7 @@ const own = isOwner();
       grid = `<div class="cvgrid" style="grid-template-columns:minmax(58px,auto) repeat(${ND},minmax(0,1fr))"><div></div>${IDX.D.map((_, i) => dh(i)).join('')}
         ${LS.map((jj, k) => lh(k, jj) + IDX.D.map((_, i) => cell(i, jj)).join('')).join('')}</div>`;
     } else {
-      grid = `<div class="cvscroll"><div class="cvgrid" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div></div>${LS.map((jj, k) => lh(k, jj)).join('')}
+      grid = `<div class="cvscroll"><div class="cvgrid cvh" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div class="hd corner"></div>${LS.map((jj, k) => lh(k, jj)).join('')}
         ${IDX.D.map((_, i) => dh(i) + LS.map(jj => cell(i, jj)).join('')).join('')}</div></div>`;
     }
     app.innerHTML = `${topBar('Find cover', 'By day and lesson')}
@@ -2109,9 +2205,9 @@ const own = isOwner();
     const n = nowSlot();
     app.innerHTML = `${topBar('Where is…?', 'Which class a teacher is in')}
       <main class="page">
-        <div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="Type a teacher's number or name…" value="${esc(state.query.where || '')}"></div>
+        <div class="wstick"><div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="Type a teacher's number or name…" value="${esc(state.query.where || '')}"></div>
         ${dayTabs(d, 'sday')}${slotPicker(j)}
-        <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? ' <span class="curtag">● CURRENT LESSON</span>' : ''}</h3>
+        <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? ' <span class="curtag">● CURRENT LESSON</span>' : ''}</h3></div>
         <ul class="list" id="list"></ul>
       </main>`;
     const draw = () => {
@@ -2156,6 +2252,19 @@ const own = isOwner();
     const classes = Object.values(cls).sort((a, b) => rank(a.name) - rank(b.name));
     return (t._an = { total, doubles, perDay, subjects, classes });
   }
+  // TEACHER'S LESSONS, to confirm: "1. CHEM 3V - 5 lessons" … "Total - 13 lessons" (a combined lesson is one line, counted once)
+  function lessonSummary(t) {
+    const m = {}, ord = classOrder(), rank = n => ord[n] ?? 99999; let total = 0;
+    IDX.D.forEach((_, d) => IDX.lessons.forEach(j => {
+      const c = cellAt(t, d, j); if (!isLesson(c)) return; total++;
+      const cl = String(c.c || '').split(',').map(x => x.trim()).filter(Boolean).sort((a, b) => rank(a) - rank(b));
+      const sn = baseSubj(c.s), k = sn + '|' + cl.join(',');
+      (m[k] || (m[k] = { s: sn, cl, n: 0 })).n++;
+    }));
+    const rows = Object.values(m).sort((a, b) => rank(a.cl[0]) - rank(b.cl[0]) || natural(a.s, b.s));
+    const ls = n => `${n} lesson${n === 1 ? '' : 's'}`;
+    return `<div class="tclasses lsum"><b>Lessons taught</b><ol>${rows.map(r => `<li><span class="lsj">${esc(String(r.s || '').toUpperCase())}</span> <span class="lcl">${esc(r.cl.map(classShort).join(', ') || '—')}</span> – <b>${ls(r.n)}</b></li>`).join('')}</ol><p class="ltot">Total – <b>${ls(total)}</b></p></div>`;
+  }
   const hueStyle = n => ` style="--hl:${subjHue(n)}"`;
   const clsText = list => list.map(([n, k]) => `${esc(n)} <i>(${k})</i>`).join(', ') || '<span class="muted">—</span>';
   function subjectIndex() {
@@ -2175,13 +2284,13 @@ const own = isOwner();
     app.innerHTML = `${topBar('Staff analysis', 'Subjects, classes and teaching load', `<button class="icon-btn" data-act="csv" aria-label="Download Excel">${icon('save')}</button>`)}
       <main class="page wide">
         <div class="stats"><div><b>${rows.length}</b><small>teachers</small></div><div><b>${sum}</b><small>lessons / week</small></div><div><b>${avg}</b><small>average load</small></div><div><b>${max}</b><small>highest load</small></div></div>
-        <div class="seg wide-seg four"><button class="${A.tab === 'teachers' ? 'on' : ''}" data-antab="teachers">Teachers</button><button class="${A.tab === 'subjects' ? 'on' : ''}" data-antab="subjects">Subjects</button><button class="${A.tab === 'sessions' ? 'on' : ''}" data-antab="sessions">Sessions</button><button class="${A.tab === 'classes' ? 'on' : ''}" data-antab="classes">Classes</button></div>
+        <div class="seg wide-seg four"><button class="${A.tab === 'teachers' ? 'on' : ''}" data-antab="teachers">Teachers</button><button class="${A.tab === 'subjects' ? 'on' : ''}" data-antab="subjects">Subjects</button><button class="${A.tab === 'classes' ? 'on' : ''}" data-antab="classes">Classes</button></div>
         <div class="anbtns"><button class="btn small" data-act="csv">${icon('save')} Teachers (CSV)</button><button class="btn small" data-act="printReport">${icon('print')} Print staff report</button><button class="btn small ghost" data-act="print">${icon('print')} Print this view</button></div>
         <div id="anbody"></div>
       </main>`;
     const draw = () => {
       const box = $('#anbody'); if (!box) return;
-      if (A.tab === 'sessions') return drawSessions(box);
+      if (A.tab === 'sessions') A.tab = 'teachers';
       if (A.tab === 'classes') return drawClassList(box);
       if (A.tab === 'subjects') {
         box.innerHTML = `<div class="searchbox">${icon('search')}<input id="aq" type="search" placeholder="Search a subject…" value="${esc(A.q)}"></div><div id="alist"></div>`;
@@ -2195,7 +2304,9 @@ const own = isOwner();
         return;
       }
       box.innerHTML = `<div class="searchbox">${icon('search')}<input id="aq" type="search" placeholder="Search teacher or subject…" value="${esc(A.q)}"></div>
-        <div class="chips" id="schips">${['all', ...subs.map(x => x.name)].map(n => `<button class="chip ${A.subj === n ? 'on' : ''}" data-s="${esc(n)}">${n === 'all' ? 'All subjects' : esc(n)}</button>`).join('')}</div>
+        ${A.subj === 'all' ? `<h3 class="sect">All subjects · ${subs.length} <small class="muted">· tap one to see who teaches it</small></h3>
+          <ol class="svlist" id="schips">${subs.map(x => `<li><button data-s="${esc(x.name)}"><span class="svn">${esc(x.name)}</span><small>${x.teachers.length} teacher${x.teachers.length === 1 ? '' : 's'} · ${x.periods} lessons</small><i class="svgo">Show teachers ›</i></button></li>`).join('')}</ol>`
+        : (() => { const x = subs.find(y => y.name === A.subj); return `<div class="svpick"><button class="btn small ghost" data-s="all" id="svback">‹ All subjects</button><div><b>${esc(A.subj)}</b><small>${x ? `${x.teachers.length} teacher${x.teachers.length === 1 ? '' : 's'} · ${x.periods} lessons a week` : ''}</small></div></div>`; })()}
         <div class="sortrow">Sort by <select id="asort"><option value="name">Teacher number / name</option><option value="high">Load: highest first</option><option value="low">Load: lowest first</option><option value="subj">Main subject</option></select></div>
         <div id="alist"></div>`;
       $('#asort').value = A.sort;
@@ -2215,7 +2326,7 @@ const own = isOwner();
       dr();
       $('#aq').addEventListener('input', e => { A.q = e.target.value; dr(); });
       $('#asort').addEventListener('change', e => { A.sort = e.target.value; dr(); });
-      $$('#schips .chip').forEach(b => b.addEventListener('click', () => { A.subj = b.dataset.s; $$('#schips .chip').forEach(x => x.classList.toggle('on', x === b)); dr(); }));
+      $$('#schips [data-s], #svback').forEach(b => b.addEventListener('click', () => { A.subj = b.dataset.s; A.q = ''; draw(); window.scrollTo(0, 0); }));
     };
     draw();
     $$('[data-antab]').forEach(b => b.addEventListener('click', () => { A.tab = b.dataset.antab; A.q = ''; renderAnalysis(); }));
@@ -2327,7 +2438,7 @@ const own = isOwner();
     M.subjects.forEach(n => M.groups.forEach(({ g, cls }) => { const mx = Math.max(...cls.map(c => sess(c, n))); if (!mx) return;
       cls.forEach(c => out.push([n, g, c.name, sess(c, n), mx, Object.keys((c.subj[n] || { teachers: {} }).teachers).map(tShort).join(' / ')].map(q).join(','))); }));
     const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${(state.data.school?.name || 'School').replace(/[^\w\- ]+/g, '').trim()}-sessions-per-class.csv`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${(state.data.school?.name || 'School').replace(/[^\w\- ]+/g, '').trim()}-sessions-per-class - ${stampNow()}.csv`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Saved to your Downloads ✓');
   }
 
@@ -2401,7 +2512,7 @@ const own = isOwner();
       a.subjects.forEach(S => { if (!S.list.length) out.push([t.code, t.name, S.name, '', S.periods, S.periods, a.total].map(q).join(','));
         S.list.forEach(([c, k]) => out.push([t.code, t.name, S.name, c, k, S.periods, a.total].map(q).join(','))); }); });
     const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const nm = `${(state.data.school?.name || 'School').replace(/[^\w\- ]+/g, '').trim()}-teacher-analysis.csv`;
+    const nm = `${(state.data.school?.name || 'School').replace(/[^\w\- ]+/g, '').trim()}-teacher-analysis - ${stampNow()}.csv`;
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Saved to your Downloads ✓');
   }
@@ -2444,10 +2555,17 @@ const own = isOwner();
       ${sw('hc', A11Y.get('hc', '0') === '1', 'Strong contrast', 'Darker text and thicker lines')}
       ${sw('tts', ttsOn(), '🔊 Read aloud when I touch', 'The phone says what you touch, with a soft click')}
       ${sw('sayTyped', A11Y.get('sayTyped', '0') === '1', '🔊 Read typed answers aloud', 'When you type a question in Ask, the answer is also spoken')}
+      <p class="easylab">Voice</p>
+      <div class="voicerow"><select id="easyvoice" aria-label="Voice"><option value="">Most natural voice on this device (recommended)</option>${enVoices().map(v => `<option value="${esc(v.name)}" ${A11Y.get('voice', '') === v.name ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft |^Google /, ''))}${/natural|neural|online/i.test(v.name) ? ' ★ natural' : ''}</option>`).join('')}</select>
+        <button type="button" class="btn small" id="easyvtest">▶ Test</button></div>
+      <p class="muted small">For the clearest voice: on a computer use Microsoft Edge (its "Natural" voices); on Android install "Speech Services by Google" and download a high-quality English voice.</p>
       <button class="btn wide askbig" data-act="askOpen">${MIC} Ask the timetable by voice</button>
       <p class="muted small center-t">These settings are kept on this phone only.</p>
       <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
     const sh = $('.sheet'); if (!sh) return;
+    const vsel = $('#easyvoice'); if (vsel) vsel.addEventListener('change', () => { A11Y.set('voice', vsel.value); pickVoice(); say('This is the voice I will use.', true); });
+    const vt = $('#easyvtest'); if (vt) vt.addEventListener('click', e => { e.stopPropagation(); const me = meTeacher();
+      say(`Good morning${me ? ', ' + teacherLabel(me) : ''}. Lesson 3, 9:30 to 10:10. You have CHEM D in FORM 3 EAST, with MRS. WANJIKU.`, true); });
     sh.addEventListener('click', e => {
       const b = e.target.closest('[data-easy] button[data-v]'), s = e.target.closest('button.easysw');
       if (b) {
@@ -2470,27 +2588,41 @@ const own = isOwner();
     CRE: 'C R E', IRE: 'I R E', HRE: 'H R E', BST: 'Business Studies', BS: 'Business Studies', BUS: 'Business Studies', AGR: 'Agriculture', AGRI: 'Agriculture',
     AGRIC: 'Agriculture', COMP: 'Computer Studies', CS: 'Computer Science', ICT: 'I C T', HSC: 'Home Science', MUS: 'Music', FRE: 'French', FRN: 'French',
     GER: 'German', ARB: 'Arabic', PE: 'P E', PPI: 'P P I', LIB: 'Library', SST: 'Social Studies', ISC: 'Integrated Science', PTS: 'Pre-Technical Studies',
-    CSL: 'Community Service Learning', LS: 'Life Skills', CA: 'Creative Arts', CAS: 'Creative Arts and Sports', ADS: 'Art and Design', TR: 'Teacher' };
+    CSL: 'Community Service Learning', LS: 'Life Skills', CA: 'Creative Arts', CAS: 'Creative Arts and Sports', ADS: 'Art and Design', TR: 'Teacher',
+    KISWA: 'Kiswahili', CO: 'Computer Studies', COM: 'Computer Studies', BSTD: 'Business Studies', HSCI: 'Home Science', DBL: 'double' };
+  const h12 = t => { const m = String(t).match(/^(\d{1,2})[:.](\d{2})$/); if (!m) return t; let h = +m[1]; if (h > 12) h -= 12; if (h === 0) h = 12; return `${h}:${m[2]}`; };
   function spoken(t) {
-    return String(t || '').replace(/\s+/g, ' ')
-      .replace(/(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/g, '$1 to $2')
-      .replace(/\bL(\d{1,2})\b/g, 'lesson $1')
+    return String(t || '').replace(/[\r\n]+/g, ', ').replace(/\s+/g, ' ')
+      .replace(/\b(L\d{1,2}|Lesson \d{1,2})\s+(?=\d{1,2}[:.]\d{2})/gi, '$1, ')                    // "L9 15:00" → "L9, 15:00"
+      .replace(/\bB\s*\/\s*STD\b/g, 'Business Studies')                                       // B/STD
+      .replace(/\b(MATHS?|ENG|KISW?A?|CHEM?|PHYS?|BIO|HIST?|GEO|AGRI?|COMP?|CO|BST|BS|HSC)\s*[- ]?\s*(D|DBL)\b/g, '$1 double')   // CHEM D, PHY DBL → … double
+      .replace(/(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/g, (m, a, b) => `${h12(a)} to ${h12(b)}`)
+      .replace(/\b(\d{1,2}[:.]\d{2})\b/g, (m, a) => h12(a))
+      .replace(/\bL(\d{1,2})\b/g, 'Lesson $1').replace(/\blesson (\d)/g, 'Lesson $1')
       .replace(/\b(MONDAY|MON|Mon|MO|TUESDAY|TUES|Tues|TUE|Tue|TU|WEDNESDAY|WED|Wed|WE|THURSDAY|THURS|Thurs|THUR|Thur|THU|Thu|TH|FRIDAY|FRI|Fri|FR|SATURDAY|SAT|Sat|SA|SUNDAY|SUN|Sun|SU)\b/g,
         w => ({ MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' })[w.slice(0, 2).toUpperCase()])   // MON / MO = Monday ...
+      .replace(/\b(MRS|MR|MS|DR|MISS)\b\.?/g, w => ({ MRS: 'Mrs', MR: 'Mr', MS: 'Ms', DR: 'Doctor', MISS: 'Miss' })[w.replace('.', '')])
       .replace(/\b([A-Z]{2,6})\b/g, (m, w) => SUBJ_WORDS[w] || m)
-      .replace(/\s*[·|]\s*/g, ', ').replace(/\s*\/\s*/g, ' and ').replace(/[●✓⚠✕✔]/g, '').trim();
+      .replace(/\b([A-Z][A-Z']{3,})\b/g, w => w[0] + w.slice(1).toLowerCase())     // CURRENT LESSON → Current lesson (read, not spelt)
+      .replace(/\s*[·|]\s*/g, ', ').replace(/\s*\/\s*/g, ' and ').replace(/[●✓⚠✕✔›‹⇄🔊📞💬📧★☆]/gu, '')
+      .replace(/\s*,\s*(,\s*)+/g, ', ').replace(/\s+([,.:])/g, '$1').replace(/^[,.\s]+/, '').trim();
   }
-  let VOICE = null;
+  let VOICE = null, SAY_LAST = { t: '', at: 0 };
+  // The most natural English voice this device has (AI / "Natural" / "Neural" / Google voices first), or the one chosen in Easy reading
+  const voiceScore = v => (/natural|neural|online|premium|enhanced/i.test(v.name) ? 8 : 0) + (/google/i.test(v.name) ? 4 : 0) + (/en[-_]KE/i.test(v.lang) ? 3 : /en[-_](GB|ZA|NG|IN)/i.test(v.lang) ? 2 : 1) + (v.localService ? 0 : 1);
+  const enVoices = () => { try { return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a)); } catch { return []; } };
   function pickVoice() {
-    try { const vs = speechSynthesis.getVoices();
-      VOICE = vs.find(v => /en[-_]KE/i.test(v.lang)) || vs.find(v => /en[-_]GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; } catch { }
+    try { const vs = enVoices(), want = A11Y.get('voice', '');
+      VOICE = (want && vs.find(v => v.name === want)) || vs[0] || null; } catch { }
   }
   try { pickVoice(); speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch { }
   function say(text, force) {
     if (!('speechSynthesis' in window) || (!force && !ttsOn())) return;
     const t = spoken(text).slice(0, 600); if (!t) return;
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-GB';
-      u.rate = 0.95; speechSynthesis.speak(u); } catch { }
+    try { const busy = speechSynthesis.speaking || speechSynthesis.pending; speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t); if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-GB';
+      u.rate = 0.95; SAY_LAST = { t, at: Date.now() };
+      if (busy) setTimeout(() => { try { speechSynthesis.speak(u); } catch { } }, 80); else speechSynthesis.speak(u); } catch { }
   }
   let ACX = null;
   function tick() {                                     // the soft click when a teacher touches something
@@ -2502,27 +2634,72 @@ const own = isOwner();
       if (navigator.vibrate) navigator.vibrate(12);
     } catch { }
   }
+  // "Tuesday, Lesson 9, 3:00 to 3:40. You are free." / "... You have History in 10X." (own timetable)
+  function slotSpeech(d, j, withDay = true) { const P = IDX.P[j] || {}; return `${withDay ? dayLabel(d) + ', ' : ''}${P.label || ''}${P.time ? ', ' + P.time : ''}.`; }
   function lessonSpeech(id, d, j) {
     const item = IDX.byId[id]; if (!item) return '';
-    const c = cellAt(item, d, j), P = IDX.P[j] || {};
-    const when = `${dayLabel(d)}, ${P.label || ''}${P.time ? ', ' + P.time : ''}.`;
-    if (!isLesson(c)) return `${when} ${c === 'X' ? 'Not available' : 'Free'}.`;
-    const subj = c.s || '', room = c.r ? `, in ${c.r}` : '', cl = c.cl != null ? ' Collision.' : '';
-    if (item.kind === 'teachers') return `${when} ${classesText(c.c)}, ${subj}${room}.${cl}`;
+    const c = cellAt(item, d, j), mine = item.kind === 'teachers' && meTeacher() === item, when = slotSpeech(d, j);
+    if (!isLesson(c)) return `${when} ${c === 'X' ? (mine ? 'You are not available.' : 'Not available.') : (mine ? 'You are free.' : 'Free.')}`;
+    const subj = c.s || 'a lesson', room = c.r ? `, room ${c.r}` : '', cl = c.cl != null ? ' Collision.' : '';
+    if (item.kind === 'teachers') return `${when} ${mine ? 'You have ' : ''}${subj} in ${classesText(c.c) || 'a class'}${room}.${cl}`;
     return `${when} ${subj}${c.c && item.kind !== 'classes' ? ', ' + classesText(c.c) : ''}${c.t ? ', with ' + teachersText(c.t) : ''}${room}.${cl}`;
   }
+  // Touching "My timetable": your current lesson and what follows
+  function mySpeech() {
+    const me = meTeacher(); if (!me) return 'My timetable. Choose your name first.';
+    const n = nowSlot(), out = ['My timetable.'];
+    const cur = j => { const c = cellAt(me, n.d, j); return isLesson(c) ? `You have ${c.s || 'a lesson'} in ${classesText(c.c) || 'a class'}${c.r ? ', room ' + c.r : ''}.` : c === 'X' ? 'You are not available.' : 'You are free.'; };
+    if (n.status === 'noday') out.push('There are no lessons today.');
+    else if (n.status === 'after') out.push('Lessons are over for today.');
+    else if (n.status === 'lesson') out.push(`Current lesson: ${slotSpeech(n.d, n.j, false)} ${cur(n.j)}`);
+    else if (n.status === 'break') out.push(`It is ${IDX.P[n.j].label} now, ${IDX.P[n.j].time || ''}.`);
+    else if (n.status === 'before') out.push('Lessons have not started yet.');
+    if (n.d >= 0 && n.status !== 'after') {
+      const from = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.j - 1;
+      const after = IDX.lessons.find(j => j > from && !isCont(me, n.d, j));
+      if (after != null) { out.push(`Next: ${slotSpeech(n.d, after, false)} ${cur(after)}`);
+        if (!isLesson(cellAt(me, n.d, after))) { const N = nextLesson(me, n.d, after); if (N) out.push(`Your next class: ${N.d === n.d ? '' : dayLabel(N.d) + ', '}${slotSpeech(N.d, N.j, false)} ${N.c.s || ''} in ${classesText(N.c.c) || 'a class'}.`); } }
+      else { out.push('No more lessons today.'); const N = nextLesson(me, n.d, 999); if (N) out.push(`Your next class: ${dayLabel(N.d)}, ${slotSpeech(N.d, N.j, false)} ${N.c.s || ''} in ${classesText(N.c.c) || 'a class'}.`); }
+    } else { const N = nextLesson(me, Math.max(0, n.d), 999); if (N) out.push(`Your next class: ${dayLabel(N.d)}, ${slotSpeech(N.d, N.j, false)} ${N.c.s || ''} in ${classesText(N.c.c) || 'a class'}.`); }
+    return out.join(' ');
+  }
+  // Touching a class (or a teacher / lab) in a list: its name, then what it has NOW and what follows
+  function itemNowSpeech(item) {
+    const n = nowSlot(), nm = item.kind === 'teachers' ? teacherLabel(item) : item.name, out = [nm + '.'];
+    const what = j => { const c = cellAt(item, n.d, j); if (!isLesson(c)) return c === 'X' ? 'Not available.' : item.kind === 'teachers' ? 'Free.' : 'No lesson.';
+      return item.kind === 'teachers' ? `${c.s || 'A lesson'} in ${classesText(c.c) || 'a class'}${c.r ? ', room ' + c.r : ''}.` : `${c.s || 'A lesson'}${c.t ? ', with ' + teachersText(c.t) : ''}${c.r ? ', room ' + c.r : ''}.`; };
+    if (n.status === 'noday') return out.concat('There are no lessons today.').join(' ');
+    if (n.status === 'after') return out.concat('Lessons are over for today.').join(' ');
+    if (n.status === 'lesson') out.push(`Current lesson: ${slotSpeech(n.d, n.j, false)} ${what(n.j)}`);
+    else if (n.status === 'break') out.push(`It is ${IDX.P[n.j].label} now.`);
+    else if (n.status === 'before') out.push('Lessons have not started yet.');
+    const from = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.j - 1;
+    const nx = IDX.lessons.find(j => j > from && !isCont(item, n.d, j));
+    out.push(nx != null ? `Next: ${slotSpeech(n.d, nx, false)} ${what(nx)}` : 'No more lessons today.');
+    return out.join(' ');
+  }
+  // What a touch reads: the WHOLE thing touched (a card, a row, a button) - never just one word of it, never twice
   function speakTarget(el) {
     if (!el || !el.closest) return '';
+    if (el.closest('.tile.t-me, .ri[data-tile="me"]')) return mySpeech();
     const cv = el.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); return lessonSpeech(id, +d, +j); }
+    const gv = el.closest('[data-go^="view/"]:not([data-vfocus])'); if (gv) { const it = IDX.byId[decodeURIComponent(gv.dataset.go.slice(5))]; if (it) return itemNowSpeech(it); }
+    const dj = el.closest('.dayview li[data-dj]'); if (dj && route().name === 'view') { const r = route(), [d, j] = dj.dataset.dj.split('|').map(Number); if (IDX.byId[r.id] && !IDX.P[j].brk) return lessonSpeech(r.id, d, j); }
     const td = el.closest('table td'); if (td && !td.innerText.trim()) return td.classList.contains('x') ? 'Not available' : 'Free';
-    const n = el.closest('button,a,[role="button"],[role="switch"],.row,li,td,th,h1,h2,h3,h4,p,label,.nowcur,.nx,small,b,span');
+    const n = el.closest('button,a,[role="button"],[role="switch"],.now-me>div,.nowcur,.now-when,.row,.tile,.ttrow,.banner,.cvsel,.mal,.sharedbox,.subrow,li,td,th,h1,h2,h3,h4,p,label,.lsum')
+      || el.closest('small,b,span,strong,em,i');
     if (!n || n === document.body) return '';
-    const t = (n.getAttribute('aria-label') || '') + ' ' + (n.innerText || n.textContent || '');
-    return t.replace(/\s+/g, ' ').trim().slice(0, 400);
+    const al = (n.getAttribute('aria-label') || '').trim();
+    let t = al || (n.innerText || n.textContent || '');
+    if (n.getAttribute('role') === 'switch') t += n.getAttribute('aria-checked') === 'true' ? ', on' : ', off';
+    t = t.replace(/[ \t]+/g, ' ').replace(/\s*\n+\s*/g, ', ').trim();
+    t = t.replace(/\b(\w[\w .'-]{0,30}?)(?:,? \1\b)+/gi, '$1');                 // "Home, HOME" → "Home"
+    return t.slice(0, 400);
   }
   document.addEventListener('click', e => {
     if (!ttsOn() || e.target.closest('button.easysw[data-easy="tts"]')) return;
-    const t = speakTarget(e.target); tick(); if (t) say(t);
+    const t = speakTarget(e.target); tick();
+    if (t && !(spoken(t) === SAY_LAST.t && Date.now() - SAY_LAST.at < 700)) say(t);   // one touch = said once
   }, true);
 
   // ------------------------------------------------------------------ ASK THE TIMETABLE (by voice or typing)
@@ -2599,7 +2776,11 @@ const own = isOwner();
     .split(/\s+/).filter(Boolean).map(w => NUMW[w] != null ? String(NUMW[w]) : w).join(' ');
   const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'madam', 'madame', 'mdm', 'mwalimu', 'tr', 'teacher', 'sir', 'prof', 'rev', 'fr', 'sr', 'pst', 'pastor', 'the', 'of', 'and']);
   const QSTOP = new Set(['where', 'is', 'what', 'when', 'who', 'my', 'next', 'class', 'lesson', 'lessons', 'now', 'today', 'tomorrow', 'having', 'have', 'has', 'does',
-    'do', 'i', 'me', 'we', 'can', 'meet', 'meeting', 'for', 'at', 'on', 'in', 'free', 'a', 'an', 'teach', 'teaching', 'period', 'periods', 'with', 'are', 'all', 'and']);
+    'do', 'i', 'me', 'we', 'can', 'meet', 'meeting', 'for', 'at', 'on', 'in', 'free', 'a', 'an', 'teach', 'teaching', 'period', 'periods', 'with', 'are', 'all', 'and',
+    'current', 'currently', 'time', 'times', 'which', 'will', 'be', 'going', 'after', 'before', 'there', 'the', 'this', 'that', 'week', 'am', 'pm', 'clock', 'should',
+    'attend', 'tell', 'please', 'show', 'about', 'timetable', 'subject', 'subjects', 'teaches', 'taught', 'did', 'room', 'many', 'how', 'any', 'still', 'right',
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'morning', 'afternoon', 'evening', 'lunch', 'break', 'his', 'her', 'their', 'our',
+    'take', 'takes', 'taking', 'learn', 'learning', 'learns', 'go', 'class', 'classes', 'teacher', 'teachers', 'mine', 'us', 'he', 'she', 'they', 'it', 'not', 'no', 'yes']);
   function lev(a, b) {
     if (Math.abs(a.length - b.length) > 1) return 9; const m = []; for (let i = 0; i <= a.length; i++) m[i] = [i];
     for (let j = 1; j <= b.length; j++) m[0][j] = j;
@@ -2641,6 +2822,24 @@ const own = isOwner();
     }
     return out;
   }
+  // SUBJECTS named in a question: the code as written in the timetable (CHEM, ENG …) or its full name (chemistry, english …)
+  const SUBJ_ALIAS = { maths: 'MATHS', math: 'MATHS', mathematics: 'MATHS', english: 'ENG', kiswahili: 'KIS', swahili: 'KIS', chemistry: 'CHEM', biology: 'BIO',
+    physics: 'PHY', geography: 'GEO', history: 'HIST', business: 'BST', agriculture: 'AGR', computer: 'COMP', computers: 'COMP', french: 'FRE', german: 'GER',
+    music: 'MUS', arabic: 'ARB', cre: 'CRE', ire: 'IRE', hre: 'HRE', ict: 'ICT', homescience: 'HSC', science: 'ISC', pe: 'PE', pp1: 'PPI', ppi: 'PPI', library: 'LIB' };
+  function findSubjects(qn) {
+    const all = new Set(); B.teachers.forEach(t => analyse(t).subjects.forEach(S => all.add(S.name)));
+    const words = qn.split(' '), comp = words.join(''), out = [];
+    const canon = x => String(x).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    for (const S of all) {
+      const code = canon(S), low = S.toLowerCase(), full = String(SUBJ_WORDS[code] || '').toLowerCase();
+      const hit = words.includes(low.replace(/[^a-z0-9]/g, '')) && !QSTOP.has(low)
+        || (full && (` ${qn} `).includes(` ${full} `))
+        || words.some(w => SUBJ_ALIAS[w] && (canon(SUBJ_ALIAS[w]) === code || String(SUBJ_WORDS[code] || '').toLowerCase() === String(SUBJ_WORDS[SUBJ_ALIAS[w]] || '').toLowerCase()))
+        || (low.length > 6 && comp.includes(low.replace(/[^a-z0-9]/g, '')));
+      if (hit) out.push(S);
+    }
+    return out;
+  }
   const DAYN = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   function findDay(qn) {
     const wd = new Date().getDay();
@@ -2667,7 +2866,7 @@ const own = isOwner();
   }
   const dayName = d => { const w = IDX.D[d] && IDX.D[d].wd; return w != null && w >= 0 && w < 7 ? DAYN[w][0].toUpperCase() + DAYN[w].slice(1) : dayLabel(d); };
   function dayIndexFor(wd) { return IDX.D.findIndex(d => d.wd === wd); }
-  const tr = j => { const p = IDX.P[j]; return p ? `${p.label}${p.time ? ' (' + p.time + ')' : ''}` : ''; };
+  const tr = j => { const p = IDX.P[j]; if (!p) return ''; const lab = String(p.label || '').replace(/^L\s*(\d+)$/i, 'Lesson $1'); return `${lab}${p.time ? ', ' + p.time : ''}`; };
   const nmT = t => teacherLabel(t);
   function teacherSays(t, c) {
     if (!isLesson(c)) return c === 'X' ? `${nmT(t)} is not available` : `${nmT(t)} is free`;
@@ -2748,7 +2947,38 @@ const own = isOwner();
       const free = B.teachers.filter(t => cellAt(t, W.d, W.j) === '');
       return [`${W.word}: ${free.length} teacher${free.length === 1 ? ' is' : 's are'} free.`, free.slice(0, 25).map(nmT).join(', ') + (free.length > 25 ? ` and ${free.length - 25} more` : '')];
     }
-    // 3. the people / classes the question is about
+    // 3. a SUBJECT, or a teacher together with a class: list exactly those lessons (nothing else)
+    const SB = findSubjects(qn);
+    if (SB.length || ((T.length || meWord) && C.length)) {
+      const who1 = T[0] || (meWord ? me : null);
+      if (!who1 && !C.length && /\bwho\b/.test(qn)) {                 // who teaches chemistry?
+        const ix = subjectIndex().filter(x => SB.includes(x.name));
+        return ix.map(x => `${x.name}: ${x.teachers.map(({ t, S }) => `${nmT(t)} (${S.list.map(([c]) => c).join(', ')})`).join('; ')}.`);
+      }
+      if (!who1 && C.length && /\bwho\b/.test(qn)) {                   // who teaches chemistry in 3V?
+        ASK_ITEMS = C.slice(0, 3);
+        return C.slice(0, 3).map(cl => { const tt = new Set(); IDX.D.forEach((_, d) => IDX.lessons.forEach(j => { const c = cellAt(cl, d, j); if (isLesson(c) && (!SB.length || SB.includes(baseSubj(c.s)))) String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => tt.add(x)); }));
+          return `${SB.join(' and ') || 'Lessons'} in ${cl.name}: ${tt.size ? [...tt].map(cd => IDX.tByCode[cd] ? nmT(IDX.tByCode[cd]) : cd).join(', ') : 'nobody'}.`; });
+      }
+      if (!who1 && meWord && !me) return ['First choose your own timetable: open Menu, then My timetable. Then ask again.'];
+      const item = who1 || C[0]; ASK_ITEMS = [item];
+      const day = findDay(qn), dd = day ? dayIndexFor(day.wd) : -1;
+      if (day && dd < 0) return [`${day.word} is not a school day.`];
+      const isMe = item === me && !T.length, name = item.kind === 'teachers' ? (isMe ? 'You' : nmT(item)) : item.name;
+      const rows = [];
+      IDX.D.forEach((_, d) => { if (dd >= 0 && d !== dd) return; IDX.lessons.forEach(j => {
+        const c = cellAt(item, d, j); if (!isLesson(c) || isCont(item, d, j)) return;
+        if (SB.length && !SB.includes(baseSubj(c.s))) return;
+        if (item.kind === 'teachers' && C.length && !C.some(cl => String(c.c || '').split(',').map(x => x.trim()).includes(cl.name))) return;
+        let sp = 1; while ((item.grid[d] || [])[j + sp] === '^') sp++;
+        rows.push(`${dayName(d)}, ${tr(j)}${sp > 1 ? ', double' : ''}: ${c.s || ''}${item.kind === 'teachers' ? ' in ' + (classesText(c.c) || 'a class') : c.t ? ' with ' + teachersText(c.t) : ''}${c.r ? ', room ' + c.r : ''}.`); }); });
+      const what = [SB.join(' and '), item.kind === 'teachers' && C.length ? 'in ' + C.map(x => x.name).join(' and ') : ''].filter(Boolean).join(' ');
+      const when = day ? ` on ${dayName(dd)}` : ' a week';
+      if (!rows.length) return [`${name} ${isMe ? 'have' : 'has'} no ${what || 'lessons'}${day ? ' on ' + dayName(dd) : ''}.`];
+      const verb = !SB.length && item.kind === 'teachers' ? (isMe ? 'teach' : 'teaches') + ' ' + C.map(x => x.name).join(' and ') : (isMe ? 'have' : 'has') + ' ' + what;
+      return [`${name} ${verb} ${rows.length} time${rows.length > 1 ? 's' : ''}${when}:`, ...rows];
+    }
+    // 4. the people / classes the question is about
     let items = T.length ? T : C.length ? C : [];
     if (!items.length && meWord) {
       if (!me) return ['First choose your own timetable: open Menu, then My timetable. Then ask again.'];
@@ -2776,7 +3006,6 @@ const own = isOwner();
       let line = isT ? teacherSays(it, c) : classSays(it, c);
       if (who === 'You') line = line.replace(nmT(it) + ' is', 'You are').replace(nmT(it) + ' has', 'You have');
       out.push(`${W.word}: ${line}.`);
-      if (W.now && !isLesson(c)) out.push(nextText(it, W.d, W.j, who));
     });
     return out;
   }
@@ -2792,6 +3021,32 @@ const own = isOwner();
       if (ok && w.every(j => sel.every(t => cellAt(t, d, j) === ''))) out.push(w);
     }
     return out;
+  }
+  // ALMOST: for a 2- or 3-lesson meeting, times when everyone is free except a teacher or two who can attend only part of it
+  // (e.g. 3 lessons: free for 2 of them). Names who, and which lessons they can be there for.
+  function meetAlmost(T, k, part) {
+    if (k < 2) return '';
+    const L = IDX.lessons.filter(j => part === 'pm' ? IDX.P[j].pm : part === 'am' ? !IDX.P[j].pm : true), out = [];
+    const lunchBetween = (a, b) => { for (let x = a + 1; x < b; x++) if (IDX.P[x].brk && /lunch/i.test(IDX.P[x].label || '')) return true; return false; };
+    IDX.D.forEach((_, d) => {
+      for (let i = 0; i + k <= L.length; i++) {
+        const w = L.slice(i, i + k); let ok = true;
+        for (let q = 1; q < w.length; q++) if (lunchBetween(w[q - 1], w[q])) ok = false;
+        if (!ok) continue;
+        const part1 = []; let bad = false;
+        for (const t of T) { const fr = w.filter(j => cellAt(t, d, j) === '');
+          if (fr.length === w.length) continue;
+          if (fr.length >= k - 1 && fr.length >= 1) part1.push({ t, fr }); else { bad = true; break; } }
+        if (!bad && part1.length) out.push({ d, w, part1 });
+      }
+    });
+    if (!out.length) return '';
+    out.sort((a, b) => a.part1.length - b.part1.length || a.d - b.d || a.w[0] - b.w[0]);
+    const lab = js => js.map(j => IDX.P[j].label).join(', ');
+    return `<h3 class="sect">Almost: ${k} lessons with ${k === 2 ? 'a teacher free for 1' : 'a teacher free for ' + (k - 1)} of them</h3>
+      <div class="malmost">${out.slice(0, 12).map(x => `<div class="mal dc${x.d % 5}"><b>${esc(dayShort(IDX.D[x.d].label))} · ${esc(IDX.P[x.w[0]].label)}–${esc(IDX.P[x.w[x.w.length - 1]].label)}</b><small>${esc(timeRange(x.w[0], x.w[x.w.length - 1]))}</small>
+        <ul>${x.part1.map(p => `<li><span>${esc(teacherLabel(p.t))}</span> can be there <b>${esc(lab(p.fr))}</b> only</li>`).join('')}</ul></div>`).join('')}</div>
+      ${out.length > 12 ? `<p class="muted small">${out.length - 12} more like these.</p>` : ''}`;
   }
   const timeRange = (j0, j1) => { const a = String(IDX.P[j0].time || '').split(/\s*[-–]\s*/)[0], b = String(IDX.P[j1].time || '').split(/\s*[-–]\s*/).pop(); return a && b ? `${a}–${b}` : ''; };
   function renderMeet() {
@@ -2828,14 +3083,13 @@ const own = isOwner();
       const days = IDX.D.map((dd, d) => ({ d, dd, blocks: meetBlocks(d, T, M.k, M.part) }));
       const total = days.reduce((a, x) => a + x.blocks.length, 0);
       const ps = M.part === 'pm' ? IDX.lessons.filter(j => IDX.P[j].pm) : M.part === 'am' ? IDX.lessons.filter(j => !IDX.P[j].pm) : IDX.lessons;
-      const inBlock = {}; days.forEach(x => x.blocks.forEach(w => w.forEach(j => { inBlock[x.d + '|' + j] = true; })));
       const head = `<div class="bestbox ${total ? 'good' : 'none'}"><b>${total ? `${total} time${total === 1 ? '' : 's'} found` : 'No common time found'}</b><span>${T.length} teachers · ${M.k} lesson${M.k > 1 ? 's' : ''} in a row${M.part === 'pm' ? ' · after lunch' : M.part === 'am' ? ' · before lunch' : ''}</span></div>`;
       const found = days.filter(x => x.blocks.length).map(x => `<div class="mday dc${x.d % 5}"><h4>${esc(x.dd.label)}</h4><div>${x.blocks.map(w => `<span class="slotchip"><b>${esc(IDX.P[w[0]].label)}${w.length > 1 ? '–' + esc(IDX.P[w[w.length - 1]].label) : ''}</b><small>${esc(timeRange(w[0], w[w.length - 1]))}</small></span>`).join('')}</div></div>`).join('');
-      const grid = `<div class="gridwrap2"><table class="atable mx"><thead><tr><th></th>${ps.map(j => `<th class="c">${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time)}</small></th>`).join('')}</tr></thead><tbody>
-        ${IDX.D.map((dd, d) => `<tr class="dc${d % 5}"><th class="dh">${esc(dayShort(dd.label))}</th>${ps.map(j => { const ok = inBlock[d + '|' + j];
-          return `<td class="c ${ok ? 'allfree' : 'dim'}" data-mb="${d}|${j}">${ok ? '✓' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
-        <p class="muted small"><b class="okt">✓ green</b> = ${M.k > 1 ? `${M.k} lessons in a row when` : ''} every chosen teacher is free · tap any box to see where each one is.</p>`;
-      box.innerHTML = head + found + '<h3 class="sect">Week at a glance</h3>' + grid;
+      const grid = `<div class="gridwrap2 meetwk"><table class="atable mx"><thead><tr><th></th>${ps.map(j => `<th class="c">${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time)}</small></th>`).join('')}</tr></thead><tbody>
+        ${IDX.D.map((dd, d) => `<tr class="dc${d % 5}"><th class="dh">${esc(dayShort(dd.label))}</th>${ps.map(j => { const busy = T.filter(t => cellAt(t, d, j) !== ''); const all = !busy.length;
+          return `<td class="c ${all ? 'allfree' : busy.length === 1 ? 'one' : 'busy'}" data-mb="${d}|${j}">${all ? '✓' : `<b>${busy.length}</b><small>busy</small>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+        <p class="muted small"><b class="okt">✓ green</b> = every chosen teacher is free · a number = how many are busy · tap any box to see who is busy.</p>`;
+      box.innerHTML = head + found + meetAlmost(T, M.k, M.part) + '<h3 class="sect">Week at a glance</h3>' + grid;
       $$('[data-mb]', box).forEach(td => td.addEventListener('click', () => { const [d, j] = td.dataset.mb.split('|').map(Number);
         const rows = T.map(t => { const c = cellAt(t, d, j), L = cellLines('teachers', c); return `<li><div class="row nolink"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(t))}</span><span class="where ${L ? 'in' : c === 'X' ? 'x' : 'fr'}">${L ? `<b>${esc(L[0])}</b><small>${esc(L[1])}</small>` : c === 'X' ? 'Not available' : 'Free'}</span></div></li>`; }).join('');
         openSheet(`<div class="grab"></div><h3>${esc(dayLabel(d))} · ${esc(pLabel(j))}</h3><ul class="list">${rows}</ul><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }));
@@ -2881,13 +3135,16 @@ const own = isOwner();
       <button class="btn ghost wide" data-act="allSheet">${icon('print')} Print / save ALL timetables</button>
       <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
   }
+  // every saved file says what it is and WHEN it was saved, so nothing is overwritten and nothing needs renaming
+  const stampNow = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${d.getFullYear()} ${p(d.getHours())}.${p(d.getMinutes())}`; };
   function saveName() {
     const r = route(); let base;
     if (r.name === 'master') base = `Master timetable ${dayLabel(state.day)}`;
     else { const it = IDX.byId[r.id]; base = it.kind === 'teachers' ? `${it.code}. ${teacherLabel(it)}` : `${(KIND[it.kind]?.one || '')} ${it.name}`.trim(); }
     const ttn = state.data?.ttName || '';
     const clean = t => t.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
-    return { base: clean([base, ttn].filter(Boolean).join(' - ')).slice(0, 110) };
+    return { base: clean([base, ttn, stampNow()].filter(Boolean).join(' - ')).slice(0, 130) };
   }
   // PREPFIX logo for printed pages (loaded once)
   let LOGO = null;
@@ -3337,7 +3594,7 @@ const own = isOwner();
       }
     } finally { box.remove(); }
     const what = ['teachers', 'classes', 'rooms', 'master'].every(k => sel[k]) && !sel.free ? 'ALL TIMETABLES' : Object.keys(sel).filter(k => sel[k]).map(k => ({ teachers: 'TEACHERS', classes: 'CLASSES', rooms: 'LABS', master: 'MASTER', free: 'FREE TEACHERS' })[k]).join(' + ');
-    const name = `${state.data?.school?.name || 'School'} - ${state.data?.ttName || ''} - ${what}${bw ? ' (B&W)' : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const name = `${state.data?.school?.name || 'School'} - ${state.data?.ttName || ''} - ${what}${bw ? ' (B&W)' : ''} - ${stampNow()}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (out === 'print') { printPictures(urls, name); return; }
     deliverFile(pdfFromPages(pages, name), name + '.pdf', name);
   }
@@ -3393,6 +3650,7 @@ const own = isOwner();
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
       <button class="mrow" data-go="schools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
+      ${pushPossible() ? `<button class="mrow" data-act="newsToggle">${icon('info')}<span>New timetable alerts: ${newsReady() ? 'ON' : 'OFF'}<small>An alert on this device when a new timetable is published · tap to switch ${newsReady() ? 'off' : 'on'}</small></span></button>` : ''}
       ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>
       <button class="mrow" data-act="toneSheet">${icon('bell')}<span>Reminder sound: ${esc(TONES[toneNow()])}<small>Bell, chime, school bell… · ring longer · vibrate</small></span></button>` : ''}
       <button class="mrow" data-act="allSheet">${icon('print')}<span>Print / save ALL timetables<small>One PDF or straight to the printer · colour or black & white</small></span></button>
@@ -3482,8 +3740,17 @@ const own = isOwner();
     const item = IDX.byId[r.id], sib = siblings(item), i = sib.findIndex(x => x.id === item.id) + dir;
     if (sib[i]) location.replace('#view/' + encodeURIComponent(sib[i].id)); else stepSection(item.kind, dir);
   }
+  // A part opened again from Home (or the side menu) starts NEUTRAL: today, now, nothing searched or picked from last time.
+  // (Back still returns to exactly where you were - e.g. from a teacher's timetable back to Find cover.)
+  function freshStart() {
+    Object.assign(state, { slot: null, day: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null, coverPick: false, coverTime: null,
+      cday: null, pmday: null, vday: null, vfocus: null, swap: null, myDay: false,
+      meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
+    store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
+  }
   document.addEventListener('click', async e => {
     const tl = e.target.closest('.tile[data-tile]'); if (tl) store.set('lastTile', tl.dataset.tile);
+    if (tl || e.target.closest('#rail .ri[data-go]')) freshStart();   // opened from Home or the menu: start clean, not where it was left
     const g = e.target.closest('[data-go]'); if (g) { closeSheet(); closeRail(); if (g.dataset.go === location.hash.slice(1)) return;
       if (g.dataset.vfocus) { const [fd, fj] = g.dataset.vfocus.split('|').map(Number); state.vfocus = { d: fd, j: fj }; } else state.vfocus = null;
       if (g.dataset.pickme) { store.set('me', g.dataset.pickme); state.myDay = true; }
@@ -3493,7 +3760,7 @@ const own = isOwner();
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
-    const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-coverslot],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
+    const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
     if (!b) return;
     const ds = b.dataset;
     if (ds.layout) { state.layout = ds.layout; render(); return; }
@@ -3502,6 +3769,7 @@ const own = isOwner();
     if (ds.slot != null) { state.slot = { ...(state.slot || defaultSlot()), j: +ds.slot }; render(); return; }
     if (ds.grade != null && route().name === 'master') { state.grade = ds.grade; render(); return; }
     if (ds.freetab) { store.set('freeTab', ds.freetab); render(); return; }
+    if (ds.pmday != null) { state.pmday = +ds.pmday; render(); return; }
     if (ds.coverslot != null) { state.coverSlot = +ds.coverslot; render(); return; }
     if (ds.allsel) { const s2 = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }); s2[ds.allsel] = !s2[ds.allsel]; store.set('allSel', s2); openAllSheet(); return; }
     if (ds.allcol) { store.set('saveCol', ds.allcol); openAllSheet(); return; }
@@ -3523,6 +3791,9 @@ const own = isOwner();
       case 'prev': stepItem(-1); break;
       case 'next': stepItem(1); break;
       case 'save': openSaveSheet(); break;
+      case 'newsToggle': newsToggle(); break;
+      case 'newsLater': store.set('ttNewsLater', Date.now()); renderBanners(); break;
+      case 'bwView': { const v = !bwOn(); store.set('bwView', v); document.documentElement.classList.toggle('bwv', v); toast(v ? 'Black & white on this screen (tap Colour to go back)' : 'Colour again', 1800); render(); break; }
       case 'allSheet': closeRail(); openAllSheet(); break;
       case 'freePrint': openAllSheet({ free: true }); break;
       case 'pgbw': store.set('pgBW', !store.get('pgBW', false)); render(); break;

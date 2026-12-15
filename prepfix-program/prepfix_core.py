@@ -521,7 +521,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-15T17:15:00+03:00"
+PROGRAM_BUILD = "2026-12-15T22:10:00+03:00"
 
 
 def _when(s):
@@ -2457,9 +2457,20 @@ class Publisher:
         self._wait_live(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "replaced" if old else "published", entry.get("note", ""))
+        self.notify_teachers(code, tname, version)
         progress(100)
         return {"link": self.school_link(code), "version": version, "commit": sha, "replaced": bool(old),
                 "timetable": tname}
+
+    def notify_teachers(self, code: str, tname: str, version: str):
+        """Tell the school's teachers' phones (those that allow alerts) that a new timetable is published. Never stops a publish."""
+        try:
+            r = self._service("/notify-new", {"school": code, "name": tname, "version": version})
+            n = int((r or {}).get("phones") or 0)
+            self.log(f"  🔔 New timetable alert sent to {n} teacher device{'' if n == 1 else 's'}." if n else
+                     "  🔔 No teacher has turned on new-timetable alerts yet (they tap “Turn on” on the app's Home).")
+        except Exception as e:
+            self.log(f"  (The new-timetable alert could not be sent now: {e})")
 
     def can_undo(self, code: str, tid: str) -> bool:
         return (DATA_DIR / "history" / code / tid / "previous.json").exists()

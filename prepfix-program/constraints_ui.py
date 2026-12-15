@@ -57,7 +57,7 @@ def show_report(root, rep, can_continue=False, title="Constraint report", on_fix
     bar.pack(fill="x", padx=14, pady=10)
 
     def save():
-        f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile="constraint-report.txt",
+        f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile=U.file_name("PREPFIX rules check"),
                                          filetypes=[("Text", "*.txt")])
         if f:
             open(f, "w", encoding="utf-8").write(K.report_text(rep))
@@ -382,7 +382,7 @@ class ConstraintsTab:
             self.refresh()
 
     def export(self):
-        f = filedialog.asksaveasfilename(defaultextension=".json", initialfile="constraints.json",
+        f = filedialog.asksaveasfilename(defaultextension=".json", initialfile=U.file_name("PREPFIX rules", (self.app.current_school() or {}).get("name", ""), ".json"),
                                          filetypes=[("Rules file", "*.json")])
         if f:
             open(f, "w", encoding="utf-8").write(K.to_json(self.rules))
@@ -391,7 +391,7 @@ class ConstraintsTab:
         sch = self.app.current_school()
         name = sch["name"] if sch else ""
         f = filedialog.asksaveasfilename(title="Save the Word template", defaultextension=".docx",
-                                         initialfile=f"PREPFIX rules - {name or 'school'}.docx".replace("/", "-"),
+                                         initialfile=U.file_name("PREPFIX rules template", name, ".docx"),
                                          filetypes=[("Word document", "*.docx")])
         if not f:
             return
