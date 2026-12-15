@@ -36,6 +36,16 @@
   (function brandSplash() {                      // PREPFIX logo every time the app opens, on every device
     const t0 = Date.now();
     const hide = () => { const el = document.getElementById('brandsplash'); if (!el) return; el.classList.add('out'); setTimeout(() => el.remove(), 600); };
+    const showSchool = () => {                    // the school's name under the PREPFIX logo (remembered from the last visit)
+      const el = document.getElementById('brandsplash'); if (!el) return;
+      const m = location.pathname.match(/^\/s\/([^\/]+)/); if (!m) return;
+      let nm = ''; try { nm = localStorage.getItem('ireri:' + decodeURIComponent(m[1]) + ':sname') || ''; } catch { }
+      if (!nm) return; let p = el.querySelector('.bsschool');
+      if (!p) { p = document.createElement('b'); p.className = 'bsschool'; const sl = el.querySelector('.bsslogan'); el.insertBefore(p, sl || null); }   // round logo, school, slogan
+      p.textContent = nm;
+    };
+    self.__splashSchool = showSchool;
+    if (document.body) showSchool(); else document.addEventListener('DOMContentLoaded', showSchool);
     addEventListener('load', () => setTimeout(hide, Math.max(0, 1700 - (Date.now() - t0))));
     setTimeout(hide, 4000);
   })();
@@ -908,7 +918,8 @@ const own = isOwner();
     if (!l || l.rel === 'manifest') return;
     const m = document.createElement('link'); m.rel = 'manifest'; m.href = l.getAttribute('href'); document.head.appendChild(m); l.remove();
   }
-  function setData(d) { enableInstall(); state.data = d; B = d.bundle; buildIndex(); buildColours(); if (remOn()) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
+  function setData(d) { enableInstall(); state.data = d; B = d.bundle;
+    try { const nm = (d.school && d.school.name) || (d.bundle && d.bundle.school) || ''; if (nm && CODE) { localStorage.setItem(`ireri:${CODE}:sname`, nm); if (self.__splashSchool) self.__splashSchool(); } } catch { } buildIndex(); buildColours(); if (remOn()) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
     if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); if (!isStandalone()) setTimeout(openInstallStep, 1400); } }
   // RIGHT AFTER SIGNING IN: install the app (before signing in there is no way to install it - the manifest is off)
   function openInstallStep() {
@@ -2381,6 +2392,8 @@ const own = isOwner();
     return String(t || '').replace(/\s+/g, ' ')
       .replace(/(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/g, '$1 to $2')
       .replace(/\bL(\d{1,2})\b/g, 'lesson $1')
+      .replace(/\b(MONDAY|MON|Mon|MO|TUESDAY|TUES|Tues|TUE|Tue|TU|WEDNESDAY|WED|Wed|WE|THURSDAY|THURS|Thurs|THUR|Thur|THU|Thu|TH|FRIDAY|FRI|Fri|FR|SATURDAY|SAT|Sat|SA|SUNDAY|SUN|Sun|SU)\b/g,
+        w => ({ MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' })[w.slice(0, 2).toUpperCase()])   // MON / MO = Monday ...
       .replace(/\b([A-Z]{2,6})\b/g, (m, w) => SUBJ_WORDS[w] || m)
       .replace(/\s*[·|]\s*/g, ', ').replace(/\s*\/\s*/g, ' and ').replace(/[●✓⚠✕✔]/g, '').trim();
   }
