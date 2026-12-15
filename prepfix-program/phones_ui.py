@@ -145,6 +145,8 @@ class Phones:
         for i, p in enumerate(self.people):
             st = self.status.get(p.get("phone")) or {}
             app_txt = ("✔ " + {"and": "Android", "ios": "iPhone", "pc": "computer"}.get(st.get("plat"), "phone")
+                       + (" + " + {"and": "Android", "ios": "iPhone", "pc": "computer"}.get(st.get("plat2"), "2nd device")
+                          if (st.get("devices") or 0) > 1 else "")
                        + (f" · last used {_ago(st.get('last'))}" if st.get("last") else "")
                        ) if st.get("joined") else \
                 ("— not yet" if self.status else "")
@@ -552,6 +554,8 @@ class SchoolList:
         for i, r in enumerate(self.rows):
             self.tv.insert("", "end", iid=str(i), values=(r.get("name") or "?", (
                 "✔ " + {"and": "Android", "ios": "iPhone", "pc": "computer"}.get(r.get("plat"), "phone")
+                + (" + " + {"and": "Android", "ios": "iPhone", "pc": "computer"}.get(r.get("plat2"), "2nd device")
+                   if (r.get("devices") or 0) > 1 else "")
                 + (f" · last used {_ago(r.get('last'))}" if r.get("last") else "")) if r.get("joined") else "— not yet"))
 
     def load(self):
