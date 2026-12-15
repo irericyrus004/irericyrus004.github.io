@@ -515,6 +515,7 @@ class App:
         ttk.Button(row2, text="📱  Who has the app…", command=self.open_phones).pack(side="left")
         ttk.Button(row2, text="🔑  Password reset code…", command=self.show_reset_code).pack(side="left", padx=6)
         ttk.Button(row2, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
+        ttk.Button(row2, text="🧪  Start trial…", command=self.trial_school).pack(side="left", padx=6)
 
         # every registered school: show by month or term of registering, sort, days left
         frow = ttk.Frame(f, style="Card.TFrame")
@@ -593,7 +594,7 @@ class App:
             if d:
                 terms.add((d.year, self._term_of(d)))
                 months.add((d.year, d.month))
-        vals = ["All schools"]
+        vals = ["All schools", "Trials only"]
         vals += [f"Term {t} {y}  (registered)" for y, t in sorted(terms, reverse=True)]
         vals += [f"{datetime(y, m, 1).strftime('%B %Y')}  (registered)" for y, m in sorted(months, reverse=True)]
         return vals
@@ -601,6 +602,8 @@ class App:
     def _school_shown(self, s, pick):
         if not pick or pick == "All schools":
             return True
+        if pick == "Trials only":
+            return bool(s.get("trial"))
         d = self._reg_date(s)
         if d is None:
             return False
@@ -647,7 +650,8 @@ class App:
             tag = ("susp",) if s.get("suspended") or (dl is not None and dl < 0) else ("due",) if dl is not None and dl <= 30 else ()
             self.sch_tree.insert("", "end", iid=s["code"], tags=tag, values=(
                 s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
-                ("⛔ Not paid" if dl is not None and dl < 0 else "✔ Active"), self._phones_text(s),
+                (("⛔ Trial ended" if s.get("trial") else "⛔ Not paid") if dl is not None and dl < 0 else
+                 "🧪 TRIAL" if s.get("trial") else "✔ Active"), self._phones_text(s),
                 ", ".join(names) or "— none yet —", when(last) if last else "—"))
         n = len(self.pub.schools())
         ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
@@ -739,6 +743,13 @@ class App:
             self.run.log("⚠ The timetable service is not ready - school copies cannot publish until it is: "
                          + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
         self.warn_token()
+        try:
+            for s, dl in self.pub.trials_ending(3):
+                self.run.log(f"🧪 Trial: {s['name']} — " + ("trial ENDED " + core.nice_day(core.sub_until(s)) if dl < 0 else
+                             "ends TODAY" if dl == 0 else f"{dl} day{'s' if dl != 1 else ''} left") +
+                             ". Call them: Renew = paid; or leave it to end.")
+        except Exception:
+            pass
         try:
             n = self.pub.sheet_backup_all()                   # timetables not yet in the Google Sheet go there now
             if n:
@@ -986,6 +997,30 @@ class App:
         def go():
             self.pub.set_suspended(code, on, reason)
             self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools()))
+        self.run.run(go)
+
+    def trial_school(self):
+        """Owner: let the selected school TRY the app for some days (free). It ends by itself; Renew makes it paid."""
+        code = self.selected_code()
+        if not code:
+            messagebox.showinfo("Start trial", "Register the school first (+ Register a school…), then click it in the list.")
+            return
+        sch = self.pub.school(code)
+        days = simpledialog.askinteger("Start trial", f"{sch['name']}\n\nHow many days may the school TRY the app for free?\n"
+                                       "Everything works; pages and the app say TRIAL. On the last day it ends by itself\n"
+                                       "(the app locks, publishing is refused) unless you press 🔄 Renew (= paid).",
+                                       initialvalue=14, minvalue=1, maxvalue=60, parent=self.root)
+        if not days:
+            return
+        if not self.need_pw("Start a school's trial."):
+            return
+
+        def go():
+            until = self.pub.start_trial(code, days)
+            self.run.ui(lambda: (self.fill_schools_local(), messagebox.showinfo(
+                "Trial started", f"{sch['name']} can try PREPFIX for {days} days, until {core.nice_day(until)}.\n\n"
+                "Publish their timetable as usual and send them the link and QR poster.\n"
+                "When they pay: 🔄 Renew 1 year… (the TRIAL marks go away).")))
         self.run.run(go)
 
     def renew_school(self):

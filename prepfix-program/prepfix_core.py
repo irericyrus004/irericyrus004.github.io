@@ -521,7 +521,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-15T23:10:00+03:00"
+PROGRAM_BUILD = "2026-12-15T23:30:00+03:00"
 
 
 def _when(s):
@@ -1092,6 +1092,7 @@ class Publisher:
                 "school_name_locked": True,
                 **({"renamed": sch["renamed"]} if sch.get("renamed") else {}),
                 **({"suspended": True} if sch.get("suspended") else {}),
+                **({"trial": True} if sch.get("trial") else {}),
                 "until": str(sch.get("until") or e.get("until") or sub_until(sch))[:10],
                 "mobile": self.mobile_on(sch),
                 "timetables": [t["name"] for t in tts] if tts else (sch.get("remote") or {}).get("timetables") or e.get("timetables", []),
@@ -1164,6 +1165,37 @@ class Publisher:
             self.autosave()
         return [(n, on) for n, on, _ in done]
 
+    def start_trial(self, code: str, days: int = 14) -> str:
+        """Owner only: the school TRIES the app for a few days (free). Everything works, pages say TRIAL, and on the
+        last day it ends by itself (the app locks and publishing is refused) unless it is made paid (Renew)."""
+        if self.is_school:
+            raise PublishError("Only Cyrus Ireri can start a trial.")
+        mine = list(self.s.get("schools", []))
+        sch = next((x for x in mine if x["code"] == code), None)
+        if not sch:
+            raise PublishError("That school is not in the list.")
+        days = max(1, min(60, int(days)))
+        sch["until"] = (datetime.now() + timedelta(days=days - 1)).strftime("%Y-%m-%d")
+        sch["until_changed"] = now_iso()
+        sch["trial"] = True
+        self.s.set("schools", mine)
+        if self.ready:
+            self._wait_live(self._upload({"schools.json": self.build_directory(
+                event=("trial", sch, {"name": f"{days}-day trial, until " + nice_day(sch["until"])}))}, "Trial " + sch["name"]))
+        self.autosave()
+        self.log(f"🧪 {sch['name']}: {days}-day TRIAL — ends after {nice_day(sch['until'])}.")
+        return sch["until"]
+
+    def trials_ending(self, within: int = 3):
+        """Schools on trial whose trial ends within a few days (or has ended): [(school, days_left)]."""
+        out = []
+        for s in self.schools():
+            if s.get("trial"):
+                dl = days_left(sub_until(s))
+                if dl is not None and dl <= within:
+                    out.append((s, dl))
+        return out
+
     def renew_school(self, code: str, years: int = 1, start: str = "end", until: str = "") -> str:
         """Owner only: the school paid - its subscription runs one more year. start="end": counted from the day it
         was due to end (paid early or late, the school keeps its own date); start="today": from today. until: a
@@ -1184,10 +1216,11 @@ class Publisher:
             base = today if start == "today" else (sub_until(sch) or today)
             sch["until"] = plus_years(base, max(1, int(years)))
         sch["until_changed"] = now_iso()
+        was_trial = sch.pop("trial", None)                         # paid: no longer a trial
         self.s.set("schools", mine)
         if self.ready:
             self._wait_live(self._upload({"schools.json": self.build_directory(
-                event=("renewed", sch, {"name": "paid until " + nice_day(sch["until"])}))}, "Renew " + sch["name"]))
+                event=("renewed" if not was_trial else "subscribed (after trial)", sch, {"name": "paid until " + nice_day(sch["until"])}))}, "Renew " + sch["name"]))
         self.autosave()
         self.log(f"✔ {sch['name']}: subscription renewed — paid until {nice_day(sch['until'])}.")
         return sch["until"]

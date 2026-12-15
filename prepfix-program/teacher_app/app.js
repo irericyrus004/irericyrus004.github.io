@@ -991,14 +991,16 @@ const own = isOwner();
     try { const r = await fetch(DIRECTORY + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return '';
       const j = await r.json(); const me = (j.schools || []).find(x => x.code === CODE);
       if (!me) return '';
-      try { if (me.until) localStorage.setItem(`ireri:${CODE}:until`, String(me.until).slice(0, 10)); if (me.registered) localStorage.setItem(`ireri:${CODE}:regd`, String(me.registered).slice(0, 10)); } catch { }
+      try { if (me.until) localStorage.setItem(`ireri:${CODE}:until`, String(me.until).slice(0, 10)); if (me.registered) localStorage.setItem(`ireri:${CODE}:regd`, String(me.registered).slice(0, 10)); localStorage.setItem(`ireri:${CODE}:trial`, me.trial ? '1' : ''); } catch { }
       if (me.suspended) return 'suspended';
       if (me.until) { const t = new Date(), d = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
-        if (d > String(me.until).slice(0, 10)) return "This school's PREPFIX subscription has ended. Please contact the school office or Cyrus Ireri, 0720872582.";
+        if (d > String(me.until).slice(0, 10)) return me.trial ? "This school's free PREPFIX TRIAL has ended. To keep using the app, the school subscribes: contact Cyrus Ireri, 0720872582."
+          : "This school's PREPFIX subscription has ended. Please contact the school office or Cyrus Ireri, 0720872582.";
         const left = Math.round((Date.parse(String(me.until).slice(0, 10) + 'T00:00:00') - Date.parse(d + 'T00:00:00')) / 864e5);
         if (left <= 14 && localStorage.getItem(`ireri:${CODE}:subtold`) !== d) {   // in good time: once a day, the last 14 days
           try { localStorage.setItem(`ireri:${CODE}:subtold`, d); } catch { }
           setTimeout(() => toast(left === 0 ? "This school's PREPFIX subscription ends TODAY. Please remind the school office." :
+            me.trial ? `Free TRIAL: ${left} day${left === 1 ? '' : 's'} left. To keep the app, the school subscribes (Cyrus Ireri, 0720872582).` :
             `This school's PREPFIX subscription ends in ${left} day${left === 1 ? '' : 's'}. Please remind the school office.`, 9000), 2500);
         } }
       if (me.mobile === false) return PC_ONLY_MSG;
@@ -1177,7 +1179,7 @@ const own = isOwner();
     if (POSTER) return renderPoster();
     ensureRail(); ensureAsk();
     document.documentElement.classList.toggle('on-pages', route().name === 'pages');
-    document.body.classList.toggle('at-home', route().name === 'home');
+    document.body.classList.toggle('at-home', route().name === 'home'); trialRibbon();
     document.body.classList.toggle('on-view', ['view', 'master'].includes(route().name));
     requestAnimationFrame(() => { const v = document.querySelector('.vtop'); if (v) document.documentElement.style.setProperty('--vtoph', v.offsetHeight + 'px'); });
     document.body.classList.toggle('desk', isDesk());
@@ -3427,6 +3429,7 @@ const own = isOwner();
     ctx.fillText(`${LOCKED_BRAND} ${LOCKED_CONTACT}  ·  ${WATERMARK}`, W / 2, fy + 20);
     ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
     ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
+    trialMark(ctx, W, H);
     return cv;
   }
   // Minimal PDF writer: one A4 landscape page per picture
@@ -3557,6 +3560,7 @@ const own = isOwner();
     ctx.fillText(`${LOCKED_BRAND} ${LOCKED_CONTACT}  ·  ${WATERMARK}`, W / 2, fy + 20);
     ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
     ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
+    trialMark(ctx, W, H);
     return cv;
   }
   function openAllSheet(only) {
@@ -3687,6 +3691,21 @@ const own = isOwner();
   }
   function closeSheet() { $$('.sheet-bg').forEach(n => n.remove()); }
   // the school's PREPFIX subscription: days left (from Cyrus Ireri's list of schools, remembered for offline)
+  function trialMark(ctx, W, H) {                       // TRIAL copies: a large, see-through TRIAL across the page
+    if (!onTrial()) return;
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 7); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 150px Poppins, Arial'; ctx.fillStyle = 'rgba(200,30,30,.16)'; ctx.fillText('TRIAL', 0, -30);
+    ctx.font = '800 30px Poppins, Arial'; ctx.fillStyle = 'rgba(200,30,30,.30)'; ctx.fillText('PREPFIX free trial · subscribe: Cyrus Ireri 0720872582', 0, 70);
+    ctx.restore();
+  }
+  function onTrial() { if (CFG.preview) return false; try { return localStorage.getItem(`ireri:${CODE}:trial`) === '1'; } catch { return false; } }
+  function trialRibbon() {
+    document.body.classList.toggle('trialon', onTrial());
+    let r = document.getElementById('trialrib');
+    if (!onTrial()) { if (r) r.remove(); return; }
+    if (!r) { r = document.createElement('div'); r.id = 'trialrib'; r.setAttribute('aria-hidden', 'true'); document.body.appendChild(r); }
+    const si = subInfo(); r.textContent = `TRIAL${si && si.left >= 0 ? ' · ' + (si.left === 0 ? 'last day' : si.left + ' day' + (si.left === 1 ? '' : 's') + ' left') : ''}`;
+  }
   function subInfo() {
     let u = ''; try { u = localStorage.getItem(`ireri:${CODE}:until`) || ''; } catch { }
     if (!u) return null;
@@ -3698,7 +3717,7 @@ const own = isOwner();
   function openMenu() {
     const si = CFG.preview ? null : subInfo();
     openSheet(`<div class="grab"></div>
-      ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 ? 'warn' : ''}"><b>${si.left < 0 ? 'Subscription ended' : si.left === 0 ? 'Subscription ends today' : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
+      ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 || onTrial() ? 'warn' : ''}"><b>${onTrial() ? '🧪 Free TRIAL · ' : ''}${si.left < 0 ? (onTrial() ? 'trial ended' : 'Subscription ended') : si.left === 0 ? (onTrial() ? 'last day' : 'Subscription ends today') : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
       <button class="mrow" data-act="refresh">${icon('refresh')}<span>Check for updates<small>New timetables and PREPFIX improvements · ${state.lastSync ? 'Last checked ' + ago(state.lastSync) : ''}</small></span></button>
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
