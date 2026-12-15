@@ -521,7 +521,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-15T16:00:00+03:00"
+PROGRAM_BUILD = "2026-12-15T16:45:00+03:00"
 
 
 def _when(s):
@@ -884,7 +884,7 @@ class Publisher:
 
     def _record_save(self, rec: list):
         try:
-            self._record_path().write_text(json.dumps(rec[:400], ensure_ascii=False, indent=0), "utf-8")
+            self._record_path().write_text(json.dumps(rec, ensure_ascii=False, indent=0), "utf-8")   # never trimmed: Cyrus decides
         except OSError:
             pass
 
@@ -952,7 +952,7 @@ class Publisher:
             b = (doc or {}).get("bundle", {})
             rec = self._record_load()
             rec.insert(0, {"when": now_iso(), "code": code, "school": sch.get("name", code), "tid": tid, "name": name,
-                           "action": action, "teachers": len(b.get("teachers", [])) if doc else "",
+                           "action": action, "version": str((doc or {}).get("version", "")), "teachers": len(b.get("teachers", [])) if doc else "",
                            "classes": len(b.get("classes", [])) if doc else "", "note": note or "", "file": rel})
             self._record_save(rec)
         except Exception:
@@ -968,7 +968,12 @@ class Publisher:
         return rec
 
     def record_doc(self, entry) -> dict | None:
-        """The timetable kept with one upload in the record."""
+        """The timetable kept with one upload in the record (or, for an upload kept in the Google Sheet, fetched from there)."""
+        if entry.get("src") == "sheet":
+            try:
+                return self.sheet_doc(entry["code"], entry["tid"], entry.get("version", ""))
+            except Exception:
+                return None
         rel = entry.get("file") or ""
         if not rel:                                            # a withdrawal: the last copy of that timetable
             for e in self._record_load():
@@ -1680,6 +1685,22 @@ class Publisher:
                                   **({"skey": self.school_key(sch["code"])} if self.school_manages(sch["code"]) else {})}, key)
         dest = Path(dest) if dest else FOR_SCHOOLS_DIR
         root = dest / self.copy_folder_name(sch["name"])
+        if dest != FOR_SCHOOLS_DIR:                       # a flash disk / folder: UPDATE the copy already there, never a new one
+            def _is_copy(d):
+                for lp in (d / "program" / LICENCE_FILE, d / LICENCE_FILE):
+                    try:
+                        if lp.is_file() and json.loads(lp.read_text("utf-8")).get("code") == sch["code"]:
+                            return True
+                    except (OSError, ValueError):
+                        pass
+                return False
+            if _is_copy(dest):                            # the school's copy folder itself was chosen
+                root = dest
+            elif not root.exists():                       # its copy under an older name (the school was renamed)
+                for d in (x for x in dest.iterdir() if x.is_dir() and x.name.startswith("PREPFIX - ")):
+                    if _is_copy(d):
+                        root = d
+                        break
         old = (sch.get("copy") or {}).get("folder")
         if dest == FOR_SCHOOLS_DIR and old and old != root.name and (dest / old).is_dir() and not root.exists():
             (dest / old).rename(root)                     # the school was renamed: its folder follows
@@ -2654,6 +2675,44 @@ class Publisher:
         if not j.get("ok"):
             raise PublishError("The Google Sheet said: " + ("the key was not accepted." if j.get("error") == "key" else str(j.get("error"))))
         return j.get("versions", [])
+
+    def sheet_doc(self, code, tid, version) -> dict:
+        """One version kept in the Google Sheet (to open, print or put back)."""
+        auth = self._sheet_auth(code)
+        j = self._sheet(dict(auth or {}, action="ttGet", school=code, tid=tid, version=version))
+        if not j.get("ok"):
+            raise PublishError("The Google Sheet said: " + str(j.get("error")))
+        return json.loads(gzip.decompress(base64.b64decode(j["data"])).decode("utf-8"))
+
+    def sheet_record(self, code) -> list:
+        """Every upload of a school kept in the Google Sheet - from this computer AND from the school's own copy - as
+        upload-record lines (src='sheet'), so nothing published anywhere is hidden."""
+        sch = self.school(code) or {}
+        on = {t["id"] for t in self.timetables(code)}
+        out = []
+        for v in self.sheet_versions(code):
+            at = str(v.get("at") or "")
+            try:
+                at = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone().isoformat(timespec="seconds")
+            except ValueError:
+                pass
+            out.append({"when": at, "code": code, "school": sch.get("name", code), "tid": v.get("tid", ""),
+                        "name": v.get("name", ""), "action": v.get("what") or "published", "version": v.get("version", ""),
+                        "teachers": "", "classes": "", "note": "", "file": "", "by": v.get("by", ""), "src": "sheet",
+                        "live": v.get("tid", "") in on})
+        return out
+
+    def sheet_delete(self, code, tid, version=None) -> int:
+        """Owner only: delete one version (or every version of a timetable) from the Google Sheet. Nothing else changes."""
+        if self.is_school:
+            raise PublishError("Only Cyrus Ireri can delete from the Google Sheet.")
+        auth = self._sheet_auth(code)
+        if not auth:
+            raise PublishError("Type your owner key in Setup first.")
+        j = self._sheet(dict(auth, action="ttDel", school=code, tid=tid, version=version or ""))
+        if not j.get("ok"):
+            raise PublishError("The Google Sheet said: " + str(j.get("error")))
+        return int(j.get("deleted", 0))
 
     def restore_from_sheet(self, code: str, tid: str, version: str, progress=lambda p: None) -> dict:
         """Put a version kept in the Google Sheet back on the website (and on teachers' phones)."""

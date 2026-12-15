@@ -412,15 +412,19 @@ class App:
         s5.pack(fill="both", expand=True, pady=(10, 0))
         h5 = ttk.Frame(s5, style="Card.TFrame")
         h5.pack(fill="x")
-        ttk.Label(h5, text="Upload record — everything uploaded for this school, newest first", style="H.TLabel").pack(
+        ttk.Label(h5, text="Upload record — everything ever published, newest first (you decide what to keep)", style="H.TLabel").pack(
             side="left")
+        self.rec_all = tk.BooleanVar(value=False)
+        ttk.Checkbutton(h5, text="All schools", variable=self.rec_all, command=lambda: self.fill_record()).pack(side="left", padx=12)
+        self.rec_note = ttk.Label(h5, text="", style="CardMuted.TLabel")
+        self.rec_note.pack(side="left")
         ttk.Button(h5, text="↻  Republish selected…", style="Accent.TButton", command=self.republish_selected).pack(
             side="right")
         ttk.Button(h5, text="📂  Open in PREPFIX", command=self.open_recorded).pack(side="right", padx=8)
-        self.rec_tree = ttk.Treeview(s5, columns=("when", "name", "what", "size", "now"), show="headings", height=7,
-                                     selectmode="browse")
-        for c, t, w in (("when", "When", 160), ("name", "Timetable", 220), ("what", "What happened", 170),
-                        ("size", "Teachers · Classes", 140), ("now", "On phones now?", 140)):
+        self.rec_tree = ttk.Treeview(s5, columns=("when", "school", "name", "what", "src", "size", "now"), show="headings",
+                                     height=9, selectmode="browse")
+        for c, t, w in (("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("what", "What happened", 150),
+                        ("src", "Published from", 170), ("size", "Teachers · Classes", 120), ("now", "On phones now?", 120)):
             self.rec_tree.heading(c, text=t)
             self.rec_tree.column(c, width=w, anchor="w")
         self.rec_tree.tag_configure("off", foreground="#8A8F99")
@@ -806,20 +810,21 @@ class App:
             messagebox.showinfo("School copy", "First click the school in the list above.")
             return
         extra = messagebox.askyesnocancel(
-            "Update school copy", f"{sch['name']}\n\nThe school's copy in FOR_SCHOOLS is brought up to date with this "
-            "version of PREPFIX.\n\nAlso save a copy straight to a flash disk?\n\nYes = choose the flash disk too\n"
-            "No = FOR_SCHOOLS only")
+            "Update school copy", f"{sch['name']}\n\nThe school's copy in FOR_SCHOOLS is UPDATED (written over) with this "
+            "version of PREPFIX - no second copy is made. The school's teachers, password and settings in it are kept.\n\n"
+            "Also update the copy on a flash disk?\n\nYes = choose the flash disk (or the copy's folder on it): the copy "
+            "there is written over too\nNo = FOR_SCHOOLS only")
         if extra is None:
             return
-        d = filedialog.askdirectory(title="Choose the flash disk (or folder) for the school copy") if extra else ""
+        d = filedialog.askdirectory(title="Choose the flash disk (or the school's copy folder on it)") if extra else ""
 
         def go():
             root = self.pub.make_school_copy(code, sch.get("github", ""))
             disk = self.pub.make_school_copy(code, sch.get("github", ""), d) if d else None
             self.run.ui(lambda: (self.fill_schools_local(), messagebox.showinfo(
-                "School copy ready", f"{sch['name']}:\n{root}" + (f"\n\nAlso saved to:\n{disk}" if disk else "") +
-                "\n\nGive this whole folder to the school. On their computer they double-click Start PREPFIX.bat, "
-                "add their teachers and publish.")))
+                "School copy updated", f"{sch['name']}:\n{root}" + (f"\n\nFlash disk copy updated:\n{disk}" if disk else "") +
+                "\n\nThe copy was written over (no new copy). A school whose PREPFIX is already installed gets these "
+                "improvements by itself when you press Send app improvements to phones.")))
         self.run.run(go)
 
     def open_for_schools(self):
@@ -1614,22 +1619,72 @@ class App:
         self.fill_record(s)
 
     def fill_record(self, s=None):
+        """Every upload: this computer's record AND everything kept in the Google Sheet (uploads made from the
+        school's own copy too). Nothing is hidden or trimmed - Cyrus decides what to delete."""
         if not hasattr(self, "rec_tree"):
             return
         s = s if s is not None else self.current_school()
+        allsch = bool(getattr(self, "rec_all", None) and self.rec_all.get())
+        codes = [x["code"] for x in self.pub.schools()] if allsch else ([s["code"]] if s else [])
+        local = self.pub.upload_record(None if allsch else (s["code"] if s else "\0"))
+        self._rec_local, self._rec_sheet = local, []
+        self._render_record()
+        if not codes or not self.pub.ready:
+            return
+        self.rec_note.configure(text="☁ looking in the Google Sheet…")
+        token = object()
+        self._rec_token = token
+
+        def fetch():
+            got, bad = [], 0
+            for c in codes:
+                try:
+                    got.extend(self.pub.sheet_record(c))
+                except Exception:
+                    bad += 1
+
+            def show():
+                if getattr(self, "_rec_token", None) is not token:
+                    return                                   # another school / view was chosen meanwhile
+                self._rec_sheet = got
+                self._render_record()
+                self.rec_note.configure(text=("⚠ Google Sheet not reached - only this computer's uploads shown" if bad and not got
+                                              else f"☁ + Google Sheet ({len(got)} kept)" if got else "☁ nothing more in the Google Sheet"))
+            self.run.ui(show)
+        threading.Thread(target=fetch, daemon=True).start()
+
+    @staticmethod
+    def _t(iso):
+        try:
+            return datetime.fromisoformat(str(iso)).timestamp()
+        except ValueError:
+            return 0
+
+    def _render_record(self):
+        local = list(getattr(self, "_rec_local", []))
+        sheet = []
+        for e in getattr(self, "_rec_sheet", []):             # skip what this computer already shows
+            dup = any(l["code"] == e["code"] and l["tid"] == e["tid"] and (
+                (l.get("version") and l.get("version") == e.get("version")) or abs(self._t(l["when"]) - self._t(e["when"])) < 300)
+                for l in local)
+            if not dup:
+                sheet.append(e)
+        self._rec = sorted(local + sheet, key=lambda e: self._t(e["when"]), reverse=True)
         self.rec_tree.delete(*self.rec_tree.get_children())
-        self._rec = self.pub.upload_record(s["code"]) if s else []
         seen = set()                                          # the newest line of each timetable says if it is on phones
         for i, e in enumerate(self._rec):
-            first = e["tid"] not in seen
-            seen.add(e["tid"])
-            now = ("✔ On phones" if e["live"] else "— withdrawn") if first else ""
-            size = f"{e.get('teachers', '')} · {e.get('classes', '')}" if e.get("teachers") != "" else ""
+            k = (e["code"], e["tid"])
+            first = k not in seen
+            seen.add(k)
+            now = ("✔ On phones" if e["live"] else "— not on phones") if first else ""
+            size = f"{e.get('teachers', '')} · {e.get('classes', '')}" if e.get("teachers") not in ("", None) else ""
             tag = ("wd",) if e["action"] == "withdrawn" else () if e["live"] else ("off",)
+            src = (f"☁ Google Sheet{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
             self.rec_tree.insert("", "end", iid=str(i), tags=tag, values=(
-                when(e["when"]), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
-                                             "withdrawn": "⛔ Withdrawn", "republished": "↻ Republished"}.get(
-                    e["action"], e["action"].capitalize()), size, now))
+                when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
+                                                 "withdrawn": "⛔ Withdrawn", "republished": "↻ Republished",
+                                                 "restored": "↶ Put back"}.get(e["action"], str(e["action"]).capitalize()),
+                src, size, now))
 
     # ---- click a timetable: a short menu of what can be done with it
     def _popup(self, ev, items):
@@ -1672,13 +1727,16 @@ class App:
         e = self._rec[int(iid)]
         sch = self.pub.school(e["code"])
         live = e["live"]
+        sheet = e.get("src") == "sheet"
+        owner = not self.pub.is_school
         self._popup(ev, [
-            (f"“{e['name']}”  —  {when(e['when'])}", None, "disabled"), None,
+            (f"“{e['name']}”  —  {e.get('school', '')}  —  {when(e['when'])}", None, "disabled"), None,
             ("↻  Restore: put this on teachers' phones", self.republish_selected),
             ("📂  Open in PREPFIX (preview / print)", lambda: self.open_recorded(e)),
             ("⛔  Unpublish (take off phones)", lambda: self.delete_timetable(sch, e["tid"]), "normal" if live else "disabled"),
             None,
-            ("🗑  Delete this upload from the record…", lambda: self.forget_upload(e)),
+            ("🗑  Delete this upload from the Google Sheet…" if sheet else "🗑  Delete this upload from the record…",
+             lambda: self.forget_upload(e), "normal" if (owner or not sheet) else "disabled"),
             ("🗑  Delete this timetable completely…", lambda: self.delete_forever(sch, e["tid"], e["name"])),
         ])
 
@@ -1696,6 +1754,20 @@ class App:
         self.run.run(go)
 
     def forget_upload(self, e):
+        if e.get("src") == "sheet":                           # kept in the Google Sheet (published from the school's copy)
+            if not messagebox.askyesno("Delete from the Google Sheet", f"Delete this upload of “{e['name']}” of "
+                                       f"{e.get('school', '')} ({when(e['when'])}) from the Google Sheet?\n\nIt cannot be put "
+                                       "back afterwards. Teachers' phones do not change.", icon="warning", default="no"):
+                return
+            if not self.need_pw("Delete an upload from the Google Sheet."):
+                return
+
+            def go():
+                n = self.pub.sheet_delete(e["code"], e["tid"], e.get("version"))
+                self.run.log(f"🗑 {n} upload(s) of “{e['name']}” deleted from the Google Sheet.")
+                self.run.ui(self.fill_record)
+            self.run.run(go)
+            return
         if not messagebox.askyesno("Delete from the record", f"Delete this upload of “{e['name']}” ({when(e['when'])}) "
                                    "from the upload record?\n\nIts kept copy is deleted too. Teachers' phones do not change.",
                                    icon="warning", default="no"):
@@ -1719,10 +1791,19 @@ class App:
         if not self.need_pw("Delete a timetable completely."):
             return
         live = any(x["id"] == tid for x in self.pub.timetables(sch["code"]))
+        also_sheet = (not self.pub.is_school) and messagebox.askyesno(
+            "Google Sheet copies", f"Also delete every copy of “{name}” kept in the Google Sheet?\n\n"
+            "Yes = gone everywhere.   No = the Google Sheet copies stay (you can still put one back).", default="no")
 
         def go():
             if live:
                 self.pub.delete_timetable(sch["code"], tid, progress=self.run.progress)
+            if also_sheet:
+                try:
+                    k = self.pub.sheet_delete(sch["code"], tid)
+                    self.run.log(f"🗑 {k} Google Sheet cop{'y' if k == 1 else 'ies'} of “{name}” deleted.")
+                except Exception as ex:
+                    self.run.log(f"⚠ Google Sheet copies not deleted: {ex}")
             n = self.pub.record_forget(sch["code"], tid)
             self.run.log(f"🗑 “{name}” deleted for {sch['name']}" + (" (off phones)" if live else "") + f"; {n} upload(s) removed from the record.")
             self.run.ui(lambda: (self.school_changed(), self.fill_schools_local() if hasattr(self, "sch_tree") else None))
@@ -3279,7 +3360,7 @@ class App:
         self.run.run(go)
 
     def sheet_restore(self):
-        """Every published version (the newest 25 of each timetable) is kept in the Google Sheet: pick one to put back."""
+        """Every published version (all of them, until you delete one) is kept in the Google Sheet: pick one to put back."""
         sch = self.current_school()
         if not sch:
             messagebox.showinfo("Restore", "Choose the school first.")
