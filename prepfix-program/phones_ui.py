@@ -546,7 +546,9 @@ class SchoolList:
     def show(self):
         locked = bool(self.sch.get("lock"))
         joined = sum(1 for r in self.rows if r.get("joined"))
-        self.state_lbl.configure(text=(f"🔒 LOCKED — {len(self.rows)} teacher(s) on the school's list, {joined} signed in."
+        two = sum(1 for r in self.rows if (r.get("devices") or 0) > 1)
+        self.state_lbl.configure(text=(f"🔒 LOCKED — {len(self.rows)} teacher(s) on the school's list, {joined} signed in"
+                                       + (f" ({two} on 2 devices: phone + computer)" if two else "") + "."
                                        if locked else "🔓 NOT LOCKED — anybody with the school's link can open the "
                                        "timetables."), fg="#176548" if locked else "#8A6100")
         self.lock_btn.configure(text="🔓 Unlock this school" if locked else "🔒 Lock this school")

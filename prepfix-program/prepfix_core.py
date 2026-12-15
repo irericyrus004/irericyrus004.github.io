@@ -521,7 +521,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-15T23:30:00+03:00"
+PROGRAM_BUILD = "2026-12-16T01:30:00+03:00"
 
 
 def _when(s):
@@ -2063,6 +2063,21 @@ class Publisher:
                 self._store_doc(code, t["id"], doc, t)
                 got += 1
         return got
+
+    def last_published(self, code):
+        """The school's timetables as last published from this computer: [(entry, bundle)] newest first.
+        Lets PREPFIX publish again without importing or previewing (e.g. after adding teachers' phones)."""
+        out = []
+        for t in sorted(self.timetables(code), key=lambda x: x.get("updated", ""), reverse=True):
+            cur = DATA_DIR / "history" / code / t["id"] / "current.json"
+            if cur.exists():
+                try:
+                    doc = json.loads(cur.read_text(encoding="utf-8"))
+                except (ValueError, OSError):
+                    continue
+                if isinstance(doc.get("bundle"), dict) and doc["bundle"].get("teachers"):
+                    out.append((t, doc["bundle"]))
+        return out
 
     def _store_doc(self, code, tid, doc, entry):
         d = self._dir(code, tid)
