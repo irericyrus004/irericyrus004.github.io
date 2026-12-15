@@ -839,11 +839,11 @@ const own = isOwner();
     app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2>${esc(nm)}</h2>
       <p>This school's timetables are for its teachers. Type <b>the phone number you registered with</b> and <b>make your own 4-number PIN</b>. You stay signed in on this phone.</p>
       <form id="joinf" autocomplete="off"><input id="joinph" type="tel" inputmode="tel" placeholder="Phone number, e.g. 0712 345 678" aria-label="Your phone number" required>
-      <input id="joinpin" type="password" inputmode="numeric" maxlength="4" placeholder="Make a PIN (4 numbers)" aria-label="Make a PIN" autocomplete="new-password">
+      <input id="joinpin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 numbers): make one, or type yours" aria-label="PIN" autocomplete="new-password">
       <input id="joinpin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type the PIN again" aria-label="Type the PIN again" autocomplete="new-password">
       <button class="btn" type="submit">Open the timetables</button></form>
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
-      <p class="muted small">One phone per number. New phone? If you added a recovery email, you will be offered a code by email. Otherwise sign out on the old phone first (menu ⋮ → Sign out). Forgot your PIN? On that phone: menu ⋮ → Forgot your PIN?</p>
+      <p class="muted small">One number works on <b>2 devices</b> (e.g. your phone and your laptop): on the second one, type the <b>same PIN</b> you made on the first. New phone? If you added a recovery email, you will be offered a code by email. Forgot your PIN? On a signed-in device: menu ⋮ → Forgot your PIN?</p>
       <p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></div>`;
     $('#joinf').addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -858,8 +858,14 @@ const own = isOwner();
         const r = await fetch(CFG.push + '/join', { method: 'POST', body: JSON.stringify({ school: CODE, ph: await phoneHash(n), pin, did: DID, plat: PLAT }) });
         const j = await r.json().catch(() => ({}));
         if (j.ok && j.key) return joinDone(j, n);
-        if (j.error === 'in-use') {                  // NEW PHONE: the number is still on the old phone - a code by email frees it
-          msg.innerHTML = 'This number is signed in on another phone.<br><button type="button" class="btn small" id="recbtn">📧 New phone? Get a code by email</button>' +
+        if (j.error === 'second-pin') {             // 2nd device (e.g. a laptop): the PIN must be the one made on the 1st
+          msg.innerHTML = 'This number is already signed in on another device. <b>To use it here as well, type the PIN you made there</b> (in both boxes).' +
+            '<br><span class="muted small">Lost that device or forgot the PIN?</span><br><button type="button" class="btn small" id="recbtn">📧 Get a code by email</button>';
+          $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
+        }
+        if (j.error === 'in-use') {                  // 2 devices already: sign out on one, or a code by email frees the number
+          msg.innerHTML = 'This number is already signed in on 2 devices (the most allowed). Sign out on one of them (menu ⋮ → Sign out).' +
+            '<br><button type="button" class="btn small" id="recbtn">📧 Lost a device? Get a code by email</button>' +
             '<br><span class="muted small">No email added? Ask the timetable office to remove the old sign-in.</span>';
           $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
         }
@@ -880,7 +886,7 @@ const own = isOwner();
     if (j.name) store.set('myname', j.name);
     store.set('askInstall', true);                  // the next step after signing in: install the app
     state.error = null; state.joinMsg = '';
-    toast(j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
+    toast(j.second ? `✓ Signed in here too${j.name ? ', ' + j.name : ''} (2 devices)` : j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
     closeSheet(); renderEmpty(); sync('manual');
   }
   // ---------------------------------------------------------------- RECOVERY EMAIL (free: codes sent by PREPFIX's Google script)
@@ -3393,7 +3399,7 @@ const own = isOwner();
       <button class="mrow mrow-easy" data-act="easy">${icon('info')}<span>Easy reading &amp; voice<small>Text size · easy-read font · contrast · dark mode · read aloud · ask by voice</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact Cyrus Ireri<small>WhatsApp · call · SMS — ${esc(LOCKED_CONTACT)}</small></span></button>
       <button class="mrow" data-act="about">${icon('info')}<span>About<small>${esc(BRAND_LINE)}</small></span></button>
-      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Frees your number to sign in on another phone · needs your PIN</small></span></button>
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Signs out this device only (your other device stays signed in) · needs your PIN</small></span></button>
       <button class="mrow" data-act="newPin">${icon('info')}<span>Forgot your PIN?<small>Make a new PIN on this phone - no admin needed</small></span></button>
       <button class="mrow" data-act="emailSheet">${icon('info')}<span>Recovery email${(() => { try { const e = localStorage.getItem(`ireri:${CODE}:em`); return e ? ': ' + esc(e) + ' ✓' : ''; } catch { return ''; } })()}<small>For a new or lost phone: get back in with a code sent to your email · free</small></span></button>` : ''}
       ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: all schools<small>Open any school's timetables · tap to choose a school</small></span></button><button class="mrow" data-act="ownerOff">${icon('info')}<span>Turn off owner mode<small>This phone goes back to normal</small></span></button>` : ''}
