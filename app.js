@@ -1733,7 +1733,7 @@ const own = isOwner();
     if (layout === 'week') { fitGrid(); requestAnimationFrame(() => fitGrid()); }
     if (state.vfocus) {                                  // opened from Find cover / Where is: show that exact day and lesson
       const f = state.vfocus; state.vfocus = null; state.focusKey = 'view:' + id + ':' + layout + ':' + state.vday + ':' + (state.full ? 'f' : 'n');
-      setTimeout(() => { const el = document.querySelector(`[data-dj="${f.d}|${f.j}"]`); if (!el) return; el.classList.add('vfocus');
+      setTimeout(() => { let el = null; for (let k = f.j; k >= 0 && !el; k--) el = document.querySelector(`[data-dj="${f.d}|${k}"]`); if (!el) return; el.classList.add('vfocus');
         try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch { } }, 140);
     } else focusCurrent('view:' + id + ':' + layout + ':' + state.vday + ':' + (state.full ? 'f' : 'n'), layout);
     if (state.myDay && isMe) { state.myDay = false; setTimeout(() => openMyDay(item), 250); }
@@ -1774,10 +1774,9 @@ const own = isOwner();
   async function toggleRotate() {
     if (state.full) { releaseRotate(); render(); return; }
     state.full = true; document.body.classList.add('fullv');          // same arrangement — only the viewing angle changes
-    // full screen first (phones only turn to landscape from full screen), then lock landscape: this works even when the
-    // phone's auto-rotate is off. Where the phone refuses, the page is turned on its side by the app itself.
-    try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }); } catch { }
-    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch { }
+    // no browser full-screen request (it shows the browser's own "to exit full screen..." notice): the app turns the
+    // page on its side itself and fills the whole screen, whatever the phone's auto-rotate setting
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => { }); } catch { }
     applyForce(); render();
     setTimeout(() => { applyForce(); fitGrid(); }, 350);
   }
@@ -1790,15 +1789,19 @@ const own = isOwner();
   function dayView(item) {
     const d = state.vday, n = nowSlot();
     const rows = IDX.P.map((p, j) => {
-      const isNow = n.d === d && n.j === j && (n.status === 'lesson' || n.status === 'break');
-      const isNext = n.d === d && n.j === j && (n.status === 'before' || n.status === 'between');
+      if (isCont(item, d, j)) return '';                // the 2nd half of a double is part of the box above
+      let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
+      const inS = k => k >= j && k < j + span;
+      const isNow = n.d === d && inS(n.j) && (n.status === 'lesson' || n.status === 'break');
+      const isNext = n.d === d && inS(n.j) && (n.status === 'before' || n.status === 'between');
+      if (span > 1) { const q = IDX.P[j + span - 1], t0 = String(p.time || '').split(/\s*[-–]\s*/)[0], t1 = String(q.time || '').split(/\s*[-–]\s*/).pop();
+        p = { ...p, label: `${p.label}–${q.label}`, time: t0 && t1 ? `${t0}-${t1}` : p.time }; }
       const tag = isNow ? '<span class="curtag">● CURRENT</span>' : isNext ? '<span class="nexttag">NEXT</span>' : '';
       if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${esc(p.time)}</em></li>`;
-      const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '');
-      if (isCont(item, d, j)) return `<li class="cont ${cls}" data-dj="${d}|${j}"><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div><div class="pc">${tag}<span class="muted">↳ continues (double lesson)</span></div></li>`;
+      const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
-      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
-        <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}${isDoubleStart(item, d, j) ? '<span class="dbl">double</span>' : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
+      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}${span > 1 ? '<span class="dbltag">DBL</span>' : ''}</b><em>${esc(p.time)}</em></div>
+        <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
     return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
@@ -1822,7 +1825,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -1999,7 +2002,8 @@ const own = isOwner();
       <main class="page">
         <div class="stickdays">${dayTabs(d)}</div>
         <h3 class="sect">1. Tap the lesson that needs someone</h3>
-        <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); return `<button class="${sel === j ? 'on' : ''}" data-coverslot="${j}"><b>${esc(IDX.P[j].label)}</b><small>${esc(IDX.P[j].time)}</small><span>${esc(L[0])}</span><em>${esc(L[1])}</em></button>`; }).join('') || `<p class="muted">No lessons on ${esc(dayLabel(d))}.</p>`}</div>
+        <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
+          return `<button class="${sel === j ? 'on' : ''}" data-coverslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time)}</small><span>${esc(L[0])}</span><em>${esc(L[1])}</em></button>`; }).join('') || `<p class="muted">No lessons on ${esc(dayLabel(d))}.</p>`}</div>
         ${cands}
       </main>`;
   }
@@ -3523,7 +3527,6 @@ const own = isOwner();
   if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (state.data && (route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) setTimeout(fitGrid, 80); });
   addEventListener('resize', () => { applyForce(); document.body.classList.toggle('desk', isDesk()); if (state.data) document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name)); if (state.data) document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name)); if (state.data && (route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) setTimeout(fitGrid, 60); });
   addEventListener('hashchange', () => { if (state.full && !['view', 'master'].includes(route().name)) releaseRotate(); });
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && state.full && !state.force) { releaseRotate(); if (state.data) render(); } });
   addEventListener('online', () => { state.online = true; sync('online'); });
   addEventListener('offline', () => { state.online = false; renderStatus(); });
   document.addEventListener('visibilitychange', () => {

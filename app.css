@@ -1687,3 +1687,28 @@ body.dock:not(.fullv) .vbar .zoomctl.ztool button.fit{min-width:34px}
 .page .chips.periods{flex-wrap:wrap;overflow-x:visible}
 .page .chips.periods .chip{flex:1 0 calc(20% - 6px);min-width:58px;padding:5px 4px}
 #brandbar .bbnav button{max-width:150px}
+/* the class / teacher opened last: gold, with dark letters, readable in light and dark mode */
+.list.ctiles li.lastseen .ctile,html.theme-dark .list.ctiles li.lastseen .ctile{background:var(--gold)!important;color:#0B1B36!important;border-color:#0B1B36!important;outline:3px solid #0B1B36;outline-offset:1px}
+.list li.lastseen .row{color:#0B1B36}.list li.lastseen .row .nm,.list li.lastseen .row .nm small{color:#0B1B36!important}
+html.theme-dark .list li.lastseen .row,html.theme-dark .list li.lastseen .row .nm,html.theme-dark .list li.lastseen .row .nm small{background:#3A3212;color:#FFF3C4!important}
+/* a double lesson is ONE box over its 2 lessons, marked DBL */
+.dayview li.dbl2 .pt b{white-space:nowrap}
+.dayview li.dbl2{min-height:104px}
+.dbltag{display:inline-block;background:#0B1B36;color:#fff;font:900 11px/1.6 Poppins,Arial,sans-serif;letter-spacing:.1em;border-radius:6px;padding:0 7px;margin-left:5px;border:1.5px solid #fff;vertical-align:middle}
+.lessonpick .dbltag{margin:0 0 0 4px}
+table.wk td .dbltag{display:block;width:max-content;margin:2px auto;font-size:9.5px}
+/* Rotate fills the whole screen (the "never slide sideways" limit must not cut the turned page in half) */
+html.applike body.force-land #app{max-width:none!important}
+
+/* CURRENT lesson: a red ring running round it clockwise */
+@property --ring{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes ringrun{to{--ring:360deg}}
+.dayview li.now,table.wk td.now,table.wk th.nowcol{position:relative}
+.dayview li.now::after,table.wk td.now::after,.dayview.myday.now1 li::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:4px;pointer-events:none;z-index:3;
+  background:conic-gradient(from var(--ring),#FF1F1F 0deg,#FF1F1F 70deg,rgba(224,49,49,.28) 120deg,rgba(224,49,49,.28) 300deg,#FF1F1F 360deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:ringrun 1.8s linear infinite}
+table.wk td.now::after{padding:3px}
+.dayview li.now,table.wk td.now{box-shadow:none!important}
+@media (prefers-reduced-motion:reduce){.dayview li.now::after,table.wk td.now::after{animation-duration:6s}}
+body.fullv .tclasses{display:none}
