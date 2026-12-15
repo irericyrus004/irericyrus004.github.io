@@ -1135,7 +1135,10 @@ const own = isOwner();
     pushing = true; location.hash = h;
   };
   const depthNow = () => (history.state && history.state.d) || 0;
-  if (!history.state) history.replaceState({ d: 0 }, '');
+  if (!history.state) {                                 // opened straight on a timetable (a link): Back still leads to Home
+    if (location.hash && location.hash.length > 1) { const h = location.hash; history.replaceState({ d: 0 }, '', location.pathname + location.search); history.pushState({ d: 1 }, '', h); }
+    else history.replaceState({ d: 0 }, '');
+  }
   state.lastDepth = depthNow();
   // Left pop-out menu: tap the tab on the left edge (or swipe from the edge) to jump anywhere
   function railItems() {
@@ -1157,8 +1160,9 @@ const own = isOwner();
     if (rail.classList.contains('open')) return closeRail();
     const here = route().name;
     rail.innerHTML = railItems().map(([k, ic, label, href]) => `<button type="button" class="ri ${here === k || (k === 'home' && here === 'home') ? 'on' : ''}" ${k === 'home' ? 'data-act="home"' : href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>${icon(ic)}<span>${label}</span></button>`).join('');
-    rail.classList.add('open'); document.body.classList.add('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'true');
+    rail.classList.add('open'); document.body.classList.add('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'true'); pushGuard();
   }
+  function pushGuard() { try { if (!(history.state && history.state.sheet)) history.pushState({ ...(history.state || {}), sheet: 1 }, ''); } catch { } }
   function closeRail() { const r = $('#rail'); if (r) r.classList.remove('open'); document.body.classList.remove('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'false'); }
   document.addEventListener('click', e => { if (document.body.classList.contains('rail-open') && !e.target.closest('#rail,#railtab,#dkmenu')) closeRail(); }, true);
   let edgeX = null;
@@ -1227,7 +1231,8 @@ const own = isOwner();
       <button type="button" class="pgnav r" data-act="pgnext" aria-label="Next page">›</button>
       <div class="pgcount" id="pgcount">1 / ${T.length}</div>
       <main class="pages h">${T.map((x, i) => `<figure class="pg" data-pg="${i}"><div class="pgsheet"><span class="pgwait">Page ${i + 1}…</span></div>
-        <figcaption>${esc(x.lab)} <span>· page ${i + 1} of ${T.length}</span></figcaption></figure>`).join('')}</main>`;
+        <figcaption>${esc(x.lab)} <span>· page ${i + 1} of ${T.length}</span> <button type="button" class="pgsave" data-pgsave="${i}">💾 Save this page</button></figcaption></figure>`).join('')}</main>`;
+    state.pgT = T; state.pgBW = bw;
     if (PAGES_OBS) PAGES_OBS.disconnect();
     const drawOne = async (fig) => {
       if (fig.dataset.done) return; fig.dataset.done = '1';
@@ -1248,7 +1253,7 @@ const own = isOwner();
     const fit = () => { const top = main.getBoundingClientRect().top; main.style.height = Math.max(240, innerHeight - top - 30) + 'px'; };
     PG_FIT = () => { const k = PG_AT[kind] || 0; fit(); main.style.scrollBehavior = 'auto'; main.scrollLeft = k * main.clientWidth; main.style.scrollBehavior = ''; };
     fit(); addEventListener('resize', fit, { once: true });
-    const count = () => { const k = Math.round(main.scrollLeft / Math.max(1, main.clientWidth)); PG_AT[kind] = k; const c = document.getElementById('pgcount'); if (c) c.textContent = `${k + 1} / ${T.length}`; };
+    const count = () => { const k = Math.round(main.scrollLeft / Math.max(1, main.clientWidth)); PG_AT[kind] = k; const c = document.getElementById('pgcount'); if (c) c.textContent = `${k + 1} / ${T.length}`; if (T[k]) document.title = saveName(T[k].t, false).base; };
     main.addEventListener('scroll', () => requestAnimationFrame(count), { passive: true });
     if (PG_AT[kind] > 0) { main.style.scrollBehavior = 'auto'; main.scrollLeft = Math.min(PG_AT[kind], T.length - 1) * main.clientWidth; main.style.scrollBehavior = ''; count(); }
     PAGES_OBS = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { PAGES_OBS.unobserve(e.target); drawOne(e.target); } }), { root: main, rootMargin: '0px 120%' }) : null;
@@ -1310,9 +1315,10 @@ const own = isOwner();
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
   }
+  const ASK_TOP = () => `<button type="button" class="askt" data-act="askOpen" aria-label="Ask the timetable by voice"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z"/></svg><em>ASK</em></button>`;
   function topBar(title, sub = '', right = '', html = '') {
     return `<header class="vtop">
-      <div class="vtitles"><h2${html ? ' class="big"' : ''}>${html || esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right || '<span class="icon-btn ghost"></span>'}</header>`;
+      <div class="vtitles"><h2${html ? ' class="big"' : ''}>${html || esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right || ''}${ASK_TOP()}</header>`;
   }
   function renderStatus() {
     const el = $('#status'); if (!el || !state.data) return;
@@ -1661,7 +1667,7 @@ const own = isOwner();
       <header class="top"><div class="brandrow">
         <div class="logo" aria-hidden="true"></div>
         <div class="titles"><h1>${esc(name)}</h1><p class="sub" id="status"></p></div>
-        <button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div>
+        <div class="hdr-r">${ASK_TOP()}<button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div>
       </header>
       <main class="home">
         <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
@@ -1886,7 +1892,7 @@ const own = isOwner();
     const titleHTML = kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>${esc(title)}` : '';
     if (state.vday == null) state.vday = Math.max(0, todayIndex());
     const layout = effectiveLayout();
-    document.title = title + ' · Timetable';
+    document.title = saveName({ id }, false).base;
     const tcls = kind === 'teachers' ? analyse(item).classes : [];
     store.set('last:' + kind, id);                                      // the list outlines it next time
     app.innerHTML = `
@@ -1896,7 +1902,7 @@ const own = isOwner();
         <button class="icon-btn fv-only fv-nav" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
         <div class="seg"><button class="${layout === 'day' ? 'on' : ''}" data-layout="day">Day</button><button class="${layout === 'week' ? 'on' : ''}" data-layout="week">Week</button></div>
         <button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button>
-        ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${bwBtn()}${zoomCtl('ztool')}
+        ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${bwBtn()}${zoomCtl('ztool')}${ASK_TOP()}
       </div>
       <div class="vhead2">
         <div class="vname${isMe ? ' mine' : ''}">
@@ -2081,7 +2087,7 @@ const own = isOwner();
     const d = state.day, n = nowSlot();
     const list = B.master.filter(m => state.grade === 'all' || gradeOf(m.name) === state.grade);
     const body = list.map((m, i) => `<tr class="${i > 0 && gradeOf(list[i - 1].name) !== gradeOf(m.name) ? 'gstart' : ''}"><th>${esc(m.name)}</th>${rowCells(m, 'master', d, n, i, list.length, 34)}</tr>`).join('');
-    document.title = 'Master · ' + dayLabel(d);
+    document.title = saveName({ master: true, d, grade: state.grade }, false).base;
     app.innerHTML = `${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit' : 'Rotate'}</span></button><button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>${bwBtn('icon-btn')}`)}
       <div class="mbar">${dayTabs(d)}${gradeChips()}${zoomCtl()}</div>
       <main class="tt"><div class="gridwrap" id="gridwrap"><table class="wk master dc${d % 5}" id="wk"><thead><tr><th>Class</th>${headCells(d, n)}</tr></thead><tbody>${body}</tbody></table></div>
@@ -3138,13 +3144,14 @@ const own = isOwner();
   // every saved file says what it is and WHEN it was saved, so nothing is overwritten and nothing needs renaming
   const stampNow = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
     return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${d.getFullYear()} ${p(d.getHours())}.${p(d.getMinutes())}`; };
-  function saveName() {
-    const r = route(); let base;
-    if (r.name === 'master') base = `Master timetable ${dayLabel(state.day)}`;
-    else { const it = IDX.byId[r.id]; base = it.kind === 'teachers' ? `${it.code}. ${teacherLabel(it)}` : `${(KIND[it.kind]?.one || '')} ${it.name}`.trim(); }
+  // the REAL name of what is saved: the teacher, class, lab or Master day (and the timetable, and when)
+  function saveName(tgt = currentTarget(), stamp = true) {
+    let base;
+    if (tgt.master) base = `Master - ${dayLabel(tgt.d != null ? tgt.d : state.day)}${tgt.grade && tgt.grade !== 'all' ? ' - ' + gradeName(tgt.grade) : ''}`;
+    else { const it = IDX.byId[tgt.id]; base = !it ? 'Timetable' : it.kind === 'teachers' ? `${it.code}. ${teacherLabel(it)}` : it.kind === 'rooms' ? it.name : it.name; }
     const ttn = state.data?.ttName || '';
     const clean = t => t.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
-    return { base: clean([base, ttn, stampNow()].filter(Boolean).join(' - ')).slice(0, 130) };
+    return { base: clean([base, ttn, stamp ? stampNow() : ''].filter(Boolean).join(' - ')).slice(0, 130) };
   }
   // PREPFIX logo for printed pages (loaded once)
   let LOGO = null;
@@ -3554,7 +3561,7 @@ const own = isOwner();
   }
   function openAllSheet(only) {
     if (only) store.set('allSel', only);
-    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), col = store.get('saveCol', 'colour'), out = store.get('allOut', 'pdf');
+    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), col = store.get('saveCol', 'colour'), out = store.get('allOut', 'files');
     const n = { teachers: B.teachers.length, classes: B.classes.length, rooms: (B.rooms || []).length, master: IDX.D.length, free: hasPM() ? 2 : 1 };
     const lab = { teachers: 'Teachers', classes: 'Classes', rooms: 'Labs & Fields', master: 'Master (one page per day)', free: hasPM() ? 'Free teachers: every lesson + free afternoons' : 'Free teachers at every lesson' };
     const total = Object.keys(n).reduce((a, k) => a + (sel[k] ? n[k] : 0), 0);
@@ -3565,13 +3572,13 @@ const own = isOwner();
       <h4 class="svh">Colour</h4>
       <div class="seg wide-seg sv"><button class="${col === 'colour' ? 'on' : ''}" data-allcol="colour">🎨 Coloured</button><button class="${col === 'bw' ? 'on' : ''}" data-allcol="bw">⚫ Black & white</button></div>
       <h4 class="svh">Get them as</h4>
-      <div class="seg wide-seg sv"><button class="${out === 'pdf' ? 'on' : ''}" data-allout="pdf">📄 One PDF file</button><button class="${out === 'print' ? 'on' : ''}" data-allout="print">🖨 Print now</button></div>
-      <p class="muted small">${total} A4 pages, each with its name at the top, your school and the PREPFIX logo.</p>
-      <button class="btn wide" data-act="doAll" ${total ? '' : 'disabled'}>${icon('print')} Make ${total} page${total === 1 ? '' : 's'}</button>
+      <div class="seg wide-seg sv three"><button class="${out === 'files' ? 'on' : ''}" data-allout="files">🗂 Separate files</button><button class="${out === 'pdf' ? 'on' : ''}" data-allout="pdf">📄 One PDF</button><button class="${out === 'print' ? 'on' : ''}" data-allout="print">🖨 Print now</button></div>
+      <p class="muted small">${out === 'files' ? `${total} separate PDF files, one per timetable, each named after its teacher, class or day, in folders (Teachers, Classes, Labs, Master), packed in one ZIP download.` : `${total} A4 pages, each with its name at the top, your school and the PREPFIX logo.`}</p>
+      <button class="btn wide" data-act="doAll" ${total ? '' : 'disabled'}>${icon('print')} Make ${total} ${out === 'files' ? 'file' : 'page'}${total === 1 ? '' : 's'}</button>
       <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
   }
   async function makeAll() {
-    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), bw = store.get('saveCol', 'colour') === 'bw', out = store.get('allOut', 'pdf');
+    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), bw = store.get('saveCol', 'colour') === 'bw', out = store.get('allOut', 'files');
     const T = [];
     if (sel.teachers) B.teachers.forEach(t => T.push({ id: t.id }));
     if (sel.classes) B.classes.forEach(c => T.push({ id: c.id }));
@@ -3587,7 +3594,7 @@ const own = isOwner();
       for (let i = 0; i < T.length; i++) {
         const cv = T[i].free ? drawFreePage(bw, T[i].free, logo, 1.6) : drawTimetablePage(bw, T[i], logo, 1.6);
         if (out === 'print') urls.push(URL.createObjectURL(await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9))));
-        else pages.push({ jpeg: await canvasJpeg(cv, 0.86), w: cv.width, h: cv.height });
+        else pages.push({ jpeg: await canvasJpeg(cv, 0.86), w: cv.width, h: cv.height, t: T[i] });
         cv.width = cv.height = 1;
         const pe = document.getElementById('allprog'); if (pe) pe.textContent = `${i + 1} of ${T.length}`;
         await new Promise(r => setTimeout(r, 0));
@@ -3596,13 +3603,59 @@ const own = isOwner();
     const what = ['teachers', 'classes', 'rooms', 'master'].every(k => sel[k]) && !sel.free ? 'ALL TIMETABLES' : Object.keys(sel).filter(k => sel[k]).map(k => ({ teachers: 'TEACHERS', classes: 'CLASSES', rooms: 'LABS', master: 'MASTER', free: 'FREE TEACHERS' })[k]).join(' + ');
     const name = `${state.data?.school?.name || 'School'} - ${state.data?.ttName || ''} - ${what}${bw ? ' (B&W)' : ''} - ${stampNow()}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (out === 'print') { printPictures(urls, name); return; }
+    if (out === 'files') {                                   // one PDF per timetable, in folders, in one ZIP
+      const fix = x => String(x).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim().slice(0, 90);
+      const used = new Set(), files = [];
+      for (const pg of pages) {
+        const t = pg.t, it = t.id ? IDX.byId[t.id] : null;
+        let folder, nm;
+        if (t.free) { folder = ''; nm = t.free === 'pm' ? 'Free afternoons' : 'Free teachers at every lesson'; }
+        else if (t.master) { folder = 'Master'; nm = `${String(t.d + 1).padStart(2, '0')}. Master - ${dayLabel(t.d)}`; }
+        else if (it.kind === 'teachers') { folder = 'Teachers'; const w = String(Math.max(...B.teachers.map(x => /^\d+$/.test(x.code) ? +x.code : 0))).length;
+          nm = `${/^\d+$/.test(it.code) ? String(it.code).padStart(w, '0') : it.code}. ${teacherLabel(it)}`; }
+        else if (it.kind === 'classes') { folder = 'Classes'; nm = it.name; }
+        else { folder = 'Labs'; nm = it.name; }
+        let f = (folder ? folder + '/' : '') + fix(nm + (bw ? ' (B&W)' : '')), k = 2;
+        while (used.has(f.toLowerCase())) f = (folder ? folder + '/' : '') + fix(nm) + ' (' + (k++) + ')';
+        used.add(f.toLowerCase());
+        files.push({ name: f + '.pdf', data: new Uint8Array(await pdfFromPages([pg], fix(nm)).arrayBuffer()) });
+      }
+      const zname = name.replace(/ - ([^-]+)$/, ' - separate files - $1');
+      deliverFile(zipStore(files), zname + '.zip', zname);
+      toast(`✓ ${files.length} separate files in one ZIP: open it to see each timetable`, 5000);
+      return;
+    }
     deliverFile(pdfFromPages(pages, name), name + '.pdf', name);
   }
-  async function saveImage() {
-    const fmt = store.get('saveFmt', 'image'), bw = store.get('saveCol', 'colour') === 'bw';
+  // A ZIP of ready files (stored, not squeezed: PDFs are already small). Opens on every phone and computer.
+  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zipStore(files) {
+    const te = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+    for (const f of files) {
+      const nm = te.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true);
+      h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+      parts.push(new Uint8Array(h.buffer), nm, f.data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, dt, true); c.setUint16(14, dd, true); c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true);
+      c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      cen.push(new Uint8Array(c.buffer), nm);
+      off += 30 + nm.length + sz;
+    }
+    const cs = cen.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: 'application/zip' });
+  }
+  async function saveImage(tgt = currentTarget(), bwForce = null) {
+    const fmt = store.get('saveFmt', 'image'), bw = bwForce != null ? bwForce : store.get('saveCol', 'colour') === 'bw';
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
-    const cv = drawTimetablePage(bw, currentTarget(), await loadLogo());
-    const name = saveName().base + (bw ? ' (B&W)' : ''), full = name + (fmt === 'pdf' ? '.pdf' : '.png');
+    const cv = drawTimetablePage(bw, tgt, await loadLogo());
+    const name = saveName(tgt).base + (bw ? ' (B&W)' : ''), full = name + (fmt === 'pdf' ? '.pdf' : '.png');
     if (fmt === 'print') { printPictures([cv.toDataURL('image/png')], name); return; }
     let blob;
     if (fmt === 'pdf') {
@@ -3623,7 +3676,7 @@ const own = isOwner();
   function openSheet(html) {
     closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
     const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
-    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-act="closeSheet"]')) closeSheet(); }); document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('show'));
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-act="closeSheet"]')) closeSheet(); }); document.body.appendChild(d); pushGuard(); requestAnimationFrame(() => d.classList.add('show'));
   }
   let ownTaps = 0, ownLast = 0;
   function openOwnerSheet() {
@@ -3756,6 +3809,7 @@ const own = isOwner();
       if (g.dataset.pickme) { store.set('me', g.dataset.pickme); state.myDay = true; }
       go(g.dataset.go); return; }
     const ttb = e.target.closest('[data-tt]'); if (ttb) { switchTT(ttb.dataset.tt); return; }
+    const pgs = e.target.closest('[data-pgsave]'); if (pgs && state.pgT) { const x = state.pgT[+pgs.dataset.pgsave]; if (x) saveImage(x.t, state.pgBW); return; }
     const swb = e.target.closest('[data-swap]'); if (swb) { const [id, d, j] = swb.dataset.swap.split('|'); openSwapSheet(id, +d, +j); return; }
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
@@ -3885,12 +3939,20 @@ const own = isOwner();
 
   const SCROLL_AT = {};                          // where each page was scrolled to: Back comes back to the same place
   addEventListener('scroll', () => { SCROLL_AT[location.hash] = window.scrollY; }, { passive: true });
+  state.curHash = location.hash;
   addEventListener('popstate', () => {
-    if (!state.homing) return; state.homing = false;
+    if (!state.homing) {                                // the PHONE's Back button
+      const open = $('.sheet-bg') || document.body.classList.contains('rail-open');
+      if (location.hash === state.curHash) {            // same page: it was a pop-up's step
+        if (open) { closeSheet(); closeRail(); } else history.back();   // nothing open: go back one page, like the app's Back
+      }
+      return;
+    }
+    state.homing = false;
     setTimeout(() => { if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); state.lastDepth = 0; render(); window.scrollTo(0, 0); } }, 0);
   });
   addEventListener('hashchange', () => {
-    const r = route();
+    const r = route(); state.curHash = location.hash; closeSheet();
     if (pushing) { pushing = false; history.replaceState({ d: (state.lastDepth || 0) + 1 }, ''); }
     else if (replacing) { replacing = false; history.replaceState({ d: Math.max(1, depthNow() || state.lastDepth || 1) }, ''); }
     else if (!history.state) history.replaceState({ d: r.name === 'home' ? 0 : (state.lastDepth || 0) }, '');
