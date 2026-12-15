@@ -1676,7 +1676,7 @@ const own = isOwner();
       <header class="top"><div class="brandrow">
         <div class="logo" aria-hidden="true"></div>
         <div class="titles"><h1>${esc(name)}</h1><p class="sub" id="status"></p></div>
-        <div class="hdr-r">${ASK_TOP()}<div class="hdr-r2">${daysPill()}<button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div></div>
+        <div class="hdr-r">${ASK_TOP()}<div class="hdr-r2">${daysPill('dp-h')}<button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div></div>
       </header>
       <main class="home">
         <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
@@ -3729,6 +3729,10 @@ const own = isOwner();
     const t = onTrial(), n = si.left;
     const txt = n < 0 ? (t ? 'Trial ended' : 'Ended') : (t ? 'TRIAL · ' : '') + (n === 0 || (t && n === 1) ? 'last day' : `${n} days left`);
     const cls = n < 0 || n <= 7 ? 'bad' : n <= 30 || t ? 'warn' : 'ok';
+    if (extra === 'dp-h') {                              // Home header: small two-line chip so the top bar keeps its old size
+      const big = n < 0 ? 'END' : n === 0 || (t && n === 1) ? 'LAST' : String(n), small = n < 0 ? (t ? 'trial' : 'ended') : n === 0 || (t && n === 1) ? 'day' : (t ? 'trial days' : 'days left');
+      return `<button type="button" class="dpill ${cls} dp-h" data-act="menu" aria-label="Subscription: ${esc(txt)}"><b>${esc(big)}</b><small>${esc(small)}</small></button>`;
+    }
     return `<button type="button" class="dpill ${cls} ${extra}" data-act="menu" aria-label="Subscription: ${esc(txt)}">${t ? '🧪' : '📅'} ${esc(txt)}</button>`;
   }
   function trialMark(ctx, W, H) {                       // TRIAL copies: a large, see-through TRIAL across the page
