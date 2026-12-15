@@ -1712,3 +1712,5 @@ table.wk td.now::after{padding:3px}
 .dayview li.now,table.wk td.now{box-shadow:none!important}
 @media (prefers-reduced-motion:reduce){.dayview li.now::after,table.wk td.now::after{animation-duration:6s}}
 body.fullv .tclasses{display:none}
+/* the loading screens use the same round PREPFIX badge as the opening screen (one logo, never two) */
+.splash-logo{width:120px!important;height:120px!important;border-radius:50%!important;background:transparent url('/icons/icon-512.png') center/contain no-repeat!important;box-shadow:none!important}
