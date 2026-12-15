@@ -1906,3 +1906,7 @@ body.dock.desk #brandbar .bbmid{grid-column:4!important}
 html.theme-dark .dayview li:not(.brk) > .pt{background:rgba(0,0,0,.18);border-right-color:rgba(255,255,255,.45)}
 html.bwv .dayview li:not(.brk) > .pt{background:#fff;border-right-color:#000}
 @media (max-width:600px){.vbar.vtopbar{flex-wrap:wrap!important;row-gap:6px;overflow:visible!important;justify-content:flex-start}.vbar.vtopbar > *{flex-shrink:0!important}.vbar.vtopbar .ztool{margin-left:auto}}
+/* FREE TRIAL: a red ribbon across the top-left corner on every screen */
+#trialrib{position:fixed;z-index:60;bottom:calc(var(--brandh, 64px) + var(--safe-b, 0px) + 26px);right:-48px;transform:rotate(-40deg);width:190px;padding:4px 0;text-align:center;pointer-events:none;
+  background:#C62828;color:#fff;font:900 10px/1.2 Poppins,"Segoe UI",Arial,sans-serif;letter-spacing:.08em;box-shadow:0 2px 8px rgba(0,0,0,.35);opacity:.92}
+@media print{#trialrib{display:none}}
