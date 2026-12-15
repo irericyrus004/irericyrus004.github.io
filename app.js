@@ -843,7 +843,7 @@ const own = isOwner();
       <input id="joinpin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type the PIN again" aria-label="Type the PIN again" autocomplete="new-password">
       <button class="btn" type="submit">Open the timetables</button></form>
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
-      <p class="muted small">One phone per number. Changing phones? Sign out on the old phone first (menu ☰ → Sign out). Forgot your PIN? On that phone: menu ☰ → Forgot your PIN?</p>
+      <p class="muted small">One phone per number. New phone? If you added a recovery email, you will be offered a code by email. Otherwise sign out on the old phone first (menu ⋮ → Sign out). Forgot your PIN? On that phone: menu ⋮ → Forgot your PIN?</p>
       <p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></div>`;
     $('#joinf').addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -857,15 +857,11 @@ const own = isOwner();
         if (pin !== pin2) { msg.textContent = 'The two PINs are not the same. Type them again.'; return; }
         const r = await fetch(CFG.push + '/join', { method: 'POST', body: JSON.stringify({ school: CODE, ph: await phoneHash(n), pin, did: DID, plat: PLAT }) });
         const j = await r.json().catch(() => ({}));
-        if (j.ok && j.key) {
-          try { localStorage.setItem(LK_KEY, j.key); localStorage.setItem(PH_KEY, await phoneHash(n)); localStorage.setItem('ireri:chk:' + CODE, Date.now()); } catch { }
-          try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { }   // keep it: do not let the browser clear it
-          if (j.t) store.set('me', j.t);
-          if (j.name) store.set('myname', j.name);
-          store.set('askInstall', true);                  // the next step after signing in: install the app
-          state.error = null; state.joinMsg = '';
-          toast(j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
-          renderEmpty(); sync('manual'); return;
+        if (j.ok && j.key) return joinDone(j, n);
+        if (j.error === 'in-use') {                  // NEW PHONE: the number is still on the old phone - a code by email frees it
+          msg.innerHTML = 'This number is signed in on another phone.<br><button type="button" class="btn small" id="recbtn">📧 New phone? Get a code by email</button>' +
+            '<br><span class="muted small">No email added? Ask the timetable office to remove the old sign-in.</span>';
+          $('#recbtn').addEventListener('click', () => recoverStart(n, pin)); return;
         }
         if (j.error === 'no-match' || j.error === 'not-registered') {
           state.notReg = $('#joinph').value.trim() || n; state.joinMsg = ''; renderJoin(); return;
@@ -876,6 +872,84 @@ const own = isOwner();
           : j.error === 'not-locked' ? 'Please try again in a minute.' : 'Could not check the number. Try again.';
       } catch { msg.textContent = navigator.onLine ? 'Could not reach the timetable service. Try again.' : 'You are offline. Connect to the internet and try again.'; }
     });
+  }
+  async function joinDone(j, n) {
+    try { localStorage.setItem(LK_KEY, j.key); localStorage.setItem(PH_KEY, await phoneHash(n)); localStorage.setItem('ireri:chk:' + CODE, Date.now()); } catch { }
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { }   // keep it: do not let the browser clear it
+    if (j.t) store.set('me', j.t);
+    if (j.name) store.set('myname', j.name);
+    store.set('askInstall', true);                  // the next step after signing in: install the app
+    state.error = null; state.joinMsg = '';
+    toast(j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
+    closeSheet(); renderEmpty(); sync('manual');
+  }
+  // ---------------------------------------------------------------- RECOVERY EMAIL (free: codes sent by PREPFIX's Google script)
+  const post = async (path, body) => { const r = await fetch(CFG.push + path, { method: 'POST', body: JSON.stringify(body) }); return [r.status, await r.json().catch(() => ({}))]; };
+  const codeErr = e => e === 'wrong-code' ? 'That code is not right. Check the email and try again.' : e === 'expired' ? 'That code has expired. Ask for a new one.'
+    : e === 'too-many' ? 'Too many tries. Wait an hour and try again.' : e === 'no-code' ? 'Ask for a code first.' : e === 'mail-off' ? 'Email codes are not switched on yet. Ask the timetable office.'
+    : e === 'mail-failed' ? 'The email could not be sent just now. Try again in a minute.' : 'Something went wrong. Try again.';
+  const inp = (id, ph, type = 'text', extra = '') => `<input id="${id}" type="${type}" placeholder="${ph}" ${extra} style="font:600 18px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;width:100%;margin-bottom:8px;text-align:center">`;
+  async function recoverStart(n, pin) {
+    const ph = await phoneHash(n);
+    openSheet(`<div class="grab"></div><h3>📧 New phone</h3><p id="rcMsg">Sending a code to your email…</p><div id="rcBox"></div><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+    try {
+      const [, j] = await post('/recover-start', { school: CODE, ph });
+      const m = $('#rcMsg'); if (!m) return;
+      if (!j.ok) { m.textContent = j.error === 'no-email' ? 'No recovery email was added for this number. Ask the timetable office to remove the old sign-in.' : codeErr(j.error); return; }
+      m.innerHTML = `We sent a 6-number code to <b>${esc(j.to)}</b>. Type it here. Your number will be signed out of the old phone and signed in here.`;
+      $('#rcBox').innerHTML = inp('rcCode', '6-number code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') +
+        (pin && pin.length === 4 ? '' : inp('rcPin', 'New PIN (4 numbers)', 'password', 'inputmode="numeric" maxlength="4"')) +
+        `<p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Sign in on this phone</button>`;
+      $('#rcGo').addEventListener('click', async () => {
+        const er = $('#rcErr'), code = ($('#rcCode').value || '').replace(/\D/g, ''), p2 = pin && pin.length === 4 ? pin : (($('#rcPin') || {}).value || '').replace(/\D/g, '');
+        if (code.length !== 6) { er.textContent = 'Type the 6-number code from the email.'; return; }
+        if (p2.length !== 4) { er.textContent = 'Make a PIN of 4 numbers.'; return; }
+        er.textContent = 'Checking…';
+        try {
+          const [, g] = await post('/recover-go', { school: CODE, ph, code });
+          if (!g.ok) { er.textContent = codeErr(g.error); return; }
+          const [, j2] = await post('/join', { school: CODE, ph, pin: p2, did: DID, plat: PLAT });
+          if (j2.ok && j2.key) return joinDone(j2, n);
+          er.textContent = 'Could not sign in. Try again.';
+        } catch { er.textContent = 'You need the internet for this.'; }
+      });
+    } catch { const m = $('#rcMsg'); if (m) m.textContent = 'You need the internet for this.'; }
+  }
+  // add / change the recovery email (from the menu, on the teacher's own signed-in phone)
+  async function openEmailSheet() {
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    openSheet(`<div class="grab"></div><h3>📧 Recovery email</h3><p id="emMsg">Checking…</p><div id="emBox"></div><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    let st;
+    try { [, st] = await post('/email-status', { school: CODE, ph, did: DID }); } catch { $('#emMsg').textContent = 'You need the internet for this.'; return; }
+    const m = $('#emMsg'), box = $('#emBox'); if (!m) return;
+    if (!st.ok) { m.textContent = st.error === 'not-this-phone' ? 'This phone is no longer signed in with your number.' : 'Could not check. Try again.'; return; }
+    const ask = () => {
+      m.innerHTML = (st.email ? `Your recovery email: <b>${esc(st.email)}</b> ✓<br>` : '') + 'If you get a new phone (or lose this one), a code sent to this email lets you sign in there yourself - no need to go to the office. It is free.';
+      box.innerHTML = inp('emAddr', st.email ? 'New email address' : 'Your email address', 'email', 'autocomplete="email" inputmode="email"') +
+        `<p class="joinmsg" id="emErr"></p><button class="btn wide" id="emSend">Send me a code</button>` +
+        (st.email ? '<button class="btn ghost wide" id="emDel">Remove my recovery email</button>' : '') +
+        '<p class="muted small">🔒 Your email is used only to send you these codes. It is never shown in full or shared.</p>';
+      $('#emSend').addEventListener('click', async () => {
+        const er = $('#emErr'), email = ($('#emAddr').value || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { er.textContent = 'That is not an email address.'; return; }
+        er.textContent = 'Sending…';
+        try { const [, j] = await post('/email-start', { school: CODE, ph, did: DID, email }); if (!j.ok) { er.textContent = j.error === 'bad-email' ? 'That is not an email address.' : codeErr(j.error); return; } code(j.to); }
+        catch { er.textContent = 'You need the internet for this.'; }
+      });
+      const del = $('#emDel'); if (del) del.addEventListener('click', async () => { try { await post('/email-remove', { school: CODE, ph, did: DID }); st.email = ''; toast('Recovery email removed'); ask(); } catch { toast('You need the internet for this.'); } });
+    };
+    const code = to => {
+      m.innerHTML = `We sent a 6-number code to <b>${esc(to)}</b>. Type it here (check Spam too).`;
+      box.innerHTML = inp('emCode', '6-number code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') + `<p class="joinmsg" id="emErr"></p><button class="btn wide" id="emOk">Save my email</button>`;
+      $('#emOk').addEventListener('click', async () => {
+        const er = $('#emErr'), c = ($('#emCode').value || '').replace(/\D/g, '');
+        if (c.length !== 6) { er.textContent = 'Type the 6-number code from the email.'; return; }
+        try { const [, j] = await post('/email-verify', { school: CODE, ph, did: DID, code: c }); if (!j.ok) { er.textContent = codeErr(j.error); return; }
+          try { localStorage.setItem(`ireri:${CODE}:em`, j.email); } catch { } closeSheet(); toast('✓ Recovery email saved: ' + j.email, 4500); }
+        catch { er.textContent = 'You need the internet for this.'; }
+      });
+    };
+    ask();
   }
   const BASE = `/s/${encodeURIComponent(CODE)}/`;
   async function getJson(name, bust) {
@@ -3318,7 +3392,8 @@ const own = isOwner();
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact Cyrus Ireri<small>WhatsApp · call · SMS — ${esc(LOCKED_CONTACT)}</small></span></button>
       <button class="mrow" data-act="about">${icon('info')}<span>About<small>${esc(BRAND_LINE)}</small></span></button>
       ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Frees your number to sign in on another phone · needs your PIN</small></span></button>
-      <button class="mrow" data-act="newPin">${icon('info')}<span>Forgot your PIN?<small>Make a new PIN on this phone - no admin needed</small></span></button>` : ''}
+      <button class="mrow" data-act="newPin">${icon('info')}<span>Forgot your PIN?<small>Make a new PIN on this phone - no admin needed</small></span></button>
+      <button class="mrow" data-act="emailSheet">${icon('info')}<span>Recovery email${(() => { try { const e = localStorage.getItem(`ireri:${CODE}:em`); return e ? ': ' + esc(e) + ' ✓' : ''; } catch { return ''; } })()}<small>For a new or lost phone: get back in with a code sent to your email · free</small></span></button>` : ''}
       ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: all schools<small>Open any school's timetables · tap to choose a school</small></span></button><button class="mrow" data-act="ownerOff">${icon('info')}<span>Turn off owner mode<small>This phone goes back to normal</small></span></button>` : ''}
       <p class="muted small center-t" data-act="verTap" style="padding:6px 0 2px">Version V1 · build ${esc(CFG.build || '-')}</p>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
@@ -3481,6 +3556,7 @@ const own = isOwner();
       case 'signOut': openSignOut(); break;
       case 'signOutGo': await signOutGo(); break;
       case 'newPin': openNewPin(); break;
+      case 'emailSheet': openEmailSheet(); break;
       case 'newPinGo': await newPinGo(); break;
       case 'nrSend': nrSend(); break;
       case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
