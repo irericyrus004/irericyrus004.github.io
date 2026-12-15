@@ -861,7 +861,7 @@ const own = isOwner();
         if (j.error === 'in-use') {                  // NEW PHONE: the number is still on the old phone - a code by email frees it
           msg.innerHTML = 'This number is signed in on another phone.<br><button type="button" class="btn small" id="recbtn">📧 New phone? Get a code by email</button>' +
             '<br><span class="muted small">No email added? Ask the timetable office to remove the old sign-in.</span>';
-          $('#recbtn').addEventListener('click', () => recoverStart(n, pin)); return;
+          $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
         }
         if (j.error === 'no-match' || j.error === 'not-registered') {
           state.notReg = $('#joinph').value.trim() || n; state.joinMsg = ''; renderJoin(); return;
@@ -886,7 +886,7 @@ const own = isOwner();
   // ---------------------------------------------------------------- RECOVERY EMAIL (free: codes sent by PREPFIX's Google script)
   const post = async (path, body) => { const r = await fetch(CFG.push + path, { method: 'POST', body: JSON.stringify(body) }); return [r.status, await r.json().catch(() => ({}))]; };
   const codeErr = e => e === 'wrong-code' ? 'That code is not right. Check the email and try again.' : e === 'expired' ? 'That code has expired. Ask for a new one.'
-    : e === 'too-many' ? 'Too many tries. Wait an hour and try again.' : e === 'no-code' ? 'Ask for a code first.' : e === 'mail-off' ? 'Email codes are not switched on yet. Ask the timetable office.'
+    : e === 'too-many' ? 'Too many wrong codes. Ask for a new code and use the newest one.' : e === 'no-code' ? 'Ask for a code first.' : e === 'mail-off' ? 'Email codes are not switched on yet. Ask the timetable office.'
     : e === 'mail-failed' ? 'The email could not be sent just now. Try again in a minute.' : 'Something went wrong. Try again.';
   const inp = (id, ph, type = 'text', extra = '') => `<input id="${id}" type="${type}" placeholder="${ph}" ${extra} style="font:600 18px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;width:100%;margin-bottom:8px;text-align:center">`;
   async function recoverStart(n, pin) {
@@ -895,8 +895,10 @@ const own = isOwner();
     try {
       const [, j] = await post('/recover-start', { school: CODE, ph });
       const m = $('#rcMsg'); if (!m) return;
-      if (!j.ok) { m.textContent = j.error === 'no-email' ? 'No recovery email was added for this number. Ask the timetable office to remove the old sign-in.' : codeErr(j.error); return; }
-      m.innerHTML = `We sent a 6-number code to <b>${esc(j.to)}</b>. Type it here. Your number will be signed out of the old phone and signed in here.`;
+      const rb = $('#recbtn'); if (rb) rb.disabled = false;
+      if (!j.ok && j.error !== 'too-many') { m.textContent = j.error === 'no-email' ? 'No recovery email was added for this number. Ask the timetable office to remove the old sign-in.' : codeErr(j.error); return; }
+      m.innerHTML = j.ok ? `We sent a 6-number code to <b>${esc(j.to)}</b>. Type it here. Your number will be signed out of the old phone and signed in here.`
+        : 'No more code emails can be sent for this number this hour. If you got a code in the last 15 minutes, type the <b>newest</b> one here. Otherwise wait an hour and try again.';
       $('#rcBox').innerHTML = inp('rcCode', '6-number code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') +
         (pin && pin.length === 4 ? '' : inp('rcPin', 'New PIN (4 numbers)', 'password', 'inputmode="numeric" maxlength="4"')) +
         `<p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Sign in on this phone</button>`;
