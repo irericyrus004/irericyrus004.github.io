@@ -44,7 +44,7 @@
       const SV = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
       f.innerHTML = `<button type="button" id="dkback" class="dk" data-act="back" aria-label="Back">${SV('M15.4 4.6 8 12l7.4 7.4-1.8 1.8L4.4 12l9.2-9.2z')}<em>BACK</em></button>` +
         `<button type="button" id="dkhome" class="dk" data-act="home" aria-label="Home">${SV('M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z')}<em>HOME</em></button>` +
-        `<span class="bbmid"><span class="bbtxt">${LOCKED_BRAND}</span><button type="button" data-act="contact" class="bbcall" aria-label="Contact Cyrus Ireri">${SV('M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z')}${LOCKED_CONTACT}</button></span>` +
+        `<span class="bbmid bbnav"><button type="button" id="bbprev" data-act="prev" aria-label="Previous timetable">${SV('M15.4 4.6 8 12l7.4 7.4-1.8 1.8L4.4 12l9.2-9.2z')}<em>PREVIOUS</em></button><button type="button" id="bbnext" data-act="next" aria-label="Next timetable"><em>NEXT</em>${SV('M8.6 4.6 16 12l-7.4 7.4 1.8 1.8 9.2-9.2-9.2-9.2z')}</button></span>` +
         `<button type="button" id="dkmenu" class="dk" data-act="rail" aria-label="Open menu">${SV('M3 6h18v2.2H3zm0 4.9h18v2.2H3zm0 4.9h18V18H3z')}<em>MENU</em></button>` +
         `<button type="button" id="dkask" class="dk" data-act="askOpen" aria-label="Ask the timetable by voice">${SV('M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z')}<em>ASK</em></button>`; document.body.appendChild(f); };
     if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
@@ -283,7 +283,7 @@ const own = isOwner();
   const state = {
     data: null, online: navigator.onLine, syncing: false, lastSync: 0, error: null, installEvt: null,
     layout: 'auto', day: null, slot: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null,
-    coverPick: false, navDepth: 0, force: false, meet: { ids: [], q: '', k: 1, pm: false }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' },
+    coverPick: false, navDepth: 0, force: false, meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' },
   };
   let B = null;           // timetable data
   let IDX = null;         // derived indexes
@@ -314,7 +314,19 @@ const own = isOwner();
   function toast(msg, ms = 3000) { const t = $('#toast'); t.innerHTML = esc(msg); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
   // ------------------------------------------------------------------ timetable logic
-  function gradeOf(name) { const m = String(name).trim().match(/^(?:form|grade|f|g)?\s*(\d{1,2})/i); return m ? m[1] : ''; }
+  function gradeOf(name) {
+    const m = String(name).trim().match(/^(?:form|grade|f|g)?\s*\.?\s*(\d{1,3})/i); if (!m) return '';
+    const n = m[1]; return n.length === 3 && n[0] === '9' ? String(+n.slice(1)) : n.length === 3 ? '' : String(+n);   // 910 -> 10, 911 -> 11, 912 -> 12
+  }
+  // Senior school: 3 and 4 are Forms, 10, 11 and 12 are Grades. Primary and junior school: 1-9 are Grades.
+  function gradeName(g) {
+    if (!g) return 'Other';
+    const senior = (IDX.grades || []).some(x => +x >= 10) || (B.classes || []).some(c => /^\s*(form|f\s*\d)/i.test(c.name));
+    return ((+g <= 6 && senior) || (B.classes || []).some(c => gradeOf(c.name) === g && /^\s*(form|f\s*\d)/i.test(c.name))) ? `Form ${g}` : `Grade ${g}`;
+  }
+  // short class name for lists: "GRADE 10 GREEN" -> "10 GREEN", "FORM 3 EAST" -> "3 EAST"
+  const classAv = n => { const g = gradeOf(n), w = String(n || '').trim().split(/\s+/), last = w[w.length - 1] || ''; return g && !/^\d+$/.test(last) ? (g + last[0]).toUpperCase() : String(n || '').replace(/\s+/g, '').slice(0, 4); };
+  const classShort = n => String(n || '').replace(/^\s*(form|grade)\s*/i, '').trim() || String(n || '');
   function buildIndex() {
     const P = B.periods, D = B.days;
     const lessons = P.map((p, i) => i).filter(i => !P[i].brk);
@@ -449,7 +461,7 @@ const own = isOwner();
     const keys = new Set();
     B.teachers.forEach(t => t.grid.forEach(r => r.forEach(c => { if (isLesson(c)) keys.add(colKey('teachers', c)); })));
     ['classes', 'master', 'rooms'].forEach(k => (B[k] || []).forEach(it => it.grid.forEach(r => r.forEach(c => { if (isLesson(c)) keys.add(colKey(k, c, it.name)); }))));
-    const L = [74, 60, 84, 67, 52], S = [78, 70, 85, 62, 72], map = {};
+    const L = [76, 66, 84, 71, 62], S = [78, 70, 85, 62, 72], map = {};     // light enough for black words
     [...keys].sort().forEach((k, i) => { const h = (i * 137.508) % 360, l = L[i % 5], sat = S[(i >> 1) % 5];
       const bg = hslHex(h, sat, l);
       map[k] = [bg, bestInk(bg), bestInk(bg)]; });     // black or white, whichever reads best on that colour
@@ -461,7 +473,7 @@ const own = isOwner();
   const clCls = c => (c && typeof c === 'object' && c.cl != null) ? ` clc clc${c.cl % 8}` : '';
   const clTag = c => (c && typeof c === 'object' && c.cl != null) ? `<span class="cltag clb${c.cl % 8}">⚠ ${esc(c.clk || 'COLLISION')}</span>` : '';
   const hlStyle = (c, kind = 'teachers', own = '') => { if (!isLesson(c)) return ''; const f = colourFor(kind, c, own);
-    return f ? ` data-fc style="--hl:${subjHue(c.s || '')};--fb:${f[0]};--ff:${f[1]};--fd:${f[2] || f[1]};--fo:${f[1] === '#FFFFFF' ? '#000000' : '#FFFFFF'}"` : ''; };
+    return f ? ` data-fc style="--hl:${subjHue(c.s || '')};--fb:${f[0]};--ff:#000000;--fd:#000000;--fo:#FFFFFF"` : ''; };
   // longest run of lessons with no class after lunch (3 or 4 in a row = a free afternoon)
   function afternoonFree(t, d) {
     const pm = IDX.lessons.filter(j => IDX.P[j].pm); if (!pm.length) return null;
@@ -480,22 +492,30 @@ const own = isOwner();
     const ex = new Set(); if (item.kind === 'teachers') ex.add(item.id);
     String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(cd => { const t = IDX.tByCode[cd]; if (t) ex.add(t.id); });
     const free = B.teachers.filter(t => !ex.has(t.id) && slots.every(k => cellAt(t, d, k) === ''))
-      .map(t => ({ t, same: !!subj && teacherSubjects(t).has(subj), knows: cls.some(x => teacherClasses(t).has(x)), load: lessonsOnDay(t, d), pmfree: afternoonFree(t, d) }))
+      .map(t => ({ t, same: !!subj && teacherSubjects(t).has(subj), knows: cls.some(x => teacherClasses(t).has(x)), load: lessonsOnDay(t, d), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
       .sort((a, b) => (b.same - a.same) || (b.knows - a.knows) || (a.load - b.load) || natural(a.t.code, b.t.code));
     return { span, slots, subj, cls, free };
   }
-  function coverRows(free, d) {
-    return free.map(x => `<li><button class="row" data-go="view/${esc(x.t.id)}"><span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span>
+  function coverRows(free, d, j) {
+    return free.map(x => `<li><button class="row" data-go="view/${esc(x.t.id)}"${j != null ? ` data-vfocus="${d}|${j}"` : ''}><span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span>
       <span class="nm"><b>${esc(teacherLabel(x.t))}</b><small>${plural(x.load, 'lesson')} on ${esc(dayLabel(d))}</small>
-      <span class="badges">${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}</span></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
+      <span class="badges">${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">See in timetable ›</i></span></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
   }
   // Cover: teachers who teach THAT class come first; anyone else free is tucked away below
-  function coverSplit(free, d, cls) {
+  function coverSplit(free, d, cls, j) {
     const same = free.filter(x => x.knows), other = free.filter(x => !x.knows);
     return `<h4 class="cvh">✓ Teach ${esc(cls.join(', ') || 'this class')} and are free · ${same.length}</h4>
-      <ul class="list cvlist">${coverRows(same, d)}</ul>
-      ${other.length ? `<details class="cvmore"><summary>Other free teachers (they don't teach this class) · ${other.length}</summary><ul class="list cvlist">${coverRows(other, d)}</ul></details>` : ''}`;
+      <ul class="list cvlist">${coverRows(same, d, j)}</ul>
+      ${other.length ? `<details class="cvmore"><summary>Other free teachers (they don't teach this class) · ${other.length}</summary><ul class="list cvlist">${coverRows(other, d, j)}</ul></details>` : ''}
+      <p class="muted small">Tap a teacher to see their timetable at that exact day and lesson. Press <b>Back</b> to come here and pick another.</p>`;
   }
+  // A lesson taught by several teachers together (shared subject): nobody is offered to swap or cover
+  function sharedTeachers(item, d, j) {
+    let p = j; const row = item.grid[d] || []; while (p > 0 && row[p] === '^') p--;
+    const L = swapModel().find(l => l.d === d && l.p === p && (item.kind === 'teachers' ? l.t.includes(item.code) : item.kind === 'rooms' ? l.r.includes(item.name) : l.c.includes(item.name)));
+    return L && L.t.length > 1 ? L.t : null;
+  }
+  const sharedNote = codes => `<div class="sharedbox"><b>Shared lesson · ${codes.length} teachers</b><span>${esc(codes.map(swT).join(', '))}</span><small>This subject is taught by several teachers together, so no swap or cover is offered for it.</small></div>`;
   function openCoverSheet(id, d, j) {
     const item = IDX.byId[id]; if (!item) return;
     const c = cellAt(item, d, j); if (!isLesson(c)) return;
@@ -505,9 +525,10 @@ const own = isOwner();
     const tbox = tl.length ? `<div class="tbox"><small>${tl.length > 1 ? 'Teachers' : 'Teacher'} in this lesson</small>${tl.map(t => `<div class="trow"><i>${esc(t.code)}</i><b>${esc(t.name)}</b></div>`).join('')}</div>` : '';
     openSheet(`<div class="grab"></div><h3>${tl.length ? 'Lesson details' : 'Who can be there?'}</h3>
       <div class="cvinfo"><b>${esc(dayLabel(d))} · ${esc(pLabel(j))}${r.span > 1 ? ' · double lesson' : ''}</b><span>${esc(L[0])}${L[1] ? ' — ' + esc(L[1]) : ''}</span></div>
-      ${tbox}${tl.length ? '<h4 class="cvh">Who can cover?</h4>' : ''}
+      ${tbox}${(() => { const sh = sharedTeachers(item, d, j); if (sh) return sharedNote(sh);
+        return `${tl.length ? '<h4 class="cvh">Who can cover?</h4>' : ''}
       <button class="btn wide swapbtn" data-swap="${esc(id)}|${d}|${j}">⇄ Who can I swap with? · where can it move</button>
-      ${coverSplit(r.free, d, r.cls)}
+      ${coverSplit(r.free, d, r.cls, j)}`; })()}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
 
@@ -554,6 +575,12 @@ const own = isOwner();
       l.t.forEach(t => { (tSlots[nU(t)] = tSlots[nU(t)] || []).push([d, p]); });
       l.c.forEach(c => { const k = `${c}~${nU(l.s)}~${d}`; cSubj[k] = (cSubj[k] || { c, s: l.s, d, n: 0, l: l }); cSubj[k].n++; });
     }));
+    const dayS = {};                                     // class + subject + day: how many lessons, and is one a double?
+    L.forEach(l => { if (!l.s) return; l.c.forEach(c => { const k = `${c}~${nU(baseSubj(l.s))}~${l.d}`; const o = dayS[k] || (dayS[k] = { c, s: baseSubj(l.s), d: l.d, per: 0, les: 0, dbl: false }); o.per += l.n; o.les++; if (l.n > 1) o.dbl = true; }); });
+    Object.entries(dayS).forEach(([k, o]) => {
+      if (o.dbl && o.les > 1) add(`ds~${k}`, `${o.c} would have a double and a single ${o.s} lesson on ${dayLabel(o.d)}`);
+      if (o.per > 2) add(`d3~${k}`, `${o.c} would have ${o.per} ${o.s} lessons on ${dayLabel(o.d)} (2 at most)`);
+    });
     const nm = { t: w => swT(w), c: w => w, r: w => w }, what = { t: 'Teacher', c: 'Class', r: 'Room' };
     Object.entries(by).forEach(([k, g]) => Object.entries(g).forEach(([key, arr]) => { if (arr.length > 1) { const [w, , d, p] = arr[0];
       add(`clash~${k}~${key}`, `${what[k]} ${nm[k](w)} would be in two lessons at ${swWhen(d, p)}`); } }));
@@ -610,7 +637,7 @@ const own = isOwner();
       const sym = { here: '●', move: '✓', swap: '⇄', no: '✕' }[o.st];
       return `<button class="swcell ${cls}" ${o.st === 'here' ? '' : `data-swapcell="${i}|${p}"`} aria-label="${esc(swWhen(i, p))}: ${o.st}">${sym}</button>`; };
     const horiz = LS.length > 8 && LS.length > ND;
-    const lh = (k, p) => `<div class="hd"><b>Lesson ${k + 1}</b><small>${esc(IDX.P[p].time || '')}</small></div>`;
+    const lh = (k, p) => `<div class="hd"><b>L${k + 1}</b><small>${esc(IDX.P[p].time || '')}</small></div>`;
     const dh = i => `<div class="hd dh"><b>${esc(IDX.D[i].label.slice(0, 6))}</b></div>`;
     const grid = !horiz
       ? `<div class="cvgrid" style="grid-template-columns:minmax(52px,auto) repeat(${ND},minmax(0,1fr))"><div></div>${IDX.D.map((_, i) => dh(i)).join('')}${LS.map((p, k) => lh(k, p) + IDX.D.map((_, i) => cell(i, p)).join('')).join('')}</div>`
@@ -633,9 +660,9 @@ const own = isOwner();
     const pick = st => Object.entries(opt).filter(([, o]) => o.st === st).map(([k, o]) => { const [d, p] = k.split('~').map(Number); return { d, p, o }; })
       .sort((a, b) => dist(a.d) - dist(b.d) || a.p - b.p);
     const mine = x => x.o.other.t.length && x.o.other.t.every(c => A.t.includes(c));   // the same teacher's own lesson: not a swap with someone
-    const sw = pick('swap').filter(x => !mine(x)), mv = pick('move');
+    const sw = pick('swap').filter(x => !mine(x) && x.o.other.t.length <= 1), mv = pick('move');   // never a shared lesson
     const row = x => { const ts = x.o.other.t.map(c => IDX.tByCode[c]).filter(Boolean), t0 = ts[0];
-      return `<li><button class="row"${t0 ? ` data-go="view/${esc(t0.id)}"` : ''}><span class="av av-teachers">${esc(String(t0 ? t0.code : '—').slice(0, 4))}</span>
+      return `<li><button class="row"${t0 ? ` data-go="view/${esc(t0.id)}" data-vfocus="${x.d}|${x.p}"` : ''}><span class="av av-teachers">${esc(String(t0 ? t0.code : '—').slice(0, 4))}</span>
         <span class="nm"><b>${esc(ts.map(teacherLabel).join(', ') || 'No teacher named')}</b><small>${esc(swWhen(x.d, x.p))} · ${esc(swLab(x.o.other))}</small>
         <span class="badges">${x.d === A.d ? '<i class="bd g">Same day</i>' : ''}${x.o.other.s && nU(x.o.other.s) === nU(A.s) ? '<i class="bd b">Same subject</i>' : ''}</span></span>${t0 ? icon('chev', 'chev') : ''}</button></li>`; };
     return `<h4 class="cvh">⇄ Teachers you can swap with · ${sw.length}</h4>
@@ -998,9 +1025,10 @@ const own = isOwner();
   // Navigation: every page knows how deep it is, so the dashboard is always "home"
   let pushing = false;
   let replacing = false;
-  const go = h => {
-    if (route().name === 'home') { pushing = true; location.hash = h; return; }
-    replacing = true; location.replace('#' + h);       // Back (or the phone's Back) from here goes straight Home
+  const go = (h, rep) => {                            // Back (or the phone's Back) returns to where you were
+    if (/^view\//.test(h) && route().name !== 'view') state.vday = state.vfocus ? state.vfocus.d : null;   // a timetable opens on today
+    if (rep) { replacing = true; location.replace('#' + h); return; }
+    pushing = true; location.hash = h;
   };
   const depthNow = () => (history.state && history.state.d) || 0;
   if (!history.state) history.replaceState({ d: 0 }, '');
@@ -1043,6 +1071,7 @@ const own = isOwner();
     document.documentElement.classList.toggle('on-pages', route().name === 'pages');
     document.body.classList.toggle('at-home', route().name === 'home');
     document.body.classList.toggle('on-view', ['view', 'master'].includes(route().name));
+    requestAnimationFrame(() => { const v = document.querySelector('.vtop'); if (v) document.documentElement.style.setProperty('--vtoph', v.offsetHeight + 'px'); });
     document.body.classList.toggle('desk', isDesk());
     document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name));
     document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name));
@@ -1432,7 +1461,6 @@ const own = isOwner();
         ['classes', 'classes', 'Classes', `${B.classes.length}`, 'list/classes'],
         ['master', 'grid', 'Master', 'Day by day', 'master'],
         ['rooms', 'lab', 'Labs & Fields', `${B.rooms.length}`, 'list/rooms'],
-        ['printall', 'print', 'Print all', 'Colour or B&W', '@allSheet'],
       ]],
       ['Find', [
         ['free', 'free', 'Free teachers', 'Now & afternoon', 'free'],
@@ -1445,12 +1473,11 @@ const own = isOwner();
       ['More', [
         ['easy', 'info', 'Easy reading', 'Size & colours', '@easy'],
         ['pages', 'print', 'As printed', 'A4 pages', 'pages/teachers'],
+        ['printall', 'print', 'Print all', 'Colour or B&W', '@allSheet'],
         ['schools', 'grid', 'Schools', fetCount(), 'schools'],
       ]],
     ];
     const lastTile = store.get('lastTile', '');
-    const recent = (store.get('recent', []) || []).map(x => IDX.byId[x]).filter(Boolean).slice(0, 6);
-    const recentHTML = recent.length ? `<h3 class="hsec">Opened lately</h3><div class="recent">${recent.map((x, i) => `<button class="rchip${i === 0 ? ' lastt' : ''}" data-go="view/${esc(x.id)}">${x.kind === 'teachers' ? `<i>${esc(x.code)}</i>` : ''}<b>${esc(x.kind === 'teachers' ? teacherLabel(x) : x.name)}</b><small>${({ teachers: 'Teacher', classes: 'Class', rooms: 'Lab / Field' })[x.kind] || ''}</small></button>`).join('')}</div>` : '';
     const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
     const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     app.innerHTML = `
@@ -1465,7 +1492,6 @@ const own = isOwner();
         ${instBlock('slimh')}
         <div id="banners"></div>
         ${nowCard()}
-        ${recentHTML}
         ${groups.map(([g, list]) => `<h3 class="hsec">${esc(g)}</h3><nav class="tiles apps">${list.map(([k, ic, t, sub, href]) => `
           <button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>
             <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}</nav>`).join('')}
@@ -1601,13 +1627,13 @@ const own = isOwner();
     return list;
   }
   function gradeChips() {
-    return IDX.grades.length > 1 ? `<div class="chips" id="chips">${['all', ...IDX.grades].map(g => `<button class="chip ${state.grade === g ? 'on' : ''}" data-grade="${esc(g)}">${g === 'all' ? 'All' : esc(g)}</button>`).join('')}</div>` : '';
+    return IDX.grades.length > 1 ? `<div class="chips" id="chips">${['all', ...IDX.grades].map(g => `<button class="chip ${state.grade === g ? 'on' : ''}" data-grade="${esc(g)}">${g === 'all' ? 'All' : esc(gradeName(g))}</button>`).join('')}</div>` : '';
   }
   function renderList(kind, pick) {
     const k = KIND[kind] || KIND.teachers;
     app.innerHTML = `${topBar(pick ? 'Choose your timetable' : k.title, `${(B[kind] || []).length} timetables`)}
       <main class="page">
-        ${pick ? '<p class="hint-box">Tap your name, then tap ☆ at the top of your timetable.</p>' : ''}
+        ${pick ? '<p class="hint-box">Tap <b>your name</b>. It becomes your timetable and shows the lesson going on now and the rest of your day.</p>' : ''}
         <div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="${esc(k.ph)}" value="${esc(state.query[kind] || '')}"></div>
         ${kind === 'classes' ? gradeChips() : ''}
         <ul class="list" id="list"></ul>
@@ -1620,9 +1646,12 @@ const own = isOwner();
         const mine = rows.find(x => String(x.code) === me);
         if (mine) rows = [mine, ...rows.filter(x => x !== mine)];
       }
+      const tiles = kind === 'classes' && state.grade !== 'all';
+      $('#list').classList.toggle('ctiles', tiles);
+      if (tiles) { $('#list').innerHTML = rows.map(x => `<li class="${x.id === last ? 'lastseen' : ''}"><button class="ctile" data-go="view/${esc(x.id)}"><b>${esc(x.name)}</b></button></li>`).join('') || `<li class="empty">Nothing matches.</li>`; return; }
       $('#list').innerHTML = rows.length ? rows.map(x => `
-        <li class="${kind === 'teachers' && String(x.code) === me ? 'mine' : ''}${x.id === last ? ' lastseen' : ''}"><button class="row" data-go="view/${esc(x.id)}">
-          <span class="av av-${kind}">${kind === 'teachers' ? esc(String(x.code).slice(0, 4)) : kind === 'rooms' ? icon('lab') : esc(String(x.name).replace(/\s+/g, '').slice(0, 4))}</span>
+        <li class="${kind === 'teachers' && String(x.code) === me ? 'mine' : ''}${x.id === last ? ' lastseen' : ''}"><button class="row" data-go="view/${esc(x.id)}"${pick ? ` data-pickme="${esc(x.code)}"` : ''}>
+          <span class="av av-${kind}">${kind === 'teachers' ? esc(String(x.code).slice(0, 4)) : kind === 'rooms' ? icon('lab') : esc(classAv(x.name))}</span>
           <span class="nm">${esc(kind === 'teachers' ? teacherLabel(x) : x.name)}${kind === 'teachers' ? `<small>${x.name ? 'No. ' + esc(x.code) + ' · ' : ''}${plural(x.load || 0, 'lesson')} a week</small>` : ''}</span>
           ${x.id === last ? '<span class="last-tag">Opened last</span>' : ''}${kind === 'teachers' && String(x.code) === me ? '<span class="me-tag">★ Me</span>' : ''}
           ${icon('chev', 'chev')}</button></li>`).join('') : `<li class="empty">Nothing matches.</li>`;
@@ -1640,7 +1669,7 @@ const own = isOwner();
     state.focusKey = key;
     if (!state.data || !IDX || !IDX.P) return;
     const n = nowSlot();
-    const looking = layout === 'day' ? n.d === state.day : true;
+    const looking = layout === 'day' ? n.d === state.vday : true;
     setTimeout(() => {
       if (state.focusKey !== key) return;
       let msg = '';
@@ -1672,11 +1701,11 @@ const own = isOwner();
     const title = kind === 'teachers' ? teacherLabel(item) : item.name;
     const sub = `${KIND[kind]?.title || 'Master'} · ${idx + 1} of ${sib.length}${kind === 'teachers' && item.name ? ' · No. ' + esc(item.code) : ''}`;
     const titleHTML = kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>${esc(title)}` : '';
-    if (state.day == null) state.day = Math.max(0, todayIndex());
+    if (state.vday == null) state.vday = Math.max(0, todayIndex());
     const layout = effectiveLayout();
     document.title = title + ' · Timetable';
+    const tcls = kind === 'teachers' ? analyse(item).classes : [];
     store.set('last:' + kind, id);                                      // the list outlines it next time
-    store.set('recent', [id, ...(store.get('recent', []) || []).filter(x => x !== id && IDX.byId[x])].slice(0, 6));
     app.innerHTML = `
       <div class="vbar vtopbar">
         <button class="icon-btn fv-only fv-nav" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
@@ -1686,21 +1715,51 @@ const own = isOwner();
         <button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button>
         ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${zoomCtl('ztool')}
       </div>
-      <main class="tt" id="tt">
-        <div class="vname">
-          <button class="vnv" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
-          <div class="vnm"><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}</p></div>
-          <button class="vnv" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
+      <div class="vhead2">
+        <div class="vname${isMe ? ' mine' : ''}">
+          <button class="vnv fvn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
+          <button class="vnm" ${isMe ? 'data-act="myDay"' : 'data-act="noop"'}><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}${isMe ? ' · <b>tap for your day</b>' : ''}</p></button>
+          <button class="vnv fvn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
           ${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
-        </div>${instBlock('small slimv', ownerLine(kind, item))}${layout === 'day' ? dayView(item) : weekGrid(item)}${notesHTML(item)}</main>
+        </div>
+        ${layout === 'day' ? dayTabs(state.vday) : ''}
+      </div>
+      <main class="tt" id="tt">${layout === 'day' ? dayView(item) : weekGrid(item)}${instBlock('small slimv', ownerLine(kind, item))}${tcls.length ? `<div class="tclasses"><b>Classes taught</b>${tcls.map(C => `<span>${esc(classShort(C.name))} <i>${C.periods}</i></span>`).join('')}</div>` : ''}${notesHTML(item)}</main>
       <div class="vtools">
         <button class="icon-btn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
         <span class="vcur">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1} of ${sib.length}</small></span>
         <button class="icon-btn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
       </div>${zoomCtl('zfloat')}`;
     if (layout === 'week') { fitGrid(); requestAnimationFrame(() => fitGrid()); }
-    focusCurrent('view:' + id + ':' + layout + ':' + state.day + ':' + (state.full ? 'f' : 'n'), layout);
+    if (state.vfocus) {                                  // opened from Find cover / Where is: show that exact day and lesson
+      const f = state.vfocus; state.vfocus = null; state.focusKey = 'view:' + id + ':' + layout + ':' + state.vday + ':' + (state.full ? 'f' : 'n');
+      setTimeout(() => { const el = document.querySelector(`[data-dj="${f.d}|${f.j}"]`); if (!el) return; el.classList.add('vfocus');
+        try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch { } }, 140);
+    } else focusCurrent('view:' + id + ':' + layout + ':' + state.vday + ':' + (state.full ? 'f' : 'n'), layout);
+    if (state.myDay && isMe) { state.myDay = false; setTimeout(() => openMyDay(item), 250); }
   }
+  // MY DAY: the lesson going on now, then the rest of today, with what to do
+  function openMyDay(item) {
+    const n = nowSlot(), d = n.d, LS = IDX.lessons;
+    if (d < 0) { openSheet(`<div class="grab"></div><h3>★ ${esc(teacherLabel(item))}</h3><p class="hint-box">No lessons today. Your timetable opens from <b>My timetable</b> on Home.</p>${myTips()}<button class="btn wide" data-act="closeSheet">Open my timetable</button>`); return; }
+    const row = j => { const c = cellAt(item, d, j), L = cellLines('teachers', c);
+      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt"><b>${esc(IDX.P[j].label)}</b><em>${esc(IDX.P[j].time)}</em></div><div class="pc">${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="sj">${esc(L[1])}</small>` : ''}` : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
+    const cur = n.status === 'lesson' ? n.j : -1;
+    const after = LS.filter(j => n.status === 'after' ? false : n.status === 'before' ? true : j > (n.j < 0 ? -1 : n.j) && !isCont(item, d, j));
+    const curHTML = cur >= 0 ? `<h4 class="cvh">● Now</h4><ul class="dayview myday now1">${row(cur)}</ul>`
+      : `<p class="hint-box">${n.status === 'after' ? 'Lessons are over for today.' : n.status === 'before' ? 'School has not started yet.' : n.status === 'break' ? `Now: <b>${esc(IDX.P[n.j].label)}</b> (${esc(IDX.P[n.j].time)})` : 'No lesson is going on right now.'}</p>`;
+    openSheet(`<div class="grab"></div><h3>★ ${esc(teacherLabel(item))} · ${esc(dayLabel(d))}</h3>
+      ${curHTML}
+      ${after.length ? `<h4 class="cvh">Still to come today · ${after.filter(j => isLesson(cellAt(item, d, j))).length} lesson${after.filter(j => isLesson(cellAt(item, d, j))).length === 1 ? '' : 's'}</h4><ul class="dayview myday">${after.map(row).join('')}</ul>` : ''}
+      ${myTips()}
+      <button class="btn wide" data-act="closeSheet">Open my timetable</button>`);
+  }
+  const myTips = () => `<div class="mytips"><b>How to use it</b><ol>
+      <li>This is now <b>your</b> timetable: tap <b>My timetable</b> on Home to come straight here.</li>
+      <li>Tap your name at the top any time to see this again.</li>
+      <li>Tap a lesson to see who can cover it or swap with you.</li>
+      <li>Turn on <b>Lesson reminder</b> on Home to be told 10 minutes before each lesson.</li>
+      <li>Press <b>Rotate</b> to see the whole week on the full screen.</li></ol></div>`;
   // ROTATE = full-screen landscape, whatever the phone's auto-rotate setting. The whole week fits on the screen.
   function applyForce() {
     if (!state.full) return;
@@ -1715,7 +1774,9 @@ const own = isOwner();
   async function toggleRotate() {
     if (state.full) { releaseRotate(); render(); return; }
     state.full = true; document.body.classList.add('fullv');          // same arrangement — only the viewing angle changes
-    // no browser full-screen request: it makes the browser show its own "… is full screen" notice
+    // full screen first (phones only turn to landscape from full screen), then lock landscape: this works even when the
+    // phone's auto-rotate is off. Where the phone refuses, the page is turned on its side by the app itself.
+    try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }); } catch { }
     try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch { }
     applyForce(); render();
     setTimeout(() => { applyForce(); fitGrid(); }, 350);
@@ -1727,19 +1788,19 @@ const own = isOwner();
     return `<div class="daytabs">${IDX.D.map((d, i) => `<button class="dc${i % 5} ${i === sel ? 'on' : ''}" data-${attr}="${i}">${esc(d.label.slice(0, 3))}${i === today ? '<i></i>' : ''}</button>`).join('')}</div>`;
   }
   function dayView(item) {
-    const d = state.day, n = nowSlot();
+    const d = state.vday, n = nowSlot();
     const rows = IDX.P.map((p, j) => {
       const isNow = n.d === d && n.j === j && (n.status === 'lesson' || n.status === 'break');
       const isNext = n.d === d && n.j === j && (n.status === 'before' || n.status === 'between');
       const tag = isNow ? '<span class="curtag">● CURRENT</span>' : isNext ? '<span class="nexttag">NEXT</span>' : '';
-      if (p.brk) return `<li class="brk${isNow ? ' now' : ''}"><span>${esc(p.label)}${tag}</span><em>${esc(p.time)}</em></li>`;
+      if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${esc(p.time)}</em></li>`;
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '');
-      if (isCont(item, d, j)) return `<li class="cont ${cls}"><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div><div class="pc">${tag}<span class="muted">↳ continues (double lesson)</span></div></li>`;
+      if (isCont(item, d, j)) return `<li class="cont ${cls}" data-dj="${d}|${j}"><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div><div class="pc">${tag}<span class="muted">↳ continues (double lesson)</span></div></li>`;
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
-      return `<li class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
+      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
         <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}${isDoubleStart(item, d, j) ? '<span class="dbl">double</span>' : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
-    return `${dayTabs(d)}<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
+    return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
   function headCells(d, n) {
     return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b><small>${esc(p.time)}</small>`}</th>`).join('');
@@ -1761,7 +1822,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -1881,14 +1942,14 @@ const own = isOwner();
   // Days run across and lessons down; if there are too many lessons to fit the screen that way, the grid is laid
   // out the other way round (lessons across, days down) and can be slid sideways.
   function renderCoverByTime() {
-    if (state.day == null) state.day = Math.max(0, todayIndex());
-    const d = state.day, n = nowSlot(), LS = IDX.lessons, ND = IDX.D.length;
+    if (state.cday == null) state.cday = Math.max(0, todayIndex());
+    const d = state.cday, n = nowSlot(), LS = IDX.lessons, ND = IDX.D.length;
     let j = state.coverTime != null && LS.includes(state.coverTime) ? state.coverTime : (n.d === d && LS.includes(n.j) ? n.j : LS[0]);
-    const free = B.teachers.filter(t => cellAt(t, d, j) === '').map(t => ({ t, same: false, knows: false, load: lessonsOnDay(t, d), pmfree: afternoonFree(t, d) }))
+    const free = B.teachers.filter(t => cellAt(t, d, j) === '').map(t => ({ t, same: false, knows: false, load: lessonsOnDay(t, d), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
       .sort((a, b) => a.load - b.load || natural(a.t.code, b.t.code));
     const horiz = LS.length > 8 && LS.length > ND;
-    const lh = (k, jj) => `<div class="hd"><b>Lesson ${k + 1}</b><small>${esc(IDX.P[jj].time || '')}</small></div>`;
-    const dh = (i) => `<div class="hd dh ${i === todayIndex() ? 'today' : ''}"><b>${esc(IDX.D[i].label.slice(0, 3))}</b></div>`;
+    const lh = (k, jj) => `<div class="hd"><b>L${k + 1}</b><small>${esc(IDX.P[jj].time || '')}</small></div>`;
+    const dh = (i) => `<div class="hd dh stick ${i === todayIndex() ? 'today' : ''}"><b>${esc(IDX.D[i].label.slice(0, 3))}</b></div>`;
     const cell = (i, jj) => { const c = freeAt(i, jj).length;
       return `<button class="cvcell ${i === d && jj === j ? 'on' : ''} ${n.d === i && n.j === jj ? 'cur' : ''} ${c ? '' : 'zero'}" data-covercell="${i}|${jj}" aria-label="${esc(dayLabel(i))} lesson ${LS.indexOf(jj) + 1}: ${c} free">${c}</button>`; };
     let grid;
@@ -1904,15 +1965,15 @@ const own = isOwner();
       <main class="page">
         <h3 class="sect">Tap a day and lesson <small class="muted">· the number is how many teachers are free</small></h3>${grid}
         <h3 class="sect">${free.length} teacher${free.length === 1 ? ' is' : 's are'} free · ${esc(dayLabel(d))} · ${esc(pLabel(j))}</h3>
-        <ul class="list cvlist">${coverRows(free, d)}</ul>
+        <ul class="list cvlist">${coverRows(free, d, j)}</ul>
       </main>`;
   }
   function renderCover() {
     if (store.get('coverMode', 'teacher') === 'time') return renderCoverByTime();
     const me = meTeacher();
     const who = state.coverPick ? null : (state.coverTeacher ? IDX.byId[state.coverTeacher] : me);
-    if (state.day == null) state.day = Math.max(0, todayIndex());
-    const d = state.day;
+    if (state.cday == null) state.cday = Math.max(0, todayIndex());
+    const d = state.cday;
     if (!who) {
       app.innerHTML = `${topBar('Find cover', 'Who can stand in for a lesson')}
         <div class="seg wide-seg"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day & time</button></div>
@@ -1923,18 +1984,20 @@ const own = isOwner();
       draw(); $('#q').addEventListener('input', draw); return;
     }
     const mine = IDX.lessons.filter(j => isLesson(cellAt(who, d, j)) && !isCont(who, d, j));
-    const sel = state.coverSlot != null && mine.includes(state.coverSlot) ? state.coverSlot : null;
+    const sel = state.coverSlot != null && mine.includes(state.coverSlot) ? state.coverSlot : mine.length === 1 ? mine[0] : null;
     let cands = '';
     if (sel != null) {
-      const c = cellAt(who, d, sel), r = candidates(who, d, sel, c);
+      const c = cellAt(who, d, sel), r = candidates(who, d, sel, c), L0 = cellLines('teachers', c) || ['', ''];
       const A = swapModel().find(l => l.d === d && l.p === sel && l.t.includes(who.code));
-      cands = (A ? `<h3 class="sect">2. Swap — nobody needs to stand in</h3>${swapPartnersHTML(A, swapOptions(A))}` : '') +
-        `<h3 class="sect">${A ? '3. Or someone stands in' : '2. Who can be there'}</h3>${coverSplit(r.free, d, r.cls)}`;
+      const sh = A && A.t.length > 1 ? A.t : null;
+      cands = `<div class="cvsel"${hlStyle(c, 'teachers')}><small>Lesson that needs someone</small><b>${esc(dayLabel(d))} · ${esc(IDX.P[sel].label)} · ${esc(IDX.P[sel].time)}${r.span > 1 ? ' · double' : ''}</b><strong>${esc(L0[0])}</strong>${L0[1] ? `<span>${esc(L0[1])}</span>` : ''}</div>` +
+        (sh ? sharedNote(sh) : (A ? `<h3 class="sect">2. Swap — nobody needs to stand in</h3>${swapPartnersHTML(A, swapOptions(A))}` : '') +
+        `<h3 class="sect">${A ? '3. Or someone stands in' : '2. Who can be there'}</h3>${coverSplit(r.free, d, r.cls, sel)}`);
     }
     app.innerHTML = `${topBar('Find cover', esc(tLabel(who)), `<button class="txt-btn light" data-act="coverWho">Change</button>`)}
       <div class="seg wide-seg"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day & time</button></div>
       <main class="page">
-        ${dayTabs(d)}
+        <div class="stickdays">${dayTabs(d)}</div>
         <h3 class="sect">1. Tap the lesson that needs someone</h3>
         <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); return `<button class="${sel === j ? 'on' : ''}" data-coverslot="${j}"><b>${esc(IDX.P[j].label)}</b><small>${esc(IDX.P[j].time)}</small><span>${esc(L[0])}</span><em>${esc(L[1])}</em></button>`; }).join('') || `<p class="muted">No lessons on ${esc(dayLabel(d))}.</p>`}</div>
         ${cands}
@@ -1948,18 +2011,19 @@ const own = isOwner();
     const n = nowSlot();
     app.innerHTML = `${topBar('Where is…?', 'Which class a teacher is in')}
       <main class="page">
-        <div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="Teacher number or name…" value="${esc(state.query.where || '')}"></div>
+        <div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="Type a teacher's number or name…" value="${esc(state.query.where || '')}"></div>
         ${dayTabs(d, 'sday')}${slotPicker(j)}
         <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? ' <span class="curtag">● CURRENT LESSON</span>' : ''}</h3>
         <ul class="list" id="list"></ul>
       </main>`;
     const draw = () => {
-      const q = (state.query.where || '').toLowerCase();
-      $('#list').innerHTML = B.teachers.filter(t => !q || `${t.code} ${t.name}`.toLowerCase().includes(q)).map(t => {
+      const q = (state.query.where || '').trim().toLowerCase();
+      const rank = t => { const c = String(t.code).toLowerCase(), n = String(t.name || '').toLowerCase(); return !q ? 0 : c === q ? 0 : c.startsWith(q) ? 1 : n.startsWith(q) || n.split(/\s+/).some(w => w.replace(/^(mr|mrs|ms|dr|miss)\.?$/, '').startsWith(q)) ? 2 : (c + ' ' + n).includes(q) ? 3 : 9; };
+      $('#list').innerHTML = B.teachers.filter(t => rank(t) < 9).sort((a, b) => rank(a) - rank(b) || natural(a.code, b.code)).map(t => {
         const c = cellAt(t, d, j), L = cellLines('teachers', c);
         const cls = isLesson(c) ? classesText(c.c) : '', subj = isLesson(c) ? [c.s, c.g].filter(Boolean).join(' ') : '';
-        return `<li><button class="row wrow" data-go="view/${t.id}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span>
-          <span class="nm"><b class="wname">${esc(teacherLabel(t))}</b>
+        return `<li><button class="row wrow" data-go="view/${t.id}" data-vfocus="${d}|${j}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span>
+          <span class="nm"><b class="wname">${esc(teacherLabel(t))}</b><small class="wno">No. ${esc(t.code)}</small>
           ${isLesson(c) ? `<span class="wh"><i class="wcls">${icon('classes')}${esc(cls || '—')}</i><i class="wsub"${hlStyle(c, 'teachers')}>${esc(subj || 'Lesson')}</i>${c.r ? `<i class="wroom">${esc(c.r)}</i>` : ''}</span>`
             : c === 'X' ? '<span class="wh"><i class="wx">Not available</i></span>' : '<span class="wh"><i class="wfree">Free</i></span>'}</span></button></li>`;
       }).join('') || '<li class="empty">No teacher matches.</li>';
@@ -2075,7 +2139,7 @@ const own = isOwner();
       return { item: c, id: c.id, name: c.name, grade: gradeOf(c.name), subj, total };
     });
     const grades = [...IDX.grades]; if (classes.some(c => !c.grade)) grades.push('');
-    const groups = grades.map(g => ({ g, label: g ? 'Grade ' + g : 'Other', cls: classes.filter(c => c.grade === g) })).filter(x => x.cls.length);
+    const groups = grades.map(g => ({ g, label: gradeName(g), cls: classes.filter(c => c.grade === g) })).filter(x => x.cls.length);
     return (IDX.cm = { classes, groups, subjects: [...subjSet].sort(natural) });
   }
   const sess = (c, sn) => c.subj[sn] ? c.subj[sn].periods : 0;
@@ -2618,9 +2682,9 @@ const own = isOwner();
   }
 
   // ------------------------------------------------------------------ MEETING FINDER
-  function meetBlocks(d, sel, k, pmOnly) {
+  function meetBlocks(d, sel, k, part) {
     // windows of k adjacent lessons (not split by lunch) in which every chosen teacher is free
-    const L = IDX.lessons.filter(j => !pmOnly || IDX.P[j].pm), out = [];
+    const L = IDX.lessons.filter(j => part === 'pm' ? IDX.P[j].pm : part === 'am' ? !IDX.P[j].pm : true), out = [];
     const lunchBetween = (a, b) => { for (let x = a + 1; x < b; x++) if (IDX.P[x].brk && /lunch/i.test(IDX.P[x].label || '')) return true; return false; };
     for (let i = 0; i + k <= L.length; i++) {
       const w = L.slice(i, i + k); let ok = true;
@@ -2640,8 +2704,8 @@ const own = isOwner();
         <div class="searchbox">${icon('search')}<input id="mq" type="search" autocomplete="off" placeholder="Search teacher to add…" value="${esc(M.q)}"></div>
         <ul class="list mlist" id="mlist"></ul>
         <h3 class="sect">2. Meeting length</h3>
-        <div class="optrow"><div class="seg" id="mk">${[1, 2, 3].map(k => `<button class="${M.k === k ? 'on' : ''}" data-k="${k}">${k} lesson${k > 1 ? 's' : ''}</button>`).join('')}</div>
-        <label class="chk"><input type="checkbox" id="mpm" ${M.pm ? 'checked' : ''}> After lunch only</label></div>
+        <div class="optrow"><div class="seg" id="mk">${[1, 2, 3].map(k => `<button class="${M.k === k ? 'on' : ''}" data-k="${k}">${k} lesson${k > 1 ? 's' : ''}</button>`).join('')}</div></div>
+        <div class="optrow"><div class="seg" id="mpart">${[['all', 'Any time'], ['am', 'Before lunch'], ['pm', 'After lunch']].map(([v, t]) => `<button class="${M.part === v ? 'on' : ''}" data-part="${v}">${t}</button>`).join('')}</div></div>
         <h3 class="sect">3. Times when all are free</h3>
         <div id="mres"></div>
       </main>`;
@@ -2661,15 +2725,16 @@ const own = isOwner();
     const drawRes = () => {
       const T = sel(), box = $('#mres');
       if (T.length < 2) { box.innerHTML = '<p class="hint-box">Choose at least two teachers to see when they are all free.</p>'; return; }
-      const days = IDX.D.map((dd, d) => ({ d, dd, blocks: meetBlocks(d, T, M.k, M.pm) }));
+      const days = IDX.D.map((dd, d) => ({ d, dd, blocks: meetBlocks(d, T, M.k, M.part) }));
       const total = days.reduce((a, x) => a + x.blocks.length, 0);
-      const ps = M.pm ? IDX.lessons.filter(j => IDX.P[j].pm) : IDX.lessons;
-      const head = `<div class="bestbox ${total ? 'good' : 'none'}"><b>${total ? `${total} time${total === 1 ? '' : 's'} found` : 'No common time found'}</b><span>${T.length} teachers · ${M.k} lesson${M.k > 1 ? 's' : ''}${M.pm ? ' · after lunch' : ''}</span></div>`;
+      const ps = M.part === 'pm' ? IDX.lessons.filter(j => IDX.P[j].pm) : M.part === 'am' ? IDX.lessons.filter(j => !IDX.P[j].pm) : IDX.lessons;
+      const inBlock = {}; days.forEach(x => x.blocks.forEach(w => w.forEach(j => { inBlock[x.d + '|' + j] = true; })));
+      const head = `<div class="bestbox ${total ? 'good' : 'none'}"><b>${total ? `${total} time${total === 1 ? '' : 's'} found` : 'No common time found'}</b><span>${T.length} teachers · ${M.k} lesson${M.k > 1 ? 's' : ''} in a row${M.part === 'pm' ? ' · after lunch' : M.part === 'am' ? ' · before lunch' : ''}</span></div>`;
       const found = days.filter(x => x.blocks.length).map(x => `<div class="mday dc${x.d % 5}"><h4>${esc(x.dd.label)}</h4><div>${x.blocks.map(w => `<span class="slotchip"><b>${esc(IDX.P[w[0]].label)}${w.length > 1 ? '–' + esc(IDX.P[w[w.length - 1]].label) : ''}</b><small>${esc(timeRange(w[0], w[w.length - 1]))}</small></span>`).join('')}</div></div>`).join('');
       const grid = `<div class="gridwrap2"><table class="atable mx"><thead><tr><th></th>${ps.map(j => `<th class="c">${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time)}</small></th>`).join('')}</tr></thead><tbody>
-        ${IDX.D.map((dd, d) => `<tr class="dc${d % 5}"><th class="dh">${esc(dayShort(dd.label))}</th>${ps.map(j => { const busy = T.filter(t => cellAt(t, d, j) !== ''); const all = !busy.length;
-          return `<td class="c ${all ? 'allfree' : busy.length === 1 ? 'one' : 'busy'}" data-mb="${d}|${j}">${all ? '✓' : `<small>${busy.length} busy</small>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
-        <p class="muted small"><b class="okt">✓ green</b> = every chosen teacher is free · tap any slot to see who is busy.</p>`;
+        ${IDX.D.map((dd, d) => `<tr class="dc${d % 5}"><th class="dh">${esc(dayShort(dd.label))}</th>${ps.map(j => { const ok = inBlock[d + '|' + j];
+          return `<td class="c ${ok ? 'allfree' : 'dim'}" data-mb="${d}|${j}">${ok ? '✓' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+        <p class="muted small"><b class="okt">✓ green</b> = ${M.k > 1 ? `${M.k} lessons in a row when` : ''} every chosen teacher is free · tap any box to see where each one is.</p>`;
       box.innerHTML = head + found + '<h3 class="sect">Week at a glance</h3>' + grid;
       $$('[data-mb]', box).forEach(td => td.addEventListener('click', () => { const [d, j] = td.dataset.mb.split('|').map(Number);
         const rows = T.map(t => { const c = cellAt(t, d, j), L = cellLines('teachers', c); return `<li><div class="row nolink"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(t))}</span><span class="where ${L ? 'in' : c === 'X' ? 'x' : 'fr'}">${L ? `<b>${esc(L[0])}</b><small>${esc(L[1])}</small>` : c === 'X' ? 'Not available' : 'Free'}</span></div></li>`; }).join('');
@@ -2678,7 +2743,7 @@ const own = isOwner();
     const all = () => { drawChosen(); drawList(); drawRes(); };
     all();
     $('#mq').addEventListener('input', e => { M.q = e.target.value; drawList(); });
-    $('#mpm').addEventListener('change', e => { M.pm = e.target.checked; drawRes(); });
+    $$('#mpart button').forEach(b => b.addEventListener('click', () => { M.part = b.dataset.part; $$('#mpart button').forEach(x => x.classList.toggle('on', x === b)); drawRes(); }));
     $$('#mk button').forEach(b => b.addEventListener('click', () => { M.k = +b.dataset.k; $$('#mk button').forEach(x => x.classList.toggle('on', x === b)); drawRes(); }));
     $('#mlist').addEventListener('click', e => { const b = e.target.closest('[data-mt]'); if (!b) return; const id = b.dataset.mt;
       M.ids = M.ids.includes(id) ? M.ids.filter(x => x !== id) : [...M.ids, id]; all(); });
@@ -2895,7 +2960,7 @@ const own = isOwner();
           const blockH = T.a.length * 18 * S * T.k + T.b.length * 15 * S + (T.t.length ? T.t.length * 14 * S + 10 * S : 0);
           let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
           // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
-          const ink = fc ? fc[1] : INK, edge = fc ? (String(fc[1]).toUpperCase() === '#FFFFFF' ? '#000000' : '#FFFFFF') : null;
+          const ink = fc ? '#000000' : INK, edge = fc ? '#FFFFFF' : null;     // black words, thin white edge
           const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy); };
           ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
           ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S); ty += 15 * S; });
@@ -3307,7 +3372,10 @@ const own = isOwner();
   }
   document.addEventListener('click', async e => {
     const tl = e.target.closest('.tile[data-tile]'); if (tl) store.set('lastTile', tl.dataset.tile);
-    const g = e.target.closest('[data-go]'); if (g) { closeSheet(); closeRail(); if (g.dataset.go === location.hash.slice(1)) return; go(g.dataset.go); return; }
+    const g = e.target.closest('[data-go]'); if (g) { closeSheet(); closeRail(); if (g.dataset.go === location.hash.slice(1)) return;
+      if (g.dataset.vfocus) { const [fd, fj] = g.dataset.vfocus.split('|').map(Number); state.vfocus = { d: fd, j: fj }; } else state.vfocus = null;
+      if (g.dataset.pickme) { store.set('me', g.dataset.pickme); state.myDay = true; }
+      go(g.dataset.go); return; }
     const ttb = e.target.closest('[data-tt]'); if (ttb) { switchTT(ttb.dataset.tt); return; }
     const swb = e.target.closest('[data-swap]'); if (swb) { const [id, d, j] = swb.dataset.swap.split('|'); openSwapSheet(id, +d, +j); return; }
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
@@ -3317,7 +3385,7 @@ const own = isOwner();
     if (!b) return;
     const ds = b.dataset;
     if (ds.layout) { state.layout = ds.layout; render(); return; }
-    if (ds.day != null) { state.day = +ds.day; state.coverSlot = null; render(); return; }
+    if (ds.day != null) { const rn = route().name; if (rn === 'view') { state.vday = +ds.day; render(); } else if (rn === 'cover') { state.cday = +ds.day; state.coverSlot = null; render(); } else { state.day = +ds.day; render(); } return; }
     if (ds.sday != null) { state.slot = { ...(state.slot || defaultSlot()), d: +ds.sday }; render(); return; }
     if (ds.slot != null) { state.slot = { ...(state.slot || defaultSlot()), j: +ds.slot }; render(); return; }
     if (ds.grade != null && route().name === 'master') { state.grade = ds.grade; render(); return; }
@@ -3329,10 +3397,10 @@ const own = isOwner();
     if (ds.savefmt) { store.set('saveFmt', ds.savefmt); openSaveSheet(); return; }
     if (ds.savecol) { store.set('saveCol', ds.savecol); openSaveSheet(); return; }
     if (ds.covermode) { store.set('coverMode', ds.covermode); render(); return; }
-    if (ds.covercell) { const [cd, cj] = ds.covercell.split('|'); state.day = +cd; state.coverTime = +cj; render(); return; }
+    if (ds.covercell) { const [cd, cj] = ds.covercell.split('|'); state.cday = +cd; state.coverTime = +cj; render(); return; }
     if (ds.covert) { state.coverTeacher = ds.covert; state.coverPick = false; state.coverSlot = null; render(); return; }
     switch (ds.act) {
-      case 'back': goHome(); break;
+      case 'back': closeSheet(); if (depthNow() > 0) history.back(); else goHome(); break;
       case 'home': goHome(); break;
       case 'rail': toggleRail(); break;
       case 'rotate': toggleRotate(); break;
@@ -3361,6 +3429,8 @@ const own = isOwner();
         render(); break;
       }
       case 'pickMe': state.query.teachers = ''; go('list/teachers/pick'); break;
+      case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
+      case 'noop': break;
       case 'coverWho': state.coverPick = true; state.coverSlot = null; render(); break;
       case 'seen': { const m = seenMap(); (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version }]).forEach(t => { m[t.id] = t.version; }); store.set('seenTT', m); render(); break; }
       case 'hideInstall': store.set('hideInstallTip', true); renderBanners(); break;
@@ -3453,6 +3523,7 @@ const own = isOwner();
   if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (state.data && (route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) setTimeout(fitGrid, 80); });
   addEventListener('resize', () => { applyForce(); document.body.classList.toggle('desk', isDesk()); if (state.data) document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name)); if (state.data) document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name)); if (state.data && (route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) setTimeout(fitGrid, 60); });
   addEventListener('hashchange', () => { if (state.full && !['view', 'master'].includes(route().name)) releaseRotate(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && state.full && !state.force) { releaseRotate(); if (state.data) render(); } });
   addEventListener('online', () => { state.online = true; sync('online'); });
   addEventListener('offline', () => { state.online = false; renderStatus(); });
   document.addEventListener('visibilitychange', () => {
