@@ -1714,3 +1714,9 @@ table.wk td.now::after{padding:3px}
 body.fullv .tclasses{display:none}
 /* the loading screens use the same round PREPFIX badge as the opening screen (one logo, never two) */
 .splash-logo{width:120px!important;height:120px!important;border-radius:50%!important;background:transparent url('/icons/icon-512.png') center/contain no-repeat!important;box-shadow:none!important}
+/* ⋮ menu: the school's subscription, days left */
+.subrow{display:flex;flex-direction:column;gap:2px;border-radius:14px;padding:10px 14px;margin:0 0 8px;background:#E7F6EE;border:2px solid #1E7F5C;color:#0F4D36}
+.subrow b{font-size:18px;font-weight:900}.subrow small{font-size:12px;font-weight:600}
+.subrow.warn{background:#FFF4E0;border-color:#C77700;color:#7A4A00}
+.subrow.bad{background:#FDECEA;border-color:#C0392B;color:#8A1F14}
+html.theme-dark .subrow{background:#12382B;color:#CFF2E0}html.theme-dark .subrow.warn{background:#3A2A0A;color:#FFE1A8}html.theme-dark .subrow.bad{background:#4A1F1B;color:#FFD3CC}
