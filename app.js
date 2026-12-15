@@ -29,7 +29,7 @@
     const h = document.documentElement; let fs = A11Y.get('fs', 'n');
     if (fs === 'xl') { fs = 'l'; A11Y.set('fs', 'l'); }   // Extra large was removed: it becomes Large
     h.classList.toggle('fs-l', fs === 'l'); h.classList.toggle('fs-xl', fs === 'xl');
-    h.classList.toggle('f-easy', A11Y.get('font', '0') === '1');
+    h.classList.remove('f-easy');                       // the easy-read font option was removed
     h.classList.toggle('hc', A11Y.get('hc', '0') === '1');
   }
   applyA11y();
@@ -106,6 +106,7 @@
     grid: 'M3 4h18v16H3V4Zm2 2v3h4V6H5Zm6 0v3h4V6h-4Zm6 0v3h2V6h-2ZM5 11v3h4v-3H5Zm6 0v3h4v-3h-4Zm6 0v3h2v-3h-2ZM5 16v2h4v-2H5Zm6 0v2h4v-2h-4Zm6 0v2h2v-2h-2Z',
     free: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1.2 13.6 6.4-6.4-1.4-1.4-5 5-2.4-2.4L7 11.8l3.8 3.8Z',
     cover: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.7 0-6 1.3-6 3.5V19h7.5v-2.5c0-1 .4-2 1.2-2.8A9 9 0 0 0 8 13Zm8 0c-2.7 0-6 1.3-6 3.5V19h12v-2.5c0-2.2-3.3-3.5-6-3.5Z',
+    swap: 'M7 7h10.2l-2.6-2.6L16 3l5 5-5 5-1.4-1.4L17.2 9H7V7Zm10 10H6.8l2.6 2.6L8 21l-5-5 5-5 1.4 1.4L6.8 15H17v2Z',
     pin: 'M12 2a7 7 0 0 1 7 7c0 5.2-7 13-7 13S5 14.2 5 9a7 7 0 0 1 7-7Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
     rotate: 'M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z',
     chart: 'M4 20V10h4v10H4Zm6 0V4h4v16h-4Zm6 0v-7h4v7h-4Z',
@@ -643,10 +644,15 @@ const own = isOwner();
     return res;
   }
   function openSwapSheet(id, d, j) {
-    const item = IDX.byId[id]; if (!item) return;
+    const body = swapBody(id, d, j); if (!body) return;
+    openSheet(`<div class="grab"></div><h3>⇄ Move or swap this lesson</h3>${body}<button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  // the swap screen itself (the Swap tile's page and the pop-up from a lesson): the lesson, the week grid, who can swap
+  function swapBody(id, d, j) {
+    const item = IDX.byId[id]; if (!item) return '';
     const L = swapModel(); let start = j; const row = item.grid[d] || []; while (start > 0 && row[start] === '^') start--;
     const A = L.find(l => l.d === d && l.p === start && (item.kind === 'teachers' ? l.t.includes(item.code) : item.kind === 'rooms' ? l.r.includes(item.name) : l.c.includes(item.name)));
-    if (!A) { toast('Could not find that lesson'); return; }
+    if (!A) { toast('Could not find that lesson'); return ''; }
     const opt = swapOptions(A), ND = IDX.D.length, LS = IDX.lessons;
     state.swap = { id, d, j, A, opt, sel: null };
     const nrules = (B.rules || []).filter(r => r && r.enabled !== false).length;
@@ -660,14 +666,13 @@ const own = isOwner();
       ? `<div class="cvgrid" style="grid-template-columns:minmax(52px,auto) repeat(${ND},minmax(0,1fr))"><div></div>${IDX.D.map((_, i) => dh(i)).join('')}${LS.map((p, k) => lh(k, p) + IDX.D.map((_, i) => cell(i, p)).join('')).join('')}</div>`
       : `<div class="cvscroll"><div class="cvgrid cvh" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div class="hd corner"></div>${LS.map((p, k) => lh(k, p)).join('')}${IDX.D.map((_, i) => dh(i) + LS.map(p => cell(i, p)).join('')).join('')}</div></div>`;
     const nOk = Object.values(opt).filter(o => o.st === 'move' || o.st === 'swap').length;
-    openSheet(`<div class="grab"></div><h3>⇄ Move or swap this lesson</h3>
-      <div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
+    return `<div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
       <div class="swkey"><i class="swcell ok">✓</i> free, can move <i class="swcell sw">⇄</i> can swap <i class="swcell bad">✕</i> not allowed</div>
       ${grid}
       <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a box to see why.</div>
       ${swapPartnersHTML(A, opt)}
       <p class="muted small">${nrules ? `Checked against your school's ${nrules} rule${nrules === 1 ? '' : 's'} and the standard checks (no clashes, no lessons in breaks).` : 'Checked against the standard rules only (no teacher, class or room clash, no lessons in breaks). Your own rules are used once the timetable is published with “Check constraints” ticked.'} This only shows options; it does not change the timetable.</p>
-      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+`;
   }
   // WHO CAN I SWAP WITH? Every lesson of the same class that can change places with this one without breaking the
   // timetable: the class keeps all its lessons, no teacher / class / room is in two places, no break, no school rule
@@ -1000,7 +1005,7 @@ const own = isOwner();
         if (left <= 14 && localStorage.getItem(`ireri:${CODE}:subtold`) !== d) {   // in good time: once a day, the last 14 days
           try { localStorage.setItem(`ireri:${CODE}:subtold`, d); } catch { }
           setTimeout(() => toast(left === 0 ? "This school's PREPFIX subscription ends TODAY. Please remind the school office." :
-            me.trial ? `Free TRIAL: ${left} day${left === 1 ? '' : 's'} left. To keep the app, the school subscribes (Cyrus Ireri, 0720872582).` :
+            me.trial ? `Free TRIAL: ${left + 1 === 1 ? 'last day' : (left + 1) + ' days left'}. To keep the app, the school subscribes (Cyrus Ireri, 0720872582).` :
             `This school's PREPFIX subscription ends in ${left} day${left === 1 ? '' : 's'}. Please remind the school office.`, 9000), 2500);
         } }
       if (me.mobile === false) return PC_ONLY_MSG;
@@ -1199,6 +1204,7 @@ const own = isOwner();
     if (r.name === 'master') return renderMaster();
     if (r.name === 'free') return renderFree();
     if (r.name === 'cover') return renderCover();
+    if (r.name === 'swap') return renderSwap();
     if (r.name === 'where') return renderWhere();
     if (r.name === 'pages') return renderPages(r.kind);
     return CFG.preview && !CFG.desktop ? renderPreviewHome() : renderHome();
@@ -1383,7 +1389,8 @@ const own = isOwner();
       mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Choose “My timetable” to see your lessons here</button>`;
     }
     const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${REMIND_MIN} minutes before each of your lessons</small></span><i class="sw"><em></em></i></button><button class="remtone" type="button" data-act="toneSheet">🔔 Sound: <b>${esc(TONES[toneNow()])}</b> · change</button>` : '';
-    return `<section class="now-card"><div class="now-when">${icon('clock', 'tiny')}<span>${esc(when)}</span></div>${mine}${rem}</section>`;
+    void rem;                                          // Lesson reminder & its sound live in the ⋮ menu (not on Home)
+    return `<section class="now-card"><div class="now-when">${icon('clock', 'tiny')}<span>${esc(when)}</span></div>${mine}</section>`;
   }
 
   // ------------------------------------------------------------------ LESSON REMINDER (alarm 10 minutes before a lesson)
@@ -1632,7 +1639,7 @@ const own = isOwner();
   function quoteCard() {
     const d = new Date(), day = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);
     const q = QUOTES[(day + d.getFullYear()) % QUOTES.length];
-    return `<figure class="qotd" aria-label="Quote of the day"><span class="qmark" aria-hidden="true">“</span><figcaption>✦ Quote of the day</figcaption><blockquote>${esc(q)}</blockquote><span class="qby">PREPFIX · Prepare. Perfect. Present.</span></figure>`;
+    return `<figure class="qotd" aria-label="Quote of the day"><span class="qmark" aria-hidden="true">“</span><figcaption>✦ Quote of the day</figcaption><blockquote>${esc(q)}</blockquote></figure>`;
   }
   function renderHome() {
     const sch = state.data.school || {};
@@ -1650,6 +1657,7 @@ const own = isOwner();
       ['Find', [
         ['free', 'free', 'Free teachers', 'Now & afternoon', 'free'],
         ['cover', 'cover', 'Find cover', 'Who can stand in', 'cover'],
+        ['swap', 'swap', 'Swap', 'Move a lesson', 'swap'],
         ['where', 'pin', 'Where is…?', 'Find a teacher', 'where'],
         ['meet', 'classes', 'Meeting', 'All free together', 'meet'],
         ['analysis', 'chart', 'Staff analysis', 'Load & subjects', 'analysis'],
@@ -1659,7 +1667,6 @@ const own = isOwner();
         ['easy', 'info', 'Easy reading', 'Size & colours', '@easy'],
         ['pages', 'print', 'As printed', 'A4 pages', 'pages/teachers'],
         ['printall', 'print', 'Print all', 'Colour or B&W', '@allSheet'],
-        ['schools', 'grid', 'Schools', fetCount(), 'schools'],
       ]],
     ];
     const lastTile = store.get('lastTile', '');
@@ -1669,7 +1676,7 @@ const own = isOwner();
       <header class="top"><div class="brandrow">
         <div class="logo" aria-hidden="true"></div>
         <div class="titles"><h1>${esc(name)}</h1><p class="sub" id="status"></p></div>
-        <div class="hdr-r">${ASK_TOP()}<button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div>
+        <div class="hdr-r">${ASK_TOP()}<div class="hdr-r2">${daysPill()}<button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div></div>
       </header>
       <main class="home">
         <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
@@ -1677,9 +1684,9 @@ const own = isOwner();
         ${ttSwitcher()}
         <div id="banners"></div>
         ${nowCard()}
-        ${groups.map(([g, list]) => `<h3 class="hsec">${esc(g)}</h3><nav class="tiles apps">${list.map(([k, ic, t, sub, href]) => `
+        <nav class="tiles apps all15" aria-label="Timetables and tools">${groups.flatMap(([, list]) => list).map(([k, ic, t, sub, href]) => `
           <button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>
-            <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}</nav>`).join('')}
+            <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}</nav>
         <div class="instfoot">${instBlock('slimh')}</div>
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
@@ -1911,7 +1918,7 @@ const own = isOwner();
           <button class="vnv fvn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
           <button class="vnm" ${isMe ? 'data-act="myDay"' : 'data-act="noop"'}><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}${isMe ? ' · <b>tap for your day</b>' : ''}</p></button>
           <button class="vnv fvn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
-          ${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
+          ${kind === 'teachers' ? daysPill('dp-v') : ''}${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
         </div>
         ${layout === 'day' ? dayTabs(state.vday) : ''}
       </div>
@@ -1991,8 +1998,8 @@ const own = isOwner();
       if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${esc(p.time)}</em></li>`;
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
-      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}${span > 1 ? '<span class="dbltag">DBL</span>' : ''}</b><em>${esc(p.time)}</em></div>
-        <div class="pc">${tag}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
+      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
+        <div class="pc">${tag}${span > 1 ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
     return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
@@ -2192,8 +2199,8 @@ const own = isOwner();
       const A = swapModel().find(l => l.d === d && l.p === sel && l.t.includes(who.code));
       const sh = A && A.t.length > 1 ? A.t : null;
       cands = `<div class="cvsel"${hlStyle(c, 'teachers')}><small>Lesson that needs someone</small><b>${esc(dayLabel(d))} · ${esc(IDX.P[sel].label)} · ${esc(IDX.P[sel].time)}${r.span > 1 ? ' · double' : ''}</b><strong>${esc(L0[0])}</strong>${L0[1] ? `<span>${esc(L0[1])}</span>` : ''}</div>` +
-        (sh ? sharedNote(sh) : (A ? `<h3 class="sect">2. Swap — nobody needs to stand in</h3>${swapPartnersHTML(A, swapOptions(A))}` : '') +
-        `<h3 class="sect">${A ? '3. Or someone stands in' : '2. Who can be there'}</h3>${coverSplit(r.free, d, r.cls, sel)}`);
+        (sh ? sharedNote(sh) : '') +
+        `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel)}`;
     }
     app.innerHTML = `${topBar('Find cover', esc(tLabel(who)), `<button class="txt-btn light" data-act="coverWho">Change</button>`)}
       <div class="seg wide-seg"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day & time</button></div>
@@ -2203,6 +2210,32 @@ const own = isOwner();
         <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
           return `<button class="${sel === j ? 'on' : ''}" data-coverslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time)}</small><span>${esc(L[0])}</span><em>${esc(L[1])}</em></button>`; }).join('') || `<p class="muted">No lessons on ${esc(dayLabel(d))}.</p>`}</div>
         ${cands}
+      </main>`;
+  }
+
+  // ------------------------------------------------------------------ SWAP (its own tile): pick your lesson, see where it can go
+  function renderSwap() {
+    const me = meTeacher();
+    const who = state.swPick ? null : (state.swWho ? IDX.byId[state.swWho] : me);
+    if (state.swday == null) state.swday = Math.max(0, todayIndex());
+    const d = state.swday;
+    if (!who) {
+      app.innerHTML = `${topBar('Swap a lesson', 'Whose lesson?')}
+        <main class="page"><p class="hint-box">Whose lesson do you want to swap? Choose the teacher.</p>
+        <div class="searchbox">${icon('search')}<input id="q" type="search" placeholder="Search by number or name…"></div>
+        <ul class="list" id="list"></ul></main>`;
+      const draw = () => { const q = ($('#q').value || '').toLowerCase(); $('#list').innerHTML = B.teachers.filter(t => `${t.code} ${t.name}`.toLowerCase().includes(q)).map(t => `<li><button class="row" data-swwho="${t.id}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b></span>${icon('chev', 'chev')}</button></li>`).join(''); };
+      draw(); $('#q').addEventListener('input', draw); return;
+    }
+    const mine = IDX.lessons.filter(j => isLesson(cellAt(who, d, j)) && !isCont(who, d, j));
+    const sel = state.swSlot != null && mine.includes(state.swSlot) ? state.swSlot : null;
+    const body = sel != null ? swapBody(who.id, d, sel) : '';
+    app.innerHTML = `${topBar('Swap a lesson', esc(tLabel(who)), `<button class="txt-btn light" data-act="swWho">Change</button>`)}
+      <main class="page swpage">
+        <div class="stickdays">${dayTabs(d)}</div>
+        <h3 class="sect">1. Tap the lesson to swap</h3>
+        <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); return `<button class="${sel === j ? 'on' : ''}" data-swslot="${j}"><b>${esc(IDX.P[j].label)}</b><small>${esc(IDX.P[j].time)}</small><em>${esc((L || [''])[0])}</em></button>`; }).join('') || '<p class="muted">No lessons on this day.</p>'}</div>
+        ${sel != null ? `<h3 class="sect">2. Where it can go</h3>${body}` : '<p class="hint-box">Tap one of the lessons above.</p>'}
       </main>`;
   }
 
@@ -2559,7 +2592,6 @@ const own = isOwner();
     openSheet(`<div class="grab"></div><h3>Easy reading &amp; voice</h3>
       <p class="easylab">Text size</p>${seg('fs', fs, [['n', 'Normal'], ['l', 'Large']])}
       <p class="easylab">Colours</p>${seg('theme', th, [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Like my phone']])}
-      ${sw('font', A11Y.get('font', '0') === '1', 'Easy-read font', 'Inter: clear, open letters that are easy to tell apart')}
       ${sw('hc', A11Y.get('hc', '0') === '1', 'Strong contrast', 'Darker text and thicker lines')}
       ${sw('tts', ttsOn(), '🔊 Read aloud when I touch', 'The phone says what you touch, with a soft click')}
       ${sw('sayTyped', A11Y.get('sayTyped', '0') === '1', '🔊 Read typed answers aloud', 'When you type a question in Ask, the answer is also spoken')}
@@ -3691,6 +3723,14 @@ const own = isOwner();
   }
   function closeSheet() { $$('.sheet-bg').forEach(n => n.remove()); }
   // the school's PREPFIX subscription: days left (from Cyrus Ireri's list of schools, remembered for offline)
+  // DAYS LEFT of the school's subscription (or trial): a small daily reminder next to the ⋮ and on teachers' timetables
+  function daysPill(extra = '') {
+    const si = CFG.preview ? null : subInfo(); if (!si) return '';
+    const t = onTrial(), n = si.left;
+    const txt = n < 0 ? (t ? 'Trial ended' : 'Ended') : (t ? 'TRIAL · ' : '') + (n === 0 || (t && n === 1) ? 'last day' : `${n} days left`);
+    const cls = n < 0 || n <= 7 ? 'bad' : n <= 30 || t ? 'warn' : 'ok';
+    return `<button type="button" class="dpill ${cls} ${extra}" data-act="menu" aria-label="Subscription: ${esc(txt)}">${t ? '🧪' : '📅'} ${esc(txt)}</button>`;
+  }
   function trialMark(ctx, W, H) {                       // TRIAL copies: a large, see-through TRIAL across the page
     if (!onTrial()) return;
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 7); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -3704,7 +3744,7 @@ const own = isOwner();
     let r = document.getElementById('trialrib');
     if (!onTrial()) { if (r) r.remove(); return; }
     if (!r) { r = document.createElement('div'); r.id = 'trialrib'; r.setAttribute('aria-hidden', 'true'); document.body.appendChild(r); }
-    const si = subInfo(); r.textContent = `TRIAL${si && si.left >= 0 ? ' · ' + (si.left === 0 ? 'last day' : si.left + ' day' + (si.left === 1 ? '' : 's') + ' left') : ''}`;
+    const si = subInfo(); r.textContent = `TRIAL${si && si.left > 0 ? ' · ' + (si.left === 1 ? 'last day' : si.left + ' days left') : ''}`;
   }
   function subInfo() {
     let u = ''; try { u = localStorage.getItem(`ireri:${CODE}:until`) || ''; } catch { }
@@ -3712,7 +3752,7 @@ const own = isOwner();
     const t = new Date(); t.setHours(0, 0, 0, 0);
     const left = Math.round((Date.parse(u + 'T00:00:00') - t.getTime()) / 864e5);
     const nice = new Date(u + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-    return { left, nice };
+    return { left: left >= 0 && onTrial() ? left + 1 : left, nice };   // a trial counts today too (14-day trial: 14 days left on day 1)
   }
   function openMenu() {
     const si = CFG.preview ? null : subInfo();
@@ -3725,8 +3765,8 @@ const own = isOwner();
       ${pushPossible() ? `<button class="mrow" data-act="newsToggle">${icon('info')}<span>New timetable alerts: ${newsReady() ? 'ON' : 'OFF'}<small>An alert on this device when a new timetable is published · tap to switch ${newsReady() ? 'off' : 'on'}</small></span></button>` : ''}
       ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>
       <button class="mrow" data-act="toneSheet">${icon('bell')}<span>Reminder sound: ${esc(TONES[toneNow()])}<small>Bell, chime, school bell… · ring longer · vibrate</small></span></button>` : ''}
-      <button class="mrow" data-act="allSheet">${icon('print')}<span>Print / save ALL timetables<small>One PDF or straight to the printer · colour or black & white</small></span></button>
-      <button class="mrow mrow-easy" data-act="easy">${icon('info')}<span>Easy reading &amp; voice<small>Text size · easy-read font · contrast · dark mode · read aloud · ask by voice</small></span></button>
+      <button class="mrow" data-act="allSheet">${icon('print')}<span>Print / save ALL timetables<small>Separate files, one PDF or straight to the printer · colour or black & white</small></span></button>
+      <button class="mrow mrow-easy" data-act="easy">${icon('info')}<span>Easy reading &amp; voice<small>Text size · contrast · dark mode · read aloud · ask by voice</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact Cyrus Ireri<small>WhatsApp · call · SMS — ${esc(LOCKED_CONTACT)}</small></span></button>
       <button class="mrow" data-act="about">${icon('info')}<span>About<small>${esc(BRAND_LINE)}</small></span></button>
       ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Signs out this device only (your other device stays signed in) · needs your PIN</small></span></button>
@@ -3815,7 +3855,7 @@ const own = isOwner();
   // A part opened again from Home (or the side menu) starts NEUTRAL: today, now, nothing searched or picked from last time.
   // (Back still returns to exactly where you were - e.g. from a teacher's timetable back to Find cover.)
   function freshStart() {
-    Object.assign(state, { slot: null, day: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null, coverPick: false, coverTime: null,
+    Object.assign(state, { swWho: null, swPick: false, swSlot: null, swday: null, slot: null, day: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null, coverPick: false, coverTime: null,
       cday: null, pmday: null, vday: null, vfocus: null, swap: null, myDay: false,
       meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
@@ -3833,17 +3873,19 @@ const own = isOwner();
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
-    const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
+    const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-swslot],[data-swwho],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
     if (!b) return;
     const ds = b.dataset;
     if (ds.layout) { state.layout = ds.layout; render(); return; }
-    if (ds.day != null) { const rn = route().name; if (rn === 'view') { state.vday = +ds.day; render(); } else if (rn === 'cover') { state.cday = +ds.day; state.coverSlot = null; render(); } else { state.day = +ds.day; render(); } return; }
+    if (ds.day != null) { const rn = route().name; if (rn === 'view') { state.vday = +ds.day; render(); } else if (rn === 'cover') { state.cday = +ds.day; state.coverSlot = null; render(); } else if (rn === 'swap') { state.swday = +ds.day; state.swSlot = null; render(); } else { state.day = +ds.day; render(); } return; }
     if (ds.sday != null) { state.slot = { ...(state.slot || defaultSlot()), d: +ds.sday }; render(); return; }
     if (ds.slot != null) { state.slot = { ...(state.slot || defaultSlot()), j: +ds.slot }; render(); return; }
     if (ds.grade != null && route().name === 'master') { state.grade = ds.grade; render(); return; }
     if (ds.freetab) { store.set('freeTab', ds.freetab); render(); return; }
     if (ds.pmday != null) { state.pmday = +ds.pmday; render(); return; }
     if (ds.coverslot != null) { state.coverSlot = +ds.coverslot; render(); return; }
+    if (ds.swslot != null) { state.swSlot = +ds.swslot; render(); setTimeout(() => { const g = $('.swpage .cvinfo'); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); return; }
+    if (ds.swwho) { state.swWho = ds.swwho; state.swPick = false; state.swSlot = null; render(); return; }
     if (ds.allsel) { const s2 = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }); s2[ds.allsel] = !s2[ds.allsel]; store.set('allSel', s2); openAllSheet(); return; }
     if (ds.allcol) { store.set('saveCol', ds.allcol); openAllSheet(); return; }
     if (ds.allout) { store.set('allOut', ds.allout); openAllSheet(); return; }
@@ -3888,6 +3930,7 @@ const own = isOwner();
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
       case 'noop': break;
       case 'coverWho': state.coverPick = true; state.coverSlot = null; render(); break;
+      case 'swWho': state.swPick = true; state.swSlot = null; render(); break;
       case 'seen': { const m = seenMap(); (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version }]).forEach(t => { m[t.id] = t.version; }); store.set('seenTT', m); render(); break; }
       case 'hideInstall': store.set('hideInstallTip', true); renderBanners(); break;
       case 'install':
