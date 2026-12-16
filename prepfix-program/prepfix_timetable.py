@@ -79,6 +79,7 @@ class App:
             _log = self.run.log
             self.run.log = lambda m, *a, **k: _log(core.public_text(m, self.pub.is_school), *a, **k)
             self.pub.log = self.run.log
+            _CRASH["log"] = self.run.log
             for _n in ("showinfo", "showerror", "showwarning", "askyesno", "askokcancel", "askyesnocancel"):
                 _f = getattr(messagebox, _n)
                 setattr(messagebox, _n, (lambda f: lambda title="", message="", *a, **k:
@@ -514,7 +515,8 @@ class App:
         ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
-        ttk.Button(row2, text="⬆  Send app improvements to phones", style="Accent.TButton", command=self.push_app).pack(side="left")
+        ttk.Button(row2, text="📱  Send app to phones", style="Accent.TButton", command=self.push_app).pack(side="left")
+        ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program).pack(side="left", padx=(6, 0))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
         ttk.Button(row2, text="📱  Who has the app…", command=self.open_phones).pack(side="left")
         ttk.Button(row2, text="🔑  Password reset code…", command=self.show_reset_code).pack(side="left", padx=6)
@@ -856,7 +858,7 @@ class App:
             self.run.ui(lambda: (self.fill_schools_local(), messagebox.showinfo(
                 "School copy updated", f"{sch['name']}:\n{root}" + (f"\n\nFlash disk copy updated:\n{disk}" if disk else "") +
                 "\n\nThe copy was written over (no new copy). A school whose PREPFIX is already installed gets these "
-                "improvements by itself when you press Send app improvements to phones.")))
+                "improvements by itself when you press Send PREPFIX to schools.")))
         self.run.run(go)
 
     def open_for_schools(self):
@@ -945,16 +947,35 @@ class App:
         self.run.ui(restart)
 
     def push_app(self):
+        """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched."""
         if not self.need_pw("Send app improvements to teachers' phones."):
             return
-        """Owner: put the newest teachers' app on the website. School copies pick it up from there automatically."""
+        if not messagebox.askyesno("Send app to phones", "Send the newest teachers' app to PHONES?\n\nTeachers get it the "
+                                   "next time they open the app (with internet). Schools' PREPFIX on their computers is "
+                                   "NOT changed."):
+            return
+
         def go():
             sha = self.pub.deploy_shell()
             self.pub._wait_live(sha)
-            self.pub.publish_program()                       # schools' computers update themselves from this
             self.run.ui(lambda: messagebox.showinfo(
-                "App improvements sent", "Done. Teachers get the improvements when they open the app or tap "
-                "‘Check for updates’. Schools' PREPFIX updates itself the next time it is opened with internet."))
+                "App sent to phones", "Done. Teachers get the improvements the next time they open the app."))
+        self.run.run(go)
+
+    def push_program(self):
+        """Owner: put the newest PREPFIX program on the website; every school's PREPFIX updates itself from it
+        (the next time it is opened with internet - it then restarts once). Phones are NOT touched."""
+        if not self.need_pw("Send the newest PREPFIX to schools' computers."):
+            return
+        if not messagebox.askyesno("Send PREPFIX to schools", "Send the newest PREPFIX to SCHOOLS' COMPUTERS?\n\nEach "
+                                   "school's PREPFIX updates itself the next time it is opened with internet, and restarts "
+                                   "once. Best done in the holidays or at a weekend.\n\nTeachers' phones are NOT changed."):
+            return
+
+        def go():
+            self.pub.publish_program()
+            self.run.ui(lambda: messagebox.showinfo(
+                "PREPFIX sent to schools", "Done. Each school's PREPFIX updates itself the next time it is opened with internet."))
         self.run.run(go)
 
     def mobile_school(self, on):
@@ -1727,6 +1748,11 @@ class App:
             def show():
                 if getattr(self, "_rec_token", None) is not token:
                     return                                   # another school / view was chosen meanwhile
+                try:
+                    if not self.rec_tree.winfo_exists():
+                        return                               # PREPFIX is closing (e.g. restarting after an update)
+                except tk.TclError:
+                    return
                 self._rec_sheet = got
                 self._render_record()
                 self.rec_note.configure(text=("⚠ Google Sheet not reached - only this computer's uploads shown" if bad and not got
@@ -3631,18 +3657,44 @@ def main():
         pass
 
 
-def _crash_report(exc_type, exc, tb):
-    """PREPFIX runs without a black window, so a crash would be silent: write it down and say so."""
+_CRASH = {"log": None, "shown": False}         # the App puts its log here, so small problems show as a line, not a box
+
+
+def _crash_report(exc_type, exc, tb, fatal=True):
+    """PREPFIX runs without a black window, so a problem would be silent: write it down (for Cyrus) and say so calmly.
+    A problem inside a window that is still open never closes PREPFIX: the school just carries on."""
     import traceback
+    if not fatal and issubclass(exc_type, tk.TclError) and ("invalid command name" in str(exc) or "has been destroyed" in str(exc)):
+        return                                       # a window that had already closed - nothing to tell anyone
     text = "".join(traceback.format_exception(exc_type, exc, tb))
-    try:
-        (core.DATA_DIR / "crash.txt").write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{text}", encoding="utf-8")
+    try:                                             # keep the last few, newest first
+        f = core.DATA_DIR / "crash.txt"
+        old = f.read_text(encoding="utf-8") if f.is_file() else ""
+        f.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{text}\n" + old[:20000], encoding="utf-8")
     except Exception:
         pass
+    if not fatal:
+        log = _CRASH.get("log")
+        if log:
+            try:
+                log("⚠ Something did not work as expected. PREPFIX is still open - carry on. "
+                    "(Details kept in prepfix_data\\crash.txt for Cyrus Ireri, 0720872582.)")
+                return
+            except Exception:
+                pass
+        if _CRASH["shown"]:
+            return
+        _CRASH["shown"] = True
+        try:
+            messagebox.showwarning("PREPFIX", "Something did not work as expected, but PREPFIX is still open - you can carry on.\n\n"
+                                   "If it happens again, call Cyrus Ireri, 0720872582 "
+                                   "(the details are kept in prepfix_data\\crash.txt).")
+        except Exception:
+            pass
+        return
     try:
-        messagebox.showerror("PREPFIX stopped", "PREPFIX met a problem and has to close.\n\n"
-                             f"{exc_type.__name__}: {exc}\n\nThe details are in prepfix_data\\crash.txt - "
-                             "send that file to Cyrus Ireri, 0720872582.")
+        messagebox.showerror("PREPFIX", "PREPFIX could not open this time.\n\nPlease open it again. If it keeps happening, call "
+                             "Cyrus Ireri, 0720872582 (the details are kept in prepfix_data\\crash.txt).")
     except Exception:
         pass
 
@@ -3650,7 +3702,7 @@ def _crash_report(exc_type, exc, tb):
 if __name__ == "__main__":
     import sys
     sys.excepthook = _crash_report
-    tk.Tk.report_callback_exception = lambda self, *a: _crash_report(*a)
+    tk.Tk.report_callback_exception = lambda self, *a: _crash_report(*a, fatal=False)
     try:
         main()
     except Exception:

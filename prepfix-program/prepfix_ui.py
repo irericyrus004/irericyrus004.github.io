@@ -187,7 +187,11 @@ class Runner:
                     if self.busy:
                         self._show(max(self.pct, min(v, 99)))
                 elif kind == "call":
-                    val()
+                    try:
+                        val()
+                    except tk.TclError as e:            # a window closed meanwhile (e.g. PREPFIX restarting after
+                        if "invalid command name" not in str(e) and "has been destroyed" not in str(e):
+                            raise                       # an update): the late answer has nowhere to go - skip it
         except queue.Empty:
             pass
         self.root.after(100, self._pump)
