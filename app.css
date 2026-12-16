@@ -2025,3 +2025,14 @@ html.theme-dark .top .hinst h1{color:#12284C!important}
 .ttlist.tl2 .ttn small{font-size:10.5px!important;opacity:.75;white-space:nowrap}
 .ttlist.tl2 .ttshow,.ttlist.tl2 .ttnew{flex:none;font-size:9px!important;padding:2px 6px!important;margin:0!important}
 .ttlist.tl2 .ttrow.off{opacity:.92}
+/* Home top: bigger badge (same header height), ASK · days · ⋮ spread out evenly */
+.htop .logo{width:96px!important;height:96px!important}
+.htop .hsub{flex-direction:column;gap:8px!important}
+.htop .htxt{flex:none;width:100%}
+.htop .hbtns{width:100%;justify-content:space-evenly;gap:0!important}
+.htop .hbtns .dpill.dp-h small,.htop .hbtns .dpill.dp-h b{color:#F2D98A!important}
+.htop .hbtns .dpill.dp-h.warn small,.htop .hbtns .dpill.dp-h.warn b{color:#FFD08A!important}
+.htop .hbtns .dpill.dp-h.bad small,.htop .hbtns .dpill.dp-h.bad b{color:#FFB3A8!important}
+@media (max-width:520px){.htop .logo{width:84px!important;height:84px!important}.htop .brandrow{gap:8px!important}}
+@media (max-width:380px){.htop .logo{width:70px!important;height:70px!important}}
+@media (min-width:700px){.htop .hbtns{width:auto;justify-content:center;gap:22px!important}}
