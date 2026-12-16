@@ -1704,7 +1704,7 @@ const own = isOwner();
     const L = instLines(), school = L[0] || String(name || '').toUpperCase();
     const tn = (state.data && state.data.ttName) || L[1] || '';
     const og = B && B.origin && B.origin.text ? B.origin.text : '';
-    return `<div class="titles hinst"><h1>${esc(school)}</h1>${tn ? `<span class="htt">${esc(tn)}</span>` : ''}${og ? `<em class="hog">${esc(og)}</em>` : ''}<p class="sub" id="status" hidden></p></div>`;
+    return `<div class="titles hinst"><div class="hrow"><img class="hlogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit" onerror="this.remove()"><h1>${esc(school)}</h1></div>${tn ? `<span class="htt">${esc(tn)}</span>` : ''}${og ? `<em class="hog">${esc(og)}</em>` : ''}<p class="sub" id="status" hidden></p></div>`;
   }
   function instBlock(extra = '', owner = null) {
     const L = instLines();
