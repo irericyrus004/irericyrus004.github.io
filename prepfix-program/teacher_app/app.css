@@ -1981,3 +1981,47 @@ html.theme-dark .top .hinst h1{color:#12284C!important}
 .top .hinst .hlogo{height:30px;width:auto;flex:none}
 .top .hinst .hrow h1{min-width:0}
 @media (max-width:380px){.top .hinst .hlogo{height:24px}.top .hinst .hrow{gap:7px}}
+/* HOME TOP like My Money Toolkit: big glowing round badge, school name large and white, timetable in gold, round buttons */
+.top.htop{background:radial-gradient(120% 140% at 0% 50%,#24447A 0%,#12284C 55%,#0B1A33 100%)!important;border-bottom:4px solid var(--gold);padding:calc(10px + var(--safe-t)) 14px 10px!important}
+.htop .brandrow{align-items:center;gap:14px;max-width:900px}
+.htop .logo{width:84px!important;height:84px!important;flex:none;box-shadow:0 0 0 4px rgba(255,255,255,.35)}
+.htop .hmain{flex:1;min-width:0;text-align:center}
+.htop .hmain h1{color:#fff!important;font:800 24px/1.12 Poppins,"Segoe UI",Arial,sans-serif!important;letter-spacing:.5px;text-transform:uppercase;margin:0;white-space:normal!important}
+.htop .hsub{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px;flex-wrap:wrap}
+.htop .htxt{min-width:0;flex:1 1 160px}
+.htop .htt{display:block;color:#F2D98A;font:800 14px/1.25 Poppins,"Segoe UI",Arial,sans-serif;letter-spacing:.6px;text-transform:uppercase}
+.htop .hog{display:block;color:#C9D3E6;font:italic 500 11px/1.25 Poppins,"Segoe UI",Arial,sans-serif;margin-top:2px}
+.htop .hbtns{display:flex;align-items:center;gap:8px;flex:none}
+.htop .hbtns .askt,.htop .hbtns .hdots{width:46px;height:46px;min-width:46px;border-radius:50%!important;padding:0;margin:0;background:rgba(255,255,255,.08)!important;border:2px solid #E3C774!important;color:#F2D98A!important;box-shadow:none!important;display:inline-flex;flex-direction:column;align-items:center;justify-content:center}
+.htop .hbtns .askt .ic{fill:#F2D98A;width:18px;height:18px}
+.htop .hbtns .askt em{color:#F2D98A;font-size:8.5px}
+.htop .hbtns .hdots svg{fill:#F2D98A;color:#F2D98A}
+.htop .hbtns .dpill.dp-h{height:46px;min-width:46px;border-radius:23px;padding:0 9px;background:rgba(255,255,255,.08)!important;border:2px solid #E3C774!important;color:#F2D98A!important}
+.htop .hbtns .dpill.dp-h.warn{border-color:#F0A93B!important;color:#FFD08A!important}
+.htop .hbtns .dpill.dp-h.bad{border-color:#FF7A6B!important;color:#FFB3A8!important}
+.htop .hbtns .dpill.dp-h b{font-size:14px}
+.htop .hbtns .dpill.dp-h small{font-size:7.5px}
+@media (max-width:520px){
+  .htop .brandrow{gap:10px}
+  .htop .logo{width:66px!important;height:66px!important}
+  .htop .hmain h1{font-size:18px!important}
+  .htop .htt{font-size:12px}.htop .hog{font-size:10px}
+  .htop .hsub{gap:6px}
+  .htop .hbtns{gap:6px}
+  .htop .hbtns .askt,.htop .hbtns .hdots{width:40px;height:40px;min-width:40px}
+  .htop .hbtns .dpill.dp-h{height:40px;min-width:40px}
+}
+@media (max-width:380px){.htop .logo{width:56px!important;height:56px!important}.htop .hmain h1{font-size:16px!important}}
+.top.htop .titles.hmain h1{font-size:26px!important;font-weight:800!important;line-height:1.12!important}
+@media (max-width:520px){.top.htop .titles.hmain h1{font-size:20px!important}}
+@media (max-width:380px){.top.htop .titles.hmain h1{font-size:17px!important}}
+/* Timetables published: a short numbered list (1. 2. 3.), one slim line each */
+.ttlist.tl2{padding:6px 8px!important;margin:8px 0!important;gap:3px!important}
+.ttlist.tl2 .ttl-h{font-size:11px!important;margin:0 2px 3px!important;letter-spacing:.4px}
+.ttlist.tl2 .ttrow{display:flex;align-items:center;gap:7px;min-height:0!important;padding:5px 8px!important;border-radius:9px!important;text-align:left;width:100%}
+.ttlist.tl2 .ttno{flex:none;min-width:18px;font:800 13px/1 Poppins,"Segoe UI",Arial,sans-serif}
+.ttlist.tl2 .ttn{flex:1;min-width:0;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.ttlist.tl2 .ttn b{font-size:13px!important;line-height:1.2}
+.ttlist.tl2 .ttn small{font-size:10.5px!important;opacity:.75;white-space:nowrap}
+.ttlist.tl2 .ttshow,.ttlist.tl2 .ttnew{flex:none;font-size:9px!important;padding:2px 6px!important;margin:0!important}
+.ttlist.tl2 .ttrow.off{opacity:.92}

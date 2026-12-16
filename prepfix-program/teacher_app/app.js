@@ -1142,10 +1142,8 @@ const own = isOwner();
     pushing = true; location.hash = h;
   };
   const depthNow = () => (history.state && history.state.d) || 0;
-  if (!history.state) {                                 // opened straight on a timetable (a link): Back still leads to Home
-    if (location.hash && location.hash.length > 1) { const h = location.hash; history.replaceState({ d: 0 }, '', location.pathname + location.search); history.pushState({ d: 1 }, '', h); }
-    else history.replaceState({ d: 0 }, '');
-  }
+  // Every time the app is opened (with or without internet) it starts on the Home dashboard
+  try { history.replaceState({ d: 0 }, '', location.pathname + location.search); } catch { }
   state.lastDepth = depthNow();
   // Left pop-out menu: tap the tab on the left edge (or swipe from the edge) to jump anywhere
   function railItems() {
@@ -1673,9 +1671,8 @@ const own = isOwner();
     const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
     const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     app.innerHTML = `
-      <header class="top"><div class="brandrow">
-        ${homeTop(name)}
-        <div class="hdr-r">${ASK_TOP()}<div class="hdr-r2">${daysPill('dp-h')}<button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div></div>
+      <header class="top htop"><div class="brandrow">
+        ${homeTop(name)}</div>
       </header>
       <main class="home">
         <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
@@ -1704,7 +1701,10 @@ const own = isOwner();
     const L = instLines(), school = L[0] || String(name || '').toUpperCase();
     const tn = (state.data && state.data.ttName) || L[1] || '';
     const og = B && B.origin && B.origin.text ? B.origin.text : '';
-    return `<div class="titles hinst"><div class="hrow"><img class="hlogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit" onerror="this.remove()"><h1>${esc(school)}</h1></div>${tn ? `<span class="htt">${esc(tn)}</span>` : ''}${og ? `<em class="hog">${esc(og)}</em>` : ''}<p class="sub" id="status" hidden></p></div>`;
+    return `<div class="logo" aria-hidden="true"></div>
+      <div class="titles hmain"><h1>${esc(school)}</h1>
+        <div class="hsub"><div class="htxt">${tn ? `<span class="htt">${esc(tn)}</span>` : ''}${og ? `<em class="hog">${esc(og)}</em>` : ''}<p class="sub" id="status" hidden></p></div>
+          <div class="hbtns">${ASK_TOP()}${daysPill('dp-h')}<button class="icon-btn hdots" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div></div>`;
   }
   function instBlock(extra = '', owner = null) {
     const L = instLines();
@@ -1717,8 +1717,8 @@ const own = isOwner();
     const list = (state.tts && state.tts.length) ? state.tts : (state.data && state.data.tt ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable', updated: B && B.published, version: state.data.version }] : []);
     if (!list.length) return '';
     const one = list.length === 1;
-    return `<div class="ttlist" role="list" aria-label="Timetables published"><h3 class="ttl-h">Timetables published (${list.length})${one ? '' : ' · tap one to open it'}</h3>${list.map(t => { const on = t.id === state.data.tt;
-      return `<button class="ttrow ${on ? 'on' : 'off'}" data-tt="${esc(t.id)}" role="listitem" aria-current="${on}"><span class="ttdot">${on ? '✓' : ''}</span><span class="ttn"><b>${esc(t.name || 'Timetable')}</b><small>${t.updated ? 'Updated ' + esc(fmtDate(t.updated)) : ''}</small>${on ? '' : '<i class="ttoff">NOT SHOWING · tap to open</i>'}</span>${isNewTT(t) ? '<em class="ttnew">NEW</em>' : ''}${on ? '<em class="ttshow">ON SCREEN</em>' : ''}</button>`; }).join('')}</div>`;
+    return `<div class="ttlist tl2" role="list" aria-label="Timetables published"><h3 class="ttl-h">Timetables published (${list.length})${one ? '' : ' · tap to open'}</h3>${list.map((t, k) => { const on = t.id === state.data.tt;
+      return `<button class="ttrow ${on ? 'on' : 'off'}" data-tt="${esc(t.id)}" role="listitem" aria-current="${on}"><span class="ttno">${k + 1}.</span><span class="ttn"><b>${esc(t.name || 'Timetable')}</b>${t.updated ? `<small>${esc(String(fmtDate(t.updated)).replace(/^[A-Za-z]{3}, /, '').replace(/ \d{4},/, ','))}</small>` : ''}</span>${isNewTT(t) ? '<em class="ttnew">NEW</em>' : ''}${on ? '<em class="ttshow">ON SCREEN</em>' : ''}</button>`; }).join('')}</div>`;
   }
   const seenMap = () => store.get('seenTT', {}) || {};
   const isNewTT = t => seenMap()[t.id] !== t.version;
@@ -1754,20 +1754,35 @@ const own = isOwner();
     if (rb && CFG.build && rb !== CFG.build) return true;
     return shellChanged();
   }
+  // SAFE UPDATE: the new app files are downloaded FIRST. Only when every one has arrived are the saved copies
+  // replaced. No internet, or a file fails? Nothing is touched — the app stays exactly as it was and works offline.
   async function applyAppUpdate() {
+    if (!navigator.onLine) { toast('No internet — PREPFIX will update itself next time you are online'); return false; }
     const box = document.createElement('div'); box.className = 'alarm-bg';
     box.innerHTML = `<div class="alarm"><div class="abell">⬆</div><h3>Getting the newest PREPFIX…</h3><p class="awhen">A moment — your timetables stay as they are</p></div>`;
     document.body.appendChild(box);
+    const fail = () => { box.remove(); toast('Could not reach the website — PREPFIX stays as it is and will update later'); return false; };
     try {
-      const files = ['/app.js', '/app.css', '/config.js', '/sw.js', '/qrcode.js', location.pathname];
-      await Promise.all(files.map(f => fetch(f + (f.includes('?') ? '&' : '?') + 'u=' + Date.now(), { cache: 'reload' }).catch(() => { })));
-      await Promise.all(files.map(f => fetch(f, { cache: 'reload' }).catch(() => { })));
+      const files = ['/app.js', '/app.css', '/config.js', '/qrcode.js'];
+      const get = async u => {
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+        try { const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'u=' + Date.now(), { cache: 'reload', signal: ctl.signal }); if (!r.ok) throw 0; return r; }
+        finally { clearTimeout(t); }
+      };
+      const got = await Promise.all(files.map(get));
+      const page = await get(location.pathname + location.search);
+      if (self.caches) {                                    // swap the saved copies in one go
+        const keys = await caches.keys(); const name = keys.find(k => k.startsWith('ireri-shell')) || 'ireri-shell-v45';
+        const c = await caches.open(name);
+        await Promise.all(files.map((f, k) => c.put(f, got[k])));
+        await c.put('/__page', page.clone()); await c.put(location.pathname, page);
+      }
       if (navigator.serviceWorker) {
         const reg = await navigator.serviceWorker.getRegistration();
         if (reg) {
           await reg.update().catch(() => { });
           const w = reg.waiting || reg.installing;
-          if (w) {                                    // switch to the newest service worker now, because the teacher asked for the update
+          if (w) {
             const swap = new Promise(res => { navigator.serviceWorker.addEventListener('controllerchange', res, { once: true }); setTimeout(res, 2500); });
             if (w.state === 'installed') w.postMessage('SKIP_WAITING');
             else w.addEventListener('statechange', () => { if (w.state === 'installed') w.postMessage('SKIP_WAITING'); });
@@ -1775,10 +1790,11 @@ const own = isOwner();
           }
         }
       }
-      if (self.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('ireri-shell')).map(k => caches.delete(k))); }
       try { sessionStorage.setItem('prepfix:updated', CFG.build || '1'); } catch { }
-    } catch { }
+    } catch { return fail(); }
+    try { history.replaceState({ d: 0 }, '', location.pathname + location.search); } catch { }
     location.reload();
+    return true;
   }
   async function checkUpdates() {
     if (!state.online) { toast('No internet — try again when you are online'); return; }
@@ -4054,8 +4070,14 @@ const own = isOwner();
   addEventListener('hashchange', () => { if (state.full && !['view', 'master'].includes(route().name)) releaseRotate(); });
   addEventListener('online', () => { state.online = true; sync('online'); });
   addEventListener('offline', () => { state.online = false; renderStatus(); });
+  let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+    // back in the app after 10 minutes or more away: start again on the Home dashboard
+    if (hiddenAt && Date.now() - hiddenAt >= 10 * 60000 && route().name !== 'home' && !$('.alarm-bg')) {
+      closeSheet(); closeRail(); try { history.replaceState({ d: 0 }, '', location.pathname + location.search); } catch { } state.lastDepth = 0; render(); window.scrollTo(0, 0);
+    }
+    hiddenAt = 0;
     if (Date.now() - state.lastSync > 60000) sync('visible');
     if (state.data && route().name === 'home') render();
   });

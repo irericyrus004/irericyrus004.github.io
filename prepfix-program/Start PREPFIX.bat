@@ -35,12 +35,19 @@ if not exist "prepfix_data\" mkdir "prepfix_data"
 set "HERE=%~dp0"
 set "WAS="
 if exist "prepfix_data\desktop-icon.txt" set /p WAS=<"prepfix_data\desktop-icon.txt"
-if /i not "%WAS%"=="%HERE%|icon3" (
-  call :icon "%~dp0PREPFIX Timetable Toolkit.lnk"
+rem "Start PREPFIX" shows the glowing Timetable Toolkit badge. In Cyrus's own folder it sits next to the
+rem "program" folder; the plain .bat behind it is hidden so only the badge shows.
+set "TOP=%~dp0"
+for %%A in ("%~dp0.") do if /i "%%~nxA"=="program" set "TOP=%~dp0..\"
+if /i not "%WAS%"=="%HERE%|icon4" (
+  if exist "%TOP%PREPFIX Timetable Toolkit.lnk" if not exist "%TOP%Start PREPFIX.lnk" ren "%TOP%PREPFIX Timetable Toolkit.lnk" "Start PREPFIX.lnk" >nul 2>nul
+  call :icon "%TOP%Start PREPFIX.lnk"
   call :icon desktop
-  >"prepfix_data\desktop-icon.txt" echo %HERE%^|icon3
+  rem (school copies keep their .bat showing: their shortcut is remade on each new laptop)
+  if not exist "%~dp0prepfix-licence.json" if exist "%TOP%program\" attrib +h "%TOP%Start PREPFIX.bat" >nul 2>nul
+  >"prepfix_data\desktop-icon.txt" echo %HERE%^|icon4
 )
-if not exist "PREPFIX Timetable Toolkit.lnk" call :icon "%~dp0PREPFIX Timetable Toolkit.lnk"
+if not exist "%TOP%Start PREPFIX.lnk" call :icon "%TOP%Start PREPFIX.lnk"
 set PYTHONDONTWRITEBYTECODE=1
 
 rem ---- Python: use the one on this laptop; if there is none, PREPFIX installs it by itself (no admin needed) ----
@@ -73,7 +80,7 @@ start "" "%PYW%" "%~dp0prepfix_timetable.py"
 exit /b 0
 
 :icon
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p='%~1'; if($p -eq 'desktop'){$p=Join-Path ([Environment]::GetFolderPath('Desktop')) 'PREPFIX Timetable Toolkit.lnk'}; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); $s.TargetPath='%~dp0Start PREPFIX.bat'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%~dp0teacher_app\brand\prepfix-toolkit.ico,0'; $s.WindowStyle=7; $s.Description='PREPFIX Timetable Toolkit'; $s.Save()" >nul 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p='%~1'; if($p -eq 'desktop'){$p=Join-Path ([Environment]::GetFolderPath('Desktop')) 'PREPFIX Timetable Toolkit.lnk'}; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); $s.TargetPath='%~dp0Start PREPFIX.bat'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%~dp0teacher_app\brand\prepfix-start.ico,0'; $s.WindowStyle=7; $s.Description='PREPFIX Timetable Toolkit'; $s.Save()" >nul 2>nul
 exit /b 0
 
 :findpy

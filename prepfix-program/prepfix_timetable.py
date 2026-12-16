@@ -3578,7 +3578,7 @@ def tidy_folder() -> bool:
         return False                                  # already tidy, or a school copy (tidied by Cyrus's PREPFIX)
     prog = here / "program"
     prog.mkdir(exist_ok=True)
-    keep = {"program", "Start PREPFIX.bat", "PREPFIX Timetable Toolkit.lnk"}
+    keep = {"program", "Start PREPFIX.bat", "Start PREPFIX.lnk", "PREPFIX Timetable Toolkit.lnk"}
     for item in list(here.iterdir()):
         if item.name in keep:
             continue

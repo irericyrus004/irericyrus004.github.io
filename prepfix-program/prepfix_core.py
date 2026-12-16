@@ -521,7 +521,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-16T01:30:00+03:00"
+PROGRAM_BUILD = "2026-12-16T07:45:00+03:00"
 
 
 def _when(s):
@@ -1184,6 +1184,13 @@ class Publisher:
                 event=("trial", sch, {"name": f"{days}-day trial, until " + nice_day(sch["until"])}))}, "Trial " + sch["name"]))
         self.autosave()
         self.log(f"🧪 {sch['name']}: {days}-day TRIAL — ends after {nice_day(sch['until'])}.")
+        # a trial is for showing the app: anyone with the school's link opens it, no phone number needed
+        if sch.get("lock") and self.ready:
+            try:
+                self.set_lock(code, False)
+                self.log("   Open to anyone with the link during the trial (no phone number needed).")
+            except Exception as e:
+                self.log(f"  ! Could not open it to everyone: {e}")
         return sch["until"]
 
     def trials_ending(self, within: int = 3):
@@ -1223,6 +1230,15 @@ class Publisher:
                 event=("renewed" if not was_trial else "subscribed (after trial)", sch, {"name": "paid until " + nice_day(sch["until"])}))}, "Renew " + sch["name"]))
         self.autosave()
         self.log(f"✔ {sch['name']}: subscription renewed — paid until {nice_day(sch['until'])}.")
+        if was_trial and not sch.get("lock") and self.ready:     # paid now: only its registered teachers open it
+            try:
+                if any(p.get("phone") for p in self.phones(code)):
+                    self.set_lock(code, True)
+                    self.log("   Locked: from now on only the registered teachers' numbers open the app.")
+                else:
+                    self.log("   ⚠ Now add the teachers' phone numbers (Phones) and publish: from then on only they open the app.")
+            except Exception as e:
+                self.log(f"  ! Could not lock it: {e}")
         return sch["until"]
 
     def my_subscription(self, online=True):
@@ -1798,10 +1814,21 @@ class Publisher:
         gets its key now, and its copy in FOR_SCHOOLS is remade so the copy carries the key."""
         if self.is_school or not self.ready:
             return 0
+        for sch in [x for x in self.s.get("schools", []) if x.get("trial") and x.get("lock")]:
+            try:                                           # a trial started before trials were open: open it now
+                self.set_lock(sch["code"], False)
+                self.log(f"🧪 {sch['name']}: trial — open to anyone with the link (no phone number needed).")
+            except Exception as e:
+                self.log(f"  ! {sch['name']}: could not open the trial to everyone: {e}")
         mine, keys, n = list(self.s.get("schools", [])), dict(self.s.get("lock_keys", {}) or {}), 0
         changed = []
         for sch in mine:
             if sch.get("lock") and keys.get(sch["code"]) and sch.get("mobile"):
+                continue
+            if sch.get("trial"):                         # a TRIAL is open to anyone with the link (no numbers)
+                if not sch.get("mobile"):
+                    sch["mobile"] = True
+                    self.s.set("schools", mine)
                 continue
             sch["lock"] = True
             sch["mobile"] = True                         # V1: every school's teachers use the phone app
