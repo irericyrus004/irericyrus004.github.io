@@ -326,18 +326,33 @@ const own = isOwner();
   function toast(msg, ms = 3000) { const t = $('#toast'); t.innerHTML = esc(msg); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
   // ------------------------------------------------------------------ timetable logic
-  function gradeOf(name) {
-    const m = String(name).trim().match(/^(?:form|grade|f|g)?\s*\.?\s*(\d{1,3})/i); if (!m) return '';
-    const n = m[1]; return n.length === 3 && n[0] === '9' ? String(+n.slice(1)) : n.length === 3 ? '' : String(+n);   // 910 -> 10, 911 -> 11, 912 -> 12
+  // CLASS GROUPS, exactly as the school writes its classes - nothing is renamed or guessed:
+  // "Y4"…"Y11" -> one group "Y" (one class a level), "F3A","F3B" -> "F3", "GRADE 10 GREEN" -> "GRADE 10",
+  // "3A","3B" -> "3". A class whose name does not start with letters + a number, or a number, is in "Other".
+  function lvlParts(name) {
+    const m = String(name || '').trim().match(/^([A-Za-z]*)([\s.]*)(\d{1,3})/); if (!m) return null;
+    const n = m[3];
+    return { pre: m[1].toUpperCase(), sep: m[2] ? ' ' : '', n: String(+n) };
   }
-  // Senior school: 3 and 4 are Forms, 10, 11 and 12 are Grades. Primary and junior school: 1-9 are Grades.
-  function gradeName(g) {
-    if (!g) return 'Other';
-    const senior = (IDX.grades || []).some(x => +x >= 10) || (B.classes || []).some(c => /^\s*(form|f\s*\d)/i.test(c.name));
-    return ((+g <= 6 && senior) || (B.classes || []).some(c => gradeOf(c.name) === g && /^\s*(form|f\s*\d)/i.test(c.name))) ? `Form ${g}` : `Grade ${g}`;
+  let LVL = null;
+  function levels() {
+    const cls = (B && B.classes) || [];
+    if (LVL && LVL.src === cls) return LVL;
+    const key = {}, label = {}, count = {}, keysOf = {};
+    cls.forEach(c => { const p = lvlParts(c.name); if (!p) return; const k = p.pre + '|' + p.n;
+      count[k] = (count[k] || 0) + 1; (keysOf[p.pre] = keysOf[p.pre] || new Set()).add(k); if (!label[k]) label[k] = (p.pre + p.sep + p.n).trim(); });
+    cls.forEach(c => { const p = lvlParts(c.name); if (!p) { key[c.name] = ''; return; }
+      const k = p.pre + '|' + p.n, ks = [...keysOf[p.pre]];
+      // a letter used for many levels with one class each (Y4, Y5 … Y11): one group under that letter
+      if (p.pre && ks.length > 1 && ks.every(x => count[x] === 1)) { key[c.name] = p.pre + '|*'; label[p.pre + '|*'] = p.pre; }
+      else key[c.name] = k; });
+    return (LVL = { src: cls, key, label });
   }
+  function gradeOf(name) { const L = levels(); return name in L.key ? L.key[name] : (lvlParts(name) ? lvlParts(name).pre + '|' + lvlParts(name).n : ''); }
+  function gradeName(g) { return !g ? 'Other' : (levels().label[g] || String(g).replace('|*', '').replace('|', ' ').trim()); }
   // short class name for lists: "GRADE 10 GREEN" -> "10 GREEN", "FORM 3 EAST" -> "3 EAST"
-  const classAv = n => { const g = gradeOf(n), w = String(n || '').trim().split(/\s+/), last = w[w.length - 1] || ''; return g && !/^\d+$/.test(last) ? (g + last[0]).toUpperCase() : String(n || '').replace(/\s+/g, '').slice(0, 4); };
+  const classAv = n => { const t = String(n || '').trim(), w = t.split(/\s+/), p = lvlParts(t); if (w.length === 1 || !p) return t.replace(/\s+/g, '').slice(0, 4).toUpperCase();
+    const last = w[w.length - 1]; return (/^\d+$/.test(last) ? p.n : p.n + last[0]).toUpperCase(); };   // as written: Y10, F3A, 10 GREEN -> 10G
   const classShort = n => String(n || '').replace(/^\s*(form|grade)\s*/i, '').trim() || String(n || '');
   function buildIndex() {
     const P = B.periods, D = B.days;
@@ -1225,7 +1240,7 @@ const own = isOwner();
       <header class="top pghead"><div class="brandrow">
         <div class="titles"><h1>As printed · A4</h1><p class="sub">${esc(sch.name || '')}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''} — exactly what the printer gets</p></div></div>
         <nav class="pgtabs">${kinds.map(([k, l, n]) => k === kind ? `<a class="on" href="#pages/${k}">${esc(l)}</a><button type="button" class="pgnum" data-act="pgpick" title="Choose one">☰ ${n}</button>` : `<a href="#pages/${k}">${esc(l)} <small>${n}</small></a>`).join('')}
-          ${kind === 'classes' && IDX.grades.length > 1 ? `<span class="pgjump">Go to:${IDX.grades.map(g => `<button type="button" data-pgjump="${B.classes.findIndex(c => gradeOf(c.name) === g)}">${esc(g)}</button>`).join('')}</span>` : ''}
+          ${kind === 'classes' && IDX.grades.length > 1 ? `<span class="pgjump">Go to:${IDX.grades.map(g => `<button type="button" data-pgjump="${B.classes.findIndex(c => gradeOf(c.name) === g)}">${esc(gradeName(g))}</button>`).join('')}</span>` : ''}
           ${kind === 'master' ? `<span class="pgjump">Go to:${IDX.D.map((dd, d) => `<button type="button" data-pgjump="${d}">${esc(dayShort(dd.label))}</button>`).join('')}</span>` : ''}
           <button type="button" class="pgfullb" data-act="pgfull">⛶ Full view</button>
           <button type="button" class="pgbw ${bw ? 'on' : ''}" data-act="pgbw">${bw ? '⚫ Black & white' : '🎨 Colour'}</button>
@@ -1974,7 +1989,7 @@ const own = isOwner();
     const n = nowSlot(), d = n.d, LS = IDX.lessons;
     if (d < 0) { openSheet(`<div class="grab"></div><h3>★ ${esc(teacherLabel(item))}</h3><p class="hint-box">No lessons today. Your timetable opens from <b>My timetable</b> on Home.</p>${myTips()}<button class="btn wide" data-act="closeSheet">Open my timetable</button>`); return; }
     const row = j => { const c = cellAt(item, d, j), L = cellLines('teachers', c);
-      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt"><b>${esc(IDX.P[j].label)}</b><em>${esc(IDX.P[j].time)}</em></div><div class="pc">${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="sj">${esc(L[1])}</small>` : ''}` : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
+      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt${ptw(IDX.P[j]) ? ' ptw' : ''}"><b>${esc(IDX.P[j].label)}</b>${ptw(IDX.P[j]) ? ptw(IDX.P[j]).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(IDX.P[j].time)}</em>`}</div><div class="pc">${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="sj">${esc(L[1])}</small>` : ''}` : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
     const cur = n.status === 'lesson' ? n.j : -1;
     const after = LS.filter(j => n.status === 'after' ? false : n.status === 'before' ? true : j > (n.j < 0 ? -1 : n.j) && !isCont(item, d, j));
     const curHTML = cur >= 0 ? `<h4 class="cvh">● Now</h4><ul class="dayview myday now1">${row(cur)}</ul>`
@@ -2028,16 +2043,16 @@ const own = isOwner();
       if (span > 1) { const q = IDX.P[j + span - 1], t0 = String(p.time || '').split(/\s*[-–]\s*/)[0], t1 = String(q.time || '').split(/\s*[-–]\s*/).pop();
         p = { ...p, label: `${p.label}–${q.label}`, time: t0 && t1 ? `${t0}-${t1}` : p.time }; }
       const tag = isNow ? '<span class="curtag">● CURRENT</span>' : isNext ? '<span class="nexttag">NEXT</span>' : '';
-      if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${esc(p.time)}</em></li>`;
+      if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${ptw(p) ? ptw(p).map(x => (x.w ? esc(x.w) + ' ' : '') + esc(x.t)).join(' · ') : esc(p.time)}</em></li>`;
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
-      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt"><b>${esc(p.label)}</b><em>${esc(p.time)}</em></div>
+      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt${span === 1 && ptw(p) ? ' ptw' : ''}"><b>${esc(p.label)}</b>${span === 1 && ptw(p) ? ptw(p).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(p.time)}</em>`}</div>
         <div class="pc">${tag}${span > 1 ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
     return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
   function headCells(d, n) {
-    return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b><small>${esc(p.time)}</small>`}</th>`).join('');
+    return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b>${ptw(p) ? ptw(p).map(x => `<small class="twl">${x.w ? `<i>${esc(x.w)}</i> ` : ''}${esc(x.t)}</small>`).join('') : `<small>${esc(p.time)}</small>`}`}</th>`).join('');
   }
   // Breaks: name written downwards, one letter per line, sized to fit the column height
   function stackText(label, nrows, rowH) {
@@ -2047,7 +2062,13 @@ const own = isOwner();
     return `<div class="stk" style="font-size:${px}px">${words.map(w => [...w].map(ch => `<i>${esc(ch)}</i>`).join('')).join('<i class="sp"></i>')}</div>`;
   }
   const brkTimes = p => { const t = String(p.time || '').split('-'); return t.length === 2 ? `<span class="bt"><b>${esc(t[0])}</b><i>–</i><b>${esc(t[1])}</b></span>` : ''; };
-  function brkHead(p) { return brkTimes(p) || `<span class="bt"><b>—</b></span>`; }
+  // Every time the school wrote for this column, with who it is for (e.g. UPPER SENIOR 8:00-8:40 · CAMBRIDGE 8:00-9:00)
+  const ptw = p => (p && p.tw && (p.tw.length > 1 || (p.tw[0] && p.tw[0].w))) ? p.tw : null;
+  function brkHead(p) {
+    const tw = ptw(p);
+    if (tw) return tw.map(x => { const t = String(x.t).split('-'); return `<span class="bt btw">${x.w ? `<em>${esc(x.w)}</em>` : ''}<b>${esc(t[0])}</b><i>–</i><b>${esc(t[1] || '')}</b></span>`; }).join('');
+    return brkTimes(p) || `<span class="bt"><b>—</b></span>`;
+  }
   function rowCells(item, kind, d, n, ri = 0, nrows = 1, rowH = 46) {
     let tds = '';
     for (let j = 0; j < IDX.P.length; j++) {
@@ -2473,7 +2494,7 @@ const own = isOwner();
   }
   function drawClassList(box) {
     const A = state.an, M = classModel();
-    box.innerHTML = `<div class="chips" id="gchips">${['all', ...IDX.grades].map(g => `<button class="chip ${A.gr === g ? 'on' : ''}" data-g="${esc(g)}">${g === 'all' ? 'All' : 'Grade ' + esc(g)}</button>`).join('')}</div><div id="alist"></div>`;
+    box.innerHTML = `<div class="chips" id="gchips">${['all', ...IDX.grades].map(g => `<button class="chip ${A.gr === g ? 'on' : ''}" data-g="${esc(g)}">${g === 'all' ? 'All' : esc(gradeName(g))}</button>`).join('')}</div><div id="alist"></div>`;
     const dr = () => {
       const list = M.classes.filter(c => A.gr === 'all' || c.grade === A.gr);
       $('#alist').innerHTML = list.map(c => { const subs = Object.values(c.subj).sort((a, b) => b.periods - a.periods);
@@ -3242,6 +3263,9 @@ const own = isOwner();
     if (!L || kind !== 'teachers' || !c.c) return L;
     return [L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')];
   }
+  // shorten a heading to fit its column (… at the end), never past the border
+  function fitText(ctx, t, maxW) { t = String(t || ''); if (ctx.measureText(t).width <= maxW) return t;
+    while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t + '…'; }
   function drawTimetablePage(bw, tgt = currentTarget(), logoImg = null, SCALE = 2.2, marks = false) {
     let title, rows, kind, own;
     if (tgt.master) {
@@ -3258,6 +3282,9 @@ const own = isOwner();
     const PW = 1600, PH = Math.round(1600 / Math.SQRT2);        // A4 landscape proportions
     const mctx = document.createElement('canvas').getContext('2d');
     const nL = P.filter(p => !p.brk).length, nB = P.length - nL;
+    // heading height: every time the school wrote (e.g. UPPER SENIOR and CAMBRIDGE) gets its own line
+    const HH = Math.max(52, ...P.map(p => { const tw = ptw(p); if (!tw) return 52;
+      return p.brk ? 8 + tw.reduce((h, x) => h + (x.w ? 11 : 0) + 39, 0) : 34 + tw.length * 27; }));
     // fit everything onto one page: shrink the drawing (f) only if the content is taller than the page
     let f = 1, lay;
     for (let it = 0; it < 8; it++) {
@@ -3276,18 +3303,20 @@ const own = isOwner();
           mctx.font = `800 ${15 * S * k}px Poppins, Arial`; a = wrapText(mctx, L[0], cw - 14);
           if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - 10)) || k < 0.5) break;
         }
-        a = a.slice(0, 3);
+        // (never cut: if it still needs more than 3 lines at the smallest size, every line is kept and the row grows)
         mctx.font = `600 ${12.5 * S}px Poppins, Arial`; const b = L[1] ? wrapText(mctx, L[1], cw - 14) : [];
         mctx.font = `700 ${12 * S}px Poppins, Arial`; const t = L[2] ? wrapText(mctx, L[2], cw - 22) : [];
         return { cw, L, a, b, t, k };
       };
-      const calcNeed = () => rows.map(row => { let h = 56; for (let j = 0; j < P.length; j++) { if (P[j].brk || isCont(row.item, row.d, j)) continue;
+      const calcNeed = () => rows.map(row => { mctx.font = `800 ${16 * Math.min(S, 1.35)}px Poppins, Arial`;
+        let h = Math.max(56, wrapText(mctx, row.head, headW - 10).length * 18 * Math.min(S, 1.35) + 16);   // the day / class name fits too
+        for (let j = 0; j < P.length; j++) { if (P[j].brk || isCont(row.item, row.d, j)) continue;
         const t = cellText(row, j); h = Math.max(h, t.a.length * 18 * S * t.k + t.b.length * 15 * S + (t.t.length ? t.t.length * 14 * S + 10 * S : 0) + 22); } return h; });
-      const bodyAvail = H - top - 52 - foot;
+      const bodyAvail = H - top - HH - foot;
       let need, sum;
       for (const cand of [1.75, 1.6, 1.45, 1.32, 1.2, 1.1, 1]) { S = cand; need = calcNeed(); sum = need.reduce((a, b) => a + b, 0); if (sum <= bodyAvail * 1.001) break; }
       // only the master fills the A4 page; teachers', classes' and labs' timetables use 3/4 of it
-      const capBody = kind === 'master' ? bodyAvail : Math.min(bodyAvail, H * 0.75 - top - 52);
+      const capBody = kind === 'master' ? bodyAvail : Math.min(bodyAvail, H * 0.75 - top - HH);
       if (sum > capBody * 1.001 && f > 0.42) { f = Math.max(0.42, f * Math.sqrt(capBody / sum) * 0.98); continue; }
       const extra = Math.max(0, capBody - sum), RH = need.map(h => h + extra / rows.length);
       lay = { W, H, pad, top, foot, headW, brkW, colWs, cellText, RH, S }; break;
@@ -3329,20 +3358,32 @@ const own = isOwner();
     const colX = []; let x = pad + headW;
     P.forEach((p, j) => {
       const w = colWs[j]; colX[j] = [x, w];
-      ctx.fillStyle = bw ? '#fff' : (p.brk ? '#E4DCC2' : '#F3EEDF'); ctx.fillRect(x, y0, w, 52);
-      ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, y0, w, 52);
+      ctx.fillStyle = bw ? '#fff' : (p.brk ? '#E4DCC2' : '#F3EEDF'); ctx.fillRect(x, y0, w, HH);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, y0, w, HH);
       ctx.textAlign = 'center'; ctx.fillStyle = INK;
-      if (p.brk) { const t = String(p.time || '').split('-'); ctx.font = '700 10.5px Poppins, Arial';
-        if (t.length === 2) { ctx.fillText(t[0], x + w / 2, y0 + 15); ctx.fillText('–', x + w / 2, y0 + 28); ctx.fillText(t[1], x + w / 2, y0 + 41); } }
-      else { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y0 + 22); ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(p.time, x + w / 2, y0 + 42); }
+      const tw = ptw(p);
+      if (p.brk && tw) { let yy = y0 + 4;                 // each stream's break time, one under the other
+        tw.forEach((x2, k) => { const t = String(x2.t).split('-');
+          if (k) { ctx.strokeStyle = '#B9AE8C'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 4, yy + 1); ctx.lineTo(x + w - 4, yy + 1); ctx.stroke(); }
+          if (x2.w) { let fs = 8; ctx.font = `700 ${fs}px Poppins, Arial`; while (fs > 5 && ctx.measureText(x2.w).width > w - 4) { fs -= 0.5; ctx.font = `700 ${fs}px Poppins, Arial`; }
+            ctx.fillStyle = bw ? INK : '#7A5A00'; ctx.fillText(x2.w, x + w / 2, yy + 10, w - 3); yy += 11; }
+          ctx.fillStyle = INK; ctx.font = '700 10.5px Poppins, Arial';
+          ctx.fillText(t[0], x + w / 2, yy + 11, w - 3); ctx.fillText('–', x + w / 2, yy + 23); ctx.fillText(t[1] || '', x + w / 2, yy + 35, w - 3); yy += 39; }); }
+      else if (p.brk) { const t = String(p.time || '').split('-'); ctx.font = '700 10.5px Poppins, Arial';
+        if (t.length === 2) { ctx.fillText(t[0], x + w / 2, y0 + 15, w - 3); ctx.fillText('–', x + w / 2, y0 + 28); ctx.fillText(t[1], x + w / 2, y0 + 41, w - 3); } }
+      else if (tw) { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y0 + 21, w - 6);
+        tw.forEach((x2, k) => { const yy = y0 + 30 + k * 27;
+          if (x2.w) { ctx.font = '700 9.5px Poppins, Arial'; ctx.fillStyle = bw ? INK : '#7A5A00'; ctx.fillText(x2.w, x + w / 2, yy + 9, w - 6); }
+          ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(x2.t, x + w / 2, yy + (x2.w ? 23 : 16), w - 6); }); }
+      else { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y0 + 22, w - 6); ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(p.time, x + w / 2, y0 + 42, w - 6); }
       ctx.textAlign = 'left'; x += w;
     });
     // rows
     rows.forEach((row, ri) => {
-      const y = y0 + 52 + Y[ri], rowH = RH[ri];
+      const y = y0 + HH + Y[ri], rowH = RH[ri];
       ctx.fillStyle = bw ? '#fff' : NAVY; ctx.fillRect(pad, y, headW, rowH); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(pad, y, headW, rowH);
       const HK = Math.min(S, 1.35); ctx.fillStyle = bw ? INK : '#fff'; ctx.font = `800 ${16 * HK}px Poppins, Arial`; ctx.textAlign = 'center';
-      const hl = wrapText(ctx, row.head, headW - 10).slice(0, 3); hl.forEach((ln, k) => ctx.fillText(ln, pad + headW / 2, y + rowH / 2 - (hl.length - 1) * 9 * HK + k * 18 * HK + 5 * HK));
+      const hl = wrapText(ctx, row.head, headW - 10); hl.forEach((ln, k) => ctx.fillText(ln, pad + headW / 2, y + rowH / 2 - (hl.length - 1) * 9 * HK + k * 18 * HK + 5 * HK, headW - 8));
       ctx.textAlign = 'left';
       for (let j = 0; j < P.length; j++) {
         const [cx, w] = colX[j];
@@ -3388,22 +3429,24 @@ const own = isOwner();
           tl.forEach((l, i) => ctx.fillText(l, cx + 10, y + 15 + i * 12, tw - 8));
         }
         if (L) {
+          ctx.save(); ctx.beginPath(); ctx.rect(cx + 1, y + 1, cw - 2, rowH - 2); ctx.clip();     // nothing ever crosses the border
           const blockH = T.a.length * 18 * S * T.k + T.b.length * 15 * S + (T.t.length ? T.t.length * 14 * S + 10 * S : 0);
           let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
           // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
           const ink = fc ? '#000000' : INK, edge = fc ? '#FFFFFF' : null;     // black words, thin white edge
-          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy); };
+          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy, cw - 8); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy, cw - 8); };
           ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
           ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S); ty += 15 * S; });
           if (T.t.length) {                                    // teacher numbers (or a teacher's subject) in their own box and colour
             ctx.font = `700 ${12 * S}px Poppins, Arial`;
+            ty += Math.max(0, 11 * S - (18 * S * T.k - 5));        // small subject text: the box starts below it, never on it
             const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
             const bx = cx + (cw - bwid) / 2, by = ty - 11 * S;
             ctx.fillStyle = '#ffffff'; ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.2;
             ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bwid, bh, 6); else ctx.rect(bx, by, bwid, bh); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty); ty += 14 * S; });
+            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty, bwid - 8); ty += 14 * S; });
           }
-          ctx.textAlign = 'left';
+          ctx.textAlign = 'left'; ctx.restore();
         }
       }
     });
@@ -3416,7 +3459,7 @@ const own = isOwner();
       const big = `TOTAL LESSONS: ${n}`, small = '';   // just the total: the list beside it shows how it is made up
       ctx.font = '800 24px Poppins, Arial'; const w1 = ctx.measureText(big).width;
       ctx.font = '700 13.5px Poppins, Arial'; const w2 = small ? ctx.measureText(small).width : 0;
-      const tw = Math.max(w1, w2) + 32, th = small ? 62 : 42, tx = W - pad - tw, ty = y0 + 52 + bodyH + 10;
+      const tw = Math.max(w1, w2) + 32, th = small ? 62 : 42, tx = W - pad - tw, ty = y0 + HH + bodyH + 10;
       ctx.fillStyle = bw ? '#ffffff' : NAVY; ctx.fillRect(tx, ty, tw, th);
       ctx.lineWidth = 2; ctx.strokeStyle = bw ? '#000' : GOLD; ctx.strokeRect(tx, ty, tw, th);
       ctx.textAlign = 'right'; ctx.fillStyle = bw ? '#000' : '#ffffff'; ctx.font = '800 24px Poppins, Arial'; ctx.fillText(big, W - pad - 16, ty + 31);
@@ -3460,7 +3503,7 @@ const own = isOwner();
     const fy = H - 46 + 8;
     const nItem = tgt.master ? null : IDX.byId[tgt.id], notes = notesFor(nItem);
     if (notes.length) {
-      const nx = pad, nw = W - pad * 2, ny = y0 + 52 + bodyH + 14 + totH, nh = fy - (B && B.origin && B.origin.text ? 24 : 10) - ny;
+      const nx = pad, nw = W - pad * 2, ny = y0 + HH + bodyH + 14 + totH, nh = fy - (B && B.origin && B.origin.text ? 24 : 10) - ny;
       if (nh > 40) {
         let fs = 30, lines = [];
         const lay = () => { ctx.font = `800 ${fs}px Poppins, Arial`; lines = [];
@@ -3581,20 +3624,20 @@ const own = isOwner();
         return wrapText(ctx, names.join(', '), colW - 12).length * s * 1.22 + 28 <= rowH; }));
       while (f > 7 && !fits(f)) f -= 0.5;
       L.forEach((j, k) => { const x = pad + headW + k * colW; box(x, top, colW, hh, bw ? '#fff' : '#F3EEDF'); ctx.textAlign = 'center';
-        ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(IDX.P[j].label, x + colW / 2, top + 22);
-        ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(IDX.P[j].time || '', x + colW / 2, top + 42); });
+        ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(IDX.P[j].label, x + colW / 2, top + 22, colW - 6);
+        ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(IDX.P[j].time || '', x + colW / 2, top + 42, colW - 6); });
       IDX.D.forEach((dd, d) => {
         const y = top + hh + d * rowH;
         box(pad, y, headW, rowH, bw ? '#fff' : NAVY); ctx.textAlign = 'center'; ctx.fillStyle = bw ? INK : '#fff'; ctx.font = '800 17px Poppins, Arial';
-        ctx.fillText(dayShort(dd.label), pad + headW / 2, y + rowH / 2 + 6);
+        ctx.fillText(dayShort(dd.label), pad + headW / 2, y + rowH / 2 + 6, headW - 8);
         L.forEach((j, k) => {
           const x = pad + headW + k * colW, names = cells[d][k];
           box(x, y, colW, rowH, '#fff');
           ctx.textAlign = 'left'; ctx.fillStyle = names.length ? GREEN : '#B5463A'; ctx.font = '800 12.5px Poppins, Arial';
-          ctx.fillText(names.length ? `${names.length} FREE` : 'NONE FREE', x + 6, y + 17);
+          ctx.fillText(names.length ? `${names.length} FREE` : 'NONE FREE', x + 6, y + 17, colW - 12);
           ctx.save(); ctx.beginPath(); ctx.rect(x, y, colW, rowH); ctx.clip();          // never past the box
           ctx.fillStyle = INK; ctx.font = `600 ${f}px Poppins, Arial`;
-          wrapText(ctx, names.join(', '), colW - 12).forEach((ln, i) => ctx.fillText(ln, x + 6, y + 26 + (i + 1) * f * 1.22 - f * 0.22));
+          wrapText(ctx, names.join(', '), colW - 12).forEach((ln, i) => ctx.fillText(ln, x + 6, y + 26 + (i + 1) * f * 1.22 - f * 0.22, colW - 12));
           ctx.restore();
         });
       });
@@ -3610,11 +3653,11 @@ const own = isOwner();
       IDX.D.forEach((dd, d) => {
         const x = pad + d * colW; box(x, top, colW, hh, bw ? '#fff' : NAVY);
         ctx.textAlign = 'center'; ctx.fillStyle = bw ? INK : '#fff'; ctx.font = '800 18px Poppins, Arial';
-        ctx.fillText(`${dayShort(dd.label)} · ${lists[d].length} FREE`, x + colW / 2, top + 30);
+        ctx.fillText(`${dayShort(dd.label)} · ${lists[d].length} FREE`, x + colW / 2, top + 30, colW - 10);
         box(x, top + hh, colW, colH, '#fff');
         ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.font = `600 ${f}px Poppins, Arial`; let yy = top + hh + 6;
         if (!lists[d].length) { ctx.fillStyle = '#B5463A'; ctx.fillText('Nobody', x + 10, yy + f * 1.3); }
-        lists[d].forEach(n => wrapText(ctx, n, colW - 20).forEach((ln, i) => { yy += f * 1.3; ctx.fillText((i ? '   ' : '• ') + ln, x + 10, yy - f * 0.25); }));
+        lists[d].forEach(n => wrapText(ctx, n, colW - 20).forEach((ln, i) => { yy += f * 1.3; ctx.fillText((i ? '   ' : '• ') + ln, x + 10, yy - f * 0.25, colW - 20); }));
       });
       ctx.fillStyle = INK; ctx.font = 'italic 600 13px Poppins, Arial'; ctx.textAlign = 'left';
       ctx.fillText('A free afternoon = no class at all from after lunch to the end of the day.', pad, top + hh + colH + 18);

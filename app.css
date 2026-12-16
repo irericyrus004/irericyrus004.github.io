@@ -2036,3 +2036,23 @@ html.theme-dark .top .hinst h1{color:#12284C!important}
 @media (max-width:520px){.htop .logo{width:84px!important;height:84px!important}.htop .brandrow{gap:8px!important}}
 @media (max-width:380px){.htop .logo{width:70px!important;height:70px!important}}
 @media (min-width:700px){.htop .hbtns{width:auto;justify-content:center;gap:22px!important}}
+/* every time the school wrote for a column (e.g. UPPER SENIOR / CAMBRIDGE), one line each */
+table.wk th small.twl{display:block;line-height:1.15;margin-top:1px;white-space:nowrap}
+table.wk th small.twl i{font-style:normal;font-weight:800;font-size:.78em;opacity:.8;letter-spacing:.2px}
+table.wk th .bt.btw{display:flex;flex-direction:column;align-items:center;line-height:1.05}
+table.wk th .bt.btw + .bt.btw{border-top:1px solid rgba(120,100,50,.45);margin-top:3px;padding-top:3px}
+table.wk th .bt.btw em{font-style:normal;font-weight:800;font-size:7px;letter-spacing:.2px;opacity:.85;max-width:100%;overflow:hidden;text-overflow:clip}
+.dayview .pt em + em{margin-top:2px}
+.dayview .pt.ptw em,.mylist .pt.ptw em,.pt.ptw em{display:block;white-space:normal;line-height:1.15;margin-top:3px}
+.pt.ptw em small{display:block;font-size:.72em;font-weight:800;letter-spacing:.3px;opacity:.75;overflow-wrap:anywhere}
+/* NOTHING ever crosses a border: long words, names and times wrap inside their own box */
+table.wk td,table.wk th,table.mx td,table.mx th,.dayview li .pc,.dayview li .pt,.dayview li.brk span,.dayview li.brk em,
+table.wk td *,table.wk th *,.dayview li .pc *,.dayview li .pt *{overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%}
+table.wk td,table.wk th,table.mx td,table.mx th{overflow:hidden}
+table.wk th small.twl{white-space:normal}
+.dayview li .pt{overflow:hidden}
+.dayview li .pt.ptw em,.dayview li .pt.ptw em small{white-space:normal!important;overflow:visible}
+.dayview li .pt.ptw{overflow:visible;height:auto}
+.dayview li.brk span{overflow-wrap:normal;word-break:keep-all;flex:none}
+.dayview li.brk{flex-wrap:wrap;gap:4px 10px}
+.dayview li.brk em{flex:1 1 140px;text-align:right}
