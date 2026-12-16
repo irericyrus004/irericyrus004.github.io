@@ -1674,8 +1674,7 @@ const own = isOwner();
     const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     app.innerHTML = `
       <header class="top"><div class="brandrow">
-        <div class="logo" aria-hidden="true"></div>
-        <div class="titles"><h1>${esc(name)}</h1><p class="sub" id="status"></p></div>
+        ${homeTop(name)}
         <div class="hdr-r">${ASK_TOP()}<div class="hdr-r2">${daysPill('dp-h')}<button class="icon-btn" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div></div>
       </header>
       <main class="home">
@@ -1687,7 +1686,6 @@ const own = isOwner();
         <nav class="tiles apps all15" aria-label="Timetables and tools">${groups.flatMap(([, list]) => list).map(([k, ic, t, sub, href]) => `
           <button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>
             <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}</nav>
-        <div class="instfoot">${instBlock('slimh')}</div>
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
     renderStatus(); renderBanners();
@@ -1700,6 +1698,13 @@ const own = isOwner();
     if (!whole) return [];
     const m = whole.match(/\s(TERM\b.*|END\b.*|\d{4}\b.*TIMETABLE.*)$/);
     return m ? [whole.slice(0, m.index).trim(), m[1].trim()] : [whole];
+  }
+  // Home top: the school, the timetable ON THE SCREEN (changes when another one is picked) and how it was made. No logo here — the logo shows when the app opens.
+  function homeTop(name) {
+    const L = instLines(), school = L[0] || String(name || '').toUpperCase();
+    const tn = (state.data && state.data.ttName) || L[1] || '';
+    const og = B && B.origin && B.origin.text ? B.origin.text : '';
+    return `<div class="titles hinst"><h1>${esc(school)}</h1>${tn ? `<span class="htt">${esc(tn)}</span>` : ''}${og ? `<em class="hog">${esc(og)}</em>` : ''}<p class="sub" id="status" hidden></p></div>`;
   }
   function instBlock(extra = '', owner = null) {
     const L = instLines();
@@ -1751,7 +1756,7 @@ const own = isOwner();
   }
   async function applyAppUpdate() {
     const box = document.createElement('div'); box.className = 'alarm-bg';
-    box.innerHTML = `<div class="alarm"><div class="abell">⬆</div><h3>Updating PREPFIX…</h3><p class="awhen">A moment, please</p></div>`;
+    box.innerHTML = `<div class="alarm"><div class="abell">⬆</div><h3>Getting the newest PREPFIX…</h3><p class="awhen">A moment — your timetables stay as they are</p></div>`;
     document.body.appendChild(box);
     try {
       const files = ['/app.js', '/app.css', '/config.js', '/sw.js', '/qrcode.js', location.pathname];
@@ -1786,11 +1791,23 @@ const own = isOwner();
     await sync('manual');
     if (state.online) toast('✓ You have the newest PREPFIX and the latest timetables');
   }
-  async function autoCheckApp() {                       // quietly, at most every 30 minutes
-    const last = +(store.get('appChk') || 0); if (Date.now() - last < 30 * 60000 || !state.online) return;
-    store.set('appChk', Date.now());
-    state.appNew = await updateReady();
-    if (state.appNew && route().name === 'home') renderBanners();
+  // The app UPDATES ITSELF: when it opens (and when the teacher comes back to it) it checks the website; if PREPFIX
+  // has been improved it fetches the new version and restarts in a second — nobody has to tap "Check for updates".
+  // It never restarts while a pop-up, the menu, the voice or typing is in use; then it waits for the next time.
+  let upBusy = false;
+  async function autoCheckApp(force) {
+    if (upBusy || !state.online || CFG.preview) return;
+    const last = +(store.get('appChk') || 0); if (!force && Date.now() - last < 10 * 60000) return;
+    upBusy = true; store.set('appChk', Date.now());
+    try {
+      state.appNew = await updateReady();
+      if (!state.appNew) return;
+      const busy = $('.sheet-bg') || $('.alarm-bg') || document.body.classList.contains('rail-open') || (window.speechSynthesis && speechSynthesis.speaking)
+        || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || document.visibilityState !== 'visible';
+      const lastAuto = +(store.get('appAuto') || 0), looped = Date.now() - lastAuto < 10 * 60000;   // never restart over and over
+      if (!busy && !looped) { store.set('appAuto', Date.now()); await applyAppUpdate(); return; }
+      if (route().name === 'home') renderBanners();                // otherwise: the Update banner stays on Home
+    } finally { upBusy = false; }
   }
   function renderBanners() {
     const box = $('#banners'); if (!box || !state.data) return;
@@ -4048,8 +4065,9 @@ const own = isOwner();
   setInterval(checkReminders, 15000);
   try { if (sessionStorage.getItem('prepfix:updated')) { sessionStorage.removeItem('prepfix:updated'); setTimeout(() => toast('✓ PREPFIX updated to the newest version', 3500), 2200); } } catch { }
   if (!CFG.preview) {
-    setTimeout(() => autoCheckApp(), 4000);
+    setTimeout(() => autoCheckApp(true), 1500);                                    // every time the app opens
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoCheckApp(); });
+    setInterval(() => { if (document.visibilityState === 'visible') autoCheckApp(); }, 30 * 60000);   // left open all day: still updates
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.installEvt = e; if (state.data && route().name === 'home') renderBanners(); if (document.getElementById('instStep') && !document.querySelector('#instStep .instbig')) openInstallStep(); });
