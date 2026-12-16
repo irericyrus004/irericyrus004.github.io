@@ -1102,9 +1102,7 @@ def read_files(paths, log=print, progress=None) -> dict:
                         f"{len(cname)} class(es)). Ask the school for the Word or Excel file, or a PDF saved from it "
                         "with the table lines showing.")
     bar(92)
-    log("⏳ Looking for collisions (a teacher or a class in two places at the same time) …")
-    clashes = collisions(data)
-    data["_clashes"] = clashes
+    data["_clashes"] = []                     # not looked for: PREPFIX shows what was imported, as it is
     no_t = sum(1 for L in out_lessons if not L["t"])
     unnamed = [c for c in tcode if names[c] == c and not _name_like(c)]
     data["_report"] = {"no_teacher": no_t, "unnamed": unnamed, "timed": sum(1 for p in periods if p["end"]),
@@ -1121,12 +1119,6 @@ def read_files(paths, log=print, progress=None) -> dict:
     if counted_log:
         log(f"ℹ The days are numbered in the file ({', '.join(counted_log[:7])}): read as day 1, day 2 … = "
             + ", ".join(DAY_LABELS[:D]) + ".")
-    if clashes:
-        log(f"⚠ {len(clashes)} collision(s) found. They are shown; publishing is still allowed:")
-        for c in clashes:
-            log("   • " + c["msg"])
-    else:
-        log("✔ No collisions: no teacher or class is in two places at the same time.")
     bar(100)
     return data
 

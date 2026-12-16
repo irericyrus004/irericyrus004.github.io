@@ -346,23 +346,20 @@ class App:
         self.check_line.pack(side="left")
         self.btn_fullcheck = ttk.Button(ck, text="🔎  Run full check", command=self.show_check_report, state="disabled")
         self.btn_fullcheck.pack(side="right")
-        ttk.Label(pf, text="2.  Fine-tune and publish", style="H.TLabel").pack(anchor="w", pady=(4, 4))
         self.path_mark = {}
         self.path = "B"
-        row = ttk.Frame(pf, style="Card.TFrame")
-        row.pack(fill="x")
         self.steps = []
-        for txt, cmd in (("👁  Preview", lambda: self.browser_preview(True)),
-                         ("🚀  Publish", self.goto_pub_tab)):
+        for head, txt, cmd in (("2.  Preview", "👁  Preview", lambda: self.browser_preview(True)),
+                               ("3.  Publish", "🚀  Publish", self.goto_pub_tab)):
+            ttk.Label(pf, text=head, style="H.TLabel").pack(anchor="w", pady=(6, 4))
+            row = ttk.Frame(pf, style="Card.TFrame")
+            row.pack(fill="x")
             b = ttk.Button(row, text=txt, command=lambda c=cmd: self.step(c),
                            style="Accent.TButton" if txt.endswith("Publish") else "TButton")
             b.pack(side="left", padx=(0, 4))
             self.steps.append(b)
         self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
                                     justify="left")
-        ttk.Label(pf, style="CardMuted.TLabel", wraplength=920, justify="left",
-                  text="Lessons are never changed here."
-                  ).pack(anchor="w", pady=(6, 0))
         self.pv = PS.PreviewServer()
         self.check_lbl = ttk.Label(s1, text="", style="Card.TLabel", wraplength=900, justify="left")
         self.check_lbl.pack(anchor="w")
@@ -2734,15 +2731,6 @@ class App:
         ] + ([f"⚠ {rep['no_teacher']} lesson(s) have no teacher's number in their box."] if rep.get("no_teacher") else []) + \
             ([f"Days: numbered in the file ({', '.join(rep['counted_days'][:7])}) - read as "
               + ", ".join(x['label'] for x in data['days'])] if rep.get("counted_days") else [])
-        clashes = data.get("_clashes") or []
-        if clashes:
-            lines += ["", f"⚠ COLLISIONS: {len(clashes)}  (a teacher or a class in two places at the same time)"]
-            lines += ["   • " + c["msg"] for c in clashes[:12]]
-            if len(clashes) > 12:
-                lines.append(f"   … and {len(clashes) - 12} more (Full check shows them all)")
-            lines += ["   You may publish as it is, or correct them in the school's file and import it again."]
-        else:
-            lines += ["", "✔ Collisions: none (no teacher or class is in two places at the same time)."]
         lines += ["", "Check these numbers against the school's file before you publish."]
         self.after_scan(data, lines, il, school=sch)
 
@@ -2891,23 +2879,7 @@ class App:
 
     def after_scan(self, data, lines, il, school=None, alerts=True):
         lines = list(lines) + self.made_lines(data)
-        try:                                                      # subject errors in a class's week (any program)
-            subj = SR.problems(data)
-        except Exception:
-            subj = []
-        if subj:
-            lines += ["", f"⚠ SUBJECT ERRORS: {len(subj)}  (double + single of a subject on one day; a subject with more "
-                          "than 5 lessons a week: at most 2 a day and at least 1 every day)"]
-            lines += ["   • " + x["msg"] for x in subj[:12]]
-            if len(subj) > 12:
-                lines.append(f"   … and {len(subj) - 12} more (shown in the list window and on the preview)")
-            lines += ["   You may publish as it is, or correct them in the timetable program and import again."]
-        else:
-            lines += ["", "✔ Subject errors: none (no double + single on one day; subjects with more than 5 lessons "
-                          "have 1 or 2 every day)."]
-        clash = list(data.get("_clashes") or [])
-        if alerts and (clash or subj):
-            self.root.after(400, lambda: self.data is data and self.show_collisions(clash, subj))
+        # Collisions and subject errors are not looked for any more: PREPFIX shows what was imported, as it is.
         self.set_summary("\n".join(lines))
         sch = school if school is not None else self.match_school(data)
         if self.pub.is_school and self.pub.bound_school and not sch:
@@ -2963,7 +2935,7 @@ class App:
         self._reviewed = None
         self.reset_run()
         self.btn_run.configure(state="normal")
-        self.check_lbl.configure(text=f"✔  School: {sch['name']}.  Now use the buttons in 2.", style="Ok.TLabel")
+        self.check_lbl.configure(text=f"✔  School: {sch['name']}.  Now 2. Preview, then 3. Publish.", style="Ok.TLabel")
         self.refresh_tt_notes()
         self.after_import_check()
         if not self.move.after_load():                             # loaded from "Move lessons"? that screen opens instead
@@ -3456,20 +3428,6 @@ class App:
             if rep is not None:
                 msg += ("\n\n✔ Every rule in operation is kept." if not rep["errors"] else
                         f"\n\n⚠ {rep['errors']} rule(s) in operation broken (📋 Rules → Check). Publishing is allowed.")
-        try:
-            chk = CH.report(d)
-        except Exception:
-            chk = None
-        clash_kinds = ("teacher_clash", "class_clash", "room_clash", "on_break")
-        if chk and any(chk["counts"].get(k) for k in clash_kinds):
-            if not messagebox.askyesno(
-                    "Problems found — publish anyway?",
-                    "⚠  The check found problems in this timetable:\n\n" +
-                    "\n".join(f"   {chk['counts'][k]}  ×  {lbl}" for k, lbl in CH.KINDS if k in clash_kinds and chk["counts"].get(k)) +
-                    "\n\nTeachers will get the timetable WITH these problems.\n\nPublish anyway?",
-                    icon="warning", default="no"):
-                return
-            msg += "\n\n⚠ Publishing with clashes."
         if not messagebox.askyesno("Publish", msg):
             return
         note = self.note_var.get().strip()

@@ -103,6 +103,9 @@ def _codes(t) -> list:
     return [x.strip() for x in re.split(r"\s*(?:,|/|&|\+)\s*", str(t or "")) if x.strip()]
 
 
+SHOW_PROBLEMS = False                                  # collision / subject-error marks switched off (Cyrus, 16 Dec 2026)
+
+
 def mark_collisions(bundle: dict) -> dict:
     """PREVIEW ONLY. Finds every teacher who is in two (or more) classes at the same time, from the classes'
     timetables, and marks those lesson boxes in the teacher's, the classes' and the master timetable:
@@ -110,6 +113,8 @@ def mark_collisions(bundle: dict) -> dict:
     The list goes in "pv_clashes" for the preview's collisions panel. Printing, saving and publishing never
     carry these marks (Publish builds its own files; the printed pages are drawn without marks)."""
     b = json.loads(json.dumps(bundle))
+    if not SHOW_PROBLEMS:                              # PREPFIX shows the timetable exactly as imported: no marks
+        return b
     days = [d.get("label", "") for d in b.get("days", [])]
     pers = b.get("periods", [])
     tname = {str(t.get("code")): (t.get("name") or str(t.get("code"))) for t in b.get("teachers", [])}
