@@ -154,8 +154,21 @@ def _parse_periods(table: Tag):
             brace = re.search(r"\{([^}]*)\}", text)
             if brace:
                 label = brace.group(1).strip()
-        periods.append({"label": _clean(label), "time": time, "start": start, "end": end,
-                        "brk": bool(BREAK_RX.search(text)), "head": text})
+        # EVERY time in the heading, with who it is for, exactly as written (e.g. one school day for UPPER SENIOR and
+        # another for CAMBRIDGE): "tw" keeps them all, so nothing that comes with the time is left behind
+        tw, prev = [], 0
+        lab_words = {w.upper() for w in label.split()} | {"BREAK", "LUNCH", "TEA", "SHORT", "LONG"}
+        for mm in TIME_RX.finditer(text):
+            words = [w for w in re.findall(r"[^\s]+", text[prev:mm.start()]) if w.upper() not in lab_words
+                     and not re.fullmatch(r"[{}()\-–—,:;|/]+", w)]
+            h1, m1, h2, m2 = map(int, mm.groups())
+            tw.append({"w": _clean(" ".join(words)).strip(" -–:,"), "t": f"{h1}:{m1:02d}-{h2}:{m2:02d}"})
+            prev = mm.end()
+        p = {"label": _clean(label), "time": time, "start": start, "end": end,
+             "brk": bool(BREAK_RX.search(text)), "head": text}
+        if len(tw) > 1 or (tw and tw[0]["w"]):
+            p["tw"] = tw
+        periods.append(p)
     return periods
 
 
