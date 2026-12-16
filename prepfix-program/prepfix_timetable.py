@@ -665,8 +665,10 @@ class App:
         ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
         pc = getattr(self, "phone_counts", {}) or {}
         nph = sum((v[2] if len(v) > 2 else v[0]) for v in pc.values() if isinstance(v, tuple))
+        ntr = sum((getattr(self, "trial_counts", {}) or {}).values())
         self.sch_count.configure(text=f"{n} school{'s' if n != 1 else ''}" + (f" · {ns} suspended" if ns else "")
-                                 + (f" · 📱 {nph} device{'s' if nph != 1 else ''} signed in" if pc else ""))
+                                 + (f" · 📱 {nph} device{'s' if nph != 1 else ''} signed in" if pc else "")
+                                 + (f" · 🧪 {ntr} testing trials" if ntr else ""))
         self.sch_tree.tag_configure("susp", foreground="#B5463A")
         self.sch_tree.tag_configure("due", foreground="#8A5A12")
         if activity is not None:
@@ -691,6 +693,15 @@ class App:
         pc = {}
         for sc in self.pub.schools():
             if not sc.get("lock"):
+                if sc.get("trial"):                      # a trial: anyone with the link - count the devices testing it
+                    try:
+                        t = self.pub.tried_devices(sc["code"])
+                        n = int(t.get("devices") or 0)
+                        pc[sc["code"]] = (f"🧪 {n} testing" + (f" · {t.get('installed') or 0} installed" if n else "")
+                                          + (f" · {t.get('active7') or 0} this week" if n else "")) if t else "🧪 open link"
+                        self.trial_counts = {**(getattr(self, "trial_counts", {}) or {}), sc["code"]: n}
+                    except Exception:
+                        pc[sc["code"]] = "? (no internet)"
                 continue
             try:
                 ppl = self.pub.roster_people(sc["code"])

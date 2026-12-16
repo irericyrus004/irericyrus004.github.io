@@ -2408,6 +2408,11 @@ class Publisher:
         """Owner: the list as the school's own copy keeps it on the service (names and sign-ins; no numbers)."""
         return self._service("/roster-status", {"school": code}).get("people", [])
 
+    def tried_devices(self, code) -> dict:
+        """Owner: every phone / computer that has opened a school's app (for a TRIAL: no number needed, so this is
+        how many are testing it): {devices, installed, active7, today, computers}."""
+        return self._service("/roster-status", {"school": code}).get("tried") or {}
+
     def roster_status(self, code) -> dict:
         """{normalized phone: {joined, plat, first, last}}"""
         j = self._service("/roster-status", {"school": code})
