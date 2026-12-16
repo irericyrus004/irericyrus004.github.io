@@ -326,18 +326,33 @@ const own = isOwner();
   function toast(msg, ms = 3000) { const t = $('#toast'); t.innerHTML = esc(msg); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
   // ------------------------------------------------------------------ timetable logic
-  function gradeOf(name) {
-    const m = String(name).trim().match(/^(?:form|grade|f|g)?\s*\.?\s*(\d{1,3})/i); if (!m) return '';
-    const n = m[1]; return n.length === 3 && n[0] === '9' ? String(+n.slice(1)) : n.length === 3 ? '' : String(+n);   // 910 -> 10, 911 -> 11, 912 -> 12
+  // CLASS GROUPS, exactly as the school writes its classes - nothing is renamed or guessed:
+  // "Y4"…"Y11" -> one group "Y" (one class a level), "F3A","F3B" -> "F3", "GRADE 10 GREEN" -> "GRADE 10",
+  // "3A","3B" -> "3". A class whose name does not start with letters + a number, or a number, is in "Other".
+  function lvlParts(name) {
+    const m = String(name || '').trim().match(/^([A-Za-z]*)([\s.]*)(\d{1,3})/); if (!m) return null;
+    const n = m[3];
+    return { pre: m[1].toUpperCase(), sep: m[2] ? ' ' : '', n: String(+n) };
   }
-  // Senior school: 3 and 4 are Forms, 10, 11 and 12 are Grades. Primary and junior school: 1-9 are Grades.
-  function gradeName(g) {
-    if (!g) return 'Other';
-    const senior = (IDX.grades || []).some(x => +x >= 10) || (B.classes || []).some(c => /^\s*(form|f\s*\d)/i.test(c.name));
-    return ((+g <= 6 && senior) || (B.classes || []).some(c => gradeOf(c.name) === g && /^\s*(form|f\s*\d)/i.test(c.name))) ? `Form ${g}` : `Grade ${g}`;
+  let LVL = null;
+  function levels() {
+    const cls = (B && B.classes) || [];
+    if (LVL && LVL.src === cls) return LVL;
+    const key = {}, label = {}, count = {}, keysOf = {};
+    cls.forEach(c => { const p = lvlParts(c.name); if (!p) return; const k = p.pre + '|' + p.n;
+      count[k] = (count[k] || 0) + 1; (keysOf[p.pre] = keysOf[p.pre] || new Set()).add(k); if (!label[k]) label[k] = (p.pre + p.sep + p.n).trim(); });
+    cls.forEach(c => { const p = lvlParts(c.name); if (!p) { key[c.name] = ''; return; }
+      const k = p.pre + '|' + p.n, ks = [...keysOf[p.pre]];
+      // a letter used for many levels with one class each (Y4, Y5 … Y11): one group under that letter
+      if (p.pre && ks.length > 1 && ks.every(x => count[x] === 1)) { key[c.name] = p.pre + '|*'; label[p.pre + '|*'] = p.pre; }
+      else key[c.name] = k; });
+    return (LVL = { src: cls, key, label });
   }
+  function gradeOf(name) { const L = levels(); return name in L.key ? L.key[name] : (lvlParts(name) ? lvlParts(name).pre + '|' + lvlParts(name).n : ''); }
+  function gradeName(g) { return !g ? 'Other' : (levels().label[g] || String(g).replace('|*', '').replace('|', ' ').trim()); }
   // short class name for lists: "GRADE 10 GREEN" -> "10 GREEN", "FORM 3 EAST" -> "3 EAST"
-  const classAv = n => { const g = gradeOf(n), w = String(n || '').trim().split(/\s+/), last = w[w.length - 1] || ''; return g && !/^\d+$/.test(last) ? (g + last[0]).toUpperCase() : String(n || '').replace(/\s+/g, '').slice(0, 4); };
+  const classAv = n => { const t = String(n || '').trim(), w = t.split(/\s+/), p = lvlParts(t); if (w.length === 1 || !p) return t.replace(/\s+/g, '').slice(0, 4).toUpperCase();
+    const last = w[w.length - 1]; return (/^\d+$/.test(last) ? p.n : p.n + last[0]).toUpperCase(); };   // as written: Y10, F3A, 10 GREEN -> 10G
   const classShort = n => String(n || '').replace(/^\s*(form|grade)\s*/i, '').trim() || String(n || '');
   function buildIndex() {
     const P = B.periods, D = B.days;
@@ -1225,7 +1240,7 @@ const own = isOwner();
       <header class="top pghead"><div class="brandrow">
         <div class="titles"><h1>As printed · A4</h1><p class="sub">${esc(sch.name || '')}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''} — exactly what the printer gets</p></div></div>
         <nav class="pgtabs">${kinds.map(([k, l, n]) => k === kind ? `<a class="on" href="#pages/${k}">${esc(l)}</a><button type="button" class="pgnum" data-act="pgpick" title="Choose one">☰ ${n}</button>` : `<a href="#pages/${k}">${esc(l)} <small>${n}</small></a>`).join('')}
-          ${kind === 'classes' && IDX.grades.length > 1 ? `<span class="pgjump">Go to:${IDX.grades.map(g => `<button type="button" data-pgjump="${B.classes.findIndex(c => gradeOf(c.name) === g)}">${esc(g)}</button>`).join('')}</span>` : ''}
+          ${kind === 'classes' && IDX.grades.length > 1 ? `<span class="pgjump">Go to:${IDX.grades.map(g => `<button type="button" data-pgjump="${B.classes.findIndex(c => gradeOf(c.name) === g)}">${esc(gradeName(g))}</button>`).join('')}</span>` : ''}
           ${kind === 'master' ? `<span class="pgjump">Go to:${IDX.D.map((dd, d) => `<button type="button" data-pgjump="${d}">${esc(dayShort(dd.label))}</button>`).join('')}</span>` : ''}
           <button type="button" class="pgfullb" data-act="pgfull">⛶ Full view</button>
           <button type="button" class="pgbw ${bw ? 'on' : ''}" data-act="pgbw">${bw ? '⚫ Black & white' : '🎨 Colour'}</button>
@@ -2473,7 +2488,7 @@ const own = isOwner();
   }
   function drawClassList(box) {
     const A = state.an, M = classModel();
-    box.innerHTML = `<div class="chips" id="gchips">${['all', ...IDX.grades].map(g => `<button class="chip ${A.gr === g ? 'on' : ''}" data-g="${esc(g)}">${g === 'all' ? 'All' : 'Grade ' + esc(g)}</button>`).join('')}</div><div id="alist"></div>`;
+    box.innerHTML = `<div class="chips" id="gchips">${['all', ...IDX.grades].map(g => `<button class="chip ${A.gr === g ? 'on' : ''}" data-g="${esc(g)}">${g === 'all' ? 'All' : esc(gradeName(g))}</button>`).join('')}</div><div id="alist"></div>`;
     const dr = () => {
       const list = M.classes.filter(c => A.gr === 'all' || c.grade === A.gr);
       $('#alist').innerHTML = list.map(c => { const subs = Object.values(c.subj).sort((a, b) => b.periods - a.periods);
