@@ -1964,3 +1964,15 @@ html.bwv.theme-dark table.wk td.b .stk i,html.bwv.theme-dark table.wk td.b,html.
 .top .hdr-r2{gap:0}
 .top .hdr-r2 .icon-btn{width:28px;min-width:28px;padding:0}
 .top .hdr-r{gap:3px}
+/* B&W timetable: lines are always black, also with Strong contrast and Dark colours on */
+html.bwv.theme-dark table.wk td,html.bwv.theme-dark table.wk th,html.bwv.hc table.wk td,html.bwv.hc table.wk th,html.bwv.hc.theme-dark table.wk td,html.bwv.hc.theme-dark table.wk th{border-color:#000!important}
+html.bwv.hc.theme-dark .dayview li{border-color:#000!important}
+/* Home top: school name, timetable on screen, how it was made — like the school card, no logo */
+.top .hinst{flex:1;min-width:0;background:#fff;border:1px solid #4A5675;border-top:4px solid var(--gold);border-radius:14px;padding:7px 10px 8px;text-align:center;font-family:Poppins,"Segoe UI",Arial,sans-serif}
+.top .hinst h1{color:var(--navy)!important;font-weight:800!important;font-size:17px!important;line-height:1.2!important;letter-spacing:.5px;text-transform:uppercase;margin:0;white-space:normal!important}
+.top .hinst .htt{display:block;color:#1E7F5C;font-weight:800;font-size:13px;line-height:1.25;letter-spacing:.8px;text-transform:uppercase;margin-top:3px}
+.top .hinst .hog{display:block;color:#B0442F;font-style:italic;font-weight:600;font-size:11.5px;line-height:1.25;margin-top:4px}
+.top .hinst #status{display:none!important}
+html.theme-dark .top .hinst{background:#fff}
+html.theme-dark .top .hinst h1{color:#12284C!important}
+@media (max-width:380px){.top .hinst h1{font-size:15px!important}.top .hinst .htt{font-size:11.5px}.top .hinst .hog{font-size:10.5px}}
