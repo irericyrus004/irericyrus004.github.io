@@ -1,9 +1,9 @@
 /* PREPFIX service worker: keeps the app working offline.
-   UPDATES ARE NEVER AUTOMATIC: the app files a phone is running stay exactly as they are until the teacher
-   taps "Update" in the app. Keep the SHELL name below unchanged, so a new sw.js never swaps the app files by itself. */
+   The app files a phone is running change only when the app itself has downloaded the newer ones in full
+   (it checks by itself when opened). Keep the SHELL name below unchanged, so a new sw.js never swaps the app files by itself. */
 const SHELL = 'ireri-shell-v45';
 const SHELL_FILES = ['/app.css', '/app.js', '/config.js', '/qrcode.js',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/brand/prepfix-logo-600.png', '/brand/prepfix-mark.png'];
+  '/icons/icon-192.png', '/icons/icon-512.png', '/brand/prepfix-logo-600.png', '/brand/prepfix-mark.png', '/brand/timetable-toolkit-badge.png'];
 const APP_FILE = /\/(app\.js|app\.css|qrcode\.js|config\.js)$/;
 
 self.addEventListener('install', event => {
@@ -25,6 +25,16 @@ self.addEventListener('activate', event => {
 // The app asks for the new service worker only when the teacher taps Update
 self.addEventListener('message', event => { if (event.data === 'SKIP_WAITING') self.skipWaiting(); });
 
+// Shown only if the phone has no saved copy at all: it tries again by itself as soon as there is internet
+function offlinePage() {
+  return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>PREPFIX Timetables</title>
+<body style="margin:0;font-family:system-ui,sans-serif;background:#12284C;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center">
+<div style="padding:24px"><img src="/brand/timetable-toolkit-badge.png" width="96" height="96" alt="" style="border-radius:50%" onerror="this.remove()">
+<h2 style="margin:16px 0 8px">No internet just now</h2><p style="opacity:.85;margin:0 0 18px">PREPFIX will open as soon as the phone is back online.</p>
+<button onclick="location.reload()" style="font:700 16px system-ui;padding:12px 22px;border-radius:12px;border:0;background:#E3B23C;color:#12284C">Try again</button></div>
+<script>addEventListener('online',()=>location.reload());setInterval(()=>{if(navigator.onLine)location.reload()},15000)</script></body>`,
+    { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
 function timeout(ms) { return new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms)); }
 
 self.addEventListener('fetch', event => {
@@ -42,10 +52,11 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       Promise.race([fetch(req), timeout(5000)])
         .then(res => {
-          if (res && res.ok) { const copy = res.clone(); caches.open(SHELL).then(c => c.put('/__page', copy)).catch(() => {}); }
+          if (res && res.ok) { const a = res.clone(), b = res.clone(); caches.open(SHELL).then(c => { c.put('/__page', a); c.put(url.pathname, b); }).catch(() => {}); }
           return res;
         })
-        .catch(() => caches.match('/__page').then(r => r || fetch(req)))
+        // offline: the saved page for this school (never the browser's "site can't be reached" page)
+        .catch(() => caches.match(url.pathname, { ignoreSearch: true }).then(r => r || caches.match('/__page')).then(r => r || offlinePage()))
     );
     return;
   }
