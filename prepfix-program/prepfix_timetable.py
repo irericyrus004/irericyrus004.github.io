@@ -1136,7 +1136,7 @@ class App:
             self.run.ui(lambda: self.lock_closed(u, susp))
             return
         self.run.ui(self.unlock_closed)
-        self.run.ui(lambda: self.show_sub(u, dl))
+        self.run.ui(lambda: (self.show_sub(u, dl), self.show_days_left()))
         if dl is None or getattr(self, "_sub_told", False):
             return
         self._sub_told = True
@@ -1154,8 +1154,13 @@ class App:
             return
         if dl < 0:
             t, bg, fg = f"⛔  Subscription ended on {core.nice_day(until)}.", "#FDE7E4", "#B5463A"
+        elif self.pub.s.get("sub_trial"):                 # counted like the days next to the school (today included)
+            n = dl + 1
+            t = f"🧪  Free trial until {core.nice_day(until)} — " + ("last day." if dl == 0 else f"{n} days left.")
+            dl = n
         else:
             t = f"📅  Subscription: paid until {core.nice_day(until)} — {dl} day{'s' if dl != 1 else ''} left."
+        if dl >= 0:
             bg, fg = (("#FDE7E4", "#B5463A") if dl <= 7 else ("#FFF3D6", "#8A5A12") if dl <= 30 else ("#E7F5EC", "#1E7F5C"))
         if dl <= 30:
             t += f"   To renew for another year, contact Cyrus Ireri, {core.LOCKED_CONTACT}."
@@ -1492,11 +1497,14 @@ class App:
             self.days_lbl.configure(text="", bg=U.CREAM)
             return
         u = core.sub_until(s)
+        trial = bool(s.get("trial"))
+        if self.pub.is_school:                     # a school's copy: the SAME date as the strip at the top (Cyrus's list)
+            u = self.pub.s.get("sub_until") or u
+            trial = bool(self.pub.s.get("sub_trial", trial))
         dl = core.days_left(u)
         if dl is None:
             self.days_lbl.configure(text="", bg=U.CREAM)
             return
-        trial = bool(s.get("trial"))
         n = dl + 1 if trial else dl
         txt = ("⛔ " + ("TRIAL ENDED" if trial else "SUBSCRIPTION ENDED") + " " + core.nice_day(u)) if dl < 0 else \
               (("🧪 TRIAL · " if trial else "📅 ") + ("last day" if (trial and dl == 0) or (not trial and dl == 0) else f"{n} days left"))
