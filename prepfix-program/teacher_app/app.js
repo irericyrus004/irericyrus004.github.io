@@ -476,30 +476,9 @@ const own = isOwner();
   // single and double lessons in a class share the same colour ("CHEM" = "CHEM DBL").
   const colSubj = s => String(s || '').replace(/\s*\b(DBL|DOUBLE)\b\.?\s*$/i, '').replace(/\s*\d+$/, '').trim();
   const colClasses = s => String(s || '').split(',').map(x => x.replace(/\s+/g, ' ').trim().toUpperCase()).filter(Boolean).sort().join(',');
-  // Streams of one form that have the same subject (or the same block) at the same time share ONE colour, all week.
-  const colParts = s => colSubj(s).toUpperCase().split(/\s*[\/,+]\s*/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).sort().join('/');
-  const formOf = cl => (String(cl).match(/\d+/) || [String(cl)])[0];
-  const colRoot = k => { const g = IDX.colGroup || {}; while (g[k] && g[k] !== k) k = g[k]; return k; };
-  const colJoin = (a, b) => { a = colRoot(a); b = colRoot(b); if (a !== b) IDX.colGroup[a < b ? b : a] = a < b ? a : b; };
   const colKey = (kind, c, own) => { const cl = colClasses(c.c), many = cl.includes(',');
     const who = (kind === 'classes' || kind === 'master') && !many ? (colClasses(own) || cl) : cl;
-    return colRoot(`${who.split(',')[0]}|${colParts(c.s)}`); };
-  function linkColours() {
-    IDX.colGroup = {};
-    const seen = {};
-    const look = (grid, own) => grid.forEach((row, d) => row.forEach((x, j) => {
-      let p = j; while (p > 0 && row[p] === '^') p--;
-      const c = row[p]; if (!isLesson(c)) return;
-      const subj = colParts(c.s); if (!subj) return;
-      colClasses(c.c || own).split(',').filter(Boolean).forEach((cl, i, all) => {
-        const node = `${cl}|${subj}`, at = `${d}|${j}|${formOf(cl)}|${subj}`;
-        if (i) colJoin(`${all[0]}|${subj}`, node);              // one lesson for several classes
-        if (seen[at]) colJoin(seen[at], node); else seen[at] = node;
-      });
-    }));
-    B.teachers.forEach(t => look(t.grid, ''));
-    (B.classes || []).forEach(k => look(k.grid, k.name));
-  }
+    return `${who}|${colSubj(c.s)}`.toUpperCase().replace(/\s+/g, ' '); };
   function hslHex(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
     const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0'); return `#${f(0)}${f(8)}${f(4)}`; }
   // The text colour (navy-black or white) that reads best on a lesson colour. Dark mode uses it so text never collides with the box.
@@ -509,7 +488,6 @@ const own = isOwner();
     return (L + .05) / .0612 >= 1.05 / (L + .05) ? '#0B1B36' : '#FFFFFF';   // .0612 = (luminance of #0B1B36) + .05
   }
   function buildColours() {
-    linkColours();
     const keys = new Set();
     B.teachers.forEach(t => t.grid.forEach(r => r.forEach(c => { if (isLesson(c)) keys.add(colKey('teachers', c)); })));
     ['classes', 'master', 'rooms'].forEach(k => (B[k] || []).forEach(it => it.grid.forEach(r => r.forEach(c => { if (isLesson(c)) keys.add(colKey(k, c, it.name)); }))));
@@ -538,27 +516,6 @@ const own = isOwner();
     return { j0: best[0], j1: best[best.length - 1], n: best.length, full: best.length === pm.length };
   }
   const runLabel = r => r.full ? `Whole afternoon · ${IDX.P[r.j0].time.split('-')[0]}–${IDX.P[r.j1].time.split('-')[1] || ''}` : `${IDX.P[r.j0].label}–${IDX.P[r.j1].label} · ${r.n} free`;
-  // A lesson is BLOCKED when its subject is stroked (CRE/HIST) or the class has more than one teacher at that time
-  const stroked = s => /[\/,+]/.test(String(s || ''));
-  function slotTeachers() {
-    if (IDX.slotT) return IDX.slotT;
-    const m = {};
-    swapModel().forEach(l => { for (let k = 0; k < l.n; k++) l.c.forEach(cl => { const set = m[`${l.d}|${l.p + k}|${cl}`] || (m[`${l.d}|${l.p + k}|${cl}`] = new Set()); l.t.forEach(t => set.add(t)); }); });
-    return (IDX.slotT = m);
-  }
-  function blockCodes(l) {                       // null = one teacher, one subject
-    const m = slotTeachers(), all = new Set(l.t);
-    for (let k = 0; k < l.n; k++) l.c.forEach(cl => (m[`${l.d}|${l.p + k}|${cl}`] || []).forEach(t => all.add(t)));
-    return all.size > 1 || stroked(l.s) ? [...all] : null;
-  }
-  // Classes this teacher teaches ALONE: one class, one subject, no block, not stroked, not combined
-  function soloClasses(t) {
-    if (!IDX.solo) {
-      IDX.solo = {};
-      swapModel().forEach(l => { if (l.c.length === 1 && l.t.length === 1 && !blockCodes(l)) (IDX.solo[l.t[0]] || (IDX.solo[l.t[0]] = new Set())).add(l.c[0]); });
-    }
-    return IDX.solo[t.code] || new Set();
-  }
   function candidates(item, d, j, c) {
     let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
     const slots = Array.from({ length: span }, (_, k) => j + k);
@@ -568,7 +525,7 @@ const own = isOwner();
     const ex = new Set(); if (item.kind === 'teachers') ex.add(item.id);
     String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(cd => { const t = IDX.tByCode[cd]; if (t) ex.add(t.id); });
     const free = B.teachers.filter(t => !ex.has(t.id) && slots.every(k => cellAt(t, d, k) === ''))
-      .map(t => ({ t, same: !!subj && teacherSubjects(t).has(subj), knows: cls.some(x => soloClasses(t).has(x)), load: lessonsOnDay(t, d), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
+      .map(t => ({ t, same: !!subj && teacherSubjects(t).has(subj), knows: cls.some(x => teacherClasses(t).has(x)), load: lessonsOnDay(t, d), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
       .sort((a, b) => (b.same - a.same) || (b.knows - a.knows) || (a.load - b.load) || natural(a.t.code, b.t.code));
     return { span, slots, subj, cls, free };
   }
@@ -577,20 +534,21 @@ const own = isOwner();
       <span class="nm"><b>${esc(teacherLabel(x.t))}</b><small>${plural(x.load, 'lesson')} on ${esc(dayLabel(d))}</small>
       <span class="badges">${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">See in timetable ›</i></span></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
   }
-  // Cover: ONLY free teachers who teach that class alone. Nobody else is offered.
+  // Cover: teachers who teach THAT class come first; anyone else free is tucked away below
   function coverSplit(free, d, cls, j) {
-    const same = free.filter(x => x.knows), name = esc(cls.join(', ') || 'this class');
-    return `<h4 class="cvh">✓ Teach ${name} and are free · ${same.length}</h4>
-      <ul class="list cvlist">${same.length ? coverRows(same, d, j) : `<li class="empty">No teacher of ${name} is free at that time.</li>`}</ul>
+    const same = free.filter(x => x.knows), other = free.filter(x => !x.knows);
+    return `<h4 class="cvh">✓ Teach ${esc(cls.join(', ') || 'this class')} and are free · ${same.length}</h4>
+      <ul class="list cvlist">${coverRows(same, d, j)}</ul>
+      ${other.length ? `<details class="cvmore"><summary>Other free teachers (they don't teach this class) · ${other.length}</summary><ul class="list cvlist">${coverRows(other, d, j)}</ul></details>` : ''}
       <p class="muted small">Tap a teacher to see their timetable at that exact day and lesson. Press <b>Back</b> to come here and pick another.</p>`;
   }
   // A lesson taught by several teachers together (shared subject): nobody is offered to swap or cover
   function sharedTeachers(item, d, j) {
     let p = j; const row = item.grid[d] || []; while (p > 0 && row[p] === '^') p--;
     const L = swapModel().find(l => l.d === d && l.p === p && (item.kind === 'teachers' ? l.t.includes(item.code) : item.kind === 'rooms' ? l.r.includes(item.name) : l.c.includes(item.name)));
-    return L ? blockCodes(L) : null;
+    return L && L.t.length > 1 ? L.t : null;
   }
-  const sharedNote = codes => `<div class="sharedbox"><b>Blocked / combined subject</b><span>${esc(codes.map(swT).join(', '))}</span><small>This lesson is stroked or taught by several teachers at the same time, so no swap or cover is offered for it.</small></div>`;
+  const sharedNote = codes => `<div class="sharedbox"><b>Shared lesson · ${codes.length} teachers</b><span>${esc(codes.map(swT).join(', '))}</span><small>This subject is taught by several teachers together, so no swap or cover is offered for it.</small></div>`;
   function openCoverSheet(id, d, j) {
     const item = IDX.byId[id]; if (!item) return;
     const c = cellAt(item, d, j); if (!isLesson(c)) return;
@@ -695,6 +653,11 @@ const own = isOwner();
       if (!hit.length) { const why = trial({ [A.i]: [d, p] }); res[key] = why.length ? { st: 'no', why } : { st: 'move' }; return; }
       const B2 = hit[0];
       if (hit.length > 1 || B2.n !== A.n || B2.d !== d || B2.p !== p) { res[key] = { st: 'no', why: ['It overlaps lessons of different length, so a swap is not possible here'] }; return; }
+      // a swap must be with ANOTHER teacher: not the same teacher's own lesson, and not a lesson with no teacher named
+      if (!B2.t.some(c => !A.t.includes(c))) {
+        res[key] = { st: 'no', other: B2, why: [B2.t.length ? 'That is your own lesson. A swap must be with another teacher.' : 'No other teacher is named for that lesson, so there is nobody to swap with.'] };
+        return;
+      }
       const why = trial({ [A.i]: [d, p], [B2.i]: [A.d, A.p] });
       res[key] = why.length ? { st: 'no', why, other: B2 } : { st: 'swap', other: B2 };
     }));
@@ -2314,9 +2277,10 @@ const own = isOwner();
     if (sel != null) {
       const c = cellAt(who, d, sel), r = candidates(who, d, sel, c), L0 = cellLines('teachers', c) || ['', ''];
       const A = swapModel().find(l => l.d === d && l.p === sel && l.t.includes(who.code));
-      const sh = A ? blockCodes(A) : null;
+      const sh = A && A.t.length > 1 ? A.t : null;
       cands = `<div class="cvsel"${hlStyle(c, 'teachers')}><small>Lesson that needs someone</small><b>${esc(dayLabel(d))} · ${esc(IDX.P[sel].label)} · ${esc(IDX.P[sel].time)}${r.span > 1 ? ' · double' : ''}</b><strong>${esc(L0[0])}</strong>${L0[1] ? `<span>${esc(L0[1])}</span>` : ''}</div>` +
-        (sh ? sharedNote(sh) : `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel)}`);
+        (sh ? sharedNote(sh) : '') +
+        `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel)}`;
     }
     app.innerHTML = `${topBar('Find cover', esc(tLabel(who)), `<button class="txt-btn light" data-act="coverWho">Change</button>`)}
       <div class="seg wide-seg"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day & time</button></div>
