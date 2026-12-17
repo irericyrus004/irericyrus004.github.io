@@ -533,8 +533,10 @@ def _when(s):
 
 PACKAGE_FILES = ["prepfix_timetable.py", "prepfix_core.py", "prepfix_ui.py", "prepfix_licence.py", "fet_reader.py",
                  "constraints.py", "constraints_ui.py", "move_logic.py", "move_ui.py", "checks.py", "subject_rules.py", "preview_server.py", "asc_reader.py", "asc_pdf.py", "any_timetable.py", "notes_file.py", "notes_word.py",
-                 "rules_word.py", "rules_more.py", "autofix.py", "transfer.py", "transfer_ui.py", "fet_rules.py", "my_rules.py", "my_rules_ui.py", "prepfix_lock.py", "prepfix_security.py", "security_ui.py", "phones_ui.py", "sheet_reader.py", "pin_sheet.py",
+                 "rules_word.py", "rules_more.py", "autofix.py", "transfer.py", "transfer_ui.py", "fet_rules.py", "my_rules.py", "my_rules_ui.py", "prepfix_lock.py", "phones_ui.py", "sheet_reader.py", "pin_sheet.py",
                  "Start PREPFIX.bat", "README.txt", "SETUP GUIDE.html"]
+SCHOOL_NO_SECURITY = {"prepfix_security.py": '"""PREPFIX school copy: NO Security Centre here. This stand-in keeps the program running exactly as before v116\n(plain settings, no 2-step, no lock). The real security belongs to Cyrus Ireri\'s own copy only."""\nimport json\nfrom pathlib import Path\n\nENABLED = False\nSECURITY_HEADERS = {}\n\n\ndef read_secure(path):\n    return json.loads(Path(path).read_text("utf-8"))\n\n\ndef write_secure(path, obj):\n    path = Path(path)\n    tmp = path.with_suffix(".tmp")\n    tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False), "utf-8")\n    tmp.replace(path)\n\n\ndef guard_request(*a, **k):\n    return ""\n\n\ndef note_commit(*a, **k): pass\ndef audit(*a, **k): pass\ndef startup(*a, **k): pass\ndef login_ok(*a, **k): pass\ndef login_failed(*a, **k): pass\ndef tamper_accept(*a, **k): pass\ndef note_token_expiry(*a, **k): pass\ndef backup_now(*a, **k): return None\ndef lockout_left(*a, **k): return 0\ndef idle_minutes(*a, **k): return 0\ndef mfa_enabled(*a, **k): return False\ndef mfa_verify(*a, **k): return False\ndef nudge_due(*a, **k): return False\ndef password_weakness(*a, **k): return ""\ndef signin_report(*a, **k): return "", False\ndef tamper_check(*a, **k): return True, [], [], []\ndef key_problem(*a, **k): return False\n'.encode("utf-8"),
+                      "security_ui.py": '"""PREPFIX school copy: no Security Centre (stand-in)."""\n\n\ndef key_gate(root):\n    return True\n\n\ndef open_centre(root, pub=None):\n    pass\n'.encode("utf-8")}
 # every program file must be in a school copy, or the copy cannot start: check it here, once, when PREPFIX opens
 _MISSING = sorted(p.name for p in APP_DIR.glob("*.py") if p.name not in PACKAGE_FILES)
 GITHUB_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
@@ -1802,9 +1804,8 @@ class Publisher:
                         ignore=shutil.ignore_patterns("owner"))   # the owner app stays with Cyrus Ireri
         if (APP_DIR / "helpers").is_dir():                 # Python helpers: a school laptop needs no internet for them
             shutil.copytree(APP_DIR / "helpers", prog / "helpers", dirs_exist_ok=True)
-        if (APP_DIR / "segno").is_dir():                   # draws the 2-step QR picture (Security Centre)
-            shutil.copytree(APP_DIR / "segno", prog / "segno", dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("__pycache__"))
+        for _n, _b in SCHOOL_NO_SECURITY.items():          # schools get the plain, no-security stand-ins: the Security
+            (prog / _n).write_bytes(_b)                    # Centre (encryption, 2-step, lock) stays with Cyrus Ireri only
         (prog / LICENCE_FILE).write_text(json.dumps(lic, indent=2, ensure_ascii=False), "utf-8")
         old_lic = prog / OLD_LICENCE_FILE
         if old_lic.is_file():
@@ -1948,9 +1949,7 @@ class Publisher:
             rel = fp.relative_to(TEACHER_APP_DIR).as_posix()
             if fp.is_file() and not rel.startswith(("owner/", "site/")):     # site/ = Cyrus's website pictures only
                 out["teacher_app/" + rel] = fp.read_bytes()
-        for fp in (APP_DIR / "segno").rglob("*.py*"):      # the 2-step QR helper
-            if fp.is_file() and "__pycache__" not in fp.parts:
-                out["segno/" + fp.relative_to(APP_DIR / "segno").as_posix()] = fp.read_bytes()
+        out.update(SCHOOL_NO_SECURITY)                     # self-updating school copies also get the stand-ins, never the real security
         return out
 
     def publish_program(self) -> str:

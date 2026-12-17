@@ -143,6 +143,8 @@ class App:
 
         self._idle_start()
         try:                                             # after sign-in only: a Security button in the header, on every tab
+            if not getattr(SEC, "ENABLED", True):        # school copies have no Security Centre
+                raise RuntimeError("no security here")
             tk.Button(self.head_right.master, text="🛡  Security", command=self.open_security, bg="#F2D37A", fg="#1B2A4A",
                       font=("Segoe UI Semibold", 11), relief="flat", padx=14, pady=4, cursor="hand2").pack(side="right", padx=6)
         except Exception:
@@ -447,7 +449,8 @@ class App:
             ttk.Button(sb, text="Backup folder…", command=self.choose_save_folder).pack(side="left")
             ttk.Button(sb, text="📂 Import a saved folder…", command=self.import_folder).pack(side="left", padx=6)
             ttk.Button(sb, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(side="left")
-            ttk.Button(sb, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=6)
+            if getattr(SEC, "ENABLED", True):
+                ttk.Button(sb, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=6)
         s5 = ttk.Frame(g, style="Card.TFrame", padding=14)             # every upload, newest first
         s5.pack(fill="both", expand=True, pady=(10, 0))
         h5 = ttk.Frame(s5, style="Card.TFrame")
@@ -1401,7 +1404,8 @@ class App:
                               "saved folder” — everything comes back.", style="CardMuted.TLabel", wraplength=900,
                       justify="left").pack(anchor="w", pady=(2, 6))
             ttk.Button(h, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(anchor="w", pady=(0, 6))
-            ttk.Button(h, text="🛡 Security Centre", command=self.open_security).pack(anchor="w", pady=(0, 6))
+            if getattr(SEC, "ENABLED", True):
+                ttk.Button(h, text="🛡 Security Centre", command=self.open_security).pack(anchor="w", pady=(0, 6))
         elif self.pub.is_school:
             L = self.pub.licence
             ttk.Label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
@@ -1462,7 +1466,8 @@ class App:
             ttk.Entry(o2, textvariable=self.ownpw_var, show="•", width=30).pack(side="left", padx=(0, 8), ipady=3)
             ttk.Button(o2, text="✔ Save owner password", command=self.save_owner_pw).pack(side="left")
             ttk.Button(o2, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(side="left", padx=8)
-            ttk.Button(o2, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=8)
+            if getattr(SEC, "ENABLED", True):
+                ttk.Button(o2, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=8)
 
     def save_push(self):
         url = self.push_var.get()
