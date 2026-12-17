@@ -4155,6 +4155,27 @@ const own = isOwner();
   };
   if (window.visualViewport) visualViewport.addEventListener('resize', () => refitOnResize(80));
   addEventListener('resize', () => { applyForce(); document.body.classList.toggle('desk', isDesk()); if (state.data) document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name)); if (state.data) document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name)); refitOnResize(60); });
+  // FIT: a time, a name or a number must NEVER cross its box. Anything too wide for its own cell shrinks (a little at a time,
+  // down to 6px) until it fits; it grows back when the screen gets wider. Runs after every screen change, resize and font load.
+  const FIT_SEL = '.tm, small.twl i, .bt em, .dayview li .pt em, .dayview li .pt b';
+  function fitText() {
+    try {
+      const els = [...document.querySelectorAll(FIT_SEL)];
+      els.forEach(e => e.style.removeProperty('font-size'));
+      els.forEach(e => {
+        const c = e.closest('th,td,.pt'); if (!c) return;
+        const cs = getComputedStyle(c), avail = c.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        if (avail <= 4) return;
+        let fs = parseFloat(getComputedStyle(e).fontSize) || 12, n = 0;
+        while (e.scrollWidth > avail + 1 && fs > 6 && n++ < 60) { fs -= 0.5; e.style.setProperty('font-size', fs + 'px', 'important'); }
+      });
+    } catch (e) { }
+  }
+  let _fitT = 0;
+  const fitSoon = () => { clearTimeout(_fitT); _fitT = setTimeout(fitText, 40); };
+  try { new MutationObserver(fitSoon).observe(app, { childList: true, subtree: true, characterData: true }); } catch (e) { }
+  addEventListener('resize', fitSoon);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);
   addEventListener('hashchange', () => { if (state.full && !['view', 'master'].includes(route().name)) releaseRotate(); });
   addEventListener('online', () => { state.online = true; sync('online'); });
   addEventListener('offline', () => { state.online = false; renderStatus(); });
