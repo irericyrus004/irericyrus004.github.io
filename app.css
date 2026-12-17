@@ -2130,3 +2130,28 @@ html.theme-dark .chips.periods .chip.on small{color:inherit!important}
 .dayview li.now:not(.brk) > .pt,.dayview li.now:not(.brk) > .pc{padding-top:16px!important;padding-bottom:16px!important}
 .dayview li.now:not(.brk) > .pt{padding-left:12px!important}
 table.wk td.l.now,table.wk td.f.now{padding:11px 10px!important}
+
+/* PC: bigger home tiles, icons and writing - a computer screen has the space (phones are not changed) */
+body.desk .home{max-width:1800px}
+body.desk .tiles.apps.all15{gap:clamp(12px,1.1vw,22px)}
+body.desk .tiles.apps.all15 .tile{min-height:clamp(118px,min(9.6vw,17vh),190px);padding:clamp(10px,1vw,22px) 8px;border-radius:clamp(16px,1.3vw,24px);justify-content:center;gap:clamp(2px,.25vw,5px)}
+body.desk .tiles.apps.all15 .tic{width:clamp(54px,min(4.4vw,8.4vh),88px);height:clamp(54px,min(4.4vw,8.4vh),88px);border-radius:clamp(15px,1.3vw,26px);margin-bottom:clamp(5px,.5vw,10px)}
+body.desk .tiles.apps.all15 .tic .ic{width:clamp(30px,min(2.4vw,4.6vh),50px);height:clamp(30px,min(2.4vw,4.6vh),50px)}
+body.desk .tiles.apps.all15 .tile strong{font-size:clamp(16px,1.35vw,25px);line-height:1.2}
+body.desk .tiles.apps.all15 .tile small{font-size:clamp(13px,1.08vw,19px);line-height:1.3}
+
+/* PERIOD HEADERS: the label (L1, L2 ...), each group (UPPER SENIOR, CAMBRIDGE ...) and each time sit on their OWN line.
+   A time is essential: it is ALWAYS written in full (8:00-8:40) and never cut in two; only the group names may wrap at a space. */
+table.wk th .tm,table.wk td .tm{display:block;white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important;max-width:none!important}
+table.wk thead th small.tm{display:block}
+table.wk th small.twl{display:block;white-space:normal;margin-top:5px;line-height:1.2}
+table.wk th small.twl:first-of-type{margin-top:3px}
+table.wk th small.twl i{display:block;font-style:normal;font-weight:800;font-size:.82em;letter-spacing:.3px;opacity:.9;white-space:normal;overflow-wrap:normal!important;word-break:normal!important;line-height:1.15;margin-bottom:1px}
+/* breaks: the column is wide enough for the whole time, written on one line under the group name */
+table.wk thead th.b,table.wk td.b{min-width:92px!important;width:92px!important;max-width:none!important}
+table.wk th .bt .tm{font-size:11.5px!important;font-weight:900;line-height:1.2;text-align:center}
+table.wk th .bt.btw{align-items:center;text-align:center}
+table.wk th .bt.btw em{font-size:9.5px!important;opacity:1;font-weight:800;white-space:normal;overflow-wrap:normal!important;word-break:normal!important;line-height:1.1;margin-bottom:2px;overflow:visible;text-align:center}
+/* day view: the time is never cut in two either */
+.dayview li .pt.ptw em,.dayview li .pt em{white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important}
+.dayview li .pt.ptw em small{white-space:normal!important;overflow-wrap:normal!important;word-break:normal!important}

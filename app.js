@@ -2067,7 +2067,7 @@ const own = isOwner();
     return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
   function headCells(d, n) {
-    return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b>${ptw(p) ? ptw(p).map(x => `<small class="twl">${x.w ? `<i>${esc(x.w)}</i> ` : ''}${esc(x.t)}</small>`).join('') : `<small>${esc(p.time)}</small>`}`}</th>`).join('');
+    return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b>${ptw(p) ? ptw(p).map(x => `<small class="twl">${x.w ? `<i>${esc(x.w)}</i>` : ''}<span class="tm">${esc(x.t)}</span></small>`).join('') : `<small class="tm">${esc(p.time)}</small>`}`}</th>`).join('');
   }
   // Breaks: name written downwards, one letter per line, sized to fit the column height
   function stackText(label, nrows, rowH) {
@@ -2076,12 +2076,12 @@ const own = isOwner();
     const px = Math.max(7, Math.min(13, Math.floor((nrows * rowH - 8) / (units * 1.12))));
     return `<div class="stk" style="font-size:${px}px">${words.map(w => [...w].map(ch => `<i>${esc(ch)}</i>`).join('')).join('<i class="sp"></i>')}</div>`;
   }
-  const brkTimes = p => { const t = String(p.time || '').split('-'); return t.length === 2 ? `<span class="bt"><b>${esc(t[0])}</b><i>–</i><b>${esc(t[1])}</b></span>` : ''; };
+  const brkTimes = p => { const t = String(p.time || '').split('-'); return t.length === 2 ? `<span class="bt"><b class="tm">${esc(t[0])}-${esc(t[1])}</b></span>` : ''; };
   // Every time the school wrote for this column, with who it is for (e.g. UPPER SENIOR 8:00-8:40 · CAMBRIDGE 8:00-9:00)
   const ptw = p => (p && p.tw && (p.tw.length > 1 || (p.tw[0] && p.tw[0].w))) ? p.tw : null;
   function brkHead(p) {
     const tw = ptw(p);
-    if (tw) return tw.map(x => { const t = String(x.t).split('-'); return `<span class="bt btw">${x.w ? `<em>${esc(x.w)}</em>` : ''}<b>${esc(t[0])}</b><i>–</i><b>${esc(t[1] || '')}</b></span>`; }).join('');
+    if (tw) return tw.map(x => { const t = String(x.t).split('-'); return `<span class="bt btw">${x.w ? `<em>${esc(x.w)}</em>` : ''}<b class="tm">${esc(x.t)}</b></span>`; }).join('');
     return brkTimes(p) || `<span class="bt"><b>—</b></span>`;
   }
   function rowCells(item, kind, d, n, ri = 0, nrows = 1, rowH = 46) {
