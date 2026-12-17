@@ -14,6 +14,8 @@ from tkinter import ttk, filedialog, messagebox, simpledialog
 
 import prepfix_core as core
 import prepfix_lock as LOCK
+import prepfix_security as SEC
+import security_ui as SECUI
 import fet_reader
 import asc_pdf
 import any_timetable
@@ -110,6 +112,12 @@ class App:
             except tk.TclError:
                 pass
 
+        self._idle_start()
+        try:                                             # after sign-in only: a Security button in the header, on every tab
+            tk.Button(self.head_right.master, text="🛡  Security", command=self.open_security, bg="#F2D37A", fg="#1B2A4A",
+                      font=("Segoe UI Semibold", 11), relief="flat", padx=14, pady=4, cursor="hand2").pack(side="right", padx=6)
+        except Exception:
+            pass
         self.sub_bar = None
         if self.pub.is_school:                   # always in sight: how long the subscription still runs
             self.sub_bar = tk.Label(root, text="", anchor="w", font=("Segoe UI Semibold", 10), padx=14, pady=5)
@@ -410,6 +418,7 @@ class App:
             ttk.Button(sb, text="Backup folder…", command=self.choose_save_folder).pack(side="left")
             ttk.Button(sb, text="📂 Import a saved folder…", command=self.import_folder).pack(side="left", padx=6)
             ttk.Button(sb, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(side="left")
+            ttk.Button(sb, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=6)
         s5 = ttk.Frame(g, style="Card.TFrame", padding=14)             # every upload, newest first
         s5.pack(fill="both", expand=True, pady=(10, 0))
         h5 = ttk.Frame(s5, style="Card.TFrame")
@@ -785,6 +794,10 @@ class App:
         dl = core.token_days_left()
         if dl is None:
             return
+        try:
+            SEC.note_token_expiry(str(exp)[:10])
+        except Exception:
+            pass
         day = core.nice_day(exp)
         if dl < 0:
             msg = (f"Your website key ENDED on {day}. Publishing and everything online has stopped.\n\n"
@@ -1255,6 +1268,10 @@ class App:
                 "• its timetables are removed from the website — teachers will no longer see them\n"
                 "• this CANNOT be undone\n\nUse this only for test schools or mistakes.", icon="warning"):
             return
+        try:
+            SEC.backup_now("before-delete")            # a safety copy first, so a mistake can be undone
+        except Exception:
+            pass
         typed = sch["name"]                            # one Yes is enough: no typing the name
 
         def go():
@@ -1355,6 +1372,7 @@ class App:
                               "saved folder” — everything comes back.", style="CardMuted.TLabel", wraplength=900,
                       justify="left").pack(anchor="w", pady=(2, 6))
             ttk.Button(h, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(anchor="w", pady=(0, 6))
+            ttk.Button(h, text="🛡 Security Centre", command=self.open_security).pack(anchor="w", pady=(0, 6))
         elif self.pub.is_school:
             L = self.pub.licence
             ttk.Label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
@@ -1415,6 +1433,7 @@ class App:
             ttk.Entry(o2, textvariable=self.ownpw_var, show="•", width=30).pack(side="left", padx=(0, 8), ipady=3)
             ttk.Button(o2, text="✔ Save owner password", command=self.save_owner_pw).pack(side="left")
             ttk.Button(o2, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(side="left", padx=8)
+            ttk.Button(o2, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=8)
 
     def save_push(self):
         url = self.push_var.get()
@@ -3110,6 +3129,13 @@ class App:
             if v[0] != v[1]:
                 err = "The two passwords are not the same. Try again."
                 continue
+            weak = SEC.password_weakness(v[0])
+            if weak and not messagebox.askyesno("PREPFIX — weak password", f"This password is weak: {weak}.\n\n"
+                                                "Choose a stronger one? (Yes = choose again, No = keep it anyway)"):
+                weak = ""
+            if weak:
+                err = "Choose a stronger password (8+ characters, not a common word)."
+                continue
             if ask_ph and not LOCK.normalize_phone(v[2]):
                 err = "Type your phone number, e.g. 0712 345 678. You will need it if you forget the password."
                 continue
@@ -3126,10 +3152,98 @@ class App:
                 pass
             return True
 
+    def _idle_start(self):
+        """Auto-lock (off unless set in the Security Centre): after N idle minutes PREPFIX hides and asks for the password."""
+        import time as _t
+        self._last_use = _t.time()
+        self._idle_busy = False
+        for ev in ("<Motion>", "<Key>", "<Button>", "<MouseWheel>"):
+            self.root.bind_all(ev, lambda e: setattr(self, "_last_use", _t.time()), add="+")
+
+        def tick():
+            try:
+                m = SEC.idle_minutes()
+                if m and not self._idle_busy and _t.time() - self._last_use > m * 60:
+                    self._idle_busy = True
+                    self._idle_lock()
+                    self._idle_busy = False
+                    self._last_use = _t.time()
+                self.root.after(10000, tick)
+            except tk.TclError:
+                pass
+        self.root.after(10000, tick)
+        self.root.after(5000, self._mfa_nudge)
+        self.root.after(2500, self._start_checks)
+
+    def _start_checks(self):
+        """At every start: the sign-in report, then a check that PREPFIX's own files are still the trusted ones."""
+        try:
+            text, bad = SEC.signin_report()
+            self.run.log(("⚠ " if bad else "🔒 ") + text)
+            if bad:
+                messagebox.showwarning("PREPFIX — sign-in report", text + "\n\nIf this was not you, someone has been trying to open PREPFIX "
+                                       "on this computer. Open the Security Centre and read the audit log.")
+        except Exception:
+            pass
+        try:
+            first, ch, ad, rm = SEC.tamper_check()
+            if ch or ad or rm:
+                body = "\n".join([*(f"changed:  {x}" for x in ch[:12]), *(f"new:  {x}" for x in ad[:12]), *(f"missing:  {x}" for x in rm[:12])])
+                if messagebox.askyesno("PREPFIX — program files changed", "These program files are different from the last time:\n\n" + body +
+                                       "\n\nDid YOU just update PREPFIX (for example with a new version from Cyrus or from this chat)?\n\n"
+                                       "Yes = trust these files from now on.\nNo = keep the warning; do not publish until you know why."):
+                    SEC.tamper_accept()
+        except Exception:
+            pass
+
+    def _mfa_nudge(self):
+        """Once a day, while 2-step is still off: offer to switch it on (No = carry on as before)."""
+        try:
+            if not SEC.mfa_enabled() and SEC.nudge_due():
+                if messagebox.askyesno("PREPFIX — extra protection", "Your PREPFIX only needs a password. Add a second step "
+                                       "(a 6-digit code from your phone) for signing in and for sensitive actions such as "
+                                       "deleting a school or publishing?\n\nSwitch it on now?"):
+                    self.open_security()
+        except tk.TclError:
+            pass
+
+    def _idle_lock(self):
+        SEC.audit("auth", "auto-locked (idle)")
+        self.root.withdraw()
+        err = ""
+        while True:
+            if SEC.lockout_left():
+                messagebox.showwarning("PREPFIX", "Too many wrong passwords. PREPFIX will close.")
+                self.root.destroy()
+                return
+            v = self._pw_box("PREPFIX — locked", "PREPFIX locked itself after a while without use. Type your password.", err=err)
+            if v is None:
+                self.root.destroy()
+                return
+            if v != "FORGOT" and self.pub.check_tk_password(v):
+                if SEC.mfa_enabled():
+                    c = self._pw_box("PREPFIX — 2-step check", "Type the 6-digit code from your authenticator app.", plain=True)
+                    if c is None or not SEC.mfa_verify(c):
+                        SEC.login_failed()
+                        err = "That code is not right."
+                        continue
+                SEC.login_ok()
+                self.root.deiconify()
+                return
+            SEC.login_failed()
+            err = "Wrong password."
+
+    def open_security(self):
+        SECUI.open_centre(self.root, self.pub)
+
     def owner_login(self):
         if not self.pub.has_tk_password():
             return self._new_tk_password("Protect your PREPFIX with a password.")
         err = ""
+        wait = SEC.lockout_left()
+        if wait:                                       # too many wrong tries earlier: wait, even after closing PREPFIX
+            messagebox.showwarning("PREPFIX", f"Too many wrong passwords. Try again in {wait // 60 + 1} minute(s).")
+            return False
         for tries in range(5):
             v = self._pw_box("PREPFIX — sign in", "Type your PREPFIX password.", forgot=True, err=err)
             if v is None:
@@ -3165,9 +3279,30 @@ class App:
                 err = "That code is not right." if self.pub.is_school else "That is not your owner key."
                 continue
             if self.pub.check_tk_password(v):
+                if SEC.mfa_enabled():                  # second step: the 6-digit code from the phone (or a recovery code)
+                    merr = ""
+                    for _m in range(3):
+                        c = self._pw_box("PREPFIX — 2-step check", "Type the 6-digit code from your authenticator app "
+                                         "(or one recovery code).", plain=True, err=merr)
+                        if c is None:
+                            return False
+                        if SEC.mfa_verify(c):
+                            import time as _t
+                            self._mfa_step = int(_t.time()) // 30
+                            break
+                        merr = "That code is not right."
+                    else:
+                        SEC.login_failed()
+                        return False
+                SEC.login_ok()
+                SEC.startup()
                 if self.pub.is_school and not self.pub.has_tk_phone():
                     self._add_tk_phone()
                 return True
+            SEC.login_failed()
+            if SEC.lockout_left():
+                messagebox.showwarning("PREPFIX", "Too many wrong passwords. PREPFIX is locked for a while.")
+                return False
             left = 4 - tries
             err = f"Wrong password. {left} more tr{'ies' if left != 1 else 'y'}." if left else ""
         return False
@@ -3200,7 +3335,26 @@ class App:
         if v is None:
             return False
         if self.pub.check_tk_password(v):
+            if SEC.mfa_enabled():                              # password AND a 6-digit code; a code covers actions until it changes
+                import time as _t
+                if getattr(self, "_mfa_step", None) == int(_t.time()) // 30:
+                    return True                                # the code just accepted is still the current one
+                err = ""
+                for _m in range(3):
+                    c = self._pw_box("PREPFIX — 2-step check", f"{what}\n\nType the 6-digit code from your authenticator app. "
+                                     "A code you give covers your actions until it changes on your phone (30 seconds).",
+                                     plain=True, err=err)
+                    if c is None:
+                        return False
+                    if SEC.mfa_verify(c):
+                        self._mfa_step = int(_t.time()) // 30
+                        return True
+                    err = "That code is not right, or was already used. Wait for the new code and try again."
+                SEC.audit("ALERT", f"2-step check failed 3 times for: {what[:50]}")
+                messagebox.showerror("2-step check", "The code was not right. Nothing was done.")
+                return False
             return True
+        SEC.audit("auth", f"wrong password for action: {what[:50]}")
         messagebox.showerror("Password", "Wrong password. Nothing was done.")
         return False
 
@@ -3610,6 +3764,14 @@ def main():
         pass
     U.dpi_aware()
     root = tk.Tk()
+    try:                                               # data locked by another computer's key: ask, never overwrite
+        root.withdraw()
+        if not SECUI.key_gate(root):
+            root.destroy()
+            return
+        root.deiconify()
+    except tk.TclError:
+        return
     sp = U.Splash(root)                     # full-screen opening: logo, TIMETABLE TOOLKIT, slogan - in motion
     root._splash = sp                       # (steps aside while the password is asked)
     App(root)

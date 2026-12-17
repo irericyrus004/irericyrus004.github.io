@@ -40,6 +40,7 @@ import prepfix_lock as LOCK
 
 APP_DIR = Path(__file__).resolve().parent
 FOR_SCHOOLS_DIR = APP_DIR / "FOR_SCHOOLS"            # every registered school's own PREPFIX copy
+import prepfix_security as SEC
 DATA_DIR = APP_DIR / "prepfix_data"
 _OLD_DATA_DIR = APP_DIR / "publisher_data"          # name used by earlier versions
 if _OLD_DATA_DIR.is_dir() and not DATA_DIR.exists():
@@ -242,7 +243,7 @@ class Settings:
         self.data = {}
         if self.path.exists():
             try:
-                self.data = json.loads(self.path.read_text("utf-8"))
+                self.data = SEC.read_secure(self.path)          # encrypted on disk (old plain file is encrypted now)
             except Exception:
                 self.data = {}
         self.backup, self._gh = _backup_file() if name == "settings.json" else (None, "")
@@ -255,12 +256,10 @@ class Settings:
     def _restore(self):
         """The program folder was replaced / prepfix_data lost: take the token back from this computer's own copy."""
         try:
-            d = json.loads(self.backup.read_text("utf-8"))
+            d = SEC.read_secure(self.backup)
             if d.get("token") and d.get("owner") and (not self._gh or str(d["owner"]).lower() == self._gh):
                 self.data = d
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(d, indent=2, ensure_ascii=False), "utf-8")
-                tmp.replace(self.path)
+                SEC.write_secure(self.path, d)
         except Exception:
             pass
 
@@ -268,9 +267,7 @@ class Settings:
         try:
             if self.data.get("token") and self.data.get("owner"):
                 self.backup.parent.mkdir(parents=True, exist_ok=True)
-                tmp = self.backup.with_suffix(".tmp")
-                tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), "utf-8")
-                tmp.replace(self.backup)
+                SEC.write_secure(self.backup, self.data)
         except Exception:
             pass
 
@@ -280,9 +277,7 @@ class Settings:
 
     def set(self, k, v):
         self.data[k] = v
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), "utf-8")
-        tmp.replace(self.path)
+        SEC.write_secure(self.path, self.data)
         if self.backup:
             self._mirror()
 
@@ -400,6 +395,10 @@ class GitHub:
                               json={"message": message, "tree": new_tree, "parents": [head]}).json()["sha"]
             r = self.req("PATCH", f"{base}/git/refs/heads/{branch}", ok=(200, 422), json={"sha": commit})
             if r.status_code == 200:
+                try:
+                    SEC.note_commit(commit, message)         # remember: this PC made this publish
+                except Exception:
+                    pass
                 return commit
             time.sleep(2)
         raise PublishError("Could not save to GitHub (it was busy). Try again in a minute.")

@@ -56,7 +56,7 @@
         `<button type="button" id="dkhome" class="dk" data-act="home" aria-label="Home">${SV('M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z')}<em>HOME</em></button>` +
         `<span class="bbmid bbnav"><button type="button" id="bbprev" data-act="prev" aria-label="Previous timetable">${SV('M15.4 4.6 8 12l7.4 7.4-1.8 1.8L4.4 12l9.2-9.2z')}<em>PREVIOUS</em></button><button type="button" id="bbnext" data-act="next" aria-label="Next timetable"><em>NEXT</em>${SV('M8.6 4.6 16 12l-7.4 7.4 1.8 1.8 9.2-9.2-9.2-9.2z')}</button></span>` +
         `<button type="button" id="dkmenu" class="dk" data-act="rail" aria-label="Open menu">${SV('M3 6h18v2.2H3zm0 4.9h18v2.2H3zm0 4.9h18V18H3z')}<em>MENU</em></button>` +
-        `<button type="button" id="dkask" class="dk" data-act="askOpen" aria-label="Ask the timetable by voice">${SV('M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z')}<em>ASK</em></button>`; document.body.appendChild(f); };
+        `<button type="button" id="dkask" class="dk" data-act="tapRead" aria-label="Tap to read aloud">${SV('M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z')}<em>TAP</em></button>`; document.body.appendChild(f); };
     if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
   })();
   (function appLike() {                          // behaves like an installed app: the page never zooms or slides sideways
@@ -684,7 +684,7 @@ const own = isOwner();
     return `<div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
       <div class="swkey"><i class="swcell ok">✓</i> free, can move <i class="swcell sw">⇄</i> can swap <i class="swcell bad">✕</i> not allowed</div>
       ${grid}
-      <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a box to see why.</div>
+      <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a ⇄ box to see who you can swap with.</div>
       ${swapPartnersHTML(A, opt)}
       <p class="muted small">${nrules ? `Checked against your school's ${nrules} rule${nrules === 1 ? '' : 's'} and the standard checks (no clashes, no lessons in breaks).` : 'Checked against the standard rules only (no teacher, class or room clash, no lessons in breaks). Your own rules are used once the timetable is published with “Check constraints” ticked.'} This only shows options; it does not change the timetable.</p>
 `;
@@ -696,22 +696,22 @@ const own = isOwner();
     const ND = IDX.D.length, dist = d => (d - A.d + ND) % ND;
     const pick = st => Object.entries(opt).filter(([, o]) => o.st === st).map(([k, o]) => { const [d, p] = k.split('~').map(Number); return { d, p, o }; })
       .sort((a, b) => dist(a.d) - dist(b.d) || a.p - b.p);
-    const mine = x => x.o.other.t.length && x.o.other.t.every(c => A.t.includes(c));   // the same teacher's own lesson: not a swap with someone
-    const sw = pick('swap').filter(x => !mine(x) && x.o.other.t.length <= 1), mv = pick('move');   // never a shared lesson
-    const row = x => { const ts = x.o.other.t.map(c => IDX.tByCode[c]).filter(Boolean), t0 = ts[0];
-      return `<li><button class="row"${t0 ? ` data-go="view/${esc(t0.id)}" data-vfocus="${x.d}|${x.p}"` : ''}><span class="av av-teachers">${esc(String(t0 ? t0.code : '—').slice(0, 4))}</span>
-        <span class="nm"><b>${esc(ts.map(teacherLabel).join(', ') || 'No teacher named')}</b><small>${esc(swWhen(x.d, x.p))} · ${esc(swLab(x.o.other))}</small>
-        <span class="badges">${x.d === A.d ? '<i class="bd g">Same day</i>' : ''}${x.o.other.s && nU(x.o.other.s) === nU(A.s) ? '<i class="bd b">Same subject</i>' : ''}</span></span>${t0 ? icon('chev', 'chev') : ''}</button></li>`; };
-    return `<h4 class="cvh">⇄ Teachers you can swap with · ${sw.length}</h4>
-      <ul class="list cvlist">${sw.map(row).join('') || '<li class="empty">No swap works for this lesson without breaking the timetable.</li>'}</ul>
-      ${sw.length ? `<p class="muted small">Each swap keeps the timetable in order: ${esc(A.c.join(', ') || 'the class')} still has all its lessons, nobody is in two places, and no school rule is broken. Agree with the teacher, then tell the office.</p>` : ''}
+    const mv = pick('move');
+    return `
       ${mv.length ? `<details class="cvmore"><summary>✓ Free times ${esc(A.c.join(', ') || 'the class')} can take this lesson instead · ${mv.length}</summary><ul class="list cvlist">${mv.map(x => `<li class="empty" style="text-align:left">${esc(swWhen(x.d, x.p))}${x.d === A.d ? ' · same day' : ''}</li>`).join('')}</ul></details>` : ''}`;
+  }
+  // Only the teacher(s) of the box that was tapped; tap the name to see that timetable
+  function swapWithHTML(A, d, p, other, when) {
+    const ts = other.t.map(c => IDX.tByCode[c]).filter(Boolean);
+    const own = other.t.length && other.t.every(c => A.t.includes(c));
+    const rows = own ? '' : ts.map(t => `<li><button class="row" data-go="view/${esc(t.id)}" data-vfocus="${d}|${p}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>Tap to see this timetable</small></span>${icon('chev', 'chev')}</button></li>`).join('');
+    return `<b>⇄ ${esc(when)}</b> — swap with <b>${esc(swLab(other))}</b>. Both lessons can change places without breaking a rule.${own ? ' This is the same teacher’s own lesson.' : !ts.length ? ' No teacher is named for this lesson.' : `<ul class="list cvlist">${rows}</ul>Agree with the teacher, then tell the office.`}`;
   }
   function swapDetail(i, p) {
     const S = state.swap; if (!S) return; const o = S.opt[i + '~' + p], box = $('#swdetail'); if (!box) return;
     const when = swWhen(i, p);
     box.innerHTML = o.st === 'move' ? `<b>✓ ${esc(when)}</b> is free for ${esc(S.A.c.join(', ') || 'this class')} and breaks no rule. The lesson can be taken here.`
-      : o.st === 'swap' ? `<b>⇄ ${esc(when)}</b> — swap with <b>${esc(swLab(o.other))}</b>${o.other.t.length ? ' (' + esc(o.other.t.map(swT).join(', ')) + ')' : ''}. Both lessons can change places without breaking a rule.`
+      : o.st === 'swap' ? swapWithHTML(S.A, i, p, o.other, when)
       : `<b>✕ ${esc(when)}</b> is not possible${o.other ? ' (swap with ' + esc(swLab(o.other)) + ')' : ''}:<ul>${(o.why || []).slice(0, 6).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
   }
   function teacherSubjects(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.s) s.add(c.s.replace(/\s*\d+$/, '').trim()); })); return s; }
@@ -1336,7 +1336,13 @@ const own = isOwner();
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
   }
-  const ASK_TOP = () => `<button type="button" class="askt" data-act="askOpen" aria-label="Ask the timetable by voice"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z"/></svg><em>ASK</em></button>`;
+  const ASK_TOP = () => `<button type="button" class="askt${ttsOn() ? ' on' : ''}" data-act="tapRead" aria-pressed="${ttsOn()}" aria-label="Tap to read aloud"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><em>TAP</em></button>`;
+  function syncTap() { $$('.askt, #dkask').forEach(x => { x.classList.toggle('on', ttsOn()); x.setAttribute('aria-pressed', ttsOn()); }); }
+  function toggleTap() {
+    const on = !ttsOn(); A11Y.set('tts', on ? '1' : '0'); applyA11y(); syncTap(); tick();
+    if (on) say('Tap to read is on. Touch anything and I will read it to you.', true); else { try { speechSynthesis.cancel(); } catch { } }
+    toast(on ? '🔊 Tap to read is ON. Touch anything to hear it.' : 'Tap to read is off.', 2600);
+  }
   function topBar(title, sub = '', right = '', html = '') {
     return `<header class="vtop">
       <div class="vtitles"><h2${html ? ' class="big"' : ''}>${html || esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right || ''}${ASK_TOP()}</header>`;
@@ -1927,7 +1933,16 @@ const own = isOwner();
       let el = null;
       if (layout === 'day') el = document.querySelector('.dayview li.now') || document.querySelector('.dayview li.next');
       else el = document.querySelector('#wk td.now') || document.querySelector('#wk th.nowcol');
-      if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: layout === 'day' ? 'center' : 'nearest', inline: 'center', behavior: 'auto' }); } catch (e) { el.scrollIntoView(); } }
+      const gw = layout === 'day' ? null : document.getElementById('gridwrap');
+      if (el && gw) {                                    // week / master: slide ONLY the table, never the page, and keep every direction free afterwards
+        try {
+          const wr = gw.getBoundingClientRect(), er = el.getBoundingClientRect();
+          const rh = gw.querySelector('tbody th'), hh = gw.querySelector('thead th');
+          const sx = rh ? rh.getBoundingClientRect().width : 0, sy = hh ? hh.getBoundingClientRect().height : 0;
+          gw.scrollLeft += (er.left + er.width / 2) - (wr.left + sx + (wr.width - sx) / 2);
+          gw.scrollTop += (er.top + er.height / 2) - (wr.top + sy + (wr.height - sy) / 2);
+        } catch (e) { }
+      } else if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: layout === 'day' ? 'center' : 'nearest', inline: 'center', behavior: 'auto' }); } catch (e) { el.scrollIntoView(); } }
       if (msg) toast(msg, 2600);
     }, 120);
   }
@@ -1958,8 +1973,8 @@ const own = isOwner();
         <span class="fv-only fv-title">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1}/${sib.length}</small></span>
         <button class="icon-btn fv-only fv-nav" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
         <div class="seg"><button class="${layout === 'day' ? 'on' : ''}" data-layout="day">Day</button><button class="${layout === 'week' ? 'on' : ''}" data-layout="week">Week</button></div>
-        <button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button>
-        ${kind === 'teachers' ? `<button class="btn small ghost" data-go="analysis/${esc(item.id)}" aria-label="Profile">${icon('chart')} <span class="lbl">Profile</span></button>` : ''}<button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${bwBtn()}${zoomCtl('ztool')}${ASK_TOP()}
+        <div class="vtrio"><button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button><button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${bwBtn()}</div>
+        <i class="vbreak"></i>${kind === 'teachers' ? `<button class="btn small ghost myprof" data-go="analysis/${esc(item.id)}">${icon('chart')} <span class="lbl">My Profile</span></button>` : ''}${zoomCtl('ztool')}${ASK_TOP()}
       </div>
       <div class="vhead2">
         <div class="vname${isMe ? ' mine' : ''}">
@@ -2112,7 +2127,13 @@ const own = isOwner();
     $$('tbody tr', tb).forEach(r => { r.style.height = ''; });
     tb.style.zoom = z; tb.style.width = ''; tb.style.minWidth = (W / z) + 'px'; wrap.classList.add('scroll2');
   }
-  function fitGrid() { fitGridBase(); applyUserZoom(); }
+  function fitGrid() {
+    // re-fitting must never throw the person back to the start: remember where they were sliding and put them back there
+    const wrap = $('#gridwrap'); let sl = 0, st = 0, sw = 1, sh = 1;
+    if (wrap) { sl = wrap.scrollLeft; st = wrap.scrollTop; sw = wrap.scrollWidth || 1; sh = wrap.scrollHeight || 1; }
+    fitGridBase(); applyUserZoom();
+    if (wrap && (sl || st)) { wrap.scrollLeft = sl * (wrap.scrollWidth || 1) / sw; wrap.scrollTop = st * (wrap.scrollHeight || 1) / sh; }
+  }
   function fitGridBase() {
     const wrap = $('#gridwrap'), tb = $('#wk'); if (!wrap || !tb) return;
     tb.style.minWidth = ''; wrap.classList.remove('scroll2');
@@ -2293,32 +2314,39 @@ const own = isOwner();
       </main>`;
   }
 
-  // ------------------------------------------------------------------ WHERE IS…
+  // ------------------------------------------------------------------ WHERE IS… : all teachers first, pick one, see where they are
   function renderWhere() {
     if (!state.slot) state.slot = defaultSlot();
-    const { d, j } = state.slot;
-    const n = nowSlot();
-    app.innerHTML = `${topBar('Where is…?', 'Which class a teacher is in')}
+    const { d, j } = state.slot, n = nowSlot();
+    const t = state.whereWho ? IDX.byId[state.whereWho] : null;
+    if (!t) {
+      app.innerHTML = `${topBar('Where is…?', 'Pick a teacher')}
+        <main class="page">
+          <div class="wstick"><div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="Type a teacher's number or name…" value="${esc(state.query.where || '')}"></div></div>
+          <ul class="list wpick" id="list"></ul>
+        </main>`;
+      const draw = () => {
+        const q = (state.query.where || '').trim().toLowerCase();
+        $('#list').innerHTML = B.teachers.filter(x => `${x.code} ${x.name}`.toLowerCase().includes(q)).sort((a, b) => natural(a.code, b.code))
+          .map(x => `<li><button class="row" data-wwho="${esc(x.id)}"><span class="av av-teachers">${esc(String(x.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(x))}</b></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher matches.</li>';
+      };
+      draw();
+      $('#q').addEventListener('input', e => { state.query.where = e.target.value; draw(); });
+      return;
+    }
+    const c = cellAt(t, d, j);
+    const cls = isLesson(c) ? classesText(c.c) : '', subj = isLesson(c) ? [c.s, c.g].filter(Boolean).join(' ') : '';
+    app.innerHTML = `${topBar('Where is…?', esc(tLabel(t)), `<button class="txt-btn light" data-act="wAll">All teachers</button>`)}
       <main class="page">
-        <div class="wstick"><div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="Type a teacher's number or name…" value="${esc(state.query.where || '')}"></div>
-        ${dayTabs(d, 'sday')}${slotPicker(j)}
-        <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? ' <span class="curtag">● CURRENT LESSON</span>' : ''}</h3></div>
-        <ul class="list" id="list"></ul>
-      </main>`;
-    const draw = () => {
-      const q = (state.query.where || '').trim().toLowerCase();
-      const rank = t => { const c = String(t.code).toLowerCase(), n = String(t.name || '').toLowerCase(); return !q ? 0 : c === q ? 0 : c.startsWith(q) ? 1 : n.startsWith(q) || n.split(/\s+/).some(w => w.replace(/^(mr|mrs|ms|dr|miss)\.?$/, '').startsWith(q)) ? 2 : (c + ' ' + n).includes(q) ? 3 : 9; };
-      $('#list').innerHTML = B.teachers.filter(t => rank(t) < 9).sort((a, b) => rank(a) - rank(b) || natural(a.code, b.code)).map(t => {
-        const c = cellAt(t, d, j), L = cellLines('teachers', c);
-        const cls = isLesson(c) ? classesText(c.c) : '', subj = isLesson(c) ? [c.s, c.g].filter(Boolean).join(' ') : '';
-        return `<li><button class="row wrow" data-go="view/${t.id}" data-vfocus="${d}|${j}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span>
-          <span class="nm"><b class="wname">${esc(teacherLabel(t))}</b><small class="wno">No. ${esc(t.code)}</small>
+        <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? ' <span class="curtag">● CURRENT LESSON</span>' : ''}</h3>
+        <ul class="list"><li><button class="row wrow" data-go="view/${esc(t.id)}" data-vfocus="${d}|${j}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span>
+          <span class="nm"><b class="wname">${esc(teacherLabel(t))}</b>
           ${isLesson(c) ? `<span class="wh"><i class="wcls">${icon('classes')}${esc(cls || '—')}</i><i class="wsub"${hlStyle(c, 'teachers')}>${esc(subj || 'Lesson')}</i>${c.r ? `<i class="wroom">${esc(c.r)}</i>` : ''}</span>`
-            : c === 'X' ? '<span class="wh"><i class="wx">Not available</i></span>' : '<span class="wh"><i class="wfree">Free</i></span>'}</span></button></li>`;
-      }).join('') || '<li class="empty">No teacher matches.</li>';
-    };
-    draw();
-    $('#q').addEventListener('input', e => { state.query.where = e.target.value; draw(); });
+            : c === 'X' ? '<span class="wh"><i class="wx">Not available</i></span>' : '<span class="wh"><i class="wfree">Free</i></span>'}
+          <small class="wno">Tap to see the full timetable</small></span>${icon('chev', 'chev')}</button></li></ul>
+        <h3 class="sect">Another day or lesson</h3>
+        ${dayTabs(d, 'sday')}${slotPicker(j)}
+      </main>`;
   }
 
 
@@ -2327,11 +2355,15 @@ const own = isOwner();
   const classOrder = () => { const m = {}; B.classes.forEach((c, i) => { m[c.name] = i; }); return m; };
   function analyse(t) {
     if (t._an) return t._an;
-    const subj = {}, cls = {}, perDay = IDX.D.map(() => 0); let total = 0, doubles = 0;
+    const subj = {}, cls = {}, perDay = IDX.D.map(() => 0), grp = {}; let total = 0, doubles = 0;
+    const ord0 = classOrder(), rank0 = n => ord0[n] ?? 99999;
     IDX.D.forEach((_, d) => IDX.lessons.forEach(j => {
       const c = cellAt(t, d, j); if (!isLesson(c)) return;
       total++; perDay[d]++;
       const sn = baseSubj(c.s);
+      // one GROUP = one subject taught to one class or one set of classes together (CHEM 4L1-4L5 = ONE class, not five)
+      const gcl = String(c.c || '').split(',').map(x => x.trim()).filter(Boolean).sort((a, b) => rank0(a) - rank0(b));
+      const gk = sn + '|' + gcl.join(','); (grp[gk] || (grp[gk] = { s: sn, cl: gcl, n: 0 })).n++;
       const S = subj[sn] || (subj[sn] = { name: sn, periods: 0, doubles: 0, classes: {} });
       S.periods++;
       if (!isCont(t, d, j) && isDoubleStart(t, d, j)) { S.doubles++; doubles++; }
@@ -2345,7 +2377,8 @@ const own = isOwner();
     const subjects = Object.values(subj).sort((a, b) => b.periods - a.periods || natural(a.name, b.name));
     subjects.forEach(S => { S.list = Object.entries(S.classes).sort((a, b) => rank(a[0]) - rank(b[0])); });
     const classes = Object.values(cls).sort((a, b) => rank(a.name) - rank(b.name));
-    return (t._an = { total, doubles, perDay, subjects, classes });
+    const groups = Object.values(grp).sort((a, b) => rank(a.cl[0]) - rank(b.cl[0]) || natural(a.s, b.s));
+    return (t._an = { total, doubles, perDay, subjects, classes, groups });
   }
   // TEACHER'S LESSONS, to confirm: "1. CHEM 3V - 5 lessons" … "Total - 13 lessons" (a combined lesson is one line, counted once)
   function lessonSummary(t) {
@@ -2412,7 +2445,7 @@ const own = isOwner();
         list = list.slice().sort((x, y) => A.sort === 'high' ? y.a.total - x.a.total : A.sort === 'low' ? x.a.total - y.a.total :
           A.sort === 'subj' ? natural(x.a.subjects[0]?.name || 'zzz', y.a.subjects[0]?.name || 'zzz') || natural(x.t.code, y.t.code) : natural(x.t.code, y.t.code));
         $('#alist').innerHTML = list.map(({ t, a }) => `<button class="acard" data-go="analysis/${esc(t.id)}">
-          <div class="ahead"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>${t.name ? 'No. ' + esc(t.code) + ' · ' : ''}${a.subjects.length} subject${a.subjects.length === 1 ? '' : 's'} · ${a.classes.length} class${a.classes.length === 1 ? '' : 'es'}</small></span>
+          <div class="ahead"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>${t.name ? 'No. ' + esc(t.code) + ' · ' : ''}${a.subjects.length} subject${a.subjects.length === 1 ? '' : 's'} · ${a.groups.length} class${a.groups.length === 1 ? '' : 'es'}</small></span>
           <span class="load"><b>${a.total}</b><small>lessons/wk</small></span></div>
           <div class="bar"><i style="width:${Math.round(a.total / max * 100)}%"></i></div>
           <div class="asubj">${a.subjects.map(S => `<em${hueStyle(S.name)}>${esc(S.name)} <b>${S.periods}</b></em>`).join('') || '<span class="muted">No lessons</span>'}</div>
@@ -2543,14 +2576,14 @@ const own = isOwner();
     const busy = a.perDay.indexOf(Math.max(...a.perDay));
     app.innerHTML = `${topBar(teacherLabel(t), 'Teaching profile' + (t.name ? ' · No. ' + esc(t.code) : ''), `<button class="icon-btn" data-act="print" aria-label="Print">${icon('print')}</button>`)}
       <main class="page wide">
-        <div class="stats big"><div class="hi"><b>${a.total}</b><small>total lessons / week</small></div><div><b>${a.subjects.length}</b><small>subjects</small></div><div><b>${a.classes.length}</b><small>classes</small></div><div><b>${a.doubles}</b><small>double lessons</small></div></div>
+        <div class="stats big"><div class="hi"><b>${a.total}</b><small>total lessons / week</small></div><div><b>${a.subjects.length}</b><small>subjects</small></div><div><b>${a.groups.length}</b><small>classes</small></div><div><b>${a.doubles}</b><small>double lessons</small></div></div>
         <h3 class="sect">Subjects taught · lessons per subject</h3>
         <div class="gridwrap2"><table class="atable"><thead><tr><th>Subject</th><th>Classes (lessons each)</th><th>Lessons</th><th>Doubles</th></tr></thead><tbody>
-          ${a.subjects.map(S => `<tr${hueStyle(S.name)} class="sr"><td><b>${esc(S.name)}</b></td><td>${clsText(S.list)}</td><td class="n">${S.periods}</td><td class="n">${S.doubles || '–'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No lessons</td></tr>'}
+          ${a.subjects.map(S => `<tr${hueStyle(S.name)} class="sr"><td><b>${esc(S.name).replace(/\//g, '/<wbr>')}</b></td><td>${clsText(S.list)}</td><td class="n">${S.periods}</td><td class="n">${S.doubles || '–'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No lessons</td></tr>'}
           <tr class="tot"><td colspan="2">TOTAL LOAD</td><td class="n">${a.total}</td><td class="n">${a.doubles || '–'}</td></tr></tbody></table></div>
         <h3 class="sect">Classes taught</h3>
-        <div class="gridwrap2"><table class="atable"><thead><tr><th>Class</th><th>Subjects (lessons)</th><th>Lessons</th></tr></thead><tbody>
-          ${a.classes.map(C => `<tr><td><b>${esc(C.name)}</b></td><td>${Object.entries(C.subjects).map(([n, k]) => `<em class="sx"${hueStyle(n)}>${esc(n)} <b>${k}</b></em>`).join(' ')}</td><td class="n">${C.periods}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No classes</td></tr>'}</tbody></table></div>
+        <div class="gridwrap2"><table class="atable"><thead><tr><th>Class</th><th>Subject</th><th>Lessons</th></tr></thead><tbody>
+          ${a.groups.map(G => `<tr><td><b>${esc(G.cl.map(classShort).join(', ') || '—')}</b></td><td><em class="sx"${hueStyle(G.s)}>${esc(G.s).replace(/\//g, '/<wbr>')}</em></td><td class="n">${G.n}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No classes</td></tr>'}</tbody></table></div>
         <h3 class="sect">Load per day</h3>
         <div class="daybars">${IDX.D.map((dd, i) => `<div class="dc${i % 5}"><span>${esc(dd.label.slice(0, 3))}</span><i style="height:${Math.round(a.perDay[i] / max * 80) + 4}px"></i><b>${a.perDay[i]}</b></div>`).join('')}</div>
         <p class="muted small">Busiest day: <b>${esc(dayLabel(busy))}</b> (${a.perDay[busy]} lessons). Double lessons count as 2 lessons.</p>
@@ -2670,7 +2703,7 @@ const own = isOwner();
       } else if (s) {
         const name = s.dataset.easy, on = !s.classList.contains('on');
         s.classList.toggle('on', on); s.setAttribute('aria-checked', on);
-        A11Y.set(name, on ? '1' : '0'); applyA11y();
+        A11Y.set(name, on ? '1' : '0'); applyA11y(); syncTap();
         if (name === 'tts') { if (on) { tick(); say('Read aloud is on. Touch anything and I will read it to you.', true); } else { try { speechSynthesis.cancel(); } catch { } } }
       }
     });
@@ -2781,7 +2814,8 @@ const own = isOwner();
     const dj = el.closest('.dayview li[data-dj]'); if (dj && route().name === 'view') { const r = route(), [d, j] = dj.dataset.dj.split('|').map(Number); if (IDX.byId[r.id] && !IDX.P[j].brk) return lessonSpeech(r.id, d, j); }
     const td = el.closest('table td'); if (td && !td.innerText.trim()) return td.classList.contains('x') ? 'Not available' : 'Free';
     const n = el.closest('button,a,[role="button"],[role="switch"],.now-me>div,.nowcur,.now-when,.row,.tile,.ttrow,.banner,.cvsel,.mal,.sharedbox,.subrow,li,td,th,h1,h2,h3,h4,p,label,.lsum')
-      || el.closest('small,b,span,strong,em,i');
+      || el.closest('small,b,span,strong,em,i')
+      || (el.children.length === 0 ? el : null);                   // any other plain piece of text
     if (!n || n === document.body) return '';
     const al = (n.getAttribute('aria-label') || '').trim();
     let t = al || (n.innerText || n.textContent || '');
@@ -2791,7 +2825,7 @@ const own = isOwner();
     return t.slice(0, 400);
   }
   document.addEventListener('click', e => {
-    if (!ttsOn() || e.target.closest('button.easysw[data-easy="tts"]')) return;
+    if (!ttsOn() || e.target.closest('button.easysw[data-easy="tts"], [data-act="tapRead"]')) return;
     const t = speakTarget(e.target); tick();
     if (t && !(spoken(t) === SAY_LAST.t && Date.now() - SAY_LAST.at < 700)) say(t);   // one touch = said once
   }, true);
@@ -2803,6 +2837,7 @@ const own = isOwner();
     const on = !POSTER && !!state.data;
     document.body.classList.toggle('dock', on);
     const f = $('#askfab'); if (f) f.remove();
+    syncTap();
   }
   function askExamples() {
     const me = meTeacher(), t1 = B.teachers.find(t => t !== me) || B.teachers[0], t2 = B.teachers.find(t => t !== me && t !== t1), c1 = B.classes[0];
@@ -3935,7 +3970,7 @@ const own = isOwner();
   // A part opened again from Home (or the side menu) starts NEUTRAL: today, now, nothing searched or picked from last time.
   // (Back still returns to exactly where you were - e.g. from a teacher's timetable back to Find cover.)
   function freshStart() {
-    Object.assign(state, { swWho: null, swPick: false, swSlot: null, swday: null, slot: null, day: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null, coverPick: false, coverTime: null,
+    Object.assign(state, { swWho: null, whereWho: null, swPick: false, swSlot: null, swday: null, slot: null, day: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null, coverPick: false, coverTime: null,
       cday: null, pmday: null, vday: null, vfocus: null, swap: null, myDay: false,
       meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
@@ -3953,7 +3988,7 @@ const own = isOwner();
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
-    const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-swslot],[data-swwho],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
+    const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-swslot],[data-swwho],[data-wwho],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
     if (!b) return;
     const ds = b.dataset;
     if (ds.layout) { state.layout = ds.layout; render(); return; }
@@ -3965,6 +4000,7 @@ const own = isOwner();
     if (ds.pmday != null) { state.pmday = +ds.pmday; render(); return; }
     if (ds.coverslot != null) { state.coverSlot = +ds.coverslot; render(); return; }
     if (ds.swslot != null) { state.swSlot = +ds.swslot; render(); setTimeout(() => { const g = $('.swpage .cvinfo'); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); return; }
+    if (ds.wwho) { state.whereWho = ds.wwho; render(); window.scrollTo(0, 0); return; }
     if (ds.swwho) { state.swWho = ds.swwho; state.swPick = false; state.swSlot = null; render(); return; }
     if (ds.allsel) { const s2 = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }); s2[ds.allsel] = !s2[ds.allsel]; store.set('allSel', s2); openAllSheet(); return; }
     if (ds.allcol) { store.set('saveCol', ds.allcol); openAllSheet(); return; }
@@ -4010,6 +4046,7 @@ const own = isOwner();
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
       case 'noop': break;
       case 'coverWho': state.coverPick = true; state.coverSlot = null; render(); break;
+      case 'wAll': state.whereWho = null; state.query.where = ''; render(); break;
       case 'swWho': state.swPick = true; state.swSlot = null; render(); break;
       case 'seen': { const m = seenMap(); (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version }]).forEach(t => { m[t.id] = t.version; }); store.set('seenTT', m); render(); break; }
       case 'hideInstall': store.set('hideInstallTip', true); renderBanners(); break;
@@ -4039,6 +4076,7 @@ const own = isOwner();
       case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode' })[t]); break; }
       case 'easy': closeRail(); openEasy(); break;
       case 'askOpen': closeRail(); openAsk(); break;
+      case 'tapRead': toggleTap(); break;
       case 'getapp': openGetApp(); break;
       case 'zoomIn': setZoom(zmGet(zKind()) * 1.25); break;
       case 'zoomOut': setZoom(zmGet(zKind()) / 1.25); break;
@@ -4108,8 +4146,15 @@ const own = isOwner();
   const mq = matchMedia('(orientation: landscape)');
   const onRotate = () => { if (state.data && ['view', 'master'].includes(route().name)) setTimeout(() => { applyForce(); fitGrid(); }, 200); };
   if (mq.addEventListener) mq.addEventListener('change', onRotate); else if (mq.addListener) mq.addListener(onRotate);
-  if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (state.data && (route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) setTimeout(fitGrid, 80); });
-  addEventListener('resize', () => { applyForce(); document.body.classList.toggle('desk', isDesk()); if (state.data) document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name)); if (state.data) document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name)); if (state.data && (route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) setTimeout(fitGrid, 60); });
+  let _gridW = 0;
+  const refitOnResize = delay => {
+    if (!state.data || !(route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) return;
+    const w = Math.round(innerWidth), wrap = $('#gridwrap'), free = wrap && wrap.classList.contains('scroll2');
+    if (free && _gridW && Math.abs(w - _gridW) < 3) return;      // only the address bar showed/hid while sliding: leave the table alone
+    _gridW = w; setTimeout(fitGrid, delay);
+  };
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => refitOnResize(80));
+  addEventListener('resize', () => { applyForce(); document.body.classList.toggle('desk', isDesk()); if (state.data) document.body.classList.toggle('fillv', fillOn() && ['view', 'master'].includes(route().name)); if (state.data) document.body.classList.toggle('frame', !fillOn() && ['view', 'master'].includes(route().name)); refitOnResize(60); });
   addEventListener('hashchange', () => { if (state.full && !['view', 'master'].includes(route().name)) releaseRotate(); });
   addEventListener('online', () => { state.online = true; sync('online'); });
   addEventListener('offline', () => { state.online = false; renderStatus(); });

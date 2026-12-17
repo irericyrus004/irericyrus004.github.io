@@ -206,7 +206,24 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):                       # keep the PREPFIX window quiet
         pass
 
+    def _blocked(self):
+        import prepfix_security as SEC
+        why = SEC.guard_request(self.client_address[0], self.headers.get("Host", ""), self.server.server_address[1])
+        if why:
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        return bool(why)
+
+    def end_headers(self):
+        import prepfix_security as SEC
+        for k, v in SEC.SECURITY_HEADERS.items():
+            self.send_header(k, v)
+        super().end_headers()
+
     def do_GET(self):
+        if self._blocked():
+            return
         path = self.path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
         if CLOSED["msg"]:
             import html as _h
@@ -244,6 +261,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self):
+        if self._blocked():
+            return
         """The preview's own buttons: full screen on/off (no F11 key needed) and Close preview."""
         path = self.path.split("?", 1)[0]
         ok = False
