@@ -533,7 +533,7 @@ def _when(s):
 
 PACKAGE_FILES = ["prepfix_timetable.py", "prepfix_core.py", "prepfix_ui.py", "prepfix_licence.py", "fet_reader.py",
                  "constraints.py", "constraints_ui.py", "move_logic.py", "move_ui.py", "checks.py", "subject_rules.py", "preview_server.py", "asc_reader.py", "asc_pdf.py", "any_timetable.py", "notes_file.py", "notes_word.py",
-                 "rules_word.py", "rules_more.py", "autofix.py", "transfer.py", "transfer_ui.py", "fet_rules.py", "my_rules.py", "my_rules_ui.py", "prepfix_lock.py", "phones_ui.py", "sheet_reader.py", "pin_sheet.py",
+                 "rules_word.py", "rules_more.py", "autofix.py", "transfer.py", "transfer_ui.py", "fet_rules.py", "my_rules.py", "my_rules_ui.py", "prepfix_lock.py", "prepfix_security.py", "security_ui.py", "phones_ui.py", "sheet_reader.py", "pin_sheet.py",
                  "Start PREPFIX.bat", "README.txt", "SETUP GUIDE.html"]
 # every program file must be in a school copy, or the copy cannot start: check it here, once, when PREPFIX opens
 _MISSING = sorted(p.name for p in APP_DIR.glob("*.py") if p.name not in PACKAGE_FILES)
@@ -1802,6 +1802,9 @@ class Publisher:
                         ignore=shutil.ignore_patterns("owner"))   # the owner app stays with Cyrus Ireri
         if (APP_DIR / "helpers").is_dir():                 # Python helpers: a school laptop needs no internet for them
             shutil.copytree(APP_DIR / "helpers", prog / "helpers", dirs_exist_ok=True)
+        if (APP_DIR / "segno").is_dir():                   # draws the 2-step QR picture (Security Centre)
+            shutil.copytree(APP_DIR / "segno", prog / "segno", dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__"))
         (prog / LICENCE_FILE).write_text(json.dumps(lic, indent=2, ensure_ascii=False), "utf-8")
         old_lic = prog / OLD_LICENCE_FILE
         if old_lic.is_file():
@@ -1945,6 +1948,9 @@ class Publisher:
             rel = fp.relative_to(TEACHER_APP_DIR).as_posix()
             if fp.is_file() and not rel.startswith(("owner/", "site/")):     # site/ = Cyrus's website pictures only
                 out["teacher_app/" + rel] = fp.read_bytes()
+        for fp in (APP_DIR / "segno").rglob("*.py*"):      # the 2-step QR helper
+            if fp.is_file() and "__pycache__" not in fp.parts:
+                out["segno/" + fp.relative_to(APP_DIR / "segno").as_posix()] = fp.read_bytes()
         return out
 
     def publish_program(self) -> str:

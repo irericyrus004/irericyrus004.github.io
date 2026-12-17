@@ -10,7 +10,36 @@ import webbrowser
 from datetime import datetime
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk, filedialog, messagebox, simpledialog
+from tkinter import ttk, filedialog, simpledialog
+from tkinter import messagebox as _real_messagebox
+
+
+class _FrontMessageBox:
+    """Same as tkinter.messagebox, but a pop-up never opens BEHIND the opening (splash) screen: the splash steps aside
+    first and the box belongs to the PREPFIX window. (Otherwise the OK button is hidden and PREPFIX looks stuck.)"""
+
+    def __getattr__(self, name):
+        fn = getattr(_real_messagebox, name)
+        if not callable(fn) or not name.startswith(("show", "ask")):
+            return fn
+
+        def wrapped(*a, **kw):
+            try:
+                root = tk._default_root
+                if root is not None:
+                    sp = getattr(root, "_splash", None)
+                    if sp is not None and getattr(sp, "w", None) is not None:
+                        sp.w.withdraw()
+                    if "parent" not in kw and root.winfo_viewable():
+                        kw["parent"] = root
+                    root.lift()
+            except Exception:
+                pass
+            return fn(*a, **kw)
+        return wrapped
+
+
+messagebox = _FrontMessageBox()
 
 import prepfix_core as core
 import prepfix_lock as LOCK
@@ -3216,6 +3245,14 @@ class App:
                 messagebox.showwarning("PREPFIX", "Too many wrong passwords. PREPFIX will close.")
                 self.root.destroy()
                 return
+            if SEC.mfa_enabled():
+                if self._code_only("PREPFIX — locked", "PREPFIX locked itself after a while without use. "
+                                                       "Type the 6-digit code from your authenticator app."):
+                    SEC.login_ok()
+                    self.root.deiconify()
+                    return
+                self.root.destroy()
+                return
             v = self._pw_box("PREPFIX — locked", "PREPFIX locked itself after a while without use. Type your password.", err=err)
             if v is None:
                 self.root.destroy()
@@ -3236,9 +3273,36 @@ class App:
     def open_security(self):
         SECUI.open_centre(self.root, self.pub)
 
+    def _code_only(self, title, msg):
+        """2FA is ON: the 6-digit code from the authenticator app (or a recovery code) is the only thing asked - no password.
+        Returns True / False(cancelled or failed). A code already accepted in this 30-second window is not asked again."""
+        import time as _t
+        if getattr(self, "_mfa_step", None) == int(_t.time()) // 30:
+            return True
+        err = ""
+        for _m in range(3):
+            c = self._pw_box(title, msg, plain=True, err=err)
+            if c is None:
+                return False
+            if SEC.mfa_verify(c):
+                self._mfa_step = int(_t.time()) // 30
+                return True
+            err = "That code is not right, or was already used. Wait for the new code on your phone and try again."
+        SEC.login_failed()
+        return False
+
     def owner_login(self):
         if not self.pub.has_tk_password():
             return self._new_tk_password("Protect your PREPFIX with a password.")
+        if SEC.mfa_enabled() and not SEC.lockout_left():     # 2FA on: just the code from the authenticator app
+            if self._code_only("PREPFIX — sign in", "Type the 6-digit code shown in your authenticator app "
+                                                   "(or one recovery code)."):
+                SEC.login_ok()
+                SEC.startup()
+                if self.pub.is_school and not self.pub.has_tk_phone():
+                    self._add_tk_phone()
+                return True
+            return False
         err = ""
         wait = SEC.lockout_left()
         if wait:                                       # too many wrong tries earlier: wait, even after closing PREPFIX
@@ -3331,6 +3395,12 @@ class App:
             messagebox.showinfo("Password needed", f"{what}\n\nThis needs a PREPFIX password, so nobody else can do it. "
                                                    "Make one now.")
             return bool(self._new_tk_password("Protect PREPFIX with a password."))
+        if SEC.mfa_enabled():                              # 2FA on: the authenticator code replaces the password
+            if self._code_only("PREPFIX — 2-step check", f"{what}\n\nType the 6-digit code from your authenticator app."):
+                return True
+            SEC.audit("ALERT", f"2-step check failed for: {what[:50]}")
+            messagebox.showerror("2-step check", "The code was not right. Nothing was done.")
+            return False
         v = self._pw_box("Password needed", f"{what}\n\nType your PREPFIX password to continue.")
         if v is None:
             return False
