@@ -3218,7 +3218,8 @@ const own = isOwner();
         ${IDX.D.map((dd, d) => `<tr class="dc${d % 5}"><th class="dh">${esc(dayShort(dd.label))}</th>${ps.map(j => { const busy = T.filter(t => cellAt(t, d, j) !== ''); const all = !busy.length;
           return `<td class="c ${all ? 'allfree' : busy.length === 1 ? 'one' : 'busy'}" data-mb="${d}|${j}">${all ? '✓' : `<b>${busy.length}</b><small>busy</small>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
         <p class="muted small"><b class="okt">✓ green</b> = every chosen teacher is free · a number = how many are busy · tap any box to see who is busy.</p>`;
-      box.innerHTML = head + found + meetAlmost(T, M.k, M.part) + '<h3 class="sect">Week at a glance</h3>' + grid;
+      const noneMsg = total ? '' : '<p class="hint-box">Nobody can meet at one time with everyone free. Use the week below: green ✓ = all free, a number = how many are busy, and tap a box to see who.</p>';
+      box.innerHTML = head + found + noneMsg + '<h3 class="sect">Week at a glance</h3>' + grid;
       $$('[data-mb]', box).forEach(td => td.addEventListener('click', () => { const [d, j] = td.dataset.mb.split('|').map(Number);
         const rows = T.map(t => { const c = cellAt(t, d, j), L = cellLines('teachers', c); return `<li><div class="row nolink"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(t))}</span><span class="where ${L ? 'in' : c === 'X' ? 'x' : 'fr'}">${L ? `<b>${esc(L[0])}</b><small>${esc(L[1])}</small>` : c === 'X' ? 'Not available' : 'Free'}</span></div></li>`; }).join('');
         openSheet(`<div class="grab"></div><h3>${esc(dayLabel(d))} · ${esc(pLabel(j))}</h3><ul class="list">${rows}</ul><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }));
