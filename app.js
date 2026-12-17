@@ -3188,7 +3188,7 @@ const own = isOwner();
         <div class="searchbox">${icon('search')}<input id="mq" type="search" autocomplete="off" placeholder="Search teacher to add…" value="${esc(M.q)}"></div>
         <ul class="list mlist" id="mlist"></ul>
         <h3 class="sect">2. Meeting length</h3>
-        <div class="optrow"><div class="seg" id="mk">${[1, 2, 3].map(k => `<button class="${M.k === k ? 'on' : ''}" data-k="${k}">${k} lesson${k > 1 ? 's' : ''}</button>`).join('')}</div></div>
+        <div class="optrow"><div class="seg" id="mk">${[1, 2, 3, 4].map(k => `<button class="${M.k === k ? 'on' : ''}" data-k="${k}">${k} lesson${k > 1 ? 's' : ''}</button>`).join('')}</div></div>
         <div class="optrow"><div class="seg" id="mpart">${[['all', 'Any time'], ['am', 'Before lunch'], ['pm', 'After lunch']].map(([v, t]) => `<button class="${M.part === v ? 'on' : ''}" data-part="${v}">${t}</button>`).join('')}</div></div>
         <h3 class="sect">3. Times when all are free</h3>
         <div id="mres"></div>
@@ -3216,8 +3216,10 @@ const own = isOwner();
       const found = days.filter(x => x.blocks.length).map(x => `<div class="mday dc${x.d % 5}"><h4>${esc(x.dd.label)}</h4><div>${x.blocks.map(w => `<span class="slotchip"><b>${esc(IDX.P[w[0]].label)}${w.length > 1 ? '–' + esc(IDX.P[w[w.length - 1]].label) : ''}</b><small>${esc(timeRange(w[0], w[w.length - 1]))}</small></span>`).join('')}</div></div>`).join('');
       const grid = `<div class="gridwrap2 meetwk"><table class="atable mx"><thead><tr><th></th>${ps.map(j => `<th class="c">${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time)}</small></th>`).join('')}</tr></thead><tbody>
         ${IDX.D.map((dd, d) => `<tr class="dc${d % 5}"><th class="dh">${esc(dayShort(dd.label))}</th>${ps.map(j => { const busy = T.filter(t => cellAt(t, d, j) !== ''); const all = !busy.length;
-          return `<td class="c ${all ? 'allfree' : busy.length === 1 ? 'one' : 'busy'}" data-mb="${d}|${j}">${all ? '✓' : `<b>${busy.length}</b><small>busy</small>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
-        <p class="muted small"><b class="okt">✓ green</b> = every chosen teacher is free · a number = how many are busy · tap any box to see who is busy.</p>`;
+          const what = t => { const c = cellAt(t, d, j); if (c === 'X') return `<span class="mb"><i>${esc(String(t.code))}</i> not available</span>`;
+            return `<span class="mb"><i>${esc(String(t.code))}</i> <b>${esc(classesText(c.c) || '')}</b> ${esc(c.s || '')}${c.g ? ' ' + esc(c.g) : ''}</span>`; };
+          return `<td class="c ${all ? 'allfree' : busy.length === 1 ? 'one' : 'busy'}${busy.length && busy.length <= 2 ? ' bz' : ''}" data-mb="${d}|${j}">${all ? '✓' : busy.length <= 2 ? busy.map(what).join('') : `<b>${busy.length}</b><small>busy</small>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+        <p class="muted small"><b class="okt">✓ green</b> = every chosen teacher is free · one or two busy = their class and subject are shown · more = a number of how many are busy · tap any box to see everyone.</p>`;
       const noneMsg = total ? '' : '<p class="hint-box">Nobody can meet at one time with everyone free. Use the week below: green ✓ = all free, a number = how many are busy, and tap a box to see who.</p>';
       box.innerHTML = head + found + noneMsg + '<h3 class="sect">Week at a glance</h3>' + grid;
       $$('[data-mb]', box).forEach(td => td.addEventListener('click', () => { const [d, j] = td.dataset.mb.split('|').map(Number);
