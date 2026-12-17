@@ -3201,10 +3201,10 @@ const own = isOwner();
     };
     const drawList = () => {
       const q = (M.q || '').toLowerCase();
-      const rows = B.teachers.filter(t => !q || `${t.code} ${t.name}`.toLowerCase().includes(q)).slice(0, q ? 60 : 12);
+      const rows = B.teachers.filter(t => !q || `${t.code} ${t.name}`.toLowerCase().includes(q));
       $('#mlist').innerHTML = rows.map(t => { const on = M.ids.includes(t.id);
         return `<li><button class="row" data-mt="${esc(t.id)}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(t))}</span><span class="tick ${on ? 'on' : ''}">${on ? '✓' : '+'}</span></button></li>`; }).join('') +
-        (!q && B.teachers.length > 12 ? '<li class="empty">Type a name or number to find more teachers.</li>' : '') || '<li class="empty">No teacher matches.</li>';
+        (rows.length ? '' : '<li class="empty">No teacher matches.</li>');
     };
     const drawRes = () => {
       const T = sel(), box = $('#mres');

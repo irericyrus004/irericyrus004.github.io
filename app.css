@@ -397,6 +397,7 @@ table.atable small.redt{display:block;font-size:10.5px;font-weight:600}
 .chosenchip{background:var(--navy);color:#fff;border-radius:99px;padding:5px 6px 5px 12px;font-size:13px;font-weight:700}
 .chosenchip b{background:rgba(255,255,255,.25);border-radius:50%;display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;margin-left:4px;font-size:11px}
 .mlist .row{min-height:50px}
+.mlist{max-height:min(60vh,520px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .tick{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;border:2px solid #6B7488;font-weight:800;color:var(--navy);flex:none}
 .tick.on{background:var(--green);border-color:var(--green);color:#fff}
 .optrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
