@@ -53,6 +53,50 @@ def style(root):
     st.configure("TCheckbutton", background="white")
 
 
+class PctBar(tk.Canvas):
+    """The bottom progress bar. It draws its own percentage (e.g. "45 %") in the middle, so the number is always
+    visible whatever the Windows theme. Same small interface as ttk.Progressbar: stop(), configure(mode=), ["value"]."""
+
+    def __init__(self, parent, height=24):
+        super().__init__(parent, height=height, bg="#EDE6D3", highlightthickness=1, highlightbackground="#CFC6AB", bd=0)
+        self.value, self.text = 0.0, "0 %"
+        self.bind("<Configure>", lambda e: self._draw())
+
+    def stop(self):
+        pass
+
+    def configure(self, cnf=None, **kw):
+        kw.pop("mode", None)
+        kw.pop("maximum", None)
+        if cnf or kw:
+            super().configure(cnf, **kw)
+
+    config = configure
+
+    def __setitem__(self, key, val):
+        if key == "value":
+            self.value = max(0.0, min(100.0, float(val)))
+            self._draw()
+        else:
+            super().__setitem__(key, val)
+
+    def set_text(self, text):
+        self.text = text
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w, h = max(self.winfo_width(), 2), max(self.winfo_height(), 2)
+        fw = int(w * self.value / 100.0)
+        if fw > 0:
+            self.create_rectangle(0, 0, fw, h, fill=GREEN, outline="")
+        f = ("Segoe UI Semibold", 10)
+        x, y = w // 2, h // 2
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):          # dark edge so white stays readable on the cream part
+            self.create_text(x + dx, y + dy, text=self.text, font=f, fill=NAVY2)
+        self.create_text(x, y, text=self.text, font=f, fill="white")
+
+
 BRAND_DIR = core.APP_DIR / "teacher_app" / "brand"
 
 
@@ -149,7 +193,7 @@ _wrap_messageboxes()
 class Runner:
     """Runs slow work in a thread and keeps the window responsive."""
 
-    def __init__(self, root, logbox: tk.Text, prog: ttk.Progressbar, after_done=None):
+    def __init__(self, root, logbox: tk.Text, prog, after_done=None):
         self.root, self.logbox, self.prog = root, logbox, prog
         self.q = queue.Queue()
         self.busy = False
@@ -204,9 +248,8 @@ class Runner:
         self.prog["value"] = self.pct
         txt = text if text is not None else f"{int(self.pct)} %"
         try:
-            ttk.Style(self.root).configure("Pct.Horizontal.TProgressbar", text=txt,
-                                           foreground="white" if self.pct >= 55 else NAVY)
-        except tk.TclError:
+            self.prog.set_text(txt)
+        except (AttributeError, tk.TclError):
             pass
         if getattr(self, "pct_lbl", None) is not None:
             self.pct_lbl.configure(text=txt)
@@ -276,10 +319,7 @@ class Runner:
 def bottom_log(root):
     bottom = ttk.Frame(root, padding=(12, 8, 12, 10))
     bottom.pack(fill="x", side="bottom")
-    try:
-        prog = ttk.Progressbar(bottom, mode="determinate", maximum=100, style="Pct.Horizontal.TProgressbar")
-    except tk.TclError:
-        prog = ttk.Progressbar(bottom, mode="determinate", maximum=100)
+    prog = PctBar(bottom)
     prog.pack(fill="x")
     logbox = tk.Text(bottom, height=3 if root.winfo_screenheight() < 900 else 6, bg=NAVY2, fg="#E6ECF5", insertbackground="white", font=("Consolas", 9),
                      relief="flat", wrap="word", padx=8, pady=6)
