@@ -92,7 +92,14 @@
       `.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{display:block;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto;transform-origin:center;animation:pfxBreathe 2.6s ease-in-out infinite;text-shadow:none!important;filter:none!important;box-shadow:none!important}` +
       `.dayview li.now:not(.brk) .zt *,#wk td.now.l .zt *{text-shadow:none!important;filter:none!important;box-shadow:none!important}` +
       `@media (prefers-reduced-motion:reduce){.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{animation:none}}` +
-      `@media print{.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{animation:none!important;transform:none!important}}` +   // 2nd box: a darker shade of the cell's own colour, digits stay clear
+      `@media print{.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{animation:none!important;transform:none!important}}` +
+      `.dayview li.now,#wk td.now,#wk td.brknow,#wk th.nowcol{outline:none!important;box-shadow:none!important;animation:none!important;border-image:none!important}` +
+      `.dayview li.brk.now,#wk td.brknow{background-image:none!important}` +
+      `@keyframes pfxGlow{0%,100%{text-shadow:0 0 2px rgba(255,255,255,.35)}50%{text-shadow:0 0 5px #fff,0 0 11px #fff,0 0 18px rgba(255,255,255,.85)}}` +
+      `.curtag{animation:pfxGlow 2.2s ease-in-out infinite}` +
+      `@media (prefers-reduced-motion:reduce){.curtag{animation:none;text-shadow:0 0 6px rgba(255,255,255,.8)}}` +
+      `@media print{.curtag{animation:none!important;text-shadow:none!important}}` +
+      `.dayview li.now::before,.dayview li.now::after,#wk td.now::before,#wk td.now::after,#wk td.brknow::before,#wk td.brknow::after,#wk th.nowcol::before,#wk th.nowcol::after{content:none!important;display:none!important;animation:none!important}` +   // no red ring / dots on the current session   // 2nd box: a darker shade of the cell's own colour, digits stay clear
       `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
       `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
       `.swlg{font-size:11px;color:var(--muted);margin:0 0 6px}.swlg .lg{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin:0 2px 0 6px}` +
