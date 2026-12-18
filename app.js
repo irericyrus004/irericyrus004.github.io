@@ -85,7 +85,9 @@
       `.dv-teachers .pc small.sj,.dv-teachers .pc .tn,#wk td .tn,.dv-teachers .pc .tn{display:block}` +
       `.pc small.sj,.pc small.rm,.pc .tn,#wk td small.sj,#wk td small.rm,#wk td .tn,.dv-teachers .pc .tn{width:fit-content!important;max-width:100%!important;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box}` +
       `.pc .tn,#wk td .tn,.dv-teachers .pc .tn{font-weight:700}` +
-      `.pc small+.tn,#wk td small+.tn,.dv-teachers .pc small+.tn{background:rgba(0,0,0,.6)!important;color:#fff!important}` +
+      `.pc .tn2,#wk td .tn2,.dv-teachers .pc .tn2{background:rgba(0,0,0,.6)!important;color:#fff!important}` +
+      `.zt .pl{display:block;margin:3px 0;font-size:12px;font-weight:600}` +
+      `.hasrb{padding-left:21px!important;padding-right:8px!important}` +
       `@keyframes pfxBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}` +
       `.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{display:block;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto;transform-origin:center;animation:pfxBreathe 2.6s ease-in-out infinite;text-shadow:none!important;filter:none!important;box-shadow:none!important}` +
       `.dayview li.now:not(.brk) .zt *,#wk td.now.l .zt *{text-shadow:none!important;filter:none!important;box-shadow:none!important}` +
@@ -481,6 +483,21 @@ const own = isOwner();
     const seen = new Set(), out = [];
     String(c.c).split(',').map(x => x.trim()).filter(Boolean).forEach(nm => { const n = classLevel(nm); if (n && !seen.has(n)) { seen.add(n); out.push({ n, w: 13, num: false, col: RB_COL[n] }); } });
     return out;
+  }
+  // The words of one lesson, as ONE group (the group is what zooms). Which parts get a text box:
+  //  class + subject + teachers -> class and teachers each in a box, the subject plain
+  //  subject + teachers         -> only the teachers in a box
+  //  class + subject            -> only the subject in a box (the class plain)
+  // The teachers' box is shaded ONLY when it is the 2nd box (class box above it).
+  function zt(kind, c, L, o) {
+    o = o || {}; const hd = o.td ? 'b' : 'strong', tg = o.td ? 'small' : 'span', dbl = o.dbl ? '<span class="dbltag">DBL</span>' : '';
+    if (kind === 'teachers' && L[2]) {
+      const hasC = !!(c && c.c);
+      const first = hasC ? `<small class="sj">${esc(L[0])}</small>` : `<${hd}>${esc(L[0])}</${hd}>`;
+      return `<span class="zt">${first}${dbl}${L[1] ? `<span class="pl">${esc(L[1])}</span>` : ''}<${tg} class="tn${hasC ? ' tn2' : ''}">${esc(L[2])}</${tg}></span>`;
+    }
+    const sjc = kind === 'teachers' ? 'sj' : 'rm';
+    return `<span class="zt"><${hd}>${esc(L[0])}</${hd}>${dbl}${L[1] ? `<small class="${sjc}">${esc(L[1])}</small>` : ''}${L[2] ? `<${tg} class="tn${L[1] ? ' tn2' : ''}">${esc(L[2])}</${tg}>` : ''}</span>`;
   }
   const ribbonHTML = (c, kind) => { const rs = kind === 'teachers' ? ribbonsOf(c) : [];     // 2+ ribbons share the left edge, stacked, each the same 13px wide
     return rs.map((r, i) => `<i class="rbn" aria-hidden="true" style="width:${r.w}px;${rs.length > 1 ? `top:${(i * 100 / rs.length).toFixed(2)}%;bottom:auto;height:${(100 / rs.length).toFixed(2)}%;` : ''}background:${bwOn() ? '#000' : r.col}">${r.num ? r.n : ''}</i>`).join(''); };
@@ -2210,7 +2227,7 @@ const own = isOwner();
     const n = nowSlot(), d = n.d, LS = IDX.lessons;
     if (d < 0) { openSheet(`<div class="grab"></div><h3>★ ${esc(teacherLabel(item))}</h3><p class="hint-box">No lessons today. Your timetable opens from <b>My timetable</b> on Home.</p>${myTips()}<button class="btn wide" data-act="closeSheet">Open my timetable</button>`); return; }
     const row = j => { const c = cellAt(item, d, j), L = cellLines('teachers', c);
-      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt${ptw(IDX.P[j]) ? ' ptw' : ''}"><b>${esc(IDX.P[j].label)}</b>${ptw(IDX.P[j]) ? ptw(IDX.P[j]).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(IDX.P[j].time)}</em>`}</div><div class="pc${L && ribbonOf(c) ? ' hasrb' : ''}">${L ? ribbonHTML(c, 'teachers') : ''}${L ? `<span class="zt"><strong>${esc(L[0])}</strong>${L[1] ? `<small class="sj">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}</span>` : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
+      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt${ptw(IDX.P[j]) ? ' ptw' : ''}"><b>${esc(IDX.P[j].label)}</b>${ptw(IDX.P[j]) ? ptw(IDX.P[j]).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(IDX.P[j].time)}</em>`}</div><div class="pc${L && ribbonOf(c) ? ' hasrb' : ''}">${L ? ribbonHTML(c, 'teachers') : ''}${L ? zt('teachers', c, L) : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
     const cur = n.status === 'lesson' ? n.j : -1;
     const after = LS.filter(j => n.status === 'after' ? false : n.status === 'before' ? true : j > (n.j < 0 ? -1 : n.j) && !isCont(item, d, j));
     const curHTML = cur >= 0 ? `<h4 class="cvh">● Now</h4><ul class="dayview myday now1">${row(cur)}</ul>`
@@ -2269,7 +2286,7 @@ const own = isOwner();
       if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${ptw(p) ? ptw(p).map(x => (x.w ? esc(x.w) + ' ' : '') + esc(x.t)).join(' · ') : esc(p.time)}</em></li>`;
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
       return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt${span === 1 && ptw(p) ? ' ptw' : ''}"><b>${esc(p.label)}</b>${span === 1 && ptw(p) ? ptw(p).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(p.time)}</em>`}</div>
-        <div class="pc${L && item.kind === 'teachers' && ribbonOf(c) ? ' hasrb' : ''}">${L ? ribbonHTML(c, item.kind) : ''}${tag}${span > 1 ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<span class="zt"><strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}</span>` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
+        <div class="pc${L && item.kind === 'teachers' && ribbonOf(c) ? ' hasrb' : ''}">${L ? ribbonHTML(c, item.kind) : ''}${tag}${span > 1 ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? zt(item.kind, c, L) : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
     return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
@@ -2302,7 +2319,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${L && kind === 'teachers' && ribbonOf(c) ? ' hasrb' : ''}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${L ? ribbonHTML(c, kind) : ''}${nowc && n.status === 'lesson' ? (!L && c !== 'X' ? '<span class="curtag sm freetag">● FREE</span>' : '<span class="curtag sm">● CURRENT</span>') : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<span class="zt"><b>${esc(L[0])}</b>${span > 1 ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}</span>` : ''}</td>`;
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${L && kind === 'teachers' && ribbonOf(c) ? ' hasrb' : ''}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${L ? ribbonHTML(c, kind) : ''}${nowc && n.status === 'lesson' ? (!L && c !== 'X' ? '<span class="curtag sm freetag">● FREE</span>' : '<span class="curtag sm">● CURRENT</span>') : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? zt(kind, c, L, { td: true, dbl: span > 1 }) : ''}</td>`;
     }
     return tds;
   }
