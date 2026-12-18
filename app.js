@@ -88,18 +88,15 @@
       `.pc .tn2,#wk td .tn2,.dv-teachers .pc .tn2{background:rgba(0,0,0,.6)!important;color:#fff!important}` +
       `.zt .pl{display:block;margin:3px 0;font-size:12px;font-weight:600}` +
       `.hasrb{padding-left:21px!important;padding-right:8px!important}` +
-      `@keyframes pfxBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}` +
-      `.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{display:block;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto;transform-origin:center;animation:pfxBreathe 2.6s ease-in-out infinite;text-shadow:none!important;filter:none!important;box-shadow:none!important}` +
-      `.dayview li.now:not(.brk) .zt *,#wk td.now.l .zt *{text-shadow:none!important;filter:none!important;box-shadow:none!important}` +
-      `@media (prefers-reduced-motion:reduce){.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{animation:none}}` +
-      `@media print{.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{animation:none!important;transform:none!important}}` +
-      `.dayview li.now,#wk td.now,#wk td.brknow,#wk th.nowcol{outline:none!important;box-shadow:none!important;animation:none!important;border-image:none!important}` +
-      `.dayview li.brk.now,#wk td.brknow{background-image:none!important}` +
+      `#wk td.hasrb{padding-left:16px!important;padding-right:3px!important}` +
+      `#wk td.l .zt{display:flex;flex-direction:column;align-items:center;gap:2px;max-width:100%}` +
+      `#wk td.l .zt>*{max-width:100%;box-sizing:border-box;text-align:center;line-height:1.18;overflow-wrap:anywhere;word-break:normal;margin-top:0!important;margin-bottom:0!important}` +
+      `#wk td.l .zt small.sj,#wk td.l .zt small.tn{border-radius:6px;padding-top:1px;padding-bottom:1px}` +
+      `.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{display:block;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto}` +
       `@keyframes pfxGlow{0%,100%{text-shadow:0 0 2px rgba(255,255,255,.35)}50%{text-shadow:0 0 5px #fff,0 0 11px #fff,0 0 18px rgba(255,255,255,.85)}}` +
       `.curtag{animation:pfxGlow 2.2s ease-in-out infinite}` +
       `@media (prefers-reduced-motion:reduce){.curtag{animation:none;text-shadow:0 0 6px rgba(255,255,255,.8)}}` +
       `@media print{.curtag{animation:none!important;text-shadow:none!important}}` +
-      `.dayview li.now::before,.dayview li.now::after,#wk td.now::before,#wk td.now::after,#wk td.brknow::before,#wk td.brknow::after,#wk th.nowcol::before,#wk th.nowcol::after{content:none!important;display:none!important;animation:none!important}` +   // no red ring / dots on the current session   // 2nd box: a darker shade of the cell's own colour, digits stay clear
       `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
       `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
       `.swlg{font-size:11px;color:var(--muted);margin:0 0 6px}.swlg .lg{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin:0 2px 0 6px}` +
@@ -2370,17 +2367,20 @@ const own = isOwner();
     tb.style.minWidth = ''; wrap.classList.remove('scroll2');
     tb.style.zoom = 1; tb.style.width = '';
     if (fillOn()) {                                     // whole week on one screen: fill the width, fit the height
-      const W = wrap.clientWidth - 2, H = wrap.clientHeight - 18, rows = $$('tbody tr', tb);   // a little room so nothing is cut off
+      const W = wrap.clientWidth - 2, HF = wrap.clientHeight - 18, rows = $$('tbody tr', tb);   // a little room so nothing is cut off
       rows.forEach(r => { r.style.height = ''; });
       const at = z => { tb.style.zoom = z; tb.style.width = (W / z) + 'px'; return tb.offsetHeight * z; };
-      let lo = 0.2, hi = 1.5;                            // largest size at which the whole week still fits
-      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (at(mid) <= H) lo = mid; else hi = mid; }
+      const solve = Hx => { let lo = 0.2, hi = 1.5; for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (at(mid) <= Hx) lo = mid; else hi = mid; } return lo; };
       const MIN = state.full ? 0.6 : 0.85;                                  // never too small to read: below this, scroll instead
+      // like the A4 print: only the MASTER fills the whole height; a teacher's, class's or lab's week uses 3/4 of it
+      let H = route().name === 'master' ? HF : HF * 0.75;
+      let lo = solve(H);                                 // largest size at which the whole week still fits
+      if (lo < MIN && H < HF) { H = HF; lo = solve(H); }   // too small to read at 3/4: use the full height rather than scroll
       const scrollMode = () => { rows.forEach(r => { r.style.height = ''; }); tb.style.zoom = MIN; tb.style.width = ''; tb.style.minWidth = (W / MIN) + 'px'; wrap.classList.add('scroll2'); };
       if (lo < MIN) { scrollMode(); return; }
       wrap.classList.remove('scroll2'); tb.style.minWidth = '';
       const z = lo, h = at(z);
-      if (h < H - 4 && rows.length) {                   // spread the rows to use the whole height
+      if (h < H - 4 && rows.length && !document.body.classList.contains('frame')) {   // spread the rows to use the whole height (not on the phone)
         const extra = (H - h) / z / rows.length;
         rows.forEach(r => { r.style.height = (r.offsetHeight + extra) + 'px'; });
       }
@@ -2390,10 +2390,7 @@ const own = isOwner();
     }
     const z = Math.min(1, (wrap.clientWidth - 2) / tb.scrollWidth);
     if (z < 1) tb.style.zoom = Math.max(isLandscape() ? 0.55 : 0.62, z);
-    if (document.body.classList.contains('frame')) {         // phone: spread the days over the whole height (no empty space below)
-      const zz = parseFloat(tb.style.zoom) || 1, rows = $$('tbody tr', tb), H = wrap.clientHeight - 14, h = tb.offsetHeight * zz;
-      if (rows.length && h < H - 4) { const extra = (H - h) / zz / rows.length; rows.forEach(r => { r.style.height = (r.offsetHeight + extra) + 'px'; }); }
-    }
+    // phone: rows keep their natural height (no stretching down the screen), like on a computer
   }
 
   // ------------------------------------------------------------------ MASTER — day by day
@@ -3576,17 +3573,18 @@ const own = isOwner();
         let span = 1; while ((row.item.grid[row.d] || [])[j + span] === '^') span++;
         let cw = 0; for (let k = j; k < j + span; k++) cw += colWs[k];
         const c = cellAt(row.item, row.d, j), L = pageLines(kind, c, row.item.name);
-        if (!L) return { cw, L, a: [], b: [], t: [], k: 1 };
+        if (!L) return { cw, L, a: [], b: [], t: [], k: 1, rbw: 0 };
+        const rbl = kind === 'teachers' ? ribbonsOf(c) : [], rbw = rbl.length ? Math.round(rbl[0].w * 1.5) + 5 : 0;   // the ribbon's width + a gap
         // the subject gets smaller in its own box until it fits (at most 3 lines, nothing past the border)
         let k = 1, a;
         for (; ; k *= 0.9) {
-          mctx.font = `800 ${15 * S * k}px Poppins, Arial`; a = wrapText(mctx, L[0], cw - 14);
-          if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - 10)) || k < 0.5) break;
+          mctx.font = `800 ${15 * S * k}px Poppins, Arial`; a = wrapText(mctx, L[0], cw - rbw - 14);
+          if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - rbw - 10)) || k < 0.5) break;
         }
         // (never cut: if it still needs more than 3 lines at the smallest size, every line is kept and the row grows)
-        mctx.font = `600 ${12.5 * S}px Poppins, Arial`; const b = L[1] ? wrapText(mctx, L[1], cw - 14) : [];
-        mctx.font = `700 ${12 * S}px Poppins, Arial`; const t = L[2] ? String(L[2]).split('\n').flatMap(seg => wrapText(mctx, seg, cw - 22)) : [];
-        return { cw, L, a, b, t, k };
+        mctx.font = `600 ${12.5 * S}px Poppins, Arial`; const b = L[1] ? wrapText(mctx, L[1], cw - rbw - 14) : [];
+        mctx.font = `700 ${12 * S}px Poppins, Arial`; const t = L[2] ? String(L[2]).split('\n').flatMap(seg => wrapText(mctx, seg, cw - rbw - 22)) : [];
+        return { cw, L, a, b, t, k, rbw };
       };
       const calcNeed = () => rows.map(row => { mctx.font = `800 ${16 * Math.min(S, 1.35)}px Poppins, Arial`;
         let h = Math.max(56, wrapText(mctx, row.head, headW - 10).length * 18 * Math.min(S, 1.35) + 16);   // the day / class name fits too
@@ -3680,7 +3678,7 @@ const own = isOwner();
           continue;
         }
         if (isCont(row.item, row.d, j)) continue;
-        const c = cellAt(row.item, row.d, j), T = cellText(row, j), L = T.L, cw = T.cw;
+        const c = cellAt(row.item, row.d, j), T = cellText(row, j), L = T.L, cw = T.cw, rbw = T.rbw || 0, tcx = cx + (cw + rbw) / 2;   // tcx: the middle of the space right of the ribbon
         const fc = !bw && L ? colourFor(kind, c, row.item.name) : null;
         ctx.fillStyle = fc ? fc[0] : '#ffffff'; ctx.fillRect(cx, y, cw, rowH);
         ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH);
@@ -3720,17 +3718,17 @@ const own = isOwner();
           let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
           // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
           const ink = fc ? '#000000' : INK, edge = fc ? '#FFFFFF' : null;     // black words, thin white edge
-          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy, cw - 8); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy, cw - 8); };
-          ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
-          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S); ty += 15 * S; });
+          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy, cw - rbw - 8); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy, cw - rbw - 8); };
+          ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, tcx, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
+          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, tcx, ty, 0.9 * S); ty += 15 * S; });
           if (T.t.length) {                                    // teacher numbers (or a teacher's subject) in their own box and colour
             ctx.font = `700 ${12 * S}px Poppins, Arial`;
             ty += Math.max(0, 11 * S - (18 * S * T.k - 5));        // small subject text: the box starts below it, never on it
-            const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
-            const bx = cx + (cw - bwid) / 2, by = ty - 11 * S;
+            const bwid = Math.min(cw - rbw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
+            const bx = tcx - bwid / 2, by = ty - 11 * S;
             ctx.fillStyle = '#ffffff'; ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.2;
             ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bwid, bh, 6); else ctx.rect(bx, by, bwid, bh); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty, bwid - 8); ty += 14 * S; });
+            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, tcx, ty, bwid - 8); ty += 14 * S; });
           }
           ctx.textAlign = 'left'; ctx.restore();
         }
