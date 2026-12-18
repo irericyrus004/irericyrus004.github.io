@@ -484,6 +484,7 @@ const own = isOwner();
   const DAY_SHORT = { MO: 'MON', TU: 'TUE', WE: 'WED', TH: 'THUR', FR: 'FRI', SA: 'SAT', SU: 'SUN' };
   const dayShort = lab => { const k = String(lab || '').trim().toUpperCase(); return DAY_SHORT[k.slice(0, 2)] || k; };
   const freeAt = (d, j) => B.teachers.filter(t => cellAt(t, d, j) === '');
+  const coverFree = (d, j) => freeAt(d, j).filter(t => !(IDX.P[j].pm && afternoonFree(t, d)));   // cover: only teachers who can really help
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const lessonsOnDay = (t, d) => (t.grid[d] || []).filter(c => isLesson(c) || c === '^').length;
   function freeAfternoons(t) {
@@ -550,6 +551,7 @@ const own = isOwner();
     String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(cd => { const t = IDX.tByCode[cd]; if (t) ex.add(t.id); });
     const free = B.teachers.filter(t => !ex.has(t.id) && slots.every(k => cellAt(t, d, k) === ''))
       .map(t => ({ t, same: !!subj && teacherSubjects(t).has(subj), knows: cls.some(x => teacherClasses(t).has(x)), load: lessonsOnDay(t, d), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
+      .filter(x => !x.pmfree)
       .sort((a, b) => (b.same - a.same) || (b.knows - a.knows) || (a.load - b.load) || natural(a.t.code, b.t.code));
     return { span, slots, subj, cls, free };
   }
@@ -587,6 +589,7 @@ const own = isOwner();
       <button class="btn wide swapbtn" data-swap="${esc(id)}|${d}|${j}">⇄ Who can I swap with? · where can it move</button>
       ${coverSplit(r.free, d, r.cls, j)}`; })()}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    state.reSheet = { k: 'cover', id, d, j, hash: location.hash };
   }
 
   // ------------------------------------------------------------------ MOVE / SWAP a lesson
@@ -638,6 +641,10 @@ const own = isOwner();
       if (o.dbl && o.les > 1) add(`ds~${k}`, `${o.c} would have a double and a single ${o.s} lesson on ${dayLabel(o.d)}`);
       if (o.per > 2) add(`d3~${k}`, `${o.c} would have ${o.per} ${o.s} lessons on ${dayLabel(o.d)} (2 at most)`);
     });
+    // P.E. only goes in the last lesson before a break or lunch
+    const isPE = x => /^(P\.?\s*E\.?|PHYSICAL\s+(EDUCATION|ED\.?)|PHYS\.?\s*ED\.?)(\s|$|[\/,])/i.test(String(x || '').trim());
+    L.forEach(l => { if (!isPE(l.s)) return; const nx = P[l.p + l.n];
+      if (!(nx && nx.brk)) add(`pe~${l.i}~${l.d}~${l.p}`, `P.E. (${l.c.join(', ') || 'this class'}) can only be the last lesson before a break or lunch, not ${swWhen(l.d, l.p)}`); });
     const nm = { t: w => swT(w), c: w => w, r: w => w }, what = { t: 'Teacher', c: 'Class', r: 'Room' };
     Object.entries(by).forEach(([k, g]) => Object.entries(g).forEach(([key, arr]) => { if (arr.length > 1) { const [w, , d, p] = arr[0];
       add(`clash~${k}~${key}`, `${what[k]} ${nm[k](w)} would be in two lessons at ${swWhen(d, p)}`); } }));
@@ -685,7 +692,10 @@ const own = isOwner();
   function openSwapSheet(id, d, j) {
     const body = swapBody(id, d, j); if (!body) return;
     openSheet(`<div class="grab"></div><h3>⇄ Move or swap this lesson</h3>${body}<button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    state.reSheet = { k: 'swap', id, d, j, hash: location.hash }; reapplySwapSel();
   }
+  // coming back from a teacher's timetable: the swap box that was picked is picked again
+  function reapplySwapSel() { const S = state.swap, x = state.swapSel; if (S && x && x.id === S.id && x.d === S.d && x.j === S.j) setTimeout(() => { if ($('#swdetail')) swapDetail(x.i, x.p); }, 0); }
   // the swap screen itself (the Swap tile's page and the pop-up from a lesson): the lesson, the week grid, who can swap
   function swapBody(id, d, j) {
     const item = IDX.byId[id]; if (!item) return '';
@@ -727,7 +737,7 @@ const own = isOwner();
     const ts = other.t.map(c => IDX.tByCode[c]).filter(Boolean);
     const own = other.t.length && other.t.every(c => A.t.includes(c));
     const rows = own ? '' : ts.map(t => `<li><button class="row" data-go="view/${esc(t.id)}" data-vfocus="${d}|${p}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>Tap to see this timetable</small></span>${icon('chev', 'chev')}</button></li>`).join('');
-    return `<b>⇄ ${esc(when)}</b> — swap with <b>${esc(swLab(other))}</b>.${own ? ' This is the same teacher’s own lesson.' : !ts.length ? ' No teacher is named for this lesson.' : `<ul class="list cvlist">${rows}</ul>`}${swapCompareHTML(A, other, d, p)}`;
+    return `<b>⇄ ${esc(when)}</b> — swap with <b>${esc(swLab(other))}</b>.${own ? ' This is the same teacher’s own lesson.' : !ts.length ? ' No teacher is named for this lesson.' : `<ul class="list cvlist">${rows}</ul>`}${swapCompareHTML(A, other, d, p)}<button class="btn wide" style="margin-top:8px" data-swshare="${d}|${p}">Send this swap on WhatsApp</button>`;
   }
   // SEE IT BEFORE YOU AGREE: once a swap is picked, each teacher's week as it will be after the swap, with the
   // lesson that arrives and the box that becomes free marked, and a check that the teacher really is free there.
@@ -765,8 +775,17 @@ const own = isOwner();
       <div class="swlg"><span class="lg to"></span> lesson arrives <span class="lg from"></span> lesson leaves, box becomes free</div>
       ${blocks.join('')}${allOk ? '<p class="swall">✓ Checked: everyone is free at the new times, so this swap will work.</p>' : ''}</div>`;
   }
+  // Send the picked swap to the other teacher (phone share sheet, else WhatsApp)
+  async function shareSwap(i, p) {
+    const S = state.swap, o = S && S.opt[i + '~' + p]; if (!o || o.st !== 'swap') return;
+    const A = S.A, B2 = o.other, names = B2.t.map(swT), who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || '');
+    const text = `Hello${who ? ' ' + who : ''}, hope you are doing well. 😊\n\nI kindly request a swap of our lessons:\n\n• My ${swLab(A)} lesson on ${swWhen(A.d, A.p)} would move to ${swWhen(i, p)}.\n• Your ${swLab(B2)} lesson on ${swWhen(B2.d, B2.p)} would move to ${swWhen(A.d, A.p)}.\n\nKindly let me know if this works for you. Thank you!`;
+    try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(text);
+  }
   function swapDetail(i, p) {
     const S = state.swap; if (!S) return; const o = S.opt[i + '~' + p], box = $('#swdetail'); if (!box) return;
+    state.swapSel = { id: S.id, d: S.d, j: S.j, i, p };
     const when = swWhen(i, p);
     box.innerHTML = o.st === 'move' ? `<b>✓ ${esc(when)}</b> is free for ${esc(S.A.c.join(', ') || 'this class')} and breaks no rule. The lesson can be taken here.`
       : o.st === 'swap' ? swapWithHTML(S.A, i, p, o.other, when)
@@ -2286,12 +2305,12 @@ const own = isOwner();
     if (state.cday == null) state.cday = Math.max(0, todayIndex());
     const d = state.cday, n = nowSlot(), LS = IDX.lessons, ND = IDX.D.length;
     let j = state.coverTime != null && LS.includes(state.coverTime) ? state.coverTime : (n.d === d && LS.includes(n.j) ? n.j : LS[0]);
-    const free = B.teachers.filter(t => cellAt(t, d, j) === '').map(t => ({ t, same: false, knows: false, load: lessonsOnDay(t, d), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
+    const free = coverFree(d, j).map(t => ({ t, same: false, knows: false, load: lessonsOnDay(t, d), pmfree: null }))
       .sort((a, b) => a.load - b.load || natural(a.t.code, b.t.code));
     const horiz = LS.length > 8 && LS.length > ND;
     const lh = (k, jj) => `<div class="hd"><b>L${k + 1}</b><small>${esc(IDX.P[jj].time || '')}</small></div>`;
     const dh = (i) => `<div class="hd dh stick ${i === todayIndex() ? 'today' : ''}"><b>${esc(IDX.D[i].label.slice(0, 3))}</b></div>`;
-    const cell = (i, jj) => { const c = freeAt(i, jj).length;
+    const cell = (i, jj) => { const c = coverFree(i, jj).length;
       return `<button class="cvcell ${i === d && jj === j ? 'on' : ''} ${n.d === i && n.j === jj ? 'cur' : ''} ${c ? '' : 'zero'}" data-covercell="${i}|${jj}" aria-label="${esc(dayLabel(i))} lesson ${LS.indexOf(jj) + 1}: ${c} free">${c}</button>`; };
     let grid;
     if (!horiz) {
@@ -2349,6 +2368,7 @@ const own = isOwner();
   // ------------------------------------------------------------------ SWAP (its own tile): pick your lesson, see where it can go
   function renderSwap() {
     const me = meTeacher();
+    if (state.swWho == null && !state.swPick && state.swday == null) { const last = store.get('swLast', null); if (last && IDX.byId[last.who]) { state.swWho = last.who; state.swday = last.d; state.swSlot = last.slot; } }
     const who = state.swPick ? null : (state.swWho ? IDX.byId[state.swWho] : me);
     if (state.swday == null) state.swday = Math.max(0, todayIndex());
     const d = state.swday;
@@ -2362,6 +2382,7 @@ const own = isOwner();
     }
     const mine = IDX.lessons.filter(j => isLesson(cellAt(who, d, j)) && !isCont(who, d, j));
     const sel = state.swSlot != null && mine.includes(state.swSlot) ? state.swSlot : null;
+    store.set('swLast', { who: who.id, d, slot: sel });
     const body = sel != null ? swapBody(who.id, d, sel) : '';
     app.innerHTML = `${topBar('Swap a lesson', esc(tLabel(who)), `<button class="txt-btn light" data-act="swWho">Change</button>`)}
       <main class="page swpage">
@@ -2373,6 +2394,7 @@ const own = isOwner();
           return `<button class="${sel === j ? 'on' : ''}" data-swslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(t0)}</small><span>${esc(sb || cl)}</span><em>${esc(sb ? cl : '')}</em></button>`; }).join('') || '<p class="muted">No lessons on this day.</p>'}</div>
         ${sel != null ? `<h3 class="sect">2. Where it can go</h3>${body}` : '<p class="hint-box">Tap one of the lessons above.</p>'}
       </main>`;
+    if (sel != null) reapplySwapSel();
   }
 
   // ------------------------------------------------------------------ WHERE IS… : all teachers first, pick one, see where they are
@@ -3901,7 +3923,7 @@ const own = isOwner();
     openSheet(`<div class="grab"></div><h3>Owner access</h3><p class="muted">Type your private owner password.</p><input id="ownpw" type="password" autocomplete="off" style="width:100%;padding:12px;border:1.5px solid var(--line);border-radius:12px;font-size:16px;margin:6px 0 10px"><button class="btn wide" data-act="ownerGo">Unlock</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
     setTimeout(() => { const i = $('#ownpw'); if (i) i.focus(); }, 150);
   }
-  function closeSheet() { $$('.sheet-bg').forEach(n => n.remove()); }
+  function closeSheet(keep) { if (!keep) state.reSheet = null; $$('.sheet-bg').forEach(n => n.remove()); }
   // the school's PREPFIX subscription: days left (from Cyrus Ireri's list of schools, remembered for offline)
   // DAYS LEFT of the school's subscription (or trial): a small daily reminder next to the ⋮ and on teachers' timetables
   function daysPill(extra = '') {
@@ -4040,14 +4062,14 @@ const own = isOwner();
   // (Back still returns to exactly where you were - e.g. from a teacher's timetable back to Find cover.)
   function freshStart() {
     Object.assign(state, { swWho: null, whereWho: null, swPick: false, swSlot: null, swday: null, slot: null, day: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null, coverPick: false, coverTime: null,
-      cday: null, pmday: null, vday: null, vfocus: null, swap: null, myDay: false,
+      cday: null, pmday: null, vday: null, vfocus: null, swap: null, swapSel: null, reSheet: null, myDay: false,
       meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
   }
   document.addEventListener('click', async e => {
     const tl = e.target.closest('.tile[data-tile]'); if (tl) store.set('lastTile', tl.dataset.tile);
     if (tl || e.target.closest('#rail .ri[data-go]')) freshStart();   // opened from Home or the menu: start clean, not where it was left
-    const g = e.target.closest('[data-go]'); if (g) { closeSheet(); closeRail(); if (g.dataset.go === location.hash.slice(1)) return;
+    const g = e.target.closest('[data-go]'); if (g) { closeSheet(true); closeRail(); if (g.dataset.go === location.hash.slice(1)) { state.reSheet = null; return; }
       if (g.dataset.vfocus) { const [fd, fj] = g.dataset.vfocus.split('|').map(Number); state.vfocus = { d: fd, j: fj }; } else state.vfocus = null;
       if (g.dataset.pickme) { store.set('me', g.dataset.pickme); state.myDay = true; }
       go(g.dataset.go); return; }
@@ -4055,6 +4077,7 @@ const own = isOwner();
     const pgs = e.target.closest('[data-pgsave]'); if (pgs && state.pgT) { const x = state.pgT[+pgs.dataset.pgsave]; if (x) saveImage(x.t, state.pgBW); return; }
     const swb = e.target.closest('[data-swap]'); if (swb) { const [id, d, j] = swb.dataset.swap.split('|'); openSwapSheet(id, +d, +j); return; }
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
+    const shs = e.target.closest('[data-swshare]'); if (shs) { const [i, p] = shs.dataset.swshare.split('|'); shareSwap(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
     const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-swslot],[data-swwho],[data-wwho],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
@@ -4201,7 +4224,7 @@ const own = isOwner();
     setTimeout(() => { if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); state.lastDepth = 0; render(); window.scrollTo(0, 0); } }, 0);
   });
   addEventListener('hashchange', () => {
-    const r = route(); state.curHash = location.hash; closeSheet();
+    const r = route(); state.curHash = location.hash; closeSheet(true);
     if (pushing) { pushing = false; history.replaceState({ d: (state.lastDepth || 0) + 1 }, ''); }
     else if (replacing) { replacing = false; history.replaceState({ d: Math.max(1, depthNow() || state.lastDepth || 1) }, ''); }
     else if (!history.state) history.replaceState({ d: r.name === 'home' ? 0 : (state.lastDepth || 0) }, '');
@@ -4210,6 +4233,7 @@ const own = isOwner();
     closeRail();
     if (r.name !== 'cover') state.coverPick = false;
     if (state.data) render();
+    { const rs = state.reSheet; if (rs) { if (r.name === 'home') state.reSheet = null; else if (location.hash === rs.hash) { state.reSheet = null; setTimeout(() => { if (rs.k === 'swap') openSwapSheet(rs.id, rs.d, rs.j); else openCoverSheet(rs.id, rs.d, rs.j); }, 60); } } }
     const y = SCROLL_AT[location.hash] || 0; window.scrollTo(0, y); if (y) requestAnimationFrame(() => window.scrollTo(0, y));
   });
   const mq = matchMedia('(orientation: landscape)');
