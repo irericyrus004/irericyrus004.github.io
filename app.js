@@ -80,7 +80,8 @@
   })();
   (function addSwapCompareStyle() {
     const st = document.createElement('style');
-    st.textContent = `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
+    st.textContent = `.curtag.freetag{background:#1b8a4b!important;color:#fff!important}` +
+      `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
       `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
       `.swlg{font-size:11px;color:var(--muted);margin:0 0 6px}.swlg .lg{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin:0 2px 0 6px}` +
       `.swlg .lg:first-child{margin-left:0}` +
@@ -1561,7 +1562,7 @@ const own = isOwner();
       const nextHTML = nexts.map((j, i) => { const N = cellLines('teachers', cellAt(me, n.d, j));
         return `<span class="nx"><i>${i + 1}</i><b>${esc(N[0])}</b> ${esc(N[1])} <em>${esc(pLabel(j))}</em></span>`; }).join('');
       mine = `<div class="now-me">
-        ${curTxt ? `<div class="nowcur"><small>● CURRENT LESSON</small><span>${curTxt}</span></div>` : ''}
+        ${curTxt ? `<div class="nowcur"><small>${cur === '' ? '● FREE NOW' : '● CURRENT LESSON'}</small><span>${curTxt}</span></div>` : ''}
         <div><small>${nexts.length > 1 ? 'NEXT 2 LESSONS' : 'NEXT LESSON'}</small>${nextHTML || '<span>No more lessons today</span>'}</div></div>`;
     } else if (!me) {
       mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Choose “My timetable” to see your lessons here</button>`;
@@ -2216,10 +2217,11 @@ const own = isOwner();
       const isNext = n.d === d && inS(n.j) && (n.status === 'before' || n.status === 'between');
       if (span > 1) { const q = IDX.P[j + span - 1], t0 = String(p.time || '').split(/\s*[-–]\s*/)[0], t1 = String(q.time || '').split(/\s*[-–]\s*/).pop();
         p = { ...p, label: `${p.label}–${q.label}`, time: t0 && t1 ? `${t0}-${t1}` : p.time }; }
-      const tag = isNow ? '<span class="curtag">● CURRENT</span>' : isNext ? '<span class="nexttag">NEXT</span>' : '';
+      const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
+      const freeNow = isNow && !p.brk && !L && c !== 'X';
+      const tag = freeNow ? '<span class="curtag freetag">● FREE NOW</span>' : isNow ? '<span class="curtag">● CURRENT</span>' : isNext ? '<span class="nexttag">NEXT</span>' : '';
       if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${ptw(p) ? ptw(p).map(x => (x.w ? esc(x.w) + ' ' : '') + esc(x.t)).join(' · ') : esc(p.time)}</em></li>`;
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
-      const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
       return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt${span === 1 && ptw(p) ? ' ptw' : ''}"><b>${esc(p.label)}</b>${span === 1 && ptw(p) ? ptw(p).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(p.time)}</em>`}</div>
         <div class="pc">${tag}${span > 1 ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
@@ -2254,7 +2256,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? (!L && c !== 'X' ? '<span class="curtag sm freetag">● FREE</span>' : '<span class="curtag sm">● CURRENT</span>') : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -2503,7 +2505,7 @@ const own = isOwner();
     const cls = isLesson(c) ? classesText(c.c) : '', subj = isLesson(c) ? [c.s, c.g].filter(Boolean).join(' ') : '';
     app.innerHTML = `${topBar('Where is…?', esc(tLabel(t)), `<button class="txt-btn light" data-act="wAll">All teachers</button>`)}
       <main class="page">
-        <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? ' <span class="curtag">● CURRENT LESSON</span>' : ''}</h3>
+        <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? (c === '' ? ' <span class="curtag freetag">● FREE NOW</span>' : ' <span class="curtag">● CURRENT LESSON</span>') : ''}</h3>
         <ul class="list"><li><button class="row wrow" data-go="view/${esc(t.id)}" data-vfocus="${d}|${j}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span>
           <span class="nm"><b class="wname">${esc(teacherLabel(t))}</b>
           ${isLesson(c) ? `<span class="wh"><i class="wcls">${icon('classes')}${esc(cls || '—')}</i><i class="wsub"${hlStyle(c, 'teachers')}>${esc(subj || 'Lesson')}</i>${c.r ? `<i class="wroom">${esc(c.r)}</i>` : ''}</span>`
