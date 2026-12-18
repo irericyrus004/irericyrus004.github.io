@@ -8,8 +8,12 @@ from tkinter import ttk, messagebox
 
 import prepfix_core as core
 
+BODY = ("Segoe UI", 11)                 # normal text: regular weight
+SEMI = ("Segoe UI Semibold", 11)        # buttons, tabs, headings: semibold
+LINE = "#B8C0CC"                        # soft grey border (navy only for the active tab)
+YELLOW = "#FFE14D"            # whatever is touched (hover / pressed / selected) turns yellow
 NAVY, NAVY2, GREEN, GOLD, CREAM, INK, MUTED, RED = ("#12284C", "#0B1B36", "#1E7F5C", "#C9A227", "#FBF6EA",
-                                                    "#1B2333", "#667085", "#B42318")
+                                                    "#1F2937", "#4B5563", "#B42318")
 
 
 def style(root):
@@ -18,28 +22,39 @@ def style(root):
         st.theme_use("clam")
     except tk.TclError:
         pass
-    st.configure(".", font=("Segoe UI", 10), background=CREAM, foreground=INK)
+    st.configure(".", font=BODY, background=CREAM, foreground=INK)          # body text is regular weight
     st.configure("TFrame", background=CREAM)
     st.configure("Card.TFrame", background="white")
     st.configure("TLabel", background=CREAM)
     st.configure("Card.TLabel", background="white")
     st.configure("CardMuted.TLabel", background="white", foreground=MUTED)
-    st.configure("H.TLabel", background="white", foreground=NAVY, font=("Segoe UI Semibold", 12))
-    st.configure("Big.TLabel", background="white", foreground=NAVY, font=("Segoe UI Semibold", 16))
-    st.configure("Ok.TLabel", background="white", foreground=GREEN, font=("Segoe UI Semibold", 10))
-    st.configure("Bad.TLabel", background="white", foreground=RED, font=("Segoe UI Semibold", 10))
-    st.configure("TNotebook", background=CREAM, borderwidth=0)
-    st.configure("TNotebook.Tab", padding=(18, 8), font=("Segoe UI Semibold", 10))
-    st.map("TNotebook.Tab", background=[("selected", "white")], foreground=[("selected", NAVY)])
-    st.configure("TButton", padding=(12, 6))
-    st.configure("Accent.TButton", background=GREEN, foreground="white", font=("Segoe UI Semibold", 11),
-                 padding=(18, 9), borderwidth=0)
-    st.map("Accent.TButton", background=[("active", "#176548"), ("disabled", "#9BB8AC")])
-    st.configure("Gold.TButton", background=GOLD, foreground=NAVY2, font=("Segoe UI Semibold", 10),
-                 padding=(14, 7), borderwidth=0)
-    st.map("Gold.TButton", background=[("active", "#B08A1E")])
-    st.configure("Treeview", rowheight=26)
-    st.configure("Treeview.Heading", font=("Segoe UI Semibold", 10))
+    st.configure("H.TLabel", background="white", foreground=GREEN, font=("Segoe UI Semibold", 14))      # titles: green semibold
+    st.configure("Big.TLabel", background="white", foreground=GREEN, font=("Segoe UI Semibold", 18))
+    st.configure("Ok.TLabel", background="white", foreground=GREEN, font=SEMI)
+    st.configure("Bad.TLabel", background="white", foreground=RED, font=SEMI)
+    st.configure("TNotebook", background=CREAM, borderwidth=1, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+    st.configure("TNotebook.Tab", padding=(20, 9), font=SEMI, borderwidth=1,
+                 bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+    st.map("TNotebook.Tab", background=[("selected", "white"), ("active", YELLOW)], foreground=[("selected", NAVY), ("active", NAVY2)])
+    st.configure("TButton", font=SEMI, padding=(14, 8), borderwidth=1, bordercolor=LINE, lightcolor="white", darkcolor=LINE)
+    st.map("TButton", background=[("pressed", "#F5C400"), ("active", YELLOW)], foreground=[("active", NAVY2), ("pressed", NAVY2)],
+           lightcolor=[("active", YELLOW), ("pressed", "#F5C400")])
+    st.configure("TMenubutton", font=SEMI, padding=(12, 6), bordercolor=LINE)
+    st.map("TMenubutton", background=[("pressed", "#F5C400"), ("active", YELLOW)], foreground=[("active", NAVY2)])
+    st.configure("Accent.TButton", background=GREEN, foreground="white", font=("Segoe UI Semibold", 12),
+                 padding=(20, 10), borderwidth=1, bordercolor=GREEN)
+    st.map("Accent.TButton", background=[("disabled", "#9BB8AC"), ("pressed", "#F5C400"), ("active", YELLOW)],
+           foreground=[("active", NAVY2), ("pressed", NAVY2)])
+    st.configure("Gold.TButton", background=GOLD, foreground=NAVY2, font=SEMI,
+                 padding=(16, 8), borderwidth=1, bordercolor=GOLD)
+    st.map("Gold.TButton", background=[("pressed", "#F5C400"), ("active", YELLOW)], foreground=[("active", NAVY2)])
+    st.configure("Treeview", font=BODY, rowheight=34, borderwidth=1, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+    st.map("Treeview", background=[("selected", YELLOW)], foreground=[("selected", NAVY2)])
+    st.configure("Treeview.Heading", font=SEMI, foreground=NAVY, background="#E7F2EC",
+                 relief="solid", borderwidth=1, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE, padding=(8, 8))
+    st.map("Treeview.Heading", background=[("active", YELLOW)], foreground=[("active", NAVY2)])
+    st.configure("TCombobox", bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+    st.configure("TEntry", bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
     st.configure("Horizontal.TProgressbar", troughcolor="#EDE6D3", background=GREEN)
     try:                                                  # the bottom bar: fills up and shows its percentage inside
         st.layout("Pct.Horizontal.TProgressbar",
@@ -47,10 +62,177 @@ def style(root):
                       ("Horizontal.Progressbar.pbar", {"side": "left", "sticky": "ns"})]}),
                    ("Horizontal.Progressbar.label", {"sticky": ""})])
         st.configure("Pct.Horizontal.TProgressbar", troughcolor="#EDE6D3", background=GREEN, thickness=20,
-                     text="", foreground=NAVY, font=("Segoe UI Semibold", 9), anchor="center")
+                     text="", foreground=NAVY, font=("Segoe UI Semibold", 10), anchor="center")
     except tk.TclError:
         pass
     st.configure("TCheckbutton", background="white")
+
+
+# ---------------------------------------------------------------- READABLE TEXT SIZE + GREEN TITLES
+import tkinter.font as _tkf
+
+
+def bold_everything(root):
+    """Text stays easy to read: the standard fonts and any widget with its own font get one point bigger (also dialogs opened later).
+    Weight is NOT forced: body text is regular, only titles and buttons are semibold/bold."""
+    for n in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont", "TkSmallCaptionFont",
+              "TkTooltipFont", "TkFixedFont"):
+        try:
+            nf = _tkf.nametofont(n)
+            sz = nf.actual("size")
+            nf.configure(weight="normal", size=sz + 1 if sz > 0 else sz - 1)         # regular weight, one point bigger
+        except tk.TclError:
+            pass
+
+    def one(w):
+        if isinstance(w, ttk.Treeview):
+            grid_lines(w)
+            return
+        try:
+            f = w.cget("font")
+        except (tk.TclError, AttributeError):
+            return
+        if not f or getattr(w, "_pfx_bold", None) is not None:
+            return
+        try:
+            ft = _tkf.Font(root=w, font=f).copy()
+            sz = ft.actual("size")
+            ft.configure(size=sz + 1 if sz > 0 else sz - 1)                          # keep the widget's own weight, one point bigger
+            w.configure(font=ft)
+            w._pfx_bold = ft                                    # keep the font alive
+        except (tk.TclError, AttributeError):
+            pass
+
+    def walk(w):
+        one(w)
+        for c in w.winfo_children():
+            walk(c)
+    walk(root)
+    root.bind_all("<Map>", lambda e: one(e.widget), add="+")
+
+
+class SectionTitle(tk.Frame):
+    """A section title: green bold words with a thin gold line under them (same gold as the header rule)."""
+
+    def __init__(self, parent, text="", size=13, bg="white"):
+        super().__init__(parent, bg=bg)
+        self._lbl = tk.Label(self, text=text, bg=bg, fg=GREEN, font=("Segoe UI Semibold", size), anchor="w")
+        self._lbl.pack(fill="x")
+        tk.Frame(self, bg=GOLD, height=2).pack(fill="x", pady=(1, 4))
+
+    def configure(self, cnf=None, **kw):
+        if "text" in kw:
+            self._lbl.configure(text=kw.pop("text"))
+        if kw or cnf:
+            super().configure(cnf, **kw)
+    config = configure
+
+
+def title_label(parent, **kw):
+    """Drop-in for the title labels (style H.TLabel / Big.TLabel): green bold with a gold underline.
+    Short field names (those with a fixed width) stay ordinary labels."""
+    if "width" in kw or "style" not in kw:
+        return ttk.Label(parent, **kw)
+    big = kw["style"] == "Big.TLabel"
+    return SectionTitle(parent, text=kw.get("text", ""), size=17 if big else 13, bg=kw.get("background", "white"))
+
+
+GRID = "#7C8AA0"                                           # table grid lines
+
+
+def grid_lines(tree, color=GRID):
+    """Draws a line under every row and between every column of a Treeview (Tk has no cell borders of its own).
+    The lines are 1px frames placed over the table; they follow scrolling, resizing and new rows."""
+    if getattr(tree, "_pfx_grid", None) is not None:
+        return
+    pool = {"h": [], "v": []}
+    tree._pfx_grid = pool
+    sig = {"v": None}
+
+    def line(kind, i):
+        lst = pool[kind]
+        while len(lst) <= i:
+            f = tk.Frame(tree, bg=color, bd=0, highlightthickness=0)
+            lst.append(f)
+        return lst[i]
+
+    def hide_extra(kind, used):
+        for f in pool[kind][used:]:
+            f.place_forget()
+
+    def cols():
+        dc = tree.cget("displaycolumns")
+        dc = tree.tk.splitlist(dc) if isinstance(dc, str) else dc
+        dc = [str(c) for c in dc]
+        allc = [str(c) for c in tree.tk.splitlist(tree.cget("columns"))]
+        if not dc or "#all" in dc:
+            return allc
+        return [allc[int(c)] if str(c).isdigit() else c for c in dc]
+
+    def redraw():
+        rows = []
+        for iid in tree.get_children(""):
+            bb = tree.bbox(iid)
+            if bb:
+                rows.append(bb)
+        if not rows:
+            hide_extra("h", 0)
+            hide_extra("v", 0)
+            return
+        w = tree.winfo_width()
+        y0 = min(b[1] for b in rows)
+        y1 = max(b[1] + b[3] for b in rows)
+        for i, b in enumerate(rows):                         # a line under every row
+            line("h", i).place(x=0, y=b[1] + b[3] - 1, width=w, height=1)
+        hide_extra("h", len(rows))
+        total = sum(int(tree.column(c, "width")) for c in cols()) or 1
+        off = int(round(tree.xview()[0] * total))
+        x, n = -off, 0
+        for c in cols():                                     # a line between every column
+            x += int(tree.column(c, "width"))
+            if 0 < x < w + 1:
+                line("v", n).place(x=x - 1, y=y0, width=1, height=y1 - y0)
+                n += 1
+        hide_extra("v", n)
+
+    def poll():
+        try:
+            key = (tuple(tree.get_children("")), tree.yview(), tree.xview(), tree.winfo_width(), tree.winfo_height(),
+                   tuple(tree.column(c, "width") for c in cols()), tree.winfo_ismapped())
+            if key != sig["v"]:
+                sig["v"] = key
+                if key[-1]:
+                    redraw()
+            tree.after(120, poll)
+        except tk.TclError:
+            pass                                             # the table was closed
+    tree.after(50, poll)
+
+
+
+def hover_rows(tree):
+    """The row under the mouse turns yellow (the selected row is yellow too)."""
+    tree.tag_configure("hover", background=YELLOW)
+    st = {"iid": None, "odd": False}
+
+    def undo():
+        iid = st["iid"]
+        if iid is not None and tree.exists(iid):
+            t = [x for x in tree.item(iid, "tags") if x != "hover"]
+            tree.item(iid, tags=tuple(t + (["odd"] if st["odd"] else [])))
+        st["iid"] = None
+
+    def move(e):
+        iid = tree.identify_row(e.y)
+        if iid == st["iid"]:
+            return
+        undo()
+        if iid and tree.exists(iid):
+            t = list(tree.item(iid, "tags"))
+            st["iid"], st["odd"] = iid, "odd" in t
+            tree.item(iid, tags=tuple([x for x in t if x != "odd"] + ["hover"]))   # the stripe tint steps aside
+    tree.bind("<Motion>", move, add="+")
+    tree.bind("<Leave>", lambda e: undo(), add="+")
 
 
 class PctBar(tk.Canvas):
@@ -321,7 +503,7 @@ def bottom_log(root):
     bottom.pack(fill="x", side="bottom")
     prog = PctBar(bottom)
     prog.pack(fill="x")
-    logbox = tk.Text(bottom, height=3 if root.winfo_screenheight() < 900 else 6, bg=NAVY2, fg="#E6ECF5", insertbackground="white", font=("Consolas", 9),
+    logbox = tk.Text(bottom, height=3 if root.winfo_screenheight() < 900 else 6, bg=NAVY2, fg="#F1F5F9", insertbackground="white", font=("Segoe UI", 10),
                      relief="flat", wrap="word", padx=8, pady=6)
     logbox.pack(fill="x", pady=(6, 0))
     logbox.configure(state="disabled")

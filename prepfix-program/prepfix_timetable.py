@@ -97,6 +97,7 @@ class App:
         root.configure(bg=U.CREAM)
         U.set_icon(root)
         U.style(root)
+        root.after(300, lambda: U.bold_everything(root))        # readable text size (also in windows opened later)
         self.head_right = U.header(root, "")
         self.logbox, self.prog = U.bottom_log(root)
         self.run = U.Runner(root, self.logbox, self.prog)
@@ -186,7 +187,7 @@ class App:
         ttk.Button(rb, text="Close", style="Accent.TButton", command=self.rules_win.withdraw).pack(side="right")
         op = ttk.Frame(self.rules_win, style="Card.TFrame", padding=(14, 10))
         op.pack(fill="x", padx=10, pady=(10, 0))
-        ttk.Label(op, text="1.  Rules in operation", style="H.TLabel").pack(anchor="w")
+        U.title_label(op, text="1.  Rules in operation", style="H.TLabel").pack(anchor="w")
         ttk.Label(op, style="CardMuted.TLabel", wraplength=940, justify="left",
                   text="The rules the timetable was made with. PREPFIX reads them by itself from the FET folder (the "
                        "*_data_and_timetable.fet file). Or paste them: open the .fet file with Notepad, Ctrl+A, Ctrl+C, "
@@ -201,7 +202,7 @@ class App:
         ttk.Button(ob, text="✔  Check the timetable with them", command=self.check_ops).pack(side="left")
         ttk.Button(ob, text="List them…", command=self.list_ops).pack(side="left", padx=6)
         ttk.Button(ob, text="Remove", command=self.clear_ops).pack(side="right")
-        ttk.Label(self.rules_win, text="   2.  Extra checks (optional) — rules that may have been left out",
+        U.title_label(self.rules_win, text="   2.  Extra checks (optional) — rules that may have been left out",
                   style="H.TLabel", background=U.CREAM).pack(anchor="w", padx=10, pady=(10, 0))
         self.tab_con = ttk.Frame(self.rules_win)
         self.tab_con.pack(fill="both", expand=True, padx=10, pady=(2, 6))
@@ -298,7 +299,7 @@ class App:
         top.pack(fill="x")
         r = ttk.Frame(top, style="Card.TFrame")
         r.pack(fill="x")
-        ttk.Label(r, text="School:", style="H.TLabel", width=11).pack(side="left")
+        U.title_label(r, text="School:", style="H.TLabel", width=11).pack(side="left")
         self.school_var = tk.StringVar()
         self.school_box = ttk.Combobox(r, textvariable=self.school_var, state="readonly", width=40,
                                        font=("Segoe UI", 11))
@@ -316,7 +317,7 @@ class App:
         top2.pack(fill="x")
         r1 = ttk.Frame(top2, style="Card.TFrame")
         r1.pack(fill="x", pady=(10, 0))
-        ttk.Label(r1, text="Timetable:", style="H.TLabel", width=11).pack(side="left")
+        U.title_label(r1, text="Timetable:", style="H.TLabel", width=11).pack(side="left")
         self.tt_var = tk.StringVar()
         self.tt_box = ttk.Combobox(r1, textvariable=self.tt_var, width=40, font=("Segoe UI", 11))
         self.tt_box.pack(side="left", padx=8)
@@ -345,7 +346,7 @@ class App:
         s1.pack(fill="both", expand=True, pady=(10, 0))
         t = ttk.Frame(s1, style="Card.TFrame")
         t.pack(fill="x")
-        ttk.Label(t, text="1.  Add the timetable",
+        U.title_label(t, text="1.  Add the timetable",
                   style="H.TLabel").pack(side="left")
         ttk.Button(t, text="📁  FET folder", style="Gold.TButton", command=self.add_folder).pack(side="right")
         ttk.Button(t, text="📄  aSc PDF", style="Gold.TButton", command=self.import_sheet
@@ -359,7 +360,7 @@ class App:
         self.folder_lbl.pack(anchor="w", pady=(4, 2))
         nmr = ttk.Frame(s1, style="Card.TFrame")                     # the timetable's name - typed here, at once
         nmr.pack(fill="x", pady=(4, 2))
-        ttk.Label(nmr, text="Timetable name:", style="H.TLabel").pack(side="left")
+        U.title_label(nmr, text="Timetable name:", style="H.TLabel").pack(side="left")
         self.tt_box2 = ttk.Combobox(nmr, textvariable=self.tt_var, width=34, font=("Segoe UI", 11))
         self.tt_box2.pack(side="left", padx=8)
         self.tt_box2.bind("<<ComboboxSelected>>", lambda e: self.warn_replace(now=True))
@@ -373,7 +374,7 @@ class App:
         # ---- after the folder is read: choose a path
         nrow = ttk.Frame(s1, style="Card.TFrame")                   # notes come BEFORE the paths
         nrow.pack(fill="x", pady=(4, 2))
-        ttk.Label(nrow, text="Notes under the timetables (optional):", style="H.TLabel").pack(side="left")
+        U.title_label(nrow, text="Notes under the timetables (optional):", style="H.TLabel").pack(side="left")
         self.notes_count = ttk.Label(nrow, text="", style="CardMuted.TLabel")
         self.notes_count.pack(side="left", padx=8)
         ttk.Button(nrow, text="📌  Add / edit notes…", command=self.open_notes).pack(side="right")
@@ -390,7 +391,7 @@ class App:
         self.steps = []
         for head, txt, cmd in (("2.  Preview", "👁  Preview", lambda: self.browser_preview(True)),
                                ("3.  Publish", "🚀  Publish", self.goto_pub_tab)):
-            ttk.Label(pf, text=head, style="H.TLabel").pack(anchor="w", pady=(6, 4))
+            U.title_label(pf, text=head, style="H.TLabel").pack(anchor="w", pady=(6, 4))
             row = ttk.Frame(pf, style="Card.TFrame")
             row.pack(fill="x")
             b = ttk.Button(row, text=txt, command=lambda c=cmd: self.step(c),
@@ -407,7 +408,7 @@ class App:
         self.summary.pack(fill="both", expand=True, pady=(6, 0))
         self.set_summary("Nothing loaded yet.")
 
-        ttk.Label(s2, text="Publish to teachers' phones", style="H.TLabel").pack(anchor="w")
+        U.title_label(s2, text="Publish to teachers' phones", style="H.TLabel").pack(anchor="w")
         self.pub_status = ttk.Label(s2, text="", style="CardMuted.TLabel", wraplength=900, justify="left")
         self.pub_status.pack(anchor="w", pady=(2, 0))
         n = ttk.Frame(s2, style="Card.TFrame")
@@ -427,7 +428,7 @@ class App:
         s4.pack(fill="both", expand=True, pady=(10, 0))
         h4 = ttk.Frame(s4, style="Card.TFrame")
         h4.pack(fill="x")
-        ttk.Label(h4, text="Published timetables of this school (on teachers' phones now)", style="H.TLabel").pack(side="left")
+        U.title_label(h4, text="Published timetables of this school (on teachers' phones now)", style="H.TLabel").pack(side="left")
         ttk.Button(h4, text="⛔  Withdraw from phones…", command=self.delete_timetable).pack(side="right")
         self.pub_tree = ttk.Treeview(s4, columns=("name", "updated", "times", "size"), show="headings", height=5,
                                      selectmode="browse")
@@ -444,7 +445,7 @@ class App:
         if getattr(self, "no_setup", False):                           # a school's copy: backup & password here
             sb = ttk.Frame(g, style="Card.TFrame", padding=(14, 8))
             sb.pack(fill="x", side="bottom")
-            ttk.Label(sb, text="Backup & password:", style="H.TLabel").pack(side="left")
+            U.title_label(sb, text="Backup & password:", style="H.TLabel").pack(side="left")
             ttk.Button(sb, text="💾 Save backup now", command=self.save_now).pack(side="left", padx=6)
             ttk.Button(sb, text="Backup folder…", command=self.choose_save_folder).pack(side="left")
             ttk.Button(sb, text="📂 Import a saved folder…", command=self.import_folder).pack(side="left", padx=6)
@@ -455,7 +456,7 @@ class App:
         s5.pack(fill="both", expand=True, pady=(10, 0))
         h5 = ttk.Frame(s5, style="Card.TFrame")
         h5.pack(fill="x")
-        ttk.Label(h5, text="Upload record — everything ever published, newest first (you decide what to keep)", style="H.TLabel").pack(
+        U.title_label(h5, text="Upload record — everything ever published, newest first (you decide what to keep)", style="H.TLabel").pack(
             side="left")
         self.rec_all = tk.BooleanVar(value=False)
         ttk.Checkbutton(h5, text="All schools", variable=self.rec_all, command=lambda: self.fill_record()).pack(side="left", padx=12)
@@ -494,7 +495,7 @@ class App:
             True, start="classes"))).pack(side="right", padx=8)
         s3 = ttk.Frame(self.notes_win, style="Card.TFrame", padding=14)
         s3.pack(fill="both", expand=True, padx=10, pady=(10, 0))
-        ttk.Label(s3, text="📌  Notes under the timetables", style="H.TLabel").pack(anchor="w")
+        U.title_label(s3, text="📌  Notes under the timetables", style="H.TLabel").pack(anchor="w")
         ttk.Label(s3, style="CardMuted.TLabel", wraplength=900, justify="left",
                   text="Type or paste a note, choose who it is for and press “Add note”. It shows under that class's or "
                        "teacher's timetable on phones and on printed pages. Notes go out with the next Publish "
@@ -534,13 +535,13 @@ class App:
         f.pack(fill="both", expand=True)
         head = ttk.Frame(f, style="Card.TFrame")
         head.pack(fill="x")
-        ttk.Label(head, text="Registered schools", style="Big.TLabel").pack(side="left")
+        U.title_label(head, text="Registered schools", style="Big.TLabel").pack(side="left")
         self.sch_count = ttk.Label(head, text="", style="CardMuted.TLabel")
         self.sch_count.pack(side="left", padx=12)
         # V1: only what Cyrus himself does - schools publish and keep their teachers' lists in their own copies
         row = ttk.Frame(f, style="Card.TFrame")
         row.pack(fill="x", pady=(6, 6))
-        ttk.Button(row, text="+ Register a school…", style="Accent.TButton", command=self.new_school).pack(side="left")
+        ttk.Button(row, text="+ Register a school…", command=self.new_school).pack(side="left")
         ttk.Button(row, text="📂  Open FOR_SCHOOLS", command=self.open_for_schools).pack(side="left", padx=6)
         ttk.Button(row, text="📦  Update school copy", style="Gold.TButton", command=self.make_copy).pack(side="left")
         ttk.Button(row, text="Open school's app", command=self.open_selected_school).pack(side="left", padx=6)
@@ -553,7 +554,7 @@ class App:
         ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
-        ttk.Button(row2, text="📱  Send app to phones", style="Accent.TButton", command=self.push_app).pack(side="left")
+        ttk.Button(row2, text="📱  Send app to phones", command=self.push_app).pack(side="left")
         ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program).pack(side="left", padx=(6, 0))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
         ttk.Button(row2, text="📱  Who has the app…", command=self.open_phones).pack(side="left")
@@ -583,10 +584,7 @@ class App:
         tw = ttk.Frame(f, style="Card.TFrame")
         tw.pack(fill="both", expand=True)
         self.sch_tree = ttk.Treeview(tw, columns=cols, show="headings", height=12)
-        for c, t, w in (("school", "School", 240), ("registered", "Registered", 128), ("term", "Term", 95),
-                        ("paid", "Paid until", 110), ("left", "Days left", 80),
-                        ("status", "Status", 95), ("phones", "Phones signed in", 125), ("timetables", "Timetables", 230),
-                        ("last", "Last published", 130)):
+        for c, t, w in (("school", "School", 230), ("registered", "Registered", 170), ("term", "Term", 120), ("paid", "Paid until", 125), ("left", "Days left", 130), ("status", "Status", 125), ("phones", "Phones signed in", 260), ("timetables", "Timetables", 430), ("last", "Last published", 170)):
             self.sch_tree.heading(c, text=t)
             self.sch_tree.column(c, width=w, anchor="w")
         sb = ttk.Scrollbar(tw, orient="vertical", command=self.sch_tree.yview)
@@ -594,8 +592,9 @@ class App:
         sb.pack(side="right", fill="y")
         self.sch_tree.pack(side="left", fill="both", expand=True)
         self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
+        U.hover_rows(self.sch_tree)
 
-        ttk.Label(f, text="Activity — everything that happened, newest first", style="H.TLabel").pack(anchor="w", pady=(10, 2))
+        U.title_label(f, text="Activity — everything that happened, newest first", style="H.TLabel").pack(anchor="w", pady=(10, 2))
         self.act_tree = ttk.Treeview(f, columns=("when", "school", "tt", "what", "note"), show="headings", height=6)
         for c, t, w in (("when", "When", 150), ("school", "School", 250), ("tt", "Timetable", 190),
                         ("what", "What happened", 170), ("note", "Message to teachers", 200)):
@@ -677,7 +676,7 @@ class App:
             rows.sort(key=lambda s: str(s.get("registered") or ""), reverse=not srt.startswith("Oldest"))
         if hasattr(self, "sch_shown"):
             self.sch_shown.configure(text=f"Showing {len(rows)} of {len(allsch)}")
-        for s in rows:
+        for ri, s in enumerate(rows):
             tts = self.pub.timetables(s["code"])
             names = [t["name"] for t in tts]
             last = max((t.get("updated", "") for t in tts), default="")
@@ -696,6 +695,7 @@ class App:
             rd = self._reg_date(s)
             term = f"Term {self._term_of(rd)} {rd.year}" if rd else "—"
             tag = ("susp",) if s.get("suspended") or (dl is not None and dl < 0) else ("due",) if dl is not None and dl <= 30 else ()
+            tag = tag + (("odd",) if ri % 2 else ())                 # every second row tinted, so rows are easy to follow
             self.sch_tree.insert("", "end", iid=s["code"], tags=tag, values=(
                 s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
                 (("⛔ Trial ended" if s.get("trial") else "⛔ Not paid") if dl is not None and dl < 0 else
@@ -711,6 +711,7 @@ class App:
                                  + (f" · 🧪 {ntr} testing trials" if ntr else ""))
         self.sch_tree.tag_configure("susp", foreground="#B5463A")
         self.sch_tree.tag_configure("due", foreground="#8A5A12")
+        self.sch_tree.tag_configure("odd", background="#EEF4F0")
         if activity is not None:
             self.act_tree.delete(*self.act_tree.get_children())
             for a in activity:
@@ -725,7 +726,7 @@ class App:
         if isinstance(v, tuple):
             j, n = v[0], v[1]
             dev = v[2] if len(v) > 2 else j
-            return (f"📱 {j} of {n}" + (f" · {dev} devices (+{dev - j} computer/2nd)" if dev > j else "")) if n else "no teachers yet"
+            return (f"📱 {j} of {n}" + (f" · {dev} devices (+{dev - j} other)" if dev > j else "")) if n else "no teachers yet"
         return str(v)
 
     def count_phones(self):
@@ -937,7 +938,7 @@ class App:
         w.title("Schools using FET Timetable Program")
         w.geometry("560x620")
         w.configure(bg=U.CREAM)
-        ttk.Label(w, text="Schools using FET Timetable Program", style="H.TLabel", background=U.CREAM).pack(anchor="w", padx=14, pady=(12, 0))
+        U.title_label(w, text="Schools using FET Timetable Program", style="H.TLabel", background=U.CREAM).pack(anchor="w", padx=14, pady=(12, 0))
         ttk.Label(w, text="One school per line. Teachers see this list in the app (menu → Schools using FET). "
                           "Save, then send it to phones.", background=U.CREAM, wraplength=520, justify="left"
                   ).pack(anchor="w", padx=14, pady=(2, 6))
@@ -1370,7 +1371,7 @@ class App:
     def build_setup(self):
         f = ttk.Frame(self.scrollable(self.tab_set), style="Card.TFrame", padding=18)   # scrolls on a small screen
         f.pack(fill="both", expand=True)
-        ttk.Label(f, text=("Back up everything / move to another laptop" if self.pub.relay else
+        U.title_label(f, text=("Back up everything / move to another laptop" if self.pub.relay else
                            "Set up by importing your saved folder"), style="Big.TLabel").pack(anchor="w")
         ttk.Label(f, text="Your saved folder holds everything: your website details, every registered school and every "
                           "timetable. On any computer, setting up is just importing it.",
@@ -1383,7 +1384,7 @@ class App:
 
         k = ttk.Frame(f, style="Card.TFrame")
         k.pack(fill="x", pady=(8, 2))
-        ttk.Label(k, text="My saved folder:", style="H.TLabel", width=18).pack(side="left")
+        U.title_label(k, text="My saved folder:", style="H.TLabel", width=18).pack(side="left")
         self.folder_var = tk.StringVar(value=self.pub.s.get("save_folder", ""))
         ttk.Entry(k, textvariable=self.folder_var, state="readonly", width=58).pack(side="left", padx=6)
         ttk.Button(k, text="Change…", command=self.choose_save_folder).pack(side="left")
@@ -1396,7 +1397,7 @@ class App:
         h.pack(fill="x", pady=(12, 0))
         if self.pub.is_school and self.pub.relay:
             L = self.pub.licence
-            ttk.Label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
+            U.title_label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
             ttk.Label(h, text="Nothing else to set up. Publish sends this school's timetables to teachers' phones."
                               "\n\nBACK UP EVERYTHING: “Save now” above keeps "
                               "every timetable, the teachers' list and the notes in your saved folder (choose a flash disk "
@@ -1408,13 +1409,13 @@ class App:
                 ttk.Button(h, text="🛡 Security Centre", command=self.open_security).pack(anchor="w", pady=(0, 6))
         elif self.pub.is_school:
             L = self.pub.licence
-            ttk.Label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
+            U.title_label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
             ttk.Label(h, text="Very first time only: sign in to the school's website account, open the token page, "
                               "create the token and paste it here. PREPFIX remembers it on this computer — it is never asked for again, "
                               "even when you put a new version of PREPFIX in place.", style="CardMuted.TLabel", wraplength=900,
                       justify="left").pack(anchor="w", pady=(2, 6))
         else:
-            ttk.Label(h, text="Very first time only (no saved folder yet)", style="H.TLabel").pack(anchor="w")
+            U.title_label(h, text="Very first time only (no saved folder yet)", style="H.TLabel").pack(anchor="w")
             ttk.Label(h, text="Only needed once ever. Paste your website key, then choose where to keep your saved "
                               "folder. PREPFIX then remembers it on this computer and never asks for it again (a new version of PREPFIX "
                               "keeps it too). On another computer, use Import.", style="CardMuted.TLabel",
@@ -1429,7 +1430,7 @@ class App:
         if not self.pub.is_school:                       # lesson reminders that reach phones when the app is closed
             rr = ttk.Frame(f, style="Card.TFrame")
             rr.pack(fill="x", pady=(10, 0))
-            ttk.Label(rr, text="⏰ Lesson reminders service (Cloudflare, free)", style="H.TLabel").pack(anchor="w")
+            U.title_label(rr, text="⏰ Lesson reminders service (Cloudflare, free)", style="H.TLabel").pack(anchor="w")
             ttk.Label(rr, text="Paste the link of your reminder service once (see SETUP GUIDE.html, Part E). Teachers then get "
                                "the 10-minute alert even when the app is closed. New school copies carry it too.",
                       style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
@@ -1442,14 +1443,14 @@ class App:
 
             ow = ttk.Frame(f, style="Card.TFrame")
             ow.pack(fill="x", pady=(10, 0))
-            ttk.Label(ow, text="🔑 Owner password (see every school inside the app)", style="H.TLabel").pack(anchor="w")
+            U.title_label(ow, text="🔑 Owner password (see every school inside the app)", style="H.TLabel").pack(anchor="w")
             ttk.Label(ow, text="Choose a private password (6+ characters). In the app, open the menu and tap the line ‘Version V1’ "
                                "5 times, type the password, and the Schools page lets you open any school. Only a scrambled copy "
                                "is put on the website. Leave the box empty and save to switch it off.",
                       style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
             ok_ = ttk.Frame(f, style="Card.TFrame")
             ok_.pack(fill="x", pady=(10, 0))
-            ttk.Label(ok_, text="🔒 Owner key for the PREPFIX service (school lock & who has the app)", style="H.TLabel"
+            U.title_label(ok_, text="🔒 Owner key for the PREPFIX service (school lock & who has the app)", style="H.TLabel"
                       ).pack(anchor="w")
             ttk.Label(ok_, text="The same private password you typed as OWNER_KEY in Cloudflare (SETUP GUIDE.html, Part E). "
                                "Needed to lock schools so that only their teachers open the timetables.",
@@ -2103,7 +2104,7 @@ class App:
         w.transient(self.root)
         f = ttk.Frame(w, style="Card.TFrame", padding=14)
         f.pack(fill="both", expand=True, padx=10, pady=10)
-        ttk.Label(f, text=f"Published timetables of {sch['name']}", style="H.TLabel").pack(anchor="w")
+        U.title_label(f, text=f"Published timetables of {sch['name']}", style="H.TLabel").pack(anchor="w")
         lb = tk.Listbox(f, height=min(10, len(tts)), width=60, font=("Segoe UI", 11), exportselection=False)
         for t in tts:
             lb.insert("end", f"{t['name']}   —   {when(t.get('updated', ''))}")
@@ -3109,7 +3110,7 @@ class App:
         tk.Label(d, text=lines, bg=U.CREAM, font=("Segoe UI", 11), justify="left", wraplength=380).pack(
             anchor="w", padx=18, pady=(16, 8))
         if err:
-            tk.Label(d, text="✖ " + err, bg=U.CREAM, fg="#B5463A", font=("Segoe UI", 11, "bold"), justify="left",
+            tk.Label(d, text="✖ " + err, bg=U.CREAM, fg="#B5463A", font=("Segoe UI Semibold", 11), justify="left",
                      wraplength=380).pack(anchor="w", padx=18, pady=(0, 8))
         es = []
         for i in range(fields):
