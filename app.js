@@ -83,6 +83,12 @@
     st.textContent = `.curtag.freetag{background:#1b8a4b!important;color:#fff!important}` +
       `.hasrb{position:relative}.rbn{position:absolute;left:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:500;line-height:1;font-style:normal;letter-spacing:-.5px;overflow:hidden;pointer-events:none;z-index:1}` +
       `.dv-teachers .pc small.sj,.dv-teachers .pc .tn,#wk td .tn,.dv-teachers .pc .tn{display:block}` +
+      `.pc small.sj,.pc small.rm,.pc .tn,#wk td small.sj,#wk td small.rm,#wk td .tn,.dv-teachers .pc .tn{width:fit-content!important;max-width:100%!important;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box}` +
+      `.pc .tn,#wk td .tn,.dv-teachers .pc .tn{background:rgba(0,0,0,.14)!important;font-weight:700}` +
+      `@keyframes pfxBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}` +
+      `.dayview li.now:not(.brk),#wk td.now.l{position:relative;z-index:2;transform-origin:center;animation:pfxBreathe 3.2s ease-in-out infinite;will-change:transform}` +
+      `@media (prefers-reduced-motion:reduce){.dayview li.now:not(.brk),#wk td.now.l{animation:none}}` +
+      `@media print{.dayview li.now:not(.brk),#wk td.now.l{animation:none!important;transform:none!important}}` +   // 2nd box: a darker shade of the cell's own colour, digits stay clear
       `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
       `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
       `.swlg{font-size:11px;color:var(--muted);margin:0 0 6px}.swlg .lg{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin:0 2px 0 6px}` +
@@ -466,11 +472,16 @@ const own = isOwner();
   function ribbonOf(c) {
     if (!isLesson(c) || !c.c) return null;
     const n = classLevel(String(c.c).split(',').map(x => x.trim()).filter(Boolean)[0]); if (!n) return null;
-    const thick = n >= 10 || ribbonScheme() === 'form';
-    return { n, w: thick ? (n >= 10 ? Math.min(13, 5 + (n - 10) * 4) : Math.min(13, 4 + (n - 1) * 3)) : 13, num: !thick, col: RB_COL[n] };
+    return { n, w: 13, num: true, col: RB_COL[n] };      // every ribbon the same width; colour + number tell the levels apart
   }
-  const ribbonHTML = (c, kind) => { const r = kind === 'teachers' ? ribbonOf(c) : null;
-    return r ? `<i class="rbn" aria-hidden="true" style="width:${r.w}px;background:${bwOn() ? '#000' : r.col}">${r.num ? r.n : ''}</i>` : ''; };
+  function ribbonsOf(c) {                              // one ribbon per DIFFERENT level in the lesson (F4 East + F4 West = one; F4 + F2 = two)
+    if (!isLesson(c) || !c.c) return [];
+    const seen = new Set(), out = [];
+    String(c.c).split(',').map(x => x.trim()).filter(Boolean).forEach(nm => { const n = classLevel(nm); if (n && !seen.has(n)) { seen.add(n); out.push({ n, w: 13, num: true, col: RB_COL[n] }); } });
+    return out;
+  }
+  const ribbonHTML = (c, kind) => { const rs = kind === 'teachers' ? ribbonsOf(c) : [];     // 2+ ribbons share the left edge, stacked, each the same 13px wide
+    return rs.map((r, i) => `<i class="rbn" aria-hidden="true" style="width:${r.w}px;${rs.length > 1 ? `top:${(i * 100 / rs.length).toFixed(2)}%;bottom:auto;height:${(100 / rs.length).toFixed(2)}%;` : ''}background:${bwOn() ? '#000' : r.col}">${r.num ? r.n : ''}</i>`).join(''); };
   function cellLines(kind, c, ownName) {
     if (!isLesson(c)) return null;
     const tag = c.g ? ` ${c.g}` : '';
@@ -3647,9 +3658,11 @@ const own = isOwner();
         const fc = !bw && L ? colourFor(kind, c, row.item.name) : null;
         ctx.fillStyle = fc ? fc[0] : '#ffffff'; ctx.fillRect(cx, y, cw, rowH);
         ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH);
-        const rb = L && kind === 'teachers' ? ribbonOf(c) : null;                 // the form / grade ribbon on the left edge
-        if (rb) { const rw = Math.round(rb.w * 1.5); ctx.fillStyle = bw ? '#000000' : rb.col; ctx.fillRect(cx, y, rw, rowH);
-          if (rb.num) { ctx.fillStyle = '#ffffff'; ctx.font = '700 14px Poppins, Arial'; ctx.textAlign = 'center'; ctx.fillText(String(rb.n), cx + rw / 2, y + rowH / 2 + 5, rw - 2); ctx.textAlign = 'left'; }
+        const rbs = L && kind === 'teachers' ? ribbonsOf(c) : [];                 // the form / grade ribbons on the left edge, stacked
+        if (rbs.length) { const rw = Math.round(rbs[0].w * 1.5), rh = rowH / rbs.length;
+          rbs.forEach((rb, k) => { ctx.fillStyle = bw ? '#000000' : rb.col; ctx.fillRect(cx, y + k * rh, rw, rh);
+            if (rb.num) { ctx.fillStyle = '#ffffff'; ctx.font = '700 14px Poppins, Arial'; ctx.textAlign = 'center'; ctx.fillText(String(rb.n), cx + rw / 2, y + k * rh + rh / 2 + 5, rw - 2); ctx.textAlign = 'left'; }
+            if (k) { ctx.lineWidth = 1; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(cx, y + k * rh); ctx.lineTo(cx + rw, y + k * rh); ctx.stroke(); } });
           ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH); }
         if (marks && L && c && typeof c === 'object' && c.cl != null && !c.bad) {   // preview only: a collision
           const col = CLC[c.cl % 8];
