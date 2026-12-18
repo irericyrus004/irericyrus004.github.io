@@ -553,7 +553,17 @@ const own = isOwner();
       .map(t => ({ t, same: !!subj && teacherSubjects(t).has(subj), knows: cls.some(x => teacherClasses(t).has(x)), load: lessonsOnDay(t, d), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
       .filter(x => !x.pmfree)
       .sort((a, b) => (b.same - a.same) || (b.knows - a.knows) || (a.load - b.load) || natural(a.t.code, b.t.code));
-    return { span, slots, subj, cls, free };
+    // DOUBLE LESSON: one teacher free for both lessons, or a different teacher for each lesson. Only teachers who
+    // teach that class are offered. 'split' = for each of the lessons, who (not already free for both) can take just that one.
+    let split = null;
+    if (span > 1) {
+      const both = new Set(free.map(x => x.t.id));
+      split = slots.map(q => B.teachers.filter(t => !ex.has(t.id) && !both.has(t.id) && cellAt(t, d, q) === '')
+        .map(t => ({ t, same: !!subj && teacherSubjects(t).has(subj), knows: cls.some(x => teacherClasses(t).has(x)), load: lessonsOnDay(t, d), pmfree: IDX.P[q].pm ? afternoonFree(t, d) : null }))
+        .filter(x => x.knows && !x.pmfree)
+        .sort((a, b) => (b.same - a.same) || (a.load - b.load) || natural(a.t.code, b.t.code)));
+    }
+    return { span, slots, subj, cls, free, split };
   }
   function coverRows(free, d, j) {
     return free.map(x => `<li><button class="row" data-go="view/${esc(x.t.id)}"${j != null ? ` data-vfocus="${d}|${j}"` : ''}><span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span>
@@ -561,7 +571,20 @@ const own = isOwner();
       <span class="badges">${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">See in timetable ›</i></span></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
   }
   // Cover: teachers who teach THAT class come first; anyone else free is tucked away below
-  function coverSplit(free, d, cls, j) {
+  function coverSplit(free, d, cls, j, r) {
+    if (r && r.span > 1 && r.split) {                                   // a double lesson
+      const same = free.filter(x => x.knows), cn = esc(cls.join(', ') || 'this class');
+      const none = t => `<li class="empty">${t}</li>`;
+      const full = `<h4 class="cvh">✓ Teach ${cn} and are free for BOTH lessons · ${same.length}</h4>
+        <ul class="list cvlist">${same.length ? coverRows(same, d, j) : none('No teacher who teaches this class is free for both lessons.')}</ul>`;
+      const okAll = r.split.every(a => a.length);
+      const parts = r.slots.map((q, k) => `<h4 class="cvh">Lesson ${k + 1} of the double · ${esc(pLabel(q))} · ${r.split[k].length}</h4>
+        <ul class="list cvlist">${r.split[k].length ? coverRows(r.split[k], d, q) : none('No teacher who teaches this class is free for this lesson.')}</ul>`).join('');
+      return `${full}
+        <h3 class="sect">Or one teacher for each lesson</h3>
+        <p class="muted small">${okAll ? 'Pick one teacher from each list below.' : 'This only works when both lessons have someone.'}</p>${parts}
+        <p class="muted small">Only teachers who teach ${cn} are offered for a double lesson. Tap a teacher to see their timetable at that exact day and lesson. Press <b>Back</b> to come here and pick another.</p>`;
+    }
     const same = free.filter(x => x.knows), other = free.filter(x => !x.knows);
     return `<h4 class="cvh">✓ Teach ${esc(cls.join(', ') || 'this class')} and are free · ${same.length}</h4>
       <ul class="list cvlist">${coverRows(same, d, j)}</ul>
@@ -587,7 +610,7 @@ const own = isOwner();
       ${tbox}${(() => { const sh = sharedTeachers(item, d, j); if (sh) return sharedNote(sh);
         return `${tl.length ? '<h4 class="cvh">Who can cover?</h4>' : ''}
       <button class="btn wide swapbtn" data-swap="${esc(id)}|${d}|${j}">⇄ Who can I swap with? · where can it move</button>
-      ${coverSplit(r.free, d, r.cls, j)}`; })()}
+      ${coverSplit(r.free, d, r.cls, j, r)}`; })()}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     state.reSheet = { k: 'cover', id, d, j, hash: location.hash };
   }
@@ -695,7 +718,7 @@ const own = isOwner();
     state.reSheet = { k: 'swap', id, d, j, hash: location.hash }; reapplySwapSel();
   }
   // coming back from a teacher's timetable: the swap box that was picked is picked again
-  function reapplySwapSel() { const S = state.swap, x = state.swapSel; if (S && x && x.id === S.id && x.d === S.d && x.j === S.j) setTimeout(() => { if ($('#swdetail')) swapDetail(x.i, x.p); }, 0); }
+  function reapplySwapSel() { const S = state.swap, x = state.swapSel; if (S && x && x.id === S.id && x.d === S.d && x.j === S.j) setTimeout(() => { if ($('#swdetail')) { if (x.sp != null) splitDetail(x.sp); else swapDetail(x.i, x.p); } }, 0); }
   // the swap screen itself (the Swap tile's page and the pop-up from a lesson): the lesson, the week grid, who can swap
   function swapBody(id, d, j) {
     const item = IDX.byId[id]; if (!item) return '';
@@ -703,7 +726,8 @@ const own = isOwner();
     const A = L.find(l => l.d === d && l.p === start && (item.kind === 'teachers' ? l.t.includes(item.code) : item.kind === 'rooms' ? l.r.includes(item.name) : l.c.includes(item.name)));
     if (!A) { toast('Could not find that lesson'); return ''; }
     const opt = swapOptions(A), ND = IDX.D.length, LS = IDX.lessons;
-    state.swap = { id, d, j, A, opt, sel: null };
+    const splits = swapSplits(A, opt);                 // double lesson with no double to swap with: two single lessons instead
+    state.swap = { id, d, j, A, opt, sel: null, splits };
     const nrules = (B.rules || []).filter(r => r && r.enabled !== false).length;
     const cell = (i, p) => { const o = opt[i + '~' + p]; if (o.st === 'move') return '<span class="swcell" style="visibility:hidden" aria-hidden="true"></span>'; const cls = { here: 'here', move: 'ok', swap: 'sw', no: 'bad' }[o.st];
       const sym = { here: '●', move: '✓', swap: '⇄', no: '✕' }[o.st];
@@ -718,6 +742,7 @@ const own = isOwner();
     return `<div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
       <div class="swkey"><i class="swcell sw">⇄</i> can swap <i class="swcell bad">✕</i> not allowed</div>
       ${grid}
+      ${swapSplitHTML(A, splits)}
       <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a ⇄ box to see who you can swap with.</div>
 `;
   }
@@ -741,9 +766,10 @@ const own = isOwner();
   }
   // SEE IT BEFORE YOU AGREE: once a swap is picked, each teacher's week as it will be after the swap, with the
   // lesson that arrives and the box that becomes free marked, and a check that the teacher really is free there.
-  function swapCompareHTML(A, B2, d, p) {
-    const LS = IDX.lessons, moves = [[A, d, p], [B2, A.d, A.p]];
-    const codes = []; A.t.concat(B2.t).forEach(c => { if (IDX.tByCode[c] && !codes.includes(c)) codes.push(c); });
+  function swapCompareHTML(A, B2, d, p) { return swapCompareMoves([[A, d, p], [B2, A.d, A.p]]); }
+  function swapCompareMoves(moves) {
+    const LS = IDX.lessons;
+    const codes = []; moves.forEach(([l]) => l.t.forEach(c => { if (IDX.tByCode[c] && !codes.includes(c)) codes.push(c); }));
     if (!codes.length) return '';
     let allOk = true;
     const blocks = codes.map(code => {
@@ -790,6 +816,62 @@ const own = isOwner();
     box.innerHTML = o.st === 'move' ? `<b>✓ ${esc(when)}</b> is free for ${esc(S.A.c.join(', ') || 'this class')} and breaks no rule. The lesson can be taken here.`
       : o.st === 'swap' ? swapWithHTML(S.A, i, p, o.other, when)
       : `<b>✕ ${esc(when)}</b> is not possible${o.other ? ' (swap with ' + esc(swLab(o.other)) + ')' : ''}:<ul>${(o.why || []).slice(0, 6).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
+  }
+
+  // DOUBLE LESSON, NO DOUBLE TO SWAP WITH: the 2 lessons of the double are each swapped with a SINGLE lesson of the same
+  // class (the two singles may be on different days). Same checks as every other swap: no teacher / class / room in two
+  // places, no break, the school's rules. Only offered when no double-for-double swap works.
+  function swapSplits(A, opt) {
+    if (A.n !== 2 || Object.values(opt).some(o => o.st === 'swap')) return null;
+    const L = swapModel(), base = swProblems(L), ND = IDX.D.length, dist = d => (d - A.d + ND) % ND;
+    const sameCls = l => l.c.length === A.c.length && l.c.every(c => A.c.includes(c));
+    const singles = L.filter(l => l.i !== A.i && l.n === 1 && sameCls(l)).sort((x, y) => dist(x.d) - dist(y.d) || x.p - y.p);
+    const busy = (code, d, p) => { const t = IDX.tByCode[code]; return !!t && isLesson(cellAt(t, d, p)); };
+    const halfOk = S => A.t.every(c => !busy(c, S.d, S.p) || S.t.includes(c));            // a half of the double goes to S's place
+    const intoOk = (S, k) => S.t.every(c => !busy(c, A.d, A.p + k) || A.t.includes(c));   // S goes into that half's place
+    const s0 = singles.filter(S => halfOk(S) && intoOk(S, 0)), s1 = singles.filter(S => halfOk(S) && intoOk(S, 1));
+    const out = []; let tries = 0;
+    outer: for (const a of s0) for (const b of s1) {
+      if (a.i === b.i) continue;
+      if (++tries > 800) break outer;
+      const L2 = L.map(l => l.i === A.i ? { ...A, n: 1, d: a.d, p: a.p } : l.i === a.i ? { ...a, d: A.d, p: A.p } : l.i === b.i ? { ...b, d: A.d, p: A.p + 1 } : l);
+      L2.push({ ...A, n: 1, d: b.d, p: b.p, i: L.length });
+      let bad = false; swProblems(L2).forEach((m, k) => { if (!base.has(k)) bad = true; });
+      if (bad) continue;
+      out.push({ a, b, moves: [[{ ...A, n: 1 }, a.d, a.p], [a, A.d, A.p], [{ ...A, n: 1, p: A.p + 1 }, b.d, b.p], [b, A.d, A.p + 1]] });
+      if (out.length >= 30) break outer;
+    }
+    return out;
+  }
+  function swapSplitHTML(A, sp) {
+    if (!sp) return '';
+    if (!sp.length) return `<div class="sharedbox"><b>Double lesson · nothing fits</b><small>No double lesson can be swapped, and no two single lessons of ${esc(A.c.join(', ') || 'this class')} fit either.</small></div>`;
+    const li = (x, k) => `<li><button class="row" data-swsplit="${k}"><span class="nm"><b>${esc(swLab(x.a))} · ${esc(swWhen(x.a.d, x.a.p))}</b><small>+ ${esc(swLab(x.b))} · ${esc(swWhen(x.b.d, x.b.p))}</small></span>${icon('chev', 'chev')}</button></li>`;
+    return `<h4 class="cvh">No double lesson fits. Swap with two single lessons · ${sp.length}</h4>
+      <p class="muted small">The double is split: each of its two lessons is swapped with one single lesson of ${esc(A.c.join(', ') || 'the class')}. Tap a pair to see who and to check the teachers' weeks.</p>
+      <ul class="list cvlist">${sp.map(li).join('')}</ul>`;
+  }
+  function splitHTML(S, o) {
+    const A = S.A;
+    const part = (x, p) => {
+      const ts = x.t.map(c => IDX.tByCode[c]).filter(Boolean), own = x.t.length && x.t.every(c => A.t.includes(c));
+      const rows = own ? '' : ts.map(t => `<li><button class="row" data-go="view/${esc(t.id)}" data-vfocus="${x.d}|${x.p}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>Tap to see this timetable</small></span>${icon('chev', 'chev')}</button></li>`).join('');
+      return `<p><b>⇄ ${esc(swWhen(A.d, p))}</b> — swap with <b>${esc(swLab(x))}</b> (${esc(swWhen(x.d, x.p))}).${own ? ' This is the same teacher’s own lesson.' : !ts.length ? ' No teacher is named for this lesson.' : ''}</p>${rows ? `<ul class="list cvlist">${rows}</ul>` : ''}`;
+    };
+    return `<b>The double becomes two single lessons</b>${part(o.a, A.p)}${part(o.b, A.p + 1)}${swapCompareMoves(o.moves)}<button class="btn wide" style="margin-top:8px" data-swshare2="${S.splits.indexOf(o)}">Send these swaps on WhatsApp</button>`;
+  }
+  function splitDetail(k) {
+    const S = state.swap, o = S && S.splits && S.splits[k], box = $('#swdetail'); if (!o || !box) return;
+    state.swapSel = { id: S.id, d: S.d, j: S.j, sp: k };
+    box.innerHTML = splitHTML(S, o);
+    if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  async function shareSplit(k) {
+    const S = state.swap, o = S && S.splits && S.splits[k]; if (!o) return;
+    const A = S.A, names = [...new Set(o.a.t.concat(o.b.t))].map(swT), who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || '');
+    const text = `Hello${who ? ' ' + who : ''}, hope you are doing well. 😊\n\nMy ${swLab(A)} double lesson on ${swWhen(A.d, A.p)} has to be split. I kindly request two swaps:\n\n• Your ${swLab(o.a)} lesson on ${swWhen(o.a.d, o.a.p)} would move to ${swWhen(A.d, A.p)}, and my ${swLab(A)} lesson would go to ${swWhen(o.a.d, o.a.p)}.\n• Your ${swLab(o.b)} lesson on ${swWhen(o.b.d, o.b.p)} would move to ${swWhen(A.d, A.p + 1)}, and my ${swLab(A)} lesson would go to ${swWhen(o.b.d, o.b.p)}.\n\nKindly let me know if this works for you. Thank you!`;
+    try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(text);
   }
   function teacherSubjects(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.s) s.add(c.s.replace(/\s*\d+$/, '').trim()); })); return s; }
   function teacherClasses(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.c) c.c.split(',').forEach(x => s.add(x.trim())); })); return s; }
@@ -2352,7 +2434,7 @@ const own = isOwner();
       const sh = A && A.t.length > 1 ? A.t : null;
       cands = `<div class="cvsel"${hlStyle(c, 'teachers')}><small>Lesson that needs someone</small><b>${esc(dayLabel(d))} · ${esc(IDX.P[sel].label)} · ${esc(IDX.P[sel].time)}${r.span > 1 ? ' · double' : ''}</b><strong>${esc(L0[0])}</strong>${L0[1] ? `<span>${esc(L0[1])}</span>` : ''}</div>` +
         (sh ? sharedNote(sh) : '') +
-        `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel)}`;
+        `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel, r)}`;
     }
     app.innerHTML = `${topBar('Find cover', esc(tLabel(who)), `<button class="txt-btn light" data-act="coverWho">Change</button>`)}
       <div class="seg wide-seg"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day & time</button></div>
@@ -4077,6 +4159,8 @@ const own = isOwner();
     const pgs = e.target.closest('[data-pgsave]'); if (pgs && state.pgT) { const x = state.pgT[+pgs.dataset.pgsave]; if (x) saveImage(x.t, state.pgBW); return; }
     const swb = e.target.closest('[data-swap]'); if (swb) { const [id, d, j] = swb.dataset.swap.split('|'); openSwapSheet(id, +d, +j); return; }
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
+    const sps = e.target.closest('[data-swsplit]'); if (sps) { splitDetail(+sps.dataset.swsplit); return; }
+    const sh2 = e.target.closest('[data-swshare2]'); if (sh2) { shareSplit(+sh2.dataset.swshare2); return; }
     const shs = e.target.closest('[data-swshare]'); if (shs) { const [i, p] = shs.dataset.swshare.split('|'); shareSwap(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
