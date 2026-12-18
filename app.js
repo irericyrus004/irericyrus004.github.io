@@ -78,6 +78,30 @@
       `@media print{#tt::after{position:absolute}}`;
     (document.head || document.documentElement).appendChild(st);
   })();
+  (function addSwapCompareStyle() {
+    const st = document.createElement('style');
+    st.textContent = `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
+      `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
+      `.swlg{font-size:11px;color:var(--muted);margin:0 0 6px}.swlg .lg{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin:0 2px 0 6px}` +
+      `.swlg .lg:first-child{margin-left:0}` +
+      `.swblk{margin:0 0 12px}.swblk .who{display:flex;align-items:center;gap:6px;font-weight:800;font-size:14px;color:var(--navy)}` +
+      `.swcode{display:inline-block;min-width:26px;padding:1px 6px;border-radius:7px;background:var(--navy);color:#fff;font-size:12px;text-align:center}` +
+      `.swmv{margin:3px 0 5px;font-size:12px;line-height:1.35;color:var(--muted)}.swmv b{color:var(--ink)}` +
+      `.swgw{overflow-x:auto}.swg{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-size:10px}` +
+      `.swg th{font-size:10px;font-weight:700;color:var(--muted);padding:1px 0;text-align:center}.swg th.lh{width:24px}` +
+      `.swg td{height:34px;border-radius:6px;background:#fff;border:1px solid var(--line);text-align:center;vertical-align:middle;padding:1px;overflow:hidden;line-height:1.1;color:var(--ink)}` +
+      `.swg td b,.swg td i{display:block;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.swg td i{font-size:9px;color:var(--muted)}` +
+      `.swg td.fr{background:transparent;border-color:transparent}.swg td.na{background:var(--soft);color:var(--muted)}.swg td.cont{color:var(--muted);background:var(--soft)}` +
+      `.swg td.to,.swlg .lg.to{background:#DFF3EA;border:2px solid var(--green);color:var(--green-2)}.swg td.to i{color:var(--green-2)}` +
+      `.swg td.from,.swlg .lg.from{background:#EEF3FF;border:2px dashed #3B6FD4;color:#1E4BA8;font-size:9px}` +
+      `.swok{margin:4px 0 0;font-size:12px;font-weight:700;color:var(--green-2)}.swok.warn{color:#B03A2E}` +
+      `.swall{margin:4px 0 0;padding:8px 10px;border-radius:10px;background:#DFF3EA;border:1.5px solid var(--green);color:var(--green-2);font-weight:800;font-size:13px}` +
+      `html.theme-dark .swg td{background:#16233d;border-color:#2b3b5c;color:#E7ECF5}html.theme-dark .swg td.fr{background:transparent;border-color:transparent}` +
+      `html.theme-dark .swg td.to,html.theme-dark .swlg .lg.to{background:#12382c;border-color:#2f9a70;color:#BFEBD9}html.theme-dark .swg td.to i{color:#BFEBD9}` +
+      `html.theme-dark .swg td.from,html.theme-dark .swlg .lg.from{background:#16294f;border-color:#5b86e0;color:#CFE0FF}` +
+      `html.theme-dark .swg td.na,html.theme-dark .swg td.cont{background:#101a2e}html.theme-dark .swall{background:#12382c;border-color:#2f9a70;color:#BFEBD9}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
   const DATA_CACHE = 'ireri-data-v2';
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -653,11 +677,6 @@ const own = isOwner();
       if (!hit.length) { const why = trial({ [A.i]: [d, p] }); res[key] = why.length ? { st: 'no', why } : { st: 'move' }; return; }
       const B2 = hit[0];
       if (hit.length > 1 || B2.n !== A.n || B2.d !== d || B2.p !== p) { res[key] = { st: 'no', why: ['It overlaps lessons of different length, so a swap is not possible here'] }; return; }
-      // a swap must be with ANOTHER teacher: not the same teacher's own lesson, and not a lesson with no teacher named
-      if (!B2.t.some(c => !A.t.includes(c))) {
-        res[key] = { st: 'no', other: B2, why: [B2.t.length ? 'That is your own lesson. A swap must be with another teacher.' : 'No other teacher is named for that lesson, so there is nobody to swap with.'] };
-        return;
-      }
       const why = trial({ [A.i]: [d, p], [B2.i]: [A.d, A.p] });
       res[key] = why.length ? { st: 'no', why, other: B2 } : { st: 'swap', other: B2 };
     }));
@@ -676,7 +695,7 @@ const own = isOwner();
     const opt = swapOptions(A), ND = IDX.D.length, LS = IDX.lessons;
     state.swap = { id, d, j, A, opt, sel: null };
     const nrules = (B.rules || []).filter(r => r && r.enabled !== false).length;
-    const cell = (i, p) => { const o = opt[i + '~' + p]; const cls = { here: 'here', move: 'ok', swap: 'sw', no: 'bad' }[o.st];
+    const cell = (i, p) => { const o = opt[i + '~' + p]; if (o.st === 'move') return '<span class="swcell" style="visibility:hidden" aria-hidden="true"></span>'; const cls = { here: 'here', move: 'ok', swap: 'sw', no: 'bad' }[o.st];
       const sym = { here: '●', move: '✓', swap: '⇄', no: '✕' }[o.st];
       return `<button class="swcell ${cls}" ${o.st === 'here' ? '' : `data-swapcell="${i}|${p}"`} aria-label="${esc(swWhen(i, p))}: ${o.st}">${sym}</button>`; };
     const horiz = LS.length > 8 && LS.length > ND;
@@ -685,13 +704,11 @@ const own = isOwner();
     const grid = !horiz
       ? `<div class="cvgrid" style="grid-template-columns:minmax(52px,auto) repeat(${ND},minmax(0,1fr))"><div></div>${IDX.D.map((_, i) => dh(i)).join('')}${LS.map((p, k) => lh(k, p) + IDX.D.map((_, i) => cell(i, p)).join('')).join('')}</div>`
       : `<div class="cvscroll"><div class="cvgrid cvh" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div class="hd corner"></div>${LS.map((p, k) => lh(k, p)).join('')}${IDX.D.map((_, i) => dh(i) + LS.map(p => cell(i, p)).join('')).join('')}</div></div>`;
-    const nOk = Object.values(opt).filter(o => o.st === 'move' || o.st === 'swap').length;
+    const nOk = Object.values(opt).filter(o => o.st === 'swap').length;
     return `<div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
-      <div class="swkey"><i class="swcell ok">✓</i> free, can move <i class="swcell sw">⇄</i> can swap <i class="swcell bad">✕</i> not allowed</div>
+      <div class="swkey"><i class="swcell sw">⇄</i> can swap <i class="swcell bad">✕</i> not allowed</div>
       ${grid}
       <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a ⇄ box to see who you can swap with.</div>
-      ${swapPartnersHTML(A, opt)}
-      <p class="muted small">${nrules ? `Checked against your school's ${nrules} rule${nrules === 1 ? '' : 's'} and the standard checks (no clashes, no lessons in breaks).` : 'Checked against the standard rules only (no teacher, class or room clash, no lessons in breaks). Your own rules are used once the timetable is published with “Check constraints” ticked.'} This only shows options; it does not change the timetable.</p>
 `;
   }
   // WHO CAN I SWAP WITH? Every lesson of the same class that can change places with this one without breaking the
@@ -710,7 +727,43 @@ const own = isOwner();
     const ts = other.t.map(c => IDX.tByCode[c]).filter(Boolean);
     const own = other.t.length && other.t.every(c => A.t.includes(c));
     const rows = own ? '' : ts.map(t => `<li><button class="row" data-go="view/${esc(t.id)}" data-vfocus="${d}|${p}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>Tap to see this timetable</small></span>${icon('chev', 'chev')}</button></li>`).join('');
-    return `<b>⇄ ${esc(when)}</b> — swap with <b>${esc(swLab(other))}</b>. Both lessons can change places without breaking a rule.${own ? ' This is the same teacher’s own lesson.' : !ts.length ? ' No teacher is named for this lesson.' : `<ul class="list cvlist">${rows}</ul>Agree with the teacher, then tell the office.`}`;
+    return `<b>⇄ ${esc(when)}</b> — swap with <b>${esc(swLab(other))}</b>.${own ? ' This is the same teacher’s own lesson.' : !ts.length ? ' No teacher is named for this lesson.' : `<ul class="list cvlist">${rows}</ul>`}${swapCompareHTML(A, other, d, p)}`;
+  }
+  // SEE IT BEFORE YOU AGREE: once a swap is picked, each teacher's week as it will be after the swap, with the
+  // lesson that arrives and the box that becomes free marked, and a check that the teacher really is free there.
+  function swapCompareHTML(A, B2, d, p) {
+    const LS = IDX.lessons, moves = [[A, d, p], [B2, A.d, A.p]];
+    const codes = []; A.t.concat(B2.t).forEach(c => { if (IDX.tByCode[c] && !codes.includes(c)) codes.push(c); });
+    if (!codes.length) return '';
+    let allOk = true;
+    const blocks = codes.map(code => {
+      const t = IDX.tByCode[code], g = (t.grid || []).map(r => (r || []).slice());
+      const mine = moves.filter(([l]) => l.t.includes(code)), gone = new Set(), came = new Set(), bad = [];
+      mine.forEach(([l]) => swSlots(l).forEach(([dd, pp]) => { if (g[dd]) g[dd][pp] = ''; gone.add(dd + '~' + pp); }));
+      mine.forEach(([l, dd, pp]) => swSlots(l, dd, pp).forEach(([, q], k) => {
+        g[dd] = g[dd] || []; const cur = g[dd][q];
+        if (cur !== '' && cur != null) bad.push(swWhen(dd, q));
+        g[dd][q] = k === 0 ? { mv: 1, a: l.c.join(', '), b: l.s || '' } : '^'; came.add(dd + '~' + q);
+      }));
+      const ok = !bad.length; if (!ok) allOk = false;
+      const cellH = (dd, pp) => {
+        const k = dd + '~' + pp, c = (g[dd] || [])[pp];
+        if (came.has(k)) return c && c.mv ? `<td class="to"><b>${esc(c.a)}</b><i>${esc(c.b)}</i></td>` : '<td class="to cont">↑</td>';
+        if (c === '^') return '<td class="cont">↑</td>';
+        if (isLesson(c)) { const L = cellLines('teachers', c); return `<td><b>${esc(L[0])}</b>${c.c && c.s ? `<i>${esc(String(c.s))}</i>` : ''}</td>`; }
+        if (c === 'X') return '<td class="na">✕</td>';
+        return gone.has(k) ? '<td class="from">free</td>' : '<td class="fr"></td>';
+      };
+      const head = `<tr><th></th>${IDX.D.map(x => `<th>${esc(x.label.slice(0, 3))}</th>`).join('')}</tr>`;
+      const rows = LS.map((pp, k) => `<tr><th class="lh">L${k + 1}</th>${IDX.D.map((_, dd) => cellH(dd, pp)).join('')}</tr>`).join('');
+      const mv = mine.map(([l, dd, pp]) => `${esc(swLab(l))}: ${esc(swWhen(l.d, l.p))} → <b>${esc(swWhen(dd, pp))}</b>`).join('<br>');
+      const nm = esc(teacherLabel(t));
+      const st = ok ? `✓ ${nm} is free at ${mine.map(([, dd, pp]) => esc(swWhen(dd, pp))).join(' and ')}, with nothing else there.` : `⚠ ${nm} is not free at ${bad.map(esc).join(', ')}.`;
+      return `<div class="swblk"><div class="who"><span class="swcode">${esc(t.code)}</span>${nm}</div><p class="swmv">${mv}</p><div class="swgw"><table class="swg">${head}${rows}</table></div><p class="swok${ok ? '' : ' warn'}">${st}</p></div>`;
+    });
+    return `<div class="swcmp"><h4>Check it yourself · the week after the swap</h4>
+      <div class="swlg"><span class="lg to"></span> lesson arrives <span class="lg from"></span> lesson leaves, box becomes free</div>
+      ${blocks.join('')}${allOk ? '<p class="swall">✓ Checked: everyone is free at the new times, so this swap will work.</p>' : ''}</div>`;
   }
   function swapDetail(i, p) {
     const S = state.swap; if (!S) return; const o = S.opt[i + '~' + p], box = $('#swdetail'); if (!box) return;
@@ -2314,7 +2367,10 @@ const own = isOwner();
       <main class="page swpage">
         <div class="stickdays">${dayTabs(d)}</div>
         <h3 class="sect">1. Tap the lesson to swap</h3>
-        <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); return `<button class="${sel === j ? 'on' : ''}" data-swslot="${j}"><b>${esc(IDX.P[j].label)}</b><small>${esc(IDX.P[j].time)}</small><em>${esc((L || [''])[0])}</em></button>`; }).join('') || '<p class="muted">No lessons on this day.</p>'}</div>
+        <div class="lessonpick">${mine.map(j => { const c = cellAt(who, d, j); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
+          const t0 = sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time;
+          const cl = classesText(c.c) || '', sb = c.s ? [c.s, c.g].filter(Boolean).join(' ') : '';
+          return `<button class="${sel === j ? 'on' : ''}" data-swslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(t0)}</small><span>${esc(sb || cl)}</span><em>${esc(sb ? cl : '')}</em></button>`; }).join('') || '<p class="muted">No lessons on this day.</p>'}</div>
         ${sel != null ? `<h3 class="sect">2. Where it can go</h3>${body}` : '<p class="hint-box">Tap one of the lessons above.</p>'}
       </main>`;
   }
