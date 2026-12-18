@@ -81,6 +81,7 @@
   (function addSwapCompareStyle() {
     const st = document.createElement('style');
     st.textContent = `.curtag.freetag{background:#1b8a4b!important;color:#fff!important}` +
+      `.dv-teachers .pc small.sj,.dv-teachers .pc .tn,#wk td .tn,.dv-teachers .pc .tn{display:block}` +
       `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
       `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
       `.swlg{font-size:11px;color:var(--muted);margin:0 0 6px}.swlg .lg{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin:0 2px 0 6px}` +
@@ -3479,7 +3480,7 @@ const own = isOwner();
   function pageLines(kind, c, own) {
     const L = cellLines(kind, c, own);
     if (!L || kind !== 'teachers' || !c.c) return L;
-    return [L[0], c.r || '', [[c.s || '', c.g || ''].filter(Boolean).join(' · '), L[2] || ''].filter(Boolean).join(' · ')];
+    return [L[0], c.r || '', [[c.s || '', c.g || ''].filter(Boolean).join(' · '), L[2] || ''].filter(Boolean).join('\n')];
   }
   // shorten a heading to fit its column (… at the end), never past the border
   function fitText(ctx, t, maxW) { t = String(t || ''); if (ctx.measureText(t).width <= maxW) return t;
@@ -3523,7 +3524,7 @@ const own = isOwner();
         }
         // (never cut: if it still needs more than 3 lines at the smallest size, every line is kept and the row grows)
         mctx.font = `600 ${12.5 * S}px Poppins, Arial`; const b = L[1] ? wrapText(mctx, L[1], cw - 14) : [];
-        mctx.font = `700 ${12 * S}px Poppins, Arial`; const t = L[2] ? wrapText(mctx, L[2], cw - 22) : [];
+        mctx.font = `700 ${12 * S}px Poppins, Arial`; const t = L[2] ? String(L[2]).split('\n').flatMap(seg => wrapText(mctx, seg, cw - 22)) : [];
         return { cw, L, a, b, t, k };
       };
       const calcNeed = () => rows.map(row => { mctx.font = `800 ${16 * Math.min(S, 1.35)}px Poppins, Arial`;
