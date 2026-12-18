@@ -3301,14 +3301,10 @@ const own = isOwner();
   }
   // Printed pages: a teacher's lesson shows the class(es) big and the SUBJECT in its own white box, like the teacher
   // numbers on class timetables, so class and subject never share one text colour.
-  // Same as on the screen: the class (or first line) in a white pill, the subject as plain text, the teachers' numbers in a dark badge.
-  const sortCodes = t => String(t || '').split(',').map(x => x.trim()).filter(Boolean)
-    .sort((a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b)) ? a - b : a.localeCompare(b, undefined, { numeric: true })).join(', ');
   function pageLines(kind, c, own) {
     const L = cellLines(kind, c, own);
-    if (!L) return L;
-    if (kind === 'teachers') return [L[0], L[1] || '', sortCodes(c.t)];
-    return [L[0], L[1] || '', sortCodes(c.t)];
+    if (!L || kind !== 'teachers' || !c.c) return L;
+    return [L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')];
   }
   // shorten a heading to fit its column (… at the end), never past the border
   function fitText(ctx, t, maxW) { t = String(t || ''); if (ctx.measureText(t).width <= maxW) return t;
@@ -3347,8 +3343,8 @@ const own = isOwner();
         // the subject gets smaller in its own box until it fits (at most 3 lines, nothing past the border)
         let k = 1, a;
         for (; ; k *= 0.9) {
-          mctx.font = `800 ${15 * S * k}px Poppins, Arial`; a = wrapText(mctx, L[0], cw - 28);
-          if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - 24)) || k < 0.5) break;
+          mctx.font = `800 ${15 * S * k}px Poppins, Arial`; a = wrapText(mctx, L[0], cw - 14);
+          if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - 10)) || k < 0.5) break;
         }
         // (never cut: if it still needs more than 3 lines at the smallest size, every line is kept and the row grows)
         mctx.font = `600 ${12.5 * S}px Poppins, Arial`; const b = L[1] ? wrapText(mctx, L[1], cw - 14) : [];
@@ -3358,7 +3354,7 @@ const own = isOwner();
       const calcNeed = () => rows.map(row => { mctx.font = `800 ${16 * Math.min(S, 1.35)}px Poppins, Arial`;
         let h = Math.max(56, wrapText(mctx, row.head, headW - 10).length * 18 * Math.min(S, 1.35) + 16);   // the day / class name fits too
         for (let j = 0; j < P.length; j++) { if (P[j].brk || isCont(row.item, row.d, j)) continue;
-        const t = cellText(row, j); h = Math.max(h, t.a.length * 18 * S * t.k + 11 * S + (t.span > 1 ? 16 * S : 0) + t.b.length * 15 * S + (t.t.length ? t.t.length * 14 * S + 10 * S : 0) + 22); } return h; });
+        const t = cellText(row, j); h = Math.max(h, t.a.length * 18 * S * t.k + (t.span > 1 ? 16 * S : 0) + t.b.length * 15 * S + (t.t.length ? t.t.length * 14 * S + 10 * S : 0) + 22); } return h; });
       const bodyAvail = H - top - HH - foot;
       let need, sum;
       for (const cand of [1.75, 1.6, 1.45, 1.32, 1.2, 1.1, 1]) { S = cand; need = calcNeed(); sum = need.reduce((a, b) => a + b, 0); if (sum <= bodyAvail * 1.001) break; }
@@ -3478,32 +3474,25 @@ const own = isOwner();
         }
         if (L) {
           ctx.save(); ctx.beginPath(); ctx.rect(cx + 1, y + 1, cw - 2, rowH - 2); ctx.clip();     // nothing ever crosses the border
-          const fa = 18 * S * T.k, pillH = T.a.length * fa + 8 * S, dblH = T.span > 1 ? 16 * S : 0;
-          const blockH = pillH + 3 * S + dblH + T.b.length * 15 * S + (T.t.length ? T.t.length * 14 * S + 10 * S : 0);
-          let ty = y + (rowH - blockH) / 2; ctx.textAlign = 'center';
-          const rr = (bx, by, bw2, bh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bw2, bh, r); else ctx.rect(bx, by, bw2, bh); };
-          // 1. the class: white pill, dark-blue letters (exactly as on the screen)
-          ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`;
-          const pw = Math.min(cw - 12, Math.max(...T.a.map(l => ctx.measureText(l).width)) + 18);
-          rr(cx + (cw - pw) / 2, ty, pw, pillH, 8); ctx.fillStyle = '#ffffff'; ctx.fill();
-          ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.4; ctx.stroke();
-          ctx.fillStyle = bw ? '#000' : '#0B3D91';
-          T.a.forEach((ln, i) => ctx.fillText(ln, cx + cw / 2, ty + 4 * S + i * fa + fa * 0.78, pw - 8));
-          ty += pillH + 3 * S;
-          // a double lesson carries a small dark DBL tag
-          if (T.span > 1) { ctx.font = `900 ${9.5 * S}px Poppins, Arial`; const dw = ctx.measureText('DBL').width + 14 * S;
-            rr(cx + (cw - dw) / 2, ty, dw, 13 * S, 6); ctx.fillStyle = '#0B1B36'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
-            ctx.fillStyle = '#fff'; ctx.fillText('DBL', cx + cw / 2, ty + 10 * S); ty += dblH; }
-          // 2. the subject (and room): plain dark words, no box
-          ctx.font = `700 ${12.5 * S}px Poppins, Arial`; ctx.fillStyle = bw ? '#000' : '#10192B';
-          T.b.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty + 11.5 * S, cw - 8); ty += 15 * S; });
-          // 3. the teachers' numbers: dark badge, white letters
-          if (T.t.length) {
-            ctx.font = `800 ${12 * S}px Poppins, Arial`; ty += 3 * S;
-            const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 18), bh = T.t.length * 14 * S + 6 * S;
-            rr(cx + (cw - bwid) / 2, ty, bwid, bh, 7); ctx.fillStyle = bw ? '#000' : 'rgba(11,27,54,0.82)'; ctx.fill();
-            ctx.fillStyle = '#ffffff'; ty += 3 * S;
-            T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty + 10.5 * S, bwid - 8); ty += 14 * S; });
+          const blockH = T.a.length * 18 * S * T.k + (T.span > 1 ? 16 * S : 0) + T.b.length * 15 * S + (T.t.length ? T.t.length * 14 * S + 10 * S : 0);
+          let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
+          // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
+          const ink = fc ? '#000000' : INK, edge = fc ? '#FFFFFF' : null;     // black words, thin white edge
+          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy, cw - 8); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy, cw - 8); };
+          ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
+          if (T.span > 1) { ctx.save(); ctx.font = `900 ${9.5 * S}px Poppins, Arial`; const dw = ctx.measureText('DBL').width + 14 * S, dy = ty - 11 * S * T.k + 2 * S;
+            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(cx + (cw - dw) / 2, dy, dw, 13 * S, 6); else ctx.rect(cx + (cw - dw) / 2, dy, dw, 13 * S);
+            ctx.fillStyle = bw ? '#000' : '#0B1B36'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText('DBL', cx + cw / 2, dy + 10 * S); ctx.restore(); ty += 16 * S; }
+          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S); ty += 15 * S; });
+          if (T.t.length) {                                    // teacher numbers (or a teacher's subject) in their own box and colour
+            ctx.font = `700 ${12 * S}px Poppins, Arial`;
+            ty += Math.max(0, 11 * S - (18 * S * T.k - 5));        // small subject text: the box starts below it, never on it
+            const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
+            const bx = cx + (cw - bwid) / 2, by = ty - 11 * S;
+            ctx.fillStyle = '#ffffff'; ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.2;
+            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bwid, bh, 6); else ctx.rect(bx, by, bwid, bh); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty, bwid - 8); ty += 14 * S; });
           }
           ctx.textAlign = 'left'; ctx.restore();
         }
