@@ -80,7 +80,7 @@
   })();
   (function addSwapCompareStyle() {
     const st = document.createElement('style');
-    st.textContent = `.curtag.freetag{background:#1b8a4b!important;color:#fff!important}` +
+    st.textContent = `.curtag.freetag{background:#000!important;border-color:#000!important;color:#22e06b!important}` +
       `.hasrb{position:relative}.rbn{position:absolute;left:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:500;line-height:1;font-style:normal;letter-spacing:-.5px;overflow:hidden;pointer-events:none;z-index:1}` +
       `.dv-teachers .pc small.sj,.dv-teachers .pc .tn,#wk td .tn,.dv-teachers .pc .tn{display:block}` +
       `.pc small.sj,.pc small.rm,.pc .tn,#wk td small.sj,#wk td small.rm,#wk td .tn,.dv-teachers .pc .tn{width:fit-content!important;max-width:100%!important;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box}` +
@@ -94,8 +94,16 @@
       `#wk td.l .zt small.sj,#wk td.l .zt small.tn{border-radius:6px;padding-top:1px;padding-bottom:1px}` +
       `.dayview li.now:not(.brk) .zt,#wk td.now.l .zt{display:block;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto}` +
       `@keyframes pfxGlow{0%,100%{text-shadow:0 0 2px rgba(255,255,255,.35)}50%{text-shadow:0 0 5px #fff,0 0 11px #fff,0 0 18px rgba(255,255,255,.85)}}` +
-      `.curtag{animation:pfxGlow 2.2s ease-in-out infinite}` +
-      `@media (prefers-reduced-motion:reduce){.curtag{animation:none;text-shadow:0 0 6px rgba(255,255,255,.8)}}` +
+      // CURRENT: a black box; the word turns from white to red and back, glowing gently. The glow belongs to this name alone.
+      `@keyframes pfxCur{0%,100%{color:#fff;text-shadow:0 0 2px rgba(255,255,255,.35)}50%{color:#ff2b2b;text-shadow:0 0 4px rgba(255,43,43,.9),0 0 9px rgba(255,43,43,.6)}}` +
+      `.curtag:not(.freetag){background:#000!important;color:#fff;border-color:#000!important;animation:pfxCur 2.4s ease-in-out infinite!important}` +
+      // FREE NOW: a black box, the word in green and the only thing that glows (gently), centred in its cell
+      `@keyframes pfxFree{0%,100%{text-shadow:0 0 2px rgba(34,224,107,.35)}50%{text-shadow:0 0 4px rgba(34,224,107,.95),0 0 10px rgba(34,224,107,.65)}}` +
+      `.curtag.freetag{animation:pfxFree 2.4s ease-in-out infinite!important;text-align:center}` +
+      `#wk td .curtag.freetag,.dayview .curtag.freetag{display:table;margin-left:auto;margin-right:auto}` +
+      // nothing else glows for "current": the lesson cell, its column heading, the day row and the home card stay still
+      `#wk td.now,#wk th.nowcol,#wk tr.today,#wk tr.today th,.dayview li.now,.dayview li.now *:not(.curtag),.now-card,.nowcur,.nowcur *{animation:none!important;text-shadow:none!important;box-shadow:none!important}` +
+      `@media (prefers-reduced-motion:reduce){.curtag:not(.freetag){animation:none!important;color:#ff2b2b;text-shadow:0 0 5px rgba(255,43,43,.8)}.curtag.freetag{animation:none!important;text-shadow:0 0 5px rgba(34,224,107,.8)}}` +
       `@media print{.curtag{animation:none!important;text-shadow:none!important}}` +
       `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
       `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
