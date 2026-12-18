@@ -429,15 +429,8 @@ const own = isOwner();
       const all = c.c ? c.c.split(',').map(s => s.trim()).filter(Boolean) : [];
       // Class and Master timetables: the subject and the teacher CODES (tap the lesson for the teachers' names).
       // A lesson for several classes names every one of them (never "with ...").
-      // The subject and the teacher code are NEVER one piece of text: if a lesson came with the code stuck on the end of
-      // the subject (e.g. "ENG 12", "MATHS 5,7"), the code is taken off and shown in its own box.
-      let subj = String(c.s || '').trim(), tc = String(c.t || '').split(',').map(s => s.trim()).filter(Boolean);
-      if (subj && IDX && IDX.tByCode) {
-        const m = subj.match(/^(.*?\S)[\s\-–·:]+([A-Za-z0-9]+(?:\s*[,&/]\s*[A-Za-z0-9]+)*)$/);
-        if (m) { const codes = m[2].split(/\s*[,&/]\s*/).filter(Boolean);
-          if (codes.length && codes.every(x => IDX.tByCode[x])) { subj = m[1]; codes.forEach(x => { if (!tc.includes(x)) tc.push(x); }); } }
-      }
-      return [subj + tag, [c.r, all.length > 1 ? all.join(', ') : ''].filter(Boolean).join(' · '), tc.join(', ')];
+      return [(c.s || '') + tag, [c.r, all.length > 1 ? all.join(', ') : ''].filter(Boolean).join(' · '),
+        String(c.t || '').split(',').map(s => s.trim()).filter(Boolean).join(', ')];
     }
     return [[classesText(c.c), c.s].filter(Boolean).join(' · '), '', teachersText(c.t)];
   }
