@@ -449,7 +449,12 @@ const own = isOwner();
   function cellLines(kind, c, ownName) {
     if (!isLesson(c)) return null;
     const tag = c.g ? ` ${c.g}` : '';
-    if (kind === 'teachers') return [classesText(c.c) || c.s || '', [c.c ? c.s : '', tag.trim(), c.r].filter(Boolean).join(' · ')];
+    if (kind === 'teachers') {
+      // one teacher: class(es) + subject. Taught by many teachers: class(es) + subject + the CODES of all those teachers
+      if (c.co === undefined && IDX && !IDX.swapLessons) swapModel();
+      const many = c.co && c.co.length > 1 ? c.co : String(c.t || '').split(',').map(x => x.trim()).filter(Boolean);
+      return [classesText(c.c) || c.s || '', [c.c ? c.s : '', tag.trim(), c.r].filter(Boolean).join(' · '), many.length > 1 ? many.join(', ') : ''];
+    }
     if (kind === 'classes' || kind === 'master') {
       const all = c.c ? c.c.split(',').map(s => s.trim()).filter(Boolean) : [];
       // Class and Master timetables: the subject and the teacher CODES (tap the lesson for the teachers' names).
@@ -632,6 +637,9 @@ const own = isOwner();
       if (!l.t.includes(t.code)) l.t.push(t.code);
       for (let k = 0; k < l.n; k++) cl.forEach(x => covered.add(d + '~' + (p + k) + '~' + x));
     })));
+    B.teachers.forEach(t => t.grid.forEach((row, d) => row.forEach((c, p) => {          // who teaches this lesson together
+      if (!isLesson(c)) return; const l = out[[d, p, c.s || '', tokS(c.c).join('|')].join('~')];
+      c.co = l && l.t.length > 1 ? l.t.slice() : null; })));
     const list = Object.values(out);
     (B.classes || []).forEach(cl => cl.grid.forEach((row, d) => row.forEach((c, p) => {
       if (isLesson(c) && !covered.has(d + '~' + p + '~' + cl.name)) list.push({ d, p, n: span(row, p), c: [cl.name], s: c.s || '', t: [], r: tokS(c.r) });
@@ -2164,7 +2172,7 @@ const own = isOwner();
     const n = nowSlot(), d = n.d, LS = IDX.lessons;
     if (d < 0) { openSheet(`<div class="grab"></div><h3>★ ${esc(teacherLabel(item))}</h3><p class="hint-box">No lessons today. Your timetable opens from <b>My timetable</b> on Home.</p>${myTips()}<button class="btn wide" data-act="closeSheet">Open my timetable</button>`); return; }
     const row = j => { const c = cellAt(item, d, j), L = cellLines('teachers', c);
-      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt${ptw(IDX.P[j]) ? ' ptw' : ''}"><b>${esc(IDX.P[j].label)}</b>${ptw(IDX.P[j]) ? ptw(IDX.P[j]).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(IDX.P[j].time)}</em>`}</div><div class="pc">${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="sj">${esc(L[1])}</small>` : ''}` : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
+      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt${ptw(IDX.P[j]) ? ' ptw' : ''}"><b>${esc(IDX.P[j].label)}</b>${ptw(IDX.P[j]) ? ptw(IDX.P[j]).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(IDX.P[j].time)}</em>`}</div><div class="pc">${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="sj">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
     const cur = n.status === 'lesson' ? n.j : -1;
     const after = LS.filter(j => n.status === 'after' ? false : n.status === 'before' ? true : j > (n.j < 0 ? -1 : n.j) && !isCont(item, d, j));
     const curHTML = cur >= 0 ? `<h4 class="cvh">● Now</h4><ul class="dayview myday now1">${row(cur)}</ul>`
@@ -3471,7 +3479,7 @@ const own = isOwner();
   function pageLines(kind, c, own) {
     const L = cellLines(kind, c, own);
     if (!L || kind !== 'teachers' || !c.c) return L;
-    return [L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')];
+    return [L[0], c.r || '', [[c.s || '', c.g || ''].filter(Boolean).join(' · '), L[2] || ''].filter(Boolean).join(' · ')];
   }
   // shorten a heading to fit its column (… at the end), never past the border
   function fitText(ctx, t, maxW) { t = String(t || ''); if (ctx.measureText(t).width <= maxW) return t;
