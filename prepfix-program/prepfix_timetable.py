@@ -422,7 +422,7 @@ class App:
         self.btn_pub = ttk.Button(b, text="🚀  Publish", style="Accent.TButton", command=self.publish, state="disabled")
         self.btn_pub.pack(side="right")
         ttk.Button(b, text="↶  Undo last publish of this timetable", command=self.undo).pack(side="right", padx=8)
-        ttk.Button(b, text=("☁  Restore an earlier version…" if self.pub.is_school else "☁  Restore from Google Sheet…"), command=self.sheet_restore).pack(side="right")
+        ttk.Button(b, text="☁  Restore an earlier version…", command=self.sheet_restore).pack(side="right")
 
         s4 = ttk.Frame(g, style="Card.TFrame", padding=14)             # what is on teachers' phones now - delete
         s4.pack(fill="both", expand=True, pady=(10, 0))
@@ -1796,7 +1796,7 @@ class App:
         self._render_record()
         if not codes or not self.pub.ready:
             return
-        self.rec_note.configure(text="☁ looking in the Google Sheet…")
+        self.rec_note.configure(text="☁ looking for earlier uploads…")
         token = object()
         self._rec_token = token
 
@@ -1818,8 +1818,8 @@ class App:
                     return
                 self._rec_sheet = got
                 self._render_record()
-                self.rec_note.configure(text=("⚠ Google Sheet not reached - only this computer's uploads shown" if bad and not got
-                                              else f"☁ + Google Sheet ({len(got)} kept)" if got else "☁ nothing more in the Google Sheet"))
+                self.rec_note.configure(text=("⚠ earlier uploads not reached - only this computer's uploads shown" if bad and not got
+                                              else f"☁ + {len(got)} earlier upload{'' if len(got) == 1 else 's'}" if got else ""))
             self.run.ui(show)
         threading.Thread(target=fetch, daemon=True).start()
 
@@ -1849,7 +1849,7 @@ class App:
             now = ("✔ On phones" if e["live"] else "— not on phones") if first else ""
             size = f"{e.get('teachers', '')} · {e.get('classes', '')}" if e.get("teachers") not in ("", None) else ""
             tag = ("wd",) if e["action"] == "withdrawn" else () if e["live"] else ("off",)
-            src = (f"☁ Google Sheet{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
+            src = (f"☁ Earlier upload{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
             self.rec_tree.insert("", "end", iid=str(i), tags=tag, values=(
                 when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
                                                  "withdrawn": "⛔ Withdrawn", "republished": "↻ Republished",
@@ -1906,7 +1906,7 @@ class App:
             ("📂  Open in PREPFIX (preview / print)", lambda: self.open_recorded(e)),
             ("⛔  Unpublish (take off phones)", lambda: self.delete_timetable(sch, e["tid"]), "normal" if live else "disabled"),
             None,
-            ("🗑  Delete this upload from the Google Sheet…" if sheet else "🗑  Delete this upload from the record…",
+            ("🗑  Delete this upload from the record…",
              lambda: self.forget_upload(e), "normal" if (owner or not sheet) else "disabled"),
             ("🗑  Delete this timetable completely…", lambda: self.delete_forever(sch, e["tid"], e["name"])),
         ])
@@ -1930,7 +1930,7 @@ class App:
                                        f"{e.get('school', '')} ({when(e['when'])}) from the Google Sheet?\n\nIt cannot be put "
                                        "back afterwards. Teachers' phones do not change.", icon="warning", default="no"):
                 return
-            if not self.need_pw("Delete an upload from the Google Sheet."):
+            if not self.need_pw("Delete an upload from the record."):
                 return
 
             def go():
@@ -2054,6 +2054,12 @@ class App:
         self.folder = None
         self.after_scan(data, lines, [sch["name"], e["name"]], school=sch, alerts=not quiet)
         self.set_tt(e["name"])
+        if not quiet and self.data is not None:              # opened by the person: go to Import & Run and show the preview at once
+            try:
+                self.nb.select(self.tab_imp)
+            except Exception:
+                pass
+            self.root.after(250, self.browser_preview)       # preview opens full screen; print from there
         return True
 
     def _safe(self, fn):
@@ -3645,9 +3651,7 @@ class App:
         ttk.Button(bb, text="Close", command=win.destroy).pack(side="right")
 
     def goto_pub_tab(self):
-        if self.data is not None and not self.ran:
-            self.browser_preview(False)
-        self.nb.select(self.tab_pub)
+        self.nb.select(self.tab_pub)                          # straight to Publish: previewing is never a must
 
     def publish(self):
         sch = self.current_school()
@@ -3660,9 +3664,7 @@ class App:
             if not getattr(self, "no_setup", False):
                 self.nb.select(self.tab_set)
             return
-        if self.changed_teachers() and self._reviewed is not self.data:      # moved lessons: one last look, before / after
-            if not self.review_changes(ask=True):
-                return
+        # (the before / after look at moved lessons is optional now: it is no longer forced before publishing)
         tname = core.tt_name(self.tt_var.get())
         if len(tname) < 2:
             messagebox.showinfo("Timetable name", "Type a name for this timetable first.")
@@ -3775,7 +3777,7 @@ class App:
                                     "Each publish from now on is kept there.")
                 return
             win = tk.Toplevel(self.root)
-            win.title(core.public_text(f"Versions kept in the Google Sheet – {sch['name']}") if self.pub.is_school else f"Versions kept in the Google Sheet – {sch['name']}")
+            win.title(f"Earlier versions – {sch['name']}")
             win.geometry("760x460")
             win.configure(bg=U.CREAM)
             win.transient(self.root)
@@ -3797,7 +3799,7 @@ class App:
                 v = box[sel[0]]
                 if not messagebox.askyesno("Put it back", f"Put back “{v.get('name')}” saved on "
                                            f"{str(v.get('at', ''))[:16].replace('T', ' ')}?\n\nIt replaces the one teachers "
-                                           "see now (that one stays in the sheet too).", parent=win):
+                                           "see now (that one stays saved too).", parent=win):
                     return
                 if not self.need_pw("Restore an earlier version of a timetable."):
                     return
