@@ -428,12 +428,14 @@ class App:
         s4.pack(fill="both", expand=True, pady=(10, 0))
         h4 = ttk.Frame(s4, style="Card.TFrame")
         h4.pack(fill="x")
-        U.title_label(h4, text="Published timetables of this school (on teachers' phones now)", style="H.TLabel").pack(side="left")
-        ttk.Button(h4, text="⛔  Withdraw from phones…", command=self.delete_timetable).pack(side="right")
-        self.pub_tree = ttk.Treeview(s4, columns=("name", "updated", "times", "size"), show="headings", height=5,
+        U.title_label(h4, text="Published timetables of this school — first published at the top, the newest last (on teachers' phones now)", style="H.TLabel").pack(side="left")
+        ttk.Button(h4, text="🗑  Delete…", command=lambda: self._pub_action("delete")).pack(side="right")
+        ttk.Button(h4, text="⛔  Withdraw from phones…", command=self.delete_timetable).pack(side="right", padx=8)
+        ttk.Button(h4, text="↻  Republish…", command=lambda: self._pub_action("republish")).pack(side="right")
+        self.pub_tree = ttk.Treeview(s4, columns=("no", "name", "first", "updated", "times", "size"), show="headings", height=5,
                                      selectmode="browse")
-        for c, t, w in (("name", "Timetable", 260), ("updated", "Last published", 170), ("times", "Times published", 120),
-                        ("size", "Teachers · Classes", 150)):
+        for c, t, w in (("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
+                        ("times", "Times published", 110), ("size", "Teachers · Classes", 140)):
             self.pub_tree.heading(c, text=t)
             self.pub_tree.column(c, width=w, anchor="w")
         self.pub_tree.pack(fill="both", expand=True, pady=(6, 0))
@@ -1774,8 +1776,10 @@ class App:
             return
         s = s if s is not None else self.current_school()
         self.pub_tree.delete(*self.pub_tree.get_children())
-        for t in sorted(self.pub.timetables(s["code"]) if s else [], key=lambda t: t.get("updated", ""), reverse=True):
-            self.pub_tree.insert("", "end", iid=t["id"], values=(t["name"], when(t.get("updated", "")), t.get("count", 1),
+        lst = sorted(self.pub.timetables(s["code"]) if s else [], key=lambda t: (t.get("created") or t.get("updated") or ""))
+        for n, t in enumerate(lst, 1):                    # first published at the top, the newest at the bottom
+            self.pub_tree.insert("", "end", iid=t["id"], values=(n, t["name"], when(t.get("created") or t.get("updated", "")),
+                                                                  when(t.get("updated", "")), t.get("count", 1),
                                                                   f"{t.get('teachers', '?')} · {t.get('classes', '?')}"))
         self.fill_record(s)
 
@@ -1878,6 +1882,7 @@ class App:
         self._popup(ev, [
             (f"“{t['name']}”  —  on teachers' phones", None, "disabled"), None,
             ("📂  Open in PREPFIX (preview / print)", lambda: rec and self.open_recorded(rec), "normal" if rec else "disabled"),
+            ("↻  Republish (put it on phones again)", lambda: self._pub_action("republish"), "normal" if rec else "disabled"),
             ("⛔  Unpublish (take off phones, keep in the record)", lambda: self.delete_timetable(sch, iid)),
             ("↶  Restore the previous version", lambda: self._undo_tid(sch, t),
              "normal" if self.pub.can_undo(sch["code"], iid) else "disabled"),
@@ -1982,8 +1987,28 @@ class App:
             return None
         return self._rec[int(sel[0])]
 
-    def republish_selected(self):
-        e = self._rec_selected("Republish")
+    def _pub_action(self, what):
+        """Buttons under 'Published timetables': act on the timetable clicked in that list."""
+        sel = self.pub_tree.selection() if hasattr(self, "pub_tree") else ()
+        sch = self.current_school()
+        if not sel or not sch:
+            messagebox.showinfo("Published timetables", "Click a timetable in the list first.")
+            return
+        iid = sel[0]
+        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == iid), None)
+        if not t:
+            return
+        if what == "delete":
+            self.delete_forever(sch, iid, t["name"])
+            return
+        rec = next((e for e in self.pub.upload_record(sch["code"]) if e["tid"] == iid and e.get("file") and e.get("action") != "withdrawn"), None)
+        if not rec:
+            messagebox.showerror("Republish", "No kept copy of this timetable is on this computer, so it cannot be republished from here.")
+            return
+        self.republish_selected(rec)
+
+    def republish_selected(self, e=None):
+        e = e or self._rec_selected("Republish")
         if not e:
             return
         sch = self.pub.school(e["code"])
