@@ -3663,7 +3663,7 @@ const own = isOwner();
       }
     });
     // teachers: the week's total lessons, bold, under the timetable on the right (a double counts as 2 lessons)
-    let totH = 0;
+    let totH = 0, noteSide = null;                       // teachers: total + lessons on the left, the notes on the right
     if (kind === 'teachers' && !tgt.master) {
       let n = 0, one = 0, two = 0, more = 0;
       IDX.byId[tgt.id].grid.forEach(row => row.forEach((c, j) => { if (!isLesson(c)) return;
@@ -3671,12 +3671,14 @@ const own = isOwner();
       const big = `TOTAL LESSONS: ${n}`, small = '';   // just the total: the list beside it shows how it is made up
       ctx.font = '800 24px Poppins, Arial'; const w1 = ctx.measureText(big).width;
       ctx.font = '700 13.5px Poppins, Arial'; const w2 = small ? ctx.measureText(small).width : 0;
-      const tw = Math.max(w1, w2) + 32, th = small ? 62 : 42, tx = W - pad - tw, ty = y0 + HH + bodyH + 10;
+      const tw = Math.max(w1, w2) + 32, th = small ? 62 : 42, tx = pad, ty = y0 + HH + bodyH + 10;
       ctx.fillStyle = bw ? '#ffffff' : NAVY; ctx.fillRect(tx, ty, tw, th);
       ctx.lineWidth = 2; ctx.strokeStyle = bw ? '#000' : GOLD; ctx.strokeRect(tx, ty, tw, th);
-      ctx.textAlign = 'right'; ctx.fillStyle = bw ? '#000' : '#ffffff'; ctx.font = '800 24px Poppins, Arial'; ctx.fillText(big, W - pad - 16, ty + 31);
-      if (small) { ctx.font = '700 13.5px Poppins, Arial'; ctx.fillStyle = bw ? '#000' : '#E8D48A'; ctx.fillText(small, W - pad - 16, ty + 52); }
+      ctx.textAlign = 'center'; ctx.fillStyle = bw ? '#000' : '#ffffff'; ctx.font = '800 24px Poppins, Arial'; ctx.fillText(big, tx + tw / 2, ty + 31);
+      if (small) { ctx.font = '700 13.5px Poppins, Arial'; ctx.fillStyle = bw ? '#000' : '#E8D48A'; ctx.fillText(small, tx + tw / 2, ty + 52); }
       ctx.textAlign = 'left'; totH = th + 8;
+      const hasNotes = notesFor(IDX.byId[tgt.id]).length > 0, fullW = W - pad * 2, leftW = hasNotes ? Math.round(fullW * 0.56) : fullW;
+      if (hasNotes) noteSide = { x: pad + leftW + 24, w: fullW - leftW - 24, y: ty };
       // how the total is made up: each subject + class(es), numbered, in class order, beside the total box
       const grp = {};
       IDX.byId[tgt.id].grid.forEach(row => row.forEach((c, j) => { if (!isLesson(c)) return;
@@ -3690,7 +3692,7 @@ const own = isOwner();
       items.forEach((g, i) => { g.lab = `${i + 1}. ${g.lab}`; });
       if (items.length) {
         // a long subject (BST/CRE/AGRI/LIT/…) or many classes is split and carries on downwards: never one very wide line
-        const fs = 15, lh = 21, gap = 7, sx = pad, availW = tx - 16 - sx;
+        const fs = 15, lh = 21, gap = 7, sx = pad, availW = leftW, listTop = th + 14;
         const cols = items.length >= 3 && availW > 560 ? 2 : 1, colW = Math.min(availW / cols, 440);
         const blocks = items.map(g => {
           ctx.font = `800 ${fs}px Poppins, Arial`;
@@ -3705,7 +3707,7 @@ const own = isOwner();
         const perColN = Math.ceil(blocks.length / cols);          // balanced by count, the first column the fuller one: 3 and 2, never 2 and 3
         blocks.forEach((b, bi) => {
           const wantCol = Math.min(cols - 1, Math.floor(bi / perColN)); if (wantCol !== col) { col = wantCol; cy = 0; }
-          const x0 = sx + col * colW; let yy = ty + 4 + cy + fs;
+          const x0 = sx + col * colW; let yy = ty + listTop + cy + fs;
           ctx.font = `800 ${fs}px Poppins, Arial`; ctx.fillStyle = bw ? '#000' : NAVY;
           b.a.forEach((ln, k) => { ctx.fillText(ln, x0, yy); if (k < b.a.length - 1) yy += lh; });
           let tx2 = x0 + ctx.measureText((b.a[b.a.length - 1] || '') + ' ').width;
@@ -3713,14 +3715,14 @@ const own = isOwner();
           ctx.font = `600 ${fs}px Poppins, Arial`; ctx.fillStyle = bw ? '#000' : '#1E7F5C'; ctx.fillText(b.tail, tx2, yy);
           cy += b.h; tallest = Math.max(tallest, cy);
         });
-        totH = Math.max(totH, tallest + 12);
+        totH = Math.max(totH, listTop + tallest + 12);
       }
     }
     // notes for this class / teacher, in the space under the timetable
     const fy = H - 46 + 8;
     const nItem = tgt.master ? null : IDX.byId[tgt.id], notes = notesFor(nItem);
     if (notes.length) {
-      const nx = pad, nw = W - pad * 2, ny = y0 + HH + bodyH + 14 + totH, nh = fy - (B && B.origin && B.origin.text ? 24 : 10) - ny;
+      const nx = noteSide ? noteSide.x : pad, nw = noteSide ? noteSide.w : W - pad * 2, ny = noteSide ? noteSide.y : y0 + HH + bodyH + 14 + totH, nh = fy - (B && B.origin && B.origin.text ? 24 : 10) - ny;
       if (nh > 40) {
         let fs = 30, lines = [];
         const lay = () => { ctx.font = `800 ${fs}px Poppins, Arial`; lines = [];
