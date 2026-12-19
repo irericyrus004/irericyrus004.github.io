@@ -457,7 +457,7 @@ const own = isOwner();
   (function addCellFitStyle() {
     const st = document.createElement('style');
     st.textContent = `table.wk td.l small.rm,table.wk td.l small.sj,table.wk td.l small.tn,.dayview li.has .pc small.rm,.dayview li.has .pc small.sj,.dayview li.has .pc .tn,.dayview .pc small,.dayview .pc .tn` +
-      `{display:block!important;width:fit-content;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:normal;word-break:normal;white-space:normal}` +
+      `{display:block!important;width:fit-content;max-width:calc(100% - 6px);padding-left:8px!important;padding-right:8px!important;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:normal;word-break:normal;white-space:normal}` +
       `table.wk:not(.master){table-layout:fixed}table.wk:not(.master) thead th:first-child{width:54px}table.wk:not(.master) tbody>tr>th:first-child{font-size:15px!important;font-weight:900!important;letter-spacing:0!important;padding-left:2px!important;padding-right:2px!important;overflow:hidden;text-align:center}table.wk:not(.master) thead th.b{width:34px}` +
       `table.wk:not(.master) td.l,table.wk:not(.master) td.l b{overflow-wrap:normal;word-break:normal;white-space:normal;min-width:0}` +
       `table.wk td.l small.tn,.dayview .pc .tn{margin-top:4px!important}` +
@@ -2253,17 +2253,18 @@ const own = isOwner();
     tds.forEach(td => {
       const r = td.parentElement, h0 = r.offsetHeight, els = $$('b,small', td); if (!els.length) return;
       const base = els.map(e => parseFloat(getComputedStyle(e).zoom) || 1);
+      const fitsW = () => td.scrollWidth <= td.clientWidth + 1 && els.every(e => e.scrollWidth <= e.clientWidth + 1);   // the word fits inside its own box too
       let best = 1;
       // the writing may grow a little, but never beyond the size of the day names
       const dth = $('tbody>tr>th', tb), dayPx = dth ? parseFloat(getComputedStyle(dth).fontSize) || 15 : 15;
       const maxK = Math.min(1.3, ...els.map((e, i) => dayPx * 0.92 / ((parseFloat(getComputedStyle(e).fontSize) || 12) * base[i])));
       for (const k of [1.3, 1.2, 1.12, 1.06].filter(k => k <= maxK)) {
         els.forEach((e, i) => { e.style.zoom = base[i] * k; });
-        if (r.offsetHeight <= h0 + 0.5 && td.scrollHeight <= td.clientHeight + 1 && td.scrollWidth <= td.clientWidth + 1) { best = k; break; }
+        if (r.offsetHeight <= h0 + 0.5 && td.scrollHeight <= td.clientHeight + 1 && fitsW()) { best = k; break; }
       }
       if (best === 1) {
         for (const k of [0.92, 0.84, 0.76, 0.68, 0.6]) {
-          if (td.scrollWidth <= td.clientWidth + 1) break;
+          if (fitsW()) break;
           els.forEach((e, i) => { e.style.zoom = base[i] * k; }); best = k;
         }
       }
