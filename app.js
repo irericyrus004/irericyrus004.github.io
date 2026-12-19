@@ -452,6 +452,15 @@ const own = isOwner();
     const L = notesFor(item);
     return L.length ? `<section class="ttnotes"><h4><mark>NOTE:</mark></h4>${L.map(n => `<p>${esc(String(n.text).toUpperCase())}</p>`).join('')}</section>` : '';
   }
+  // a long list of classes or teachers is shown in smaller type (never cut), so the row does not grow tall
+  const zc = t => { const n = String(t || '').length; return n > 56 ? ' z3' : n > 34 ? ' z2' : n > 18 ? ' z1' : ''; };
+  (function addCellFitStyle() {
+    const st = document.createElement('style');
+    st.textContent = `td.l small.rm,td.l small.sj,td.l small.tn{display:block}td.l small.tn{margin-top:2px}` +
+      `td.l small.z1{zoom:.86}td.l small.z2{zoom:.74}td.l small.z3{zoom:.63}` +
+      `td.l small.z1,td.l small.z2,td.l small.z3{line-height:1.1;overflow-wrap:break-word}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
   function cellLines(kind, c, ownName) {
     if (!isLesson(c)) return null;
     const tag = c.g ? ` ${c.g}` : '';
@@ -2179,7 +2188,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}${zc(L[1])}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn${zc(L[2])}">${esc(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -3429,7 +3438,7 @@ const own = isOwner();
         let span = 1; while ((row.item.grid[row.d] || [])[j + span] === '^') span++;
         let cw = 0; for (let k = j; k < j + span; k++) cw += colWs[k];
         const c = cellAt(row.item, row.d, j), L = pageLines(kind, c, row.item.name);
-        if (!L) return { cw, L, a: [], b: [], t: [], k: 1 };
+        if (!L) return { cw, L, a: [], b: [], t: [], k: 1, kb: 1, kt: 1 };
         // the subject gets smaller in its own box until it fits (at most 3 lines, nothing past the border)
         let k = 1, a;
         for (; ; k *= 0.9) {
@@ -3437,14 +3446,16 @@ const own = isOwner();
           if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - 10)) || k < 0.5) break;
         }
         // (never cut: if it still needs more than 3 lines at the smallest size, every line is kept and the row grows)
-        mctx.font = `600 ${12.5 * S}px Poppins, Arial`; const b = L[1] ? wrapText(mctx, L[1], cw - 14) : [];
-        mctx.font = `700 ${12 * S}px Poppins, Arial`; const t = L[2] ? wrapText(mctx, L[2], cw - 22) : [];
-        return { cw, L, a, b, t, k };
+        // many classes / many teachers: the text gets smaller (down to about half) so it stays within 2 and 3 lines instead of stretching the row
+        let kb = 1, b = [], kt = 1, t = [];
+        if (L[1]) for (; ; kb *= 0.92) { mctx.font = `600 ${12.5 * S * kb}px Poppins, Arial`; b = wrapText(mctx, L[1], cw - 14); if (b.length <= 2 || kb < 0.5) break; }
+        if (L[2]) for (; ; kt *= 0.92) { mctx.font = `700 ${12 * S * kt}px Poppins, Arial`; t = wrapText(mctx, L[2], cw - 22); if (t.length <= 3 || kt < 0.5) break; }
+        return { cw, L, a, b, t, k, kb, kt };
       };
       const calcNeed = () => rows.map(row => { mctx.font = `800 ${16 * Math.min(S, 1.35)}px Poppins, Arial`;
         let h = Math.max(56, wrapText(mctx, row.head, headW - 10).length * 18 * Math.min(S, 1.35) + 16);   // the day / class name fits too
         for (let j = 0; j < P.length; j++) { if (P[j].brk || isCont(row.item, row.d, j)) continue;
-        const t = cellText(row, j); h = Math.max(h, t.a.length * 18 * S * t.k + t.b.length * 15 * S + (t.t.length ? t.t.length * 14 * S + 10 * S : 0) + 22); } return h; });
+        const t = cellText(row, j); h = Math.max(h, t.a.length * 18 * S * t.k + t.b.length * 15 * S * t.kb + (t.t.length ? t.t.length * 14 * S * t.kt + 10 * S : 0) + 22); } return h; });
       const bodyAvail = H - top - HH - foot;
       let need, sum;
       for (const cand of [1.75, 1.6, 1.45, 1.32, 1.2, 1.1, 1]) { S = cand; need = calcNeed(); sum = need.reduce((a, b) => a + b, 0); if (sum <= bodyAvail * 1.001) break; }
@@ -3563,21 +3574,21 @@ const own = isOwner();
         }
         if (L) {
           ctx.save(); ctx.beginPath(); ctx.rect(cx + 1, y + 1, cw - 2, rowH - 2); ctx.clip();     // nothing ever crosses the border
-          const blockH = T.a.length * 18 * S * T.k + T.b.length * 15 * S + (T.t.length ? T.t.length * 14 * S + 10 * S : 0);
+          const blockH = T.a.length * 18 * S * T.k + T.b.length * 15 * S * T.kb + (T.t.length ? T.t.length * 14 * S * T.kt + 10 * S : 0);
           let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
           // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
           const ink = fc ? '#000000' : INK, edge = fc ? '#FFFFFF' : null;     // black words, thin white edge
           const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy, cw - 8); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy, cw - 8); };
           ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
-          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S); ty += 15 * S; });
+          ctx.font = `600 ${12.5 * S * T.kb}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S * T.kb); ty += 15 * S * T.kb; });
           if (T.t.length) {                                    // teacher numbers (or a teacher's subject) in their own box and colour
-            ctx.font = `700 ${12 * S}px Poppins, Arial`;
+            ctx.font = `700 ${12 * S * T.kt}px Poppins, Arial`;
             ty += Math.max(0, 11 * S - (18 * S * T.k - 5));        // small subject text: the box starts below it, never on it
-            const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
+            const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S * T.kt + 6 * S;
             const bx = cx + (cw - bwid) / 2, by = ty - 11 * S;
             ctx.fillStyle = '#ffffff'; ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.2;
             ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bwid, bh, 6); else ctx.rect(bx, by, bwid, bh); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty, bwid - 8); ty += 14 * S; });
+            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty, bwid - 8); ty += 14 * S * T.kt; });
           }
           ctx.textAlign = 'left'; ctx.restore();
         }
