@@ -457,7 +457,7 @@ const own = isOwner();
   (function addCellFitStyle() {
     const st = document.createElement('style');
     st.textContent = `table.wk td.l small.rm,table.wk td.l small.sj,table.wk td.l small.tn,.dayview li.has .pc small.rm,.dayview li.has .pc small.sj,.dayview li.has .pc .tn,.dayview .pc small,.dayview .pc .tn` +
-      `{display:block!important;width:auto;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;white-space:normal}` +
+      `{display:block!important;width:fit-content;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;white-space:normal}` +
       `table.wk:not(.master){table-layout:fixed}table.wk:not(.master) thead th:first-child{width:44px}table.wk:not(.master) thead th.b{width:34px}` +
       `table.wk:not(.master) td.l,table.wk:not(.master) td.l b{overflow-wrap:anywhere;word-break:break-word;white-space:normal;min-width:0}` +
       `table.wk td.l small.tn,.dayview .pc .tn{margin-top:4px!important}` +
@@ -2239,11 +2239,27 @@ const own = isOwner();
     $$('tbody tr', tb).forEach(r => { r.style.height = ''; });
     tb.style.zoom = z; tb.style.width = ''; tb.style.minWidth = (W / z) + 'px'; wrap.classList.add('scroll2');
   }
+  // Lesson boxes with free room: make the writing bigger so it fills the box (never taller than the row, never wider than the column)
+  function growCellText() {
+    const tb = $('#wk'); if (!tb || tb.classList.contains('master')) return;
+    const tds = $$('td.l', tb);
+    tds.forEach(td => $$('b,small', td).forEach(e => { if (e.dataset.gz) { e.style.zoom = ''; delete e.dataset.gz; } }));
+    tds.forEach(td => {
+      const r = td.parentElement, h0 = r.offsetHeight, els = $$('b,small', td); if (!els.length) return;
+      const base = els.map(e => parseFloat(getComputedStyle(e).zoom) || 1);
+      let best = 1;
+      for (const k of [1.9, 1.7, 1.5, 1.35, 1.2, 1.1]) {
+        els.forEach((e, i) => { e.style.zoom = base[i] * k; });
+        if (r.offsetHeight <= h0 + 0.5 && td.scrollHeight <= td.clientHeight + 1 && td.scrollWidth <= td.clientWidth + 1) { best = k; break; }
+      }
+      els.forEach((e, i) => { if (best > 1) { e.style.zoom = base[i] * best; e.dataset.gz = '1'; } else e.style.zoom = ''; });
+    });
+  }
   function fitGrid() {
     // re-fitting must never throw the person back to the start: remember where they were sliding and put them back there
     const wrap = $('#gridwrap'); let sl = 0, st = 0, sw = 1, sh = 1;
     if (wrap) { sl = wrap.scrollLeft; st = wrap.scrollTop; sw = wrap.scrollWidth || 1; sh = wrap.scrollHeight || 1; }
-    fitGridBase(); applyUserZoom();
+    fitGridBase(); applyUserZoom(); growCellText();
     if (wrap && (sl || st)) { wrap.scrollLeft = sl * (wrap.scrollWidth || 1) / sw; wrap.scrollTop = st * (wrap.scrollHeight || 1) / sh; }
   }
   function fitGridBase() {
