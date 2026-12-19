@@ -294,7 +294,7 @@ class App:
 
     def build_publish(self):
         f = self.scrollable(self.tab_imp)                    # Import & Run: scrolls when the screen is small
-        g = self.tab_pub                                     # tab 4: Timetable name, link, Publish
+        g = self.scrollable(self.tab_pub)                    # tab 4: Timetable name, link, Publish (scrolls, so the published list is never squeezed out of sight)
         top = ttk.Frame(f, style="Card.TFrame", padding=14)
         top.pack(fill="x")
         r = ttk.Frame(top, style="Card.TFrame")
@@ -432,7 +432,7 @@ class App:
         ttk.Button(h4, text="🗑  Delete…", command=lambda: self._pub_action("delete")).pack(side="right")
         ttk.Button(h4, text="⛔  Withdraw from phones…", command=self.delete_timetable).pack(side="right", padx=8)
         ttk.Button(h4, text="↻  Republish…", command=lambda: self._pub_action("republish")).pack(side="right")
-        self.pub_tree = ttk.Treeview(s4, columns=("no", "name", "first", "updated", "times", "size"), show="headings", height=5,
+        self.pub_tree = ttk.Treeview(s4, columns=("no", "name", "first", "updated", "times", "size"), show="headings", height=6,
                                      selectmode="browse")
         for c, t, w in (("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
                         ("times", "Times published", 110), ("size", "Teachers · Classes", 140)):

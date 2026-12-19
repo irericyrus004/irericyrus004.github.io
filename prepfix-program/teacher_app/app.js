@@ -109,6 +109,12 @@
       `html.theme-dark .swg td.na,html.theme-dark .swg td.cont{background:#101a2e}html.theme-dark .swall{background:#12382c;border-color:#2f9a70;color:#BFEBD9}`;
     (document.head || document.documentElement).appendChild(st);
   })();
+  (function addSwapCodeStyle() {
+    const st = document.createElement('style');
+    st.textContent = `.swcell.sw.tc{font-size:11px;font-weight:800;letter-spacing:0;padding:0 1px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1}` +
+      `.swview .swback{margin-top:6px}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
   const DATA_CACHE = 'ireri-data-v2';
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -723,6 +729,7 @@ const own = isOwner();
       const hit = L.filter(l => l.i !== A.i && l.c.some(c => A.c.includes(c)) && swSlots(l).some(x => tgt.includes(x.join('~'))));
       if (!hit.length) { const why = trial({ [A.i]: [d, p] }); res[key] = why.length ? { st: 'no', why } : { st: 'move' }; return; }
       const B2 = hit[0];
+      if (!hit.every(l => l.t && l.t.length)) { res[key] = { st: 'no', hidden: true, why: ['This lesson has no teacher, so there is nobody to swap with'] }; return; }   // no teacher = not offered
       if (hit.length > 1 || B2.n !== A.n || B2.d !== d || B2.p !== p) { res[key] = { st: 'no', why: ['It overlaps lessons of different length, so a swap is not possible here'] }; return; }
       const why = trial({ [A.i]: [d, p], [B2.i]: [A.d, A.p] });
       res[key] = why.length ? { st: 'no', why, other: B2 } : { st: 'swap', other: B2 };
@@ -745,9 +752,11 @@ const own = isOwner();
     const opt = swapOptions(A), ND = IDX.D.length, LS = IDX.lessons;
     state.swap = { id, d, j, A, opt, sel: null };
     const nrules = (B.rules || []).filter(r => r && r.enabled !== false).length;
-    const cell = (i, p) => { const o = opt[i + '~' + p]; if (o.st === 'move') return '<span class="swcell" style="visibility:hidden" aria-hidden="true"></span>'; const cls = { here: 'here', move: 'ok', swap: 'sw', no: 'bad' }[o.st];
-      const sym = { here: '●', move: '✓', swap: '⇄', no: '✕' }[o.st];
-      return `<button class="swcell ${cls}" ${o.st === 'here' ? '' : `data-swapcell="${i}|${p}"`} aria-label="${esc(swWhen(i, p))}: ${o.st}">${sym}</button>`; };
+    const cell = (i, p) => { const o = opt[i + '~' + p]; if (o.st === 'move' || o.hidden) return '<span class="swcell" style="visibility:hidden" aria-hidden="true"></span>'; const cls = { here: 'here', move: 'ok', swap: 'sw', no: 'bad' }[o.st];
+      let sym = { here: '●', move: '✓', swap: '⇄', no: '✕' }[o.st], tc = '';
+      if (o.st === 'swap') { const cs = (o.other.t || []).filter(Boolean); if (cs.length) { sym = esc(String(cs[0])) + (cs.length > 1 ? '+' : ''); tc = ' tc'; } }
+      const lab = o.st === 'swap' && tc ? `swap with ${(o.other.t || []).map(swT).join(', ')} · ${swWhen(i, p)}` : `${swWhen(i, p)}: ${o.st}`;
+      return `<button class="swcell ${cls}${tc}" ${o.st === 'here' ? '' : `data-swapcell="${i}|${p}"`} aria-label="${esc(lab)}">${sym}</button>`; };
     const horiz = LS.length > 8 && LS.length > ND;
     const lh = (k, p) => `<div class="hd"><b>L${k + 1}</b><small>${esc(IDX.P[p].time || '')}</small></div>`;
     const dh = i => `<div class="hd dh"><b>${esc(IDX.D[i].label.slice(0, 6))}</b></div>`;
@@ -756,9 +765,9 @@ const own = isOwner();
       : `<div class="cvscroll"><div class="cvgrid cvh" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div class="hd corner"></div>${LS.map((p, k) => lh(k, p)).join('')}${IDX.D.map((_, i) => dh(i) + LS.map(p => cell(i, p)).join('')).join('')}</div></div>`;
     const nOk = Object.values(opt).filter(o => o.st === 'swap').length;
     return `<div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
-      <div class="swkey"><i class="swcell sw">⇄</i> can swap <i class="swcell bad">✕</i> not allowed</div>
+      <div class="swkey"><i class="swcell sw tc">CODE</i> teacher you can swap with <i class="swcell bad">✕</i> not allowed</div>
       ${grid}
-      <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a ⇄ box to see who you can swap with.</div>
+      <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a teacher's code to see how the lessons will swap.</div>
 `;
   }
   // WHO CAN I SWAP WITH? Every lesson of the same class that can change places with this one without breaking the
@@ -827,9 +836,18 @@ const own = isOwner();
     const S = state.swap; if (!S) return; const o = S.opt[i + '~' + p], box = $('#swdetail'); if (!box) return;
     state.swapSel = { id: S.id, d: S.d, j: S.j, i, p };
     const when = swWhen(i, p);
+    if (o.st === 'swap') { openSwapView(i, p); return; }
     box.innerHTML = o.st === 'move' ? `<b>✓ ${esc(when)}</b> is free for ${esc(S.A.c.join(', ') || 'this class')} and breaks no rule. The lesson can be taken here.`
-      : o.st === 'swap' ? swapWithHTML(S.A, i, p, o.other, when)
       : `<b>✕ ${esc(when)}</b> is not possible${o.other ? ' (swap with ' + esc(swLab(o.other)) + ')' : ''}:<ul>${(o.why || []).slice(0, 6).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
+  }
+  // Tapping a teacher's code: a page of its own showing how the two lessons change places, each teacher's week after the swap
+  function openSwapView(i, p) {
+    const S = state.swap, o = S && S.opt[i + '~' + p]; if (!o || o.st !== 'swap') return;
+    const keep = state.reSheet, fromSheet = !!(keep && keep.k === 'swap');
+    openSheet(`<div class="grab"></div><h3>⇄ How the swap will work</h3><div class="swview">${swapWithHTML(S.A, i, p, o.other, swWhen(i, p))}` +
+      `${fromSheet ? '<button class="btn ghost wide swback" data-swback="1">← Back to the swap boxes</button>' : ''}</div><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    state.reSheet = keep;                       // opening a sheet clears it: put it back so coming back from a timetable still works
+    state.swapSel = { id: S.id, d: S.d, j: S.j, i, p };
   }
   function teacherSubjects(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.s) s.add(c.s.replace(/\s*\d+$/, '').trim()); })); return s; }
   function teacherClasses(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.c) c.c.split(',').forEach(x => s.add(x.trim())); })); return s; }
@@ -4171,6 +4189,7 @@ const own = isOwner();
     const pgs = e.target.closest('[data-pgsave]'); if (pgs && state.pgT) { const x = state.pgT[+pgs.dataset.pgsave]; if (x) saveImage(x.t, state.pgBW); return; }
     const swb = e.target.closest('[data-swap]'); if (swb) { const [id, d, j] = swb.dataset.swap.split('|'); openSwapSheet(id, +d, +j); return; }
     const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
+    const swbk = e.target.closest('[data-swback]'); if (swbk) { const S = state.swap; if (S) { state.swapSel = null; openSwapSheet(S.id, S.d, S.j); } else closeSheet(); return; }
     const shs = e.target.closest('[data-swshare]'); if (shs) { const [i, p] = shs.dataset.swshare.split('|'); shareSwap(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
