@@ -457,8 +457,8 @@ const own = isOwner();
   (function addCellFitStyle() {
     const st = document.createElement('style');
     st.textContent = `table.wk td.l small.rm,table.wk td.l small.sj,table.wk td.l small.tn,.dayview li.has .pc small.rm,.dayview li.has .pc small.sj,.dayview li.has .pc .tn,.dayview .pc small,.dayview .pc .tn` +
-      `{display:block!important;width:auto;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;white-space:normal}` +
-      `table.wk:not(.master){table-layout:fixed}table.wk:not(.master) thead th:first-child{width:44px}table.wk:not(.master) thead th.b{width:34px}` +
+      `{display:block!important;width:fit-content;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;white-space:normal}` +
+      `table.wk:not(.master){table-layout:fixed}table.wk:not(.master) thead th:first-child{width:54px}table.wk:not(.master) tbody>tr>th:first-child{font-size:15px!important;font-weight:900!important;letter-spacing:0!important;padding-left:2px!important;padding-right:2px!important;overflow:hidden;text-align:center}table.wk:not(.master) thead th.b{width:34px}` +
       `table.wk:not(.master) td.l,table.wk:not(.master) td.l b{overflow-wrap:anywhere;word-break:break-word;white-space:normal;min-width:0}` +
       `table.wk td.l small.tn,.dayview .pc .tn{margin-top:4px!important}` +
       `.tn.tk,table.wk td.l small.tn.tk,.dayview li.has .pc .tn.tk,.dayview li.has .tn.tk{color:#000!important}` +
@@ -2239,11 +2239,27 @@ const own = isOwner();
     $$('tbody tr', tb).forEach(r => { r.style.height = ''; });
     tb.style.zoom = z; tb.style.width = ''; tb.style.minWidth = (W / z) + 'px'; wrap.classList.add('scroll2');
   }
+  // Lesson boxes with free room: make the writing bigger so it fills the box (never taller than the row, never wider than the column)
+  function growCellText() {
+    const tb = $('#wk'); if (!tb || tb.classList.contains('master')) return;
+    const tds = $$('td.l', tb);
+    tds.forEach(td => $$('b,small', td).forEach(e => { if (e.dataset.gz) { e.style.zoom = ''; delete e.dataset.gz; } }));
+    tds.forEach(td => {
+      const r = td.parentElement, h0 = r.offsetHeight, els = $$('b,small', td); if (!els.length) return;
+      const base = els.map(e => parseFloat(getComputedStyle(e).zoom) || 1);
+      let best = 1;
+      for (const k of [1.9, 1.7, 1.5, 1.35, 1.2, 1.1]) {
+        els.forEach((e, i) => { e.style.zoom = base[i] * k; });
+        if (r.offsetHeight <= h0 + 0.5 && td.scrollHeight <= td.clientHeight + 1 && td.scrollWidth <= td.clientWidth + 1) { best = k; break; }
+      }
+      els.forEach((e, i) => { if (best > 1) { e.style.zoom = base[i] * best; e.dataset.gz = '1'; } else e.style.zoom = ''; });
+    });
+  }
   function fitGrid() {
     // re-fitting must never throw the person back to the start: remember where they were sliding and put them back there
     const wrap = $('#gridwrap'); let sl = 0, st = 0, sw = 1, sh = 1;
     if (wrap) { sl = wrap.scrollLeft; st = wrap.scrollTop; sw = wrap.scrollWidth || 1; sh = wrap.scrollHeight || 1; }
-    fitGridBase(); applyUserZoom();
+    fitGridBase(); applyUserZoom(); growCellText();
     if (wrap && (sl || st)) { wrap.scrollLeft = sl * (wrap.scrollWidth || 1) / sw; wrap.scrollTop = st * (wrap.scrollHeight || 1) / sh; }
   }
   function fitGridBase() {
@@ -3549,8 +3565,12 @@ const own = isOwner();
     rows.forEach((row, ri) => {
       const y = y0 + HH + Y[ri], rowH = RH[ri];
       ctx.fillStyle = bw ? '#fff' : NAVY; ctx.fillRect(pad, y, headW, rowH); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(pad, y, headW, rowH);
-      const HK = Math.min(S, 1.35); ctx.fillStyle = bw ? INK : '#fff'; ctx.font = `800 ${16 * HK}px Poppins, Arial`; ctx.textAlign = 'center';
-      const hl = wrapText(ctx, row.head, headW - 10); hl.forEach((ln, k) => ctx.fillText(ln, pad + headW / 2, y + rowH / 2 - (hl.length - 1) * 9 * HK + k * 18 * HK + 5 * HK, headW - 8));
+      const HK = Math.min(S, 1.35); ctx.fillStyle = bw ? INK : '#fff'; ctx.textAlign = 'center';
+      let hfs = 24 * HK; ctx.font = `900 ${hfs}px Poppins, Arial`;               // bigger and bolder, but always inside the tile
+      const hwords = String(row.head || '').split(/\s+/).filter(Boolean), hmax = Math.max(1, ...hwords.map(w => ctx.measureText(w).width));
+      if (hmax > headW - 14) { hfs *= (headW - 14) / hmax; ctx.font = `900 ${hfs}px Poppins, Arial`; }
+      const hlh = Math.max(18 * HK, hfs * 1.12);
+      const hl = wrapText(ctx, row.head, headW - 10); hl.forEach((ln, k) => ctx.fillText(ln, pad + headW / 2, y + rowH / 2 - (hl.length - 1) * hlh / 2 + k * hlh + hfs * 0.35, headW - 8));
       ctx.textAlign = 'left';
       for (let j = 0; j < P.length; j++) {
         const [cx, w] = colX[j];
@@ -3641,13 +3661,17 @@ const own = isOwner();
       ctx.textAlign = 'right'; ctx.fillStyle = bw ? '#000' : '#ffffff'; ctx.font = '800 24px Poppins, Arial'; ctx.fillText(big, W - pad - 16, ty + 31);
       if (small) { ctx.font = '700 13.5px Poppins, Arial'; ctx.fillStyle = bw ? '#000' : '#E8D48A'; ctx.fillText(small, W - pad - 16, ty + 52); }
       ctx.textAlign = 'left'; totH = th + 8;
-      // how the total is made up: each subject + class(es), biggest first, beside the total box
+      // how the total is made up: each subject + class(es), numbered, in class order, beside the total box
       const grp = {};
       IDX.byId[tgt.id].grid.forEach(row => row.forEach((c, j) => { if (!isLesson(c)) return;
         let sp = 1; while (row[j + sp] === '^') sp++;
         const lab = [colSubj(c.s) || 'Lesson', classesText(c.c)].filter(Boolean).join('  ');
-        const g = grp[lab] || (grp[lab] = { lab, n: 0, dbl: 0 }); g.n += sp; if (sp > 1) g.dbl++; }));
-      const items = Object.values(grp).sort((p, q) => q.n - p.n || p.lab.localeCompare(q.lab));
+        const g = grp[lab] || (grp[lab] = { lab, n: 0, dbl: 0, cl: String(c.c || '') }); g.n += sp; if (sp > 1) g.dbl++; }));
+      // in the order of the classes: 10 / G10, 11 / G11, 12 / G12, then F3 / 3, F4 / 4 ... and a school of 1-9 simply 1, 2, 3 ... 9
+      const clKey = nm => { const q = lvlParts(nm); const n = q ? +q.n : 9999; return [n >= 10 && n < 9999 ? 0 : 1, n, String(nm).trim().toUpperCase()]; };
+      const grpKey = g => { const ks = String(g.cl).split(',').map(x => x.trim()).filter(Boolean).map(clKey).sort((a, b) => a[0] - b[0] || a[1] - b[1] || natural(a[2], b[2])); return ks[0] || [2, 9999, '']; };
+      const items = Object.values(grp).sort((p, q) => { const a = grpKey(p), b = grpKey(q); return a[0] - b[0] || a[1] - b[1] || natural(a[2], b[2]) || p.lab.localeCompare(q.lab); });
+      items.forEach((g, i) => { g.lab = `${i + 1}. ${g.lab}`; });
       if (items.length) {
         // a long subject (BST/CRE/AGRI/LIT/…) or many classes is split and carries on downwards: never one very wide line
         const fs = 15, lh = 21, gap = 7, sx = pad, availW = tx - 16 - sx;
