@@ -1482,7 +1482,7 @@ const own = isOwner();
         ${curTxt ? `<div class="nowcur"><small>● CURRENT LESSON</small><span>${curTxt}</span></div>` : ''}
         <div><small>${nexts.length > 1 ? 'NEXT 2 LESSONS' : 'NEXT LESSON'}</small>${nextHTML || '<span>No more lessons today</span>'}</div></div>`;
     } else if (!me) {
-      mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Choose “My timetable” to see your lessons here</button>`;
+      mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Open Teachers, tap your name, then tap ★ to see your lessons here</button>`;
     }
     const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${REMIND_MIN} minutes before each of your lessons</small></span><i class="sw"><em></em></i></button><button class="remtone" type="button" data-act="toneSheet">🔔 Sound: <b>${esc(TONES[toneNow()])}</b> · change</button>` : '';
     void rem;                                          // Lesson reminder & its sound live in the ⋮ menu (not on Home)
@@ -1744,7 +1744,7 @@ const own = isOwner();
     document.title = name + ' · Timetables';
     const groups = [
       ['Timetables', [
-        ['me', 'star', 'My timetable', me ? teacherLabel(me) : 'Tap to choose', me ? `view/${me.id}` : ''],
+        ['me', 'star', 'My timetable', me ? teacherLabel(me) : 'Tap to set up', me ? `view/${me.id}` : ''],
         ['teachers', 'teacher', 'Teachers', `${B.teachers.length}`, 'list/teachers'],
         ['classes', 'classes', 'Classes', `${B.classes.length}`, 'list/classes'],
         ['master', 'grid', 'Master', 'Day by day', 'master'],
@@ -3172,7 +3172,7 @@ const own = isOwner();
         return C.slice(0, 3).map(cl => { const tt = new Set(); IDX.D.forEach((_, d) => IDX.lessons.forEach(j => { const c = cellAt(cl, d, j); if (isLesson(c) && (!SB.length || SB.includes(baseSubj(c.s)))) String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => tt.add(x)); }));
           return `${SB.join(' and ') || 'Lessons'} in ${cl.name}: ${tt.size ? [...tt].map(cd => IDX.tByCode[cd] ? nmT(IDX.tByCode[cd]) : cd).join(', ') : 'nobody'}.`; });
       }
-      if (!who1 && meWord && !me) return ['First choose your own timetable: open Menu, then My timetable. Then ask again.'];
+      if (!who1 && meWord && !me) return ['First open Teachers, tap your name and tap the ★ next to the days. Then ask again.'];
       const item = who1 || C[0]; ASK_ITEMS = [item];
       const day = findDay(qn), dd = day ? dayIndexFor(day.wd) : -1;
       if (day && dd < 0) return [`${day.word} is not a school day.`];
@@ -3193,7 +3193,7 @@ const own = isOwner();
     // 4. the people / classes the question is about
     let items = T.length ? T : C.length ? C : [];
     if (!items.length && meWord) {
-      if (!me) return ['First choose your own timetable: open Menu, then My timetable. Then ask again.'];
+      if (!me) return ['First open Teachers, tap your name and tap the ★ next to the days. Then ask again.'];
       items = [me];
     }
     if (!items.length) return ['Sorry, I did not catch a teacher or class name.', 'Try: “Where is Mrs Jane?”, “What is my next class?”, “What is 10U having now?” or “When can Mrs Jane and Mr Kamau meet for 2 lessons?”'];
@@ -4034,7 +4034,7 @@ const own = isOwner();
         <li><b>Scan</b> this QR code with your phone camera.</li>
         <li><b>Sign in</b> with the phone number the school registered and make your own 4-number PIN.</li>
         <li><b>Install the app</b> — it is offered straight after signing in (Android: <b>Install</b> · iPhone: Share ⬆ → <b>Add to Home Screen</b> · computer: <b>Install</b> in the address bar).</li>
-        <li>Tap <b>My timetable</b>, find your name and tap <b>☆</b> to make it <b>My timetable</b>.</li></ol></div>
+        <li>Tap <b>Teachers</b>, open your name and tap the <b>☆</b> next to the days. <b>My timetable</b> then appears on Home.</li></ol></div>
       <p class="plink">${esc(link)}</p><p class="pfoot">${esc(BRAND_LINE)}</p>
       <button class="btn noprint" onclick="window.print()">Print poster</button></div>`;
     $('#pqr').innerHTML = await qrSvg(link);
@@ -4134,7 +4134,7 @@ const own = isOwner();
         else { store.set('me', item.code); toast('★ Saved as My timetable'); }
         render(); break;
       }
-      case 'pickMe': state.query.teachers = ''; go('list/teachers/pick'); break;
+      case 'pickMe': closeRail(); openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
       case 'noop': break;
       case 'coverWho': state.coverPick = true; state.coverSlot = null; render(); break;
