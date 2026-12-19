@@ -1,1 +1,1 @@
-self.IRERI_CONFIG = {"brand": "DEVELOPED BY CYRUS IRERI", "contact": "0720872582", "build": "66a82abc", "directory": "https://cbcrevisionhub.co.ke/schools.json", "push": "https://prepfix-reminders.irericyrus004.workers.dev"};
+self.IRERI_CONFIG = {"brand": "DEVELOPED BY CYRUS IRERI", "contact": "0720872582", "build": "029bd9a4", "directory": "https://cbcrevisionhub.co.ke/schools.json", "push": "https://prepfix-reminders.irericyrus004.workers.dev"};

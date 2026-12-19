@@ -78,6 +78,13 @@
       `@media print{#tt::after{position:absolute}}`;
     (document.head || document.documentElement).appendChild(st);
   })();
+  (function addStarPulseStyle() {
+    const st = document.createElement('style');
+    st.textContent = `@keyframes starPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(255,193,7,0))}50%{transform:scale(1.3);filter:drop-shadow(0 0 8px rgba(255,193,7,.95)) drop-shadow(0 0 16px rgba(255,193,7,.6))}}` +
+      `.vnv.star.pulse{animation:starPulse 1.4s ease-in-out infinite;color:#f5b301}` +
+      `@media (prefers-reduced-motion: reduce){.vnv.star.pulse{animation:none;filter:drop-shadow(0 0 8px rgba(255,193,7,.95))}}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
   (function addSwapCompareStyle() {
     const st = document.createElement('style');
     st.textContent = `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
@@ -2058,7 +2065,7 @@ const own = isOwner();
           <button class="vnv fvn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
           <button class="vnm" ${isMe ? 'data-act="myDay"' : 'data-act="noop"'}><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}${isMe ? ' · <b>tap for your day</b>' : ''}</p></button>
           <button class="vnv fvn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
-          ${kind === 'teachers' ? daysPill('dp-v') : ''}${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
+          ${kind === 'teachers' ? daysPill('dp-v') : ''}${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}${!isMe && !store.get('starTouched') ? ' pulse' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
         </div>
         ${layout === 'day' ? dayTabs(state.vday) : ''}
       </div>
@@ -4066,6 +4073,7 @@ const own = isOwner();
       meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
   }
+  document.addEventListener('pointerdown', e => { const b = e.target.closest('.vnv.star.pulse'); if (b) { b.classList.remove('pulse'); store.set('starTouched', 1); } }, true);
   document.addEventListener('click', async e => {
     const tl = e.target.closest('.tile[data-tile]'); if (tl) store.set('lastTile', tl.dataset.tile);
     if (tl || e.target.closest('#rail .ri[data-go]')) freshStart();   // opened from Home or the menu: start clean, not where it was left
@@ -4129,6 +4137,7 @@ const own = isOwner();
       case 'doAll': closeSheet(); makeAll().catch(err => toast('Could not make the pages: ' + err.message)); break;
       case 'doSave': closeSheet(); toast('Preparing your file…', 2000); saveImage().catch(err => toast('Could not save: ' + err.message)); break;
       case 'me': {
+        store.set('starTouched', 1);
         const item = IDX.byId[route().id];
         if (String(store.get('me')) === String(item.code)) { store.del('me'); toast('Removed from My timetable'); }
         else { store.set('me', item.code); toast('★ Saved as My timetable'); }
