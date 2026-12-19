@@ -239,7 +239,7 @@ class PctBar(tk.Canvas):
     """The bottom progress bar. It draws its own percentage (e.g. "45 %") in the middle, so the number is always
     visible whatever the Windows theme. Same small interface as ttk.Progressbar: stop(), configure(mode=), ["value"]."""
 
-    def __init__(self, parent, height=24):
+    def __init__(self, parent, height=32):
         super().__init__(parent, height=height, bg="#EDE6D3", highlightthickness=1, highlightbackground="#CFC6AB", bd=0)
         self.value, self.text = 0.0, "0 %"
         self.bind("<Configure>", lambda e: self._draw())
@@ -272,11 +272,16 @@ class PctBar(tk.Canvas):
         fw = int(w * self.value / 100.0)
         if fw > 0:
             self.create_rectangle(0, 0, fw, h, fill=GREEN, outline="")
-        f = ("Segoe UI Semibold", 10)
+        if not str(self.text).strip():
+            return
+        import tkinter.font as tkfont
+        f = tkfont.Font(family="Segoe UI", size=12, weight="bold")      # big and bold, always the same dark-on-white label
         x, y = w // 2, h // 2
-        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):          # dark edge so white stays readable on the cream part
-            self.create_text(x + dx, y + dy, text=self.text, font=f, fill=NAVY2)
-        self.create_text(x, y, text=self.text, font=f, fill="white")
+        tw = f.measure(self.text)
+        pad_x, pad_y = 14, max(3, (h - f.metrics("linespace")) // 2 - 1)
+        top, bot = max(1, y - f.metrics("linespace") // 2 - 3), min(h - 1, y + f.metrics("linespace") // 2 + 3)
+        self.create_rectangle(x - tw // 2 - pad_x, top, x + tw // 2 + pad_x, bot, fill="white", outline=NAVY2, width=1)
+        self.create_text(x, y, text=self.text, font=f, fill=NAVY2)
 
 
 BRAND_DIR = core.APP_DIR / "teacher_app" / "brand"
