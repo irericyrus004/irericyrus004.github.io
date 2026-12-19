@@ -457,7 +457,9 @@ const own = isOwner();
   (function addCellFitStyle() {
     const st = document.createElement('style');
     st.textContent = `table.wk td.l small.rm,table.wk td.l small.sj,table.wk td.l small.tn,.dayview li.has .pc small.rm,.dayview li.has .pc small.sj,.dayview li.has .pc .tn,.dayview .pc small,.dayview .pc .tn` +
-      `{display:block!important;width:max-content;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box}` +
+      `{display:block!important;width:auto;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;white-space:normal}` +
+      `table.wk:not(.master){table-layout:fixed}table.wk:not(.master) thead th:first-child{width:44px}table.wk:not(.master) thead th.b{width:34px}` +
+      `table.wk:not(.master) td.l,table.wk:not(.master) td.l b{overflow-wrap:anywhere;word-break:break-word;white-space:normal;min-width:0}` +
       `table.wk td.l small.tn,.dayview .pc .tn{margin-top:4px!important}` +
       `.tn.tk,table.wk td.l small.tn.tk,.dayview li.has .pc .tn.tk,.dayview li.has .tn.tk{color:#000!important}` +
       `td.l small.z1{zoom:.86}td.l small.z2{zoom:.74}td.l small.z3{zoom:.63}` +
@@ -2255,7 +2257,8 @@ const own = isOwner();
       let lo = 0.2, hi = 1.5;                            // largest size at which the whole week still fits
       for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (at(mid) <= H) lo = mid; else hi = mid; }
       const MIN = state.full ? 0.6 : 0.85;                                  // never too small to read: below this, scroll instead
-      const scrollMode = () => { rows.forEach(r => { r.style.height = ''; }); tb.style.zoom = MIN; tb.style.width = ''; tb.style.minWidth = (W / MIN) + 'px'; wrap.classList.add('scroll2'); };
+      const scrollMode = () => { rows.forEach(r => { r.style.height = ''; }); tb.style.zoom = MIN; tb.style.width = ''; tb.style.minWidth = (W / MIN) + 'px'; wrap.classList.add('scroll2');
+        const hh = tb.offsetHeight * MIN; if (rows.length && hh < H - 4) { const ex = (H - hh) / MIN / rows.length; rows.forEach(r => { r.style.height = (r.offsetHeight + ex) + 'px'; }); } };
       if (lo < MIN) { scrollMode(); return; }
       wrap.classList.remove('scroll2'); tb.style.minWidth = '';
       const z = lo, h = at(z);
