@@ -1246,12 +1246,12 @@ const own = isOwner();
           try { full.bundle = await openBox(lockKey(), full.benc); }
           catch (e) { try { localStorage.removeItem(LK_KEY); } catch { } throw new NeedJoin('key'); }
         }
-        if (meta.locked || full.benc) seenPing();
+        if (meta.locked || full.benc || onTrial()) seenPing();      // a TRIAL school is open to anyone: its phones report here so the toolkit can count them
         setData({ tt, ttName: (full.timetable || {}).name || '', version: full.version || ver, school: { ...(full.school || {}), ...meta, note: (full.school || {}).note || '' }, bundle: full.bundle, savedAt: Date.now() });
         await saveCached(state.data);
         if (had && !switching) toast('Timetable updated to the latest version ✓');
         state.error = null; render();
-      } else { state.data.school = { ...state.data.school, ...meta, note: state.data.school.note }; state.data.savedAt = Date.now(); saveCached(state.data); }
+      } else { state.data.school = { ...state.data.school, ...meta, note: state.data.school.note }; state.data.savedAt = Date.now(); saveCached(state.data); if (onTrial()) seenPing(); }   // already up to date: still counts as a phone testing the trial
       if (meta.locked && lockKey()) stillMine();          // signed out here if the number was used on another phone
       state.online = true; state.lastSync = Date.now(); state.error = null;
     } catch (e) {
