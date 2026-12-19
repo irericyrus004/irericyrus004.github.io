@@ -457,9 +457,9 @@ const own = isOwner();
   (function addCellFitStyle() {
     const st = document.createElement('style');
     st.textContent = `table.wk td.l small.rm,table.wk td.l small.sj,table.wk td.l small.tn,.dayview li.has .pc small.rm,.dayview li.has .pc small.sj,.dayview li.has .pc .tn,.dayview .pc small,.dayview .pc .tn` +
-      `{display:block!important;width:fit-content;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;white-space:normal}` +
+      `{display:block!important;width:fit-content;max-width:100%;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:normal;word-break:normal;white-space:normal}` +
       `table.wk:not(.master){table-layout:fixed}table.wk:not(.master) thead th:first-child{width:54px}table.wk:not(.master) tbody>tr>th:first-child{font-size:15px!important;font-weight:900!important;letter-spacing:0!important;padding-left:2px!important;padding-right:2px!important;overflow:hidden;text-align:center}table.wk:not(.master) thead th.b{width:34px}` +
-      `table.wk:not(.master) td.l,table.wk:not(.master) td.l b{overflow-wrap:anywhere;word-break:break-word;white-space:normal;min-width:0}` +
+      `table.wk:not(.master) td.l,table.wk:not(.master) td.l b{overflow-wrap:normal;word-break:normal;white-space:normal;min-width:0}` +
       `table.wk td.l small.tn,.dayview .pc .tn{margin-top:4px!important}` +
       `.tn.tk,table.wk td.l small.tn.tk,.dayview li.has .pc .tn.tk,.dayview li.has .tn.tk{color:#000!important}` +
       `td.l small.z1{zoom:.86}td.l small.z2{zoom:.74}td.l small.z3{zoom:.63}` +
@@ -597,9 +597,14 @@ const own = isOwner();
   }
   // Cover: teachers who teach THAT class come first; anyone else free is tucked away below
   function coverSplit(free, d, cls, j) {
-    const same = free.filter(x => x.knows), other = free.filter(x => !x.knows);
+    const same = free.filter(x => x.knows);
+    const team = free.filter(x => !x.knows && x.same).slice(0, 2);           // team teaching: same subject, another class, free
+    const other = free.filter(x => !x.knows && !team.includes(x));
     return `<h4 class="cvh">✓ Teach ${esc(cls.join(', ') || 'this class')} and are free · ${same.length}</h4>
       <ul class="list cvlist">${coverRows(same, d, j)}</ul>
+      ${team.length ? `<h4 class="cvh">✓ Teach the same subject (not this class) and are free · ${team.length}</h4>
+      <ul class="list cvlist">${coverRows(team, d, j)}</ul>
+      <p class="muted small">Good for team teaching: they know the subject and are free at this lesson.</p>` : ''}
       ${other.length ? `<details class="cvmore"><summary>Other free teachers (they don't teach this class) · ${other.length}</summary><ul class="list cvlist">${coverRows(other, d, j)}</ul></details>` : ''}
       <p class="muted small">Tap a teacher to see their timetable at that exact day and lesson. Press <b>Back</b> to come here and pick another.</p>`;
   }
@@ -2196,6 +2201,7 @@ const own = isOwner();
     if (tw) return tw.map(x => { const t = String(x.t).split('-'); return `<span class="bt btw">${x.w ? `<em>${esc(x.w)}</em>` : ''}<b class="tm">${esc(x.t)}</b></span>`; }).join('');
     return brkTimes(p) || `<span class="bt"><b>—</b></span>`;
   }
+  const wb = t => esc(t).replace(/\//g, '/<wbr>');          // a long name may break only after a "/", never inside a word
   function rowCells(item, kind, d, n, ri = 0, nrows = 1, rowH = 46) {
     let tds = '';
     for (let j = 0; j < IDX.P.length; j++) {
@@ -2207,7 +2213,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 && !hasDbl(L) ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}${zc(L[1])}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn${zc(L[2])}${allThree(c) ? ' tk' : ''}">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${wb(L[0])}</b>${span > 1 && !hasDbl(L) ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}${zc(L[1])}">${wb(L[1])}</small>` : ''}${L[2] ? `<small class="tn${zc(L[2])}${allThree(c) ? ' tk' : ''}">${wb(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -2248,11 +2254,20 @@ const own = isOwner();
       const r = td.parentElement, h0 = r.offsetHeight, els = $$('b,small', td); if (!els.length) return;
       const base = els.map(e => parseFloat(getComputedStyle(e).zoom) || 1);
       let best = 1;
-      for (const k of [1.9, 1.7, 1.5, 1.35, 1.2, 1.1]) {
+      // the writing may grow a little, but never beyond the size of the day names
+      const dth = $('tbody>tr>th', tb), dayPx = dth ? parseFloat(getComputedStyle(dth).fontSize) || 15 : 15;
+      const maxK = Math.min(1.3, ...els.map((e, i) => dayPx * 0.92 / ((parseFloat(getComputedStyle(e).fontSize) || 12) * base[i])));
+      for (const k of [1.3, 1.2, 1.12, 1.06].filter(k => k <= maxK)) {
         els.forEach((e, i) => { e.style.zoom = base[i] * k; });
         if (r.offsetHeight <= h0 + 0.5 && td.scrollHeight <= td.clientHeight + 1 && td.scrollWidth <= td.clientWidth + 1) { best = k; break; }
       }
-      els.forEach((e, i) => { if (best > 1) { e.style.zoom = base[i] * best; e.dataset.gz = '1'; } else e.style.zoom = ''; });
+      if (best === 1) {
+        for (const k of [0.92, 0.84, 0.76, 0.68, 0.6]) {
+          if (td.scrollWidth <= td.clientWidth + 1) break;
+          els.forEach((e, i) => { e.style.zoom = base[i] * k; }); best = k;
+        }
+      }
+      els.forEach((e, i) => { if (best !== 1) { e.style.zoom = base[i] * best; e.dataset.gz = '1'; } else e.style.zoom = ''; });
     });
   }
   function fitGrid() {
@@ -3686,8 +3701,9 @@ const own = isOwner();
         });
         const total = blocks.reduce((t, b) => t + b.h, 0), perCol = Math.max(total / cols, Math.max(...blocks.map(b => b.h)));
         let col = 0, cy = 0, tallest = 0;
-        blocks.forEach(b => {
-          if (cy > 0 && cy + b.h > perCol + 1 && col < cols - 1) { col++; cy = 0; }
+        const perColN = Math.ceil(blocks.length / cols);          // balanced by count, the first column the fuller one: 3 and 2, never 2 and 3
+        blocks.forEach((b, bi) => {
+          const wantCol = Math.min(cols - 1, Math.floor(bi / perColN)); if (wantCol !== col) { col = wantCol; cy = 0; }
           const x0 = sx + col * colW; let yy = ty + 4 + cy + fs;
           ctx.font = `800 ${fs}px Poppins, Arial`; ctx.fillStyle = bw ? '#000' : NAVY;
           b.a.forEach((ln, k) => { ctx.fillText(ln, x0, yy); if (k < b.a.length - 1) yy += lh; });
