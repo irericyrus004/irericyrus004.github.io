@@ -78,6 +78,13 @@
       `@media print{#tt::after{position:absolute}}`;
     (document.head || document.documentElement).appendChild(st);
   })();
+  (function addStarPulseStyle() {
+    const st = document.createElement('style');
+    st.textContent = `@keyframes starPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(255,193,7,0))}50%{transform:scale(1.3);filter:drop-shadow(0 0 8px rgba(255,193,7,.95)) drop-shadow(0 0 16px rgba(255,193,7,.6))}}` +
+      `.vnv.star.pulse{animation:starPulse 1.4s ease-in-out infinite;color:#f5b301}` +
+      `@media (prefers-reduced-motion: reduce){.vnv.star.pulse{animation:none;filter:drop-shadow(0 0 8px rgba(255,193,7,.95))}}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
   (function addSwapCompareStyle() {
     const st = document.createElement('style');
     st.textContent = `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
@@ -445,10 +452,32 @@ const own = isOwner();
     const L = notesFor(item);
     return L.length ? `<section class="ttnotes"><h4><mark>NOTE:</mark></h4>${L.map(n => `<p>${esc(String(n.text).toUpperCase())}</p>`).join('')}</section>` : '';
   }
+  // a long list of classes or teachers is shown in smaller type (never cut), so the row does not grow tall
+  const zc = t => { const n = String(t || '').length; return n > 56 ? ' z3' : n > 34 ? ' z2' : n > 18 ? ' z1' : ''; };
+  (function addCellFitStyle() {
+    const st = document.createElement('style');
+    st.textContent = `td.l small.rm,td.l small.sj,td.l small.tn{display:block}td.l small.tn{margin-top:2px}` +
+      `td.l small.z1{zoom:.86}td.l small.z2{zoom:.74}td.l small.z3{zoom:.63}` +
+      `td.l small.z1,td.l small.z2,td.l small.z3{line-height:1.1;overflow-wrap:break-word}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
+  // "DBL" (double lesson) is written ONCE per lesson, wherever it comes from (subject name, tag or the double-lesson label)
+  const hasDbl = L => /\bDBL\b/i.test((L || []).join(' '));
+  function oneDbl(lines) {
+    let seen = false;
+    return lines.map(x => typeof x !== 'string' ? x : x.replace(/\bDBL\b\.?/gi, m => { if (seen) return ''; seen = true; return m; })
+      .replace(/(\s*·\s*){2,}/g, ' · ').replace(/\s*·\s*$/, '').replace(/^\s*·\s*/, '').replace(/[ \t]{2,}/g, ' ').trim());
+  }
   function cellLines(kind, c, ownName) {
+    const L = cellLines0(kind, c, ownName);
+    return L ? oneDbl(L) : L;
+  }
+  function cellLines0(kind, c, ownName) {
     if (!isLesson(c)) return null;
     const tag = c.g ? ` ${c.g}` : '';
-    if (kind === 'teachers') return [classesText(c.c) || c.s || '', [c.c ? c.s : '', tag.trim(), c.r].filter(Boolean).join(' · ')];
+    if (kind === 'teachers') return [classesText(c.c) || c.s || '', [c.c ? c.s : '', tag.trim(), c.r].filter(Boolean).join(' · '),
+      // the teachers of the lesson exactly as FET lists them (their numbers), in a line of their own
+      String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).join(', ')];
     if (kind === 'classes' || kind === 'master') {
       const all = c.c ? c.c.split(',').map(s => s.trim()).filter(Boolean) : [];
       // Class and Master timetables: the subject and the teacher CODES (tap the lesson for the teachers' names).
@@ -1482,7 +1511,7 @@ const own = isOwner();
         ${curTxt ? `<div class="nowcur"><small>● CURRENT LESSON</small><span>${curTxt}</span></div>` : ''}
         <div><small>${nexts.length > 1 ? 'NEXT 2 LESSONS' : 'NEXT LESSON'}</small>${nextHTML || '<span>No more lessons today</span>'}</div></div>`;
     } else if (!me) {
-      mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Choose “My timetable” to see your lessons here</button>`;
+      mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Open Teachers, tap your name, then tap ★ to see your lessons here</button>`;
     }
     const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${REMIND_MIN} minutes before each of your lessons</small></span><i class="sw"><em></em></i></button><button class="remtone" type="button" data-act="toneSheet">🔔 Sound: <b>${esc(TONES[toneNow()])}</b> · change</button>` : '';
     void rem;                                          // Lesson reminder & its sound live in the ⋮ menu (not on Home)
@@ -1744,7 +1773,7 @@ const own = isOwner();
     document.title = name + ' · Timetables';
     const groups = [
       ['Timetables', [
-        ['me', 'star', 'My timetable', me ? teacherLabel(me) : 'Tap to choose', me ? `view/${me.id}` : ''],
+        ['me', 'star', 'My timetable', me ? teacherLabel(me) : 'Tap to set up', me ? `view/${me.id}` : ''],
         ['teachers', 'teacher', 'Teachers', `${B.teachers.length}`, 'list/teachers'],
         ['classes', 'classes', 'Classes', `${B.classes.length}`, 'list/classes'],
         ['master', 'grid', 'Master', 'Day by day', 'master'],
@@ -2058,7 +2087,7 @@ const own = isOwner();
           <button class="vnv fvn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
           <button class="vnm" ${isMe ? 'data-act="myDay"' : 'data-act="noop"'}><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}${isMe ? ' · <b>tap for your day</b>' : ''}</p></button>
           <button class="vnv fvn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
-          ${kind === 'teachers' ? daysPill('dp-v') : ''}${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
+          ${kind === 'teachers' ? daysPill('dp-v') : ''}${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}${!isMe && !store.get('starTouched') ? ' pulse' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
         </div>
         ${layout === 'day' ? dayTabs(state.vday) : ''}
       </div>
@@ -2139,7 +2168,7 @@ const own = isOwner();
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
       return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt${span === 1 && ptw(p) ? ' ptw' : ''}"><b>${esc(p.label)}</b>${span === 1 && ptw(p) ? ptw(p).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(p.time)}</em>`}</div>
-        <div class="pc">${tag}${span > 1 ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
+        <div class="pc">${tag}${span > 1 && !hasDbl(L) ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<span class="tn">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
     return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
@@ -2172,7 +2201,7 @@ const own = isOwner();
       let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
       const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
       const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn">${esc(L[2])}</small>` : ''}` : ''}</td>`;
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${esc(L[0])}</b>${span > 1 && !hasDbl(L) ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}${zc(L[1])}">${esc(L[1])}</small>` : ''}${L[2] ? `<small class="tn${zc(L[2])}">${esc(L[2])}</small>` : ''}` : ''}</td>`;
     }
     return tds;
   }
@@ -3172,7 +3201,7 @@ const own = isOwner();
         return C.slice(0, 3).map(cl => { const tt = new Set(); IDX.D.forEach((_, d) => IDX.lessons.forEach(j => { const c = cellAt(cl, d, j); if (isLesson(c) && (!SB.length || SB.includes(baseSubj(c.s)))) String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => tt.add(x)); }));
           return `${SB.join(' and ') || 'Lessons'} in ${cl.name}: ${tt.size ? [...tt].map(cd => IDX.tByCode[cd] ? nmT(IDX.tByCode[cd]) : cd).join(', ') : 'nobody'}.`; });
       }
-      if (!who1 && meWord && !me) return ['First choose your own timetable: open Menu, then My timetable. Then ask again.'];
+      if (!who1 && meWord && !me) return ['First open Teachers, tap your name and tap the ★ next to the days. Then ask again.'];
       const item = who1 || C[0]; ASK_ITEMS = [item];
       const day = findDay(qn), dd = day ? dayIndexFor(day.wd) : -1;
       if (day && dd < 0) return [`${day.word} is not a school day.`];
@@ -3193,7 +3222,7 @@ const own = isOwner();
     // 4. the people / classes the question is about
     let items = T.length ? T : C.length ? C : [];
     if (!items.length && meWord) {
-      if (!me) return ['First choose your own timetable: open Menu, then My timetable. Then ask again.'];
+      if (!me) return ['First open Teachers, tap your name and tap the ★ next to the days. Then ask again.'];
       items = [me];
     }
     if (!items.length) return ['Sorry, I did not catch a teacher or class name.', 'Try: “Where is Mrs Jane?”, “What is my next class?”, “What is 10U having now?” or “When can Mrs Jane and Mr Kamau meet for 2 lessons?”'];
@@ -3387,7 +3416,8 @@ const own = isOwner();
   function pageLines(kind, c, own) {
     const L = cellLines(kind, c, own);
     if (!L || kind !== 'teachers' || !c.c) return L;
-    return [L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')];
+    const o = oneDbl([L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')]);
+    return [o[0], o[1], o[2], L[2] || ''];       // classes · room · subject (own box) · teachers (own box)
   }
   // shorten a heading to fit its column (… at the end), never past the border
   function fitText(ctx, t, maxW) { t = String(t || ''); if (ctx.measureText(t).width <= maxW) return t;
@@ -3422,7 +3452,7 @@ const own = isOwner();
         let span = 1; while ((row.item.grid[row.d] || [])[j + span] === '^') span++;
         let cw = 0; for (let k = j; k < j + span; k++) cw += colWs[k];
         const c = cellAt(row.item, row.d, j), L = pageLines(kind, c, row.item.name);
-        if (!L) return { cw, L, a: [], b: [], t: [], k: 1 };
+        if (!L) return { cw, L, a: [], b: [], t: [], u: [], k: 1, kb: 1, kt: 1, ku: 1 };
         // the subject gets smaller in its own box until it fits (at most 3 lines, nothing past the border)
         let k = 1, a;
         for (; ; k *= 0.9) {
@@ -3430,14 +3460,18 @@ const own = isOwner();
           if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - 10)) || k < 0.5) break;
         }
         // (never cut: if it still needs more than 3 lines at the smallest size, every line is kept and the row grows)
-        mctx.font = `600 ${12.5 * S}px Poppins, Arial`; const b = L[1] ? wrapText(mctx, L[1], cw - 14) : [];
-        mctx.font = `700 ${12 * S}px Poppins, Arial`; const t = L[2] ? wrapText(mctx, L[2], cw - 22) : [];
-        return { cw, L, a, b, t, k };
+        // many classes / many teachers: the text gets smaller (down to about half) so it stays within 2 and 3 lines instead of stretching the row
+        let kb = 1, b = [], kt = 1, t = [];
+        if (L[1]) for (; ; kb *= 0.92) { mctx.font = `600 ${12.5 * S * kb}px Poppins, Arial`; b = wrapText(mctx, L[1], cw - 14); if (b.length <= 2 || kb < 0.5) break; }
+        if (L[2]) for (; ; kt *= 0.92) { mctx.font = `700 ${12 * S * kt}px Poppins, Arial`; t = wrapText(mctx, L[2], cw - 22); if (t.length <= 3 || kt < 0.5) break; }
+        let ku = 1, u = [];                           // teachers of a teacher's lesson: their own box
+        if (kind === 'teachers' && L[3]) for (; ; ku *= 0.92) { mctx.font = `700 ${11.5 * S * ku}px Poppins, Arial`; u = wrapText(mctx, L[3], cw - 22); if (u.length <= 3 || ku < 0.5) break; }
+        return { cw, L, a, b, t, u, k, kb, kt, ku };
       };
       const calcNeed = () => rows.map(row => { mctx.font = `800 ${16 * Math.min(S, 1.35)}px Poppins, Arial`;
         let h = Math.max(56, wrapText(mctx, row.head, headW - 10).length * 18 * Math.min(S, 1.35) + 16);   // the day / class name fits too
         for (let j = 0; j < P.length; j++) { if (P[j].brk || isCont(row.item, row.d, j)) continue;
-        const t = cellText(row, j); h = Math.max(h, t.a.length * 18 * S * t.k + t.b.length * 15 * S + (t.t.length ? t.t.length * 14 * S + 10 * S : 0) + 22); } return h; });
+        const t = cellText(row, j); h = Math.max(h, t.a.length * 18 * S * t.k + t.b.length * 15 * S * t.kb + (t.t.length ? t.t.length * 14 * S * t.kt + 10 * S : 0) + (t.u.length ? t.u.length * 13 * S * t.ku + 12 * S : 0) + 22); } return h; });
       const bodyAvail = H - top - HH - foot;
       let need, sum;
       for (const cand of [1.75, 1.6, 1.45, 1.32, 1.2, 1.1, 1]) { S = cand; need = calcNeed(); sum = need.reduce((a, b) => a + b, 0); if (sum <= bodyAvail * 1.001) break; }
@@ -3556,21 +3590,30 @@ const own = isOwner();
         }
         if (L) {
           ctx.save(); ctx.beginPath(); ctx.rect(cx + 1, y + 1, cw - 2, rowH - 2); ctx.clip();     // nothing ever crosses the border
-          const blockH = T.a.length * 18 * S * T.k + T.b.length * 15 * S + (T.t.length ? T.t.length * 14 * S + 10 * S : 0);
-          let ty = y + (rowH - blockH) / 2 + 14 * S; ctx.textAlign = 'center';
+          const blockH = T.a.length * 18 * S * T.k + T.b.length * 15 * S * T.kb + (T.t.length ? T.t.length * 14 * S * T.kt + 10 * S : 0) + (T.u.length ? T.u.length * 13 * S * T.ku + 12 * S : 0);
+          let ty = y + (rowH - blockH) / 2 + 14 * S, boxEnd = null; ctx.textAlign = 'center';
           // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
           const ink = fc ? '#000000' : INK, edge = fc ? '#FFFFFF' : null;     // black words, thin white edge
           const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy, cw - 8); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy, cw - 8); };
           ctx.font = `800 ${15 * S * T.k}px Poppins, Arial`; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
-          ctx.font = `600 ${12.5 * S}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S); ty += 15 * S; });
+          ctx.font = `600 ${12.5 * S * T.kb}px Poppins, Arial`; T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S * T.kb); ty += 15 * S * T.kb; });
           if (T.t.length) {                                    // teacher numbers (or a teacher's subject) in their own box and colour
-            ctx.font = `700 ${12 * S}px Poppins, Arial`;
+            ctx.font = `700 ${12 * S * T.kt}px Poppins, Arial`;
             ty += Math.max(0, 11 * S - (18 * S * T.k - 5));        // small subject text: the box starts below it, never on it
-            const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S + 6 * S;
+            const bwid = Math.min(cw - 10, Math.max(...T.t.map(l => ctx.measureText(l).width)) + 14), bh = T.t.length * 14 * S * T.kt + 6 * S;
             const bx = cx + (cw - bwid) / 2, by = ty - 11 * S;
             ctx.fillStyle = '#ffffff'; ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.2;
             ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, bwid, bh, 6); else ctx.rect(bx, by, bwid, bh); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty, bwid - 8); ty += 14 * S; });
+            ctx.fillStyle = bw ? '#000' : '#0B3D91'; ty += 2 * S; T.t.forEach(ln => { ctx.fillText(ln, cx + cw / 2, ty, bwid - 8); ty += 14 * S * T.kt; });
+            boxEnd = by + bh;
+          }
+          if (T.u.length) {                                    // the teachers, in a box of their own under the subject box
+            ctx.font = `700 ${11.5 * S * T.ku}px Poppins, Arial`;
+            const lhU = 13 * S * T.ku, hU = T.u.length * lhU + 6 * S, wU = Math.min(cw - 10, Math.max(...T.u.map(l => ctx.measureText(l).width)) + 14);
+            const yU = (boxEnd != null ? boxEnd : ty - 8 * S) + 6 * S, xU = cx + (cw - wU) / 2;
+            ctx.fillStyle = '#ffffff'; ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.2;
+            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(xU, yU, wU, hU, 6); else ctx.rect(xU, yU, wU, hU); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = bw ? '#000' : '#0B3D91'; T.u.forEach((ln, i) => ctx.fillText(ln, cx + cw / 2, yU + 3 * S + lhU * (i + 1) - 3 * S * T.ku, wU - 8));
           }
           ctx.textAlign = 'left'; ctx.restore();
         }
@@ -4034,7 +4077,7 @@ const own = isOwner();
         <li><b>Scan</b> this QR code with your phone camera.</li>
         <li><b>Sign in</b> with the phone number the school registered and make your own 4-number PIN.</li>
         <li><b>Install the app</b> — it is offered straight after signing in (Android: <b>Install</b> · iPhone: Share ⬆ → <b>Add to Home Screen</b> · computer: <b>Install</b> in the address bar).</li>
-        <li>Tap <b>My timetable</b>, find your name and tap <b>☆</b> to make it <b>My timetable</b>.</li></ol></div>
+        <li>Tap <b>Teachers</b>, open your name and tap the <b>☆</b> next to the days. <b>My timetable</b> then appears on Home.</li></ol></div>
       <p class="plink">${esc(link)}</p><p class="pfoot">${esc(BRAND_LINE)}</p>
       <button class="btn noprint" onclick="window.print()">Print poster</button></div>`;
     $('#pqr').innerHTML = await qrSvg(link);
@@ -4066,6 +4109,7 @@ const own = isOwner();
       meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
   }
+  document.addEventListener('pointerdown', e => { const b = e.target.closest('.vnv.star.pulse'); if (b) { b.classList.remove('pulse'); store.set('starTouched', 1); } }, true);
   document.addEventListener('click', async e => {
     const tl = e.target.closest('.tile[data-tile]'); if (tl) store.set('lastTile', tl.dataset.tile);
     if (tl || e.target.closest('#rail .ri[data-go]')) freshStart();   // opened from Home or the menu: start clean, not where it was left
@@ -4129,12 +4173,13 @@ const own = isOwner();
       case 'doAll': closeSheet(); makeAll().catch(err => toast('Could not make the pages: ' + err.message)); break;
       case 'doSave': closeSheet(); toast('Preparing your file…', 2000); saveImage().catch(err => toast('Could not save: ' + err.message)); break;
       case 'me': {
+        store.set('starTouched', 1);
         const item = IDX.byId[route().id];
         if (String(store.get('me')) === String(item.code)) { store.del('me'); toast('Removed from My timetable'); }
         else { store.set('me', item.code); toast('★ Saved as My timetable'); }
         render(); break;
       }
-      case 'pickMe': state.query.teachers = ''; go('list/teachers/pick'); break;
+      case 'pickMe': closeRail(); openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
       case 'noop': break;
       case 'coverWho': state.coverPick = true; state.coverSlot = null; render(); break;
