@@ -850,6 +850,8 @@ class App:
         self.run.ui(lambda: messagebox.showwarning("Website key", msg))
 
     def import_folder(self):
+        if not self.setup_guard("Import a saved folder (this replaces the set-up on this computer)."):
+            return
         d = filedialog.askdirectory(title="Choose your saved folder (the one with prepfix-setup.json and 'site', "
                                           "or an older 'timetable-site' folder)")
         if not d:
@@ -864,6 +866,7 @@ class App:
                 self.reload_schools()
                 self.folder_var.set(self.pub.s.get("save_folder", ""))
                 if self.pub.ready:
+                    self._protect_setup_now()
                     if res["schools"] and messagebox.askyesno(
                             "Imported", f"Imported {res['schools']} school(s) with all their timetables.\n\n"
                                         "Make sure the website has all of them too? (Nothing is deleted; a timetable "
@@ -1315,7 +1318,9 @@ class App:
                                  messagebox.showinfo("Deleted", f"{name} has been deleted.")))
         self.run.run(go)
 
-    def choose_save_folder(self):
+    def choose_save_folder(self, ask=True):
+        if ask and not self.setup_guard("Change where your saved folder is kept."):
+            return
         d = filedialog.askdirectory(title="Where should your saved folder be kept? (e.g. Documents or a flash disk)")
         if not d:
             return
@@ -1344,6 +1349,8 @@ class App:
             code = sch["code"] if sch else None
         if not code:
             messagebox.showinfo("Teachers & phones", "Click the school in the list first.")
+            return
+        if not self.need_pw("See the teachers' list and their phone numbers."):
             return
         if self.pub.is_school:
             if not self.pub.school_manages(code):
@@ -1429,6 +1436,21 @@ class App:
         self.token_var = tk.StringVar()
         ttk.Entry(c, textvariable=self.token_var, show="•", width=44, font=("Consolas", 10)).pack(side="left", padx=8, ipady=3)
         ttk.Button(c, text="⚙  Connect my website", command=self.do_setup).pack(side="left")
+        if not self.pub.is_school:                       # the website key: on this laptop, or only in the Google Sheet
+            ks = ttk.Frame(f, style="Card.TFrame")
+            ks.pack(fill="x", pady=(10, 0))
+            U.title_label(ks, text="🔐 Where your website key is kept", style="H.TLabel").pack(anchor="w")
+            if self.pub.key_in_sheet:
+                ttk.Label(ks, text="Only in your Google Sheet — NOT on this laptop. Publishing goes through the Sheet, like "
+                                   "the schools. When the key ends, make a new one, paste it in the box above and press "
+                                   "“Connect my website”: it goes straight to the Sheet and is not kept here.",
+                          style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+            else:
+                ttk.Label(ks, text="Right now it is kept (locked) on this laptop. Safer: keep it ONLY in your Google Sheet, "
+                                   "so a stolen laptop or copied folder cannot change your website. PREPFIX checks the Sheet "
+                                   "works first, then removes the key from here.",
+                          style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+                ttk.Button(ks, text="🔐 Keep website key only in Google", command=self.key_to_sheet).pack(anchor="w")
         if not self.pub.is_school:                       # lesson reminders that reach phones when the app is closed
             rr = ttk.Frame(f, style="Card.TFrame")
             rr.pack(fill="x", pady=(10, 0))
@@ -1461,8 +1483,7 @@ class App:
             k2.pack(fill="x")
             self.ownkey_var = tk.StringVar(value=self.pub.s.get("owner_key", ""))
             ttk.Entry(k2, textvariable=self.ownkey_var, show="•", width=30).pack(side="left", padx=(0, 8), ipady=3)
-            ttk.Button(k2, text="✔ Save owner key", command=lambda: (self.pub.s.set("owner_key", self.ownkey_var.get().strip()),
-                                                                     self.run.log("✔ Owner key saved."))).pack(side="left")
+            ttk.Button(k2, text="✔ Save owner key", command=self.save_owner_key).pack(side="left")
             o2 = ttk.Frame(ow, style="Card.TFrame")
             o2.pack(fill="x")
             self.ownpw_var = tk.StringVar()
@@ -1473,6 +1494,8 @@ class App:
                 ttk.Button(o2, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=8)
 
     def save_push(self):
+        if not self.setup_guard("Change the lesson reminders service link."):
+            return
         url = self.push_var.get()
 
         def go():
@@ -1486,7 +1509,16 @@ class App:
                                                    "will now get it even when the app is closed." if u else "Reminder service removed."))
         self.run.run(go)
 
+    def save_owner_key(self):
+        if not self.setup_guard("Change the owner key for the PREPFIX service."):
+            self.ownkey_var.set(self.pub.s.get("owner_key", ""))
+            return
+        self.pub.s.set("owner_key", self.ownkey_var.get().strip())
+        self.run.log("✔ Owner key saved.")
+
     def save_owner_pw(self):
+        if not self.setup_guard("Change the owner password (see every school in the app)."):
+            return
         pw = self.ownpw_var.get()
 
         def go():
@@ -2250,6 +2282,8 @@ class App:
 
     # ------------------------------------------------------------------ actions
     def do_setup(self):
+        if not self.setup_guard("Connect the website / give a new website key."):
+            return
         token = self.token_var.get()
 
         def go():
@@ -2260,13 +2294,30 @@ class App:
                 self.refresh_header()
                 self.reload_schools()
                 self.fill_schools_local()
+                self._protect_setup_now()
                 if not self.pub.s.get("save_folder"):
                     messagebox.showinfo("Your saved folder", "Now choose where to keep your saved folder (e.g. "
                                         "Documents). It will hold everything, so next time setting up is just importing.")
-                    self.choose_save_folder()
+                    self.choose_save_folder(ask=False)          # part of the set-up just allowed
                 messagebox.showinfo("Setup complete", f"Your timetable website is:\n\n{url}\n\nIt can take up to "
                                                       "10 minutes to switch on the very first time.")
                 self.nb.select(self.tab_imp)
+            self.run.ui(done)
+        self.run.run(go)
+
+    def key_to_sheet(self):
+        if not self.setup_guard("Keep the website key only in your Google Sheet."):
+            return
+        if not messagebox.askyesno("Website key", "Keep your website key ONLY in your Google Sheet?\n\nPREPFIX first checks "
+                                   "that the Sheet can publish for you. Only then is the key removed from this laptop."):
+            return
+
+        def go():
+            msg = self.pub.move_key_to_sheet()
+
+            def done():
+                messagebox.showinfo("Website key", msg + "\n\nThe Setup tab shows the new place next time PREPFIX opens.")
+                self.refresh_header()
             self.run.ui(done)
         self.run.run(go)
 
@@ -3244,6 +3295,13 @@ class App:
     def _start_checks(self):
         """At every start: the sign-in report, then a check that PREPFIX's own files are still the trusted ones."""
         try:
+            note = getattr(SEC, "recovery_note", lambda: "")()      # the security record had to be taken from its copy
+            if note:
+                self.run.log("⚠ " + note)
+                messagebox.showwarning("PREPFIX — security record", note)
+        except Exception:
+            pass
+        try:
             text, bad = SEC.signin_report()
             self.run.log(("⚠ " if bad else "🔒 ") + text)
             if bad:
@@ -3258,7 +3316,10 @@ class App:
                 if messagebox.askyesno("PREPFIX — program files changed", "These program files are different from the last time:\n\n" + body +
                                        "\n\nDid YOU just update PREPFIX (for example with a new version from Cyrus or from this chat)?\n\n"
                                        "Yes = trust these files from now on.\nNo = keep the warning; do not publish until you know why."):
-                    SEC.tamper_accept()
+                    if self.need_pw("Trust the changed program files."):   # nobody else can quietly accept changed files
+                        SEC.tamper_accept()
+                    else:
+                        SEC.audit("ALERT", "changed program files NOT accepted (no password)")
         except Exception:
             pass
 
@@ -3269,7 +3330,7 @@ class App:
                 if messagebox.askyesno("PREPFIX — extra protection", "Your PREPFIX only needs a password. Add a second step "
                                        "(a 6-digit code from your phone) for signing in and for sensitive actions such as "
                                        "deleting a school or publishing?\n\nSwitch it on now?"):
-                    self.open_security()
+                    self.open_security()                      # the password is asked, as everywhere in security
         except tk.TclError:
             pass
 
@@ -3308,7 +3369,16 @@ class App:
             err = "Wrong password."
 
     def open_security(self):
-        SECUI.open_centre(self.root, self.pub)
+        """The Security Centre: opening it, and EVERY switch, check or page inside it, asks for the password."""
+        if self.pub.has_tk_password() or self.pub.ready:
+            if not self.need_pw("Open the Security Centre."):
+                SEC.audit("ALERT", "Security Centre: opening refused (no password)")
+                return
+        SEC.audit("auth", "Security Centre opened")
+        try:
+            SECUI.open_centre(self.root, self.pub, gate=self.need_pw)
+        except TypeError:                                  # a school copy's stand-in takes no gate
+            SECUI.open_centre(self.root, self.pub)
 
     def _code_only(self, title, msg):
         """2FA is ON: the 6-digit code from the authenticator app (or a recovery code) is the only thing asked - no password.
@@ -3425,6 +3495,24 @@ class App:
                 err = str(e)
             except Exception:
                 return True
+
+    def setup_guard(self, what):
+        """Setup (once) is locked: EVERY change in it asks for the owner's PREPFIX password (and the 6-digit code when
+        2-step is on), every time. Every change is written to the Security record, and a refused one is marked ALERT."""
+        if not self.pub.has_tk_password() and not self.pub.ready:
+            return True                                    # a brand-new copy: nothing to protect yet
+        if self.need_pw(f"Setup is locked.\n\n{what}"):
+            SEC.audit("setup", f"Setup change allowed: {what[:60]}")
+            return True
+        SEC.audit("ALERT", f"Setup change refused (no password): {what[:60]}")
+        return False
+
+    def _protect_setup_now(self):
+        """Right after a first set-up / import: no password yet -> make one now, so Setup is locked from here on."""
+        if not self.pub.has_tk_password():
+            messagebox.showinfo("Lock Setup", "Now make your PREPFIX password. From now on, nothing in Setup can be "
+                                              "changed without it.")
+            self._new_tk_password("Protect Setup with a password.")
 
     def need_pw(self, what):
         """Actions that change what teachers see (publish changes, teachers' list…) ask for the password, on every copy."""

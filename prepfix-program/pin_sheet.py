@@ -1,6 +1,6 @@
 """THE PIN SHEET - one slip per teacher (cut along the lines and hand out, e.g. at a staff meeting):
-the school's link, the teacher's name, phone number and 4-digit PIN. A teacher types the number and the PIN once
-on their phone. Somebody who only knows a teacher's number cannot open the timetables."""
+the school's link, the teacher's name, phone number and a 4-digit SIGN-IN CODE. The very first time, the teacher types
+the number, this code, and makes their own PIN. Somebody who only knows a teacher's number cannot sign in first."""
 from __future__ import annotations
 
 import zipfile
@@ -17,11 +17,12 @@ def _slip(school, link, p, width):
         f'<w:p><w:pPr><w:spacing w:after="20"/></w:pPr>{_run("Teacher:  ", size=20)}{_run(p["name"], bold=True, size=22)}</w:p>',
         f'<w:p><w:pPr><w:spacing w:after="20"/></w:pPr>{_run("Phone:  ", size=20)}'
         f'{_run(LOCK.show_phone(p["phone"]) if p.get("phone") else "(ask for your number to be added)", bold=True, size=22)}</w:p>',
-        f'<w:p><w:pPr><w:spacing w:after="60"/></w:pPr>{_run("PIN:  ", size=24)}'
+        f'<w:p><w:pPr><w:spacing w:after="60"/></w:pPr>{_run("Sign-in code:  ", size=24)}'
         f'{_run(" ".join(p.get("pin", "")), bold=True, size=44, color="B3261E")}</w:p>',
         _p("1. Open: " + link, size=17, space_after=10),
-        _p("2. Type your phone number and this PIN — once. The app opens on your own timetable.", size=17, space_after=10),
-        _p("Keep the PIN private. It works on ONE phone. Changed phone? Tell the timetable office.", size=16,
+        _p("2. Type your phone number and make your own 4-number PIN.", size=17, space_after=10),
+        _p("3. The first time only, the app asks for this sign-in code: type it. You stay signed in.", size=17, space_after=10),
+        _p("Keep this slip private. Changed phone? Sign in with your PIN, or ask the timetable office.", size=16,
            color="667085", italic=True, space_after=0),
     ]
     return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/><w:tcMar><w:top w:w="140" w:type="dxa"/>'
@@ -46,7 +47,7 @@ def make(dest, school: str, link: str, people: list) -> Path:
              f'</w:tblGrid>{"".join(rows)}</w:tbl>')
     head = [_p(f"PIN sheet — {school}", bold=True, size=30, color="12284C", space_after=40),
             _p(f"{len(people)} teachers. Cut along the dashed lines and give each teacher their own slip. "
-               "Keep this sheet private.", size=18, color="667085", space_after=120)]
+               "Keep this sheet private. A teacher who has never signed in needs the code on their slip.", size=18, color="667085", space_after=120)]
     sect = ('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="700" w:right="700" w:bottom="700" '
             'w:left="700" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr>')
     doc = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{W}"><w:body>'

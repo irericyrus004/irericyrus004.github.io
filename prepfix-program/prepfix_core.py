@@ -248,7 +248,7 @@ class Settings:
                 self.data = {}
         self.backup, self._gh = _backup_file() if name == "settings.json" else (None, "")
         if self.backup:
-            if not self.data.get("token"):
+            if not self.data.get("token") and not self.data.get("key_in_sheet"):
                 self._restore()
             elif not self.backup.exists():
                 self._mirror()
@@ -257,7 +257,7 @@ class Settings:
         """The program folder was replaced / prepfix_data lost: take the token back from this computer's own copy."""
         try:
             d = SEC.read_secure(self.backup)
-            if d.get("token") and d.get("owner") and (not self._gh or str(d["owner"]).lower() == self._gh):
+            if (d.get("token") or d.get("key_in_sheet")) and d.get("owner") and (not self._gh or str(d["owner"]).lower() == self._gh):
                 self.data = d
                 SEC.write_secure(self.path, d)
         except Exception:
@@ -265,7 +265,7 @@ class Settings:
 
     def _mirror(self):
         try:
-            if self.data.get("token") and self.data.get("owner"):
+            if (self.data.get("token") or self.data.get("key_in_sheet")) and self.data.get("owner"):
                 self.backup.parent.mkdir(parents=True, exist_ok=True)
                 SEC.write_secure(self.backup, self.data)
         except Exception:
@@ -401,7 +401,7 @@ class GitHub:
                     pass
                 return commit
             time.sleep(2)
-        raise PublishError("Could not save to GitHub (it was busy). Try again in a minute.")
+        raise PublishError("Could not save to the website just now. Nothing was lost: try again in a minute.")
 
     def read_file(self, owner, repo, branch, path):
         r = self.req("GET", f"/repos/{owner}/{repo}/contents/{path}?ref={branch}", ok=(200, 404),
@@ -411,6 +411,106 @@ class GitHub:
     def pages_status(self, owner, repo):
         r = self.req("GET", f"/repos/{owner}/{repo}/pages/builds/latest", ok=(200, 404))
         return r.json() if r.status_code == 200 else {}
+
+
+class _Resp:
+    """The few parts of a web answer PREPFIX looks at (an answer passed on by the Google Sheet)."""
+    def __init__(self, code, headers=None, body=""):
+        self.status_code, self.headers, self.text = code, {k: v for k, v in (headers or {}).items() if v is not None}, body or ""
+
+    def json(self):
+        return json.loads(self.text or "null")
+
+    @property
+    def content(self):
+        return self.text.encode("utf-8")
+
+
+class SheetGH:
+    """Cyrus's own PREPFIX with the website key kept ONLY in his Google Sheet (not on this laptop): every website
+    job goes through the Sheet, which holds the key. Same answers as GitHub, so the rest of PREPFIX is unchanged."""
+    def __init__(self, pub):
+        self.pub = pub
+
+    def _call(self, op, timeout=120, **kw):
+        body = {"action": "ttOwner", "key": self.pub.owner_key(), "op": op, **kw}
+        try:
+            j = self.pub._sheet(body, timeout=timeout)
+        except requests.RequestException:
+            raise PublishError("No internet connection, or the Google Sheet did not answer. Try again.")
+        if j.get("error"):
+            e = str(j["error"])
+            if e == "key":
+                raise PublishError("The Google Sheet did not accept your owner key (Setup tab).")
+            raise PublishError("The Google Sheet could not do it: " + e[:200])
+        return j
+
+    def req(self, method, path, ok=(200,), params=None, **kw):
+        url = path[len(API):] if path.startswith(API) else path
+        if method.upper() == "PUT" and url.endswith("/pages") and (kw.get("json") or {}).get("cname"):
+            self._call("cname", host=kw["json"]["cname"], timeout=60)
+            return _Resp(204)
+        if method.upper() != "GET":
+            raise PublishError("This website job is done through the Google Sheet and is not available here.")
+        r = (self._call("get", path=url, params=params or {}, timeout=60).get("res") or {})
+        resp = _Resp(int(r.get("code") or 0), r.get("headers"), r.get("body"))
+        exp = resp.headers.get("GitHub-Authentication-Token-Expiration")
+        if exp:
+            global TOKEN_EXPIRES
+            TOKEN_EXPIRES = str(exp)[:10]
+        if resp.status_code not in ok:
+            raise PublishError(f"The website answered {resp.status_code}.")
+        return resp
+
+    def commit_files(self, owner, repo, branch, files: dict, message: str, delete_prefixes=()):
+        for attempt in range(6):                        # schools publishing at the same moment: wait for the turn
+            try:
+                return self._commit_once(files, message, delete_prefixes)
+            except PublishError as e:
+                if "busy" not in str(e):
+                    raise
+                if attempt == 5:
+                    raise PublishError("Publishing is taking longer than usual today. Nothing was lost: try again in a few minutes.")
+                if attempt == 0:
+                    self.pub.log("  Publishing… please wait (it can take a few minutes).")
+                for k in range(12):
+                    self.pub._step(32 + attempt * 6 + k * 0.5)
+                    time.sleep(5)
+
+    def _commit_once(self, files, message, delete_prefixes):
+        j = self._call("commit", timeout=360, message=message[:120],
+                       files={k: base64.b64encode(v).decode() for k, v in files.items()}, **{"del": list(delete_prefixes)})
+        c = j.get("commit") or None
+        if c:
+            try:
+                SEC.note_commit(c, message)              # remember: this PC asked for this publish
+            except Exception:
+                pass
+        return c
+
+    def read_file(self, owner, repo, branch, path):
+        r = self.req("GET", f"/repos/{owner}/{repo}/contents/{path}", ok=(200, 404), params={"ref": branch})
+        if r.status_code != 200:
+            return None
+        d = r.json() or {}
+        if d.get("encoding") == "base64" and d.get("content"):
+            return base64.b64decode(d["content"])
+        if d.get("download_url"):                         # a big file: the contents answer has no content
+            try:
+                return requests.get(d["download_url"], timeout=60).content
+            except Exception:
+                return None
+        return None
+
+    def pages_status(self, owner, repo):
+        r = self.req("GET", f"/repos/{owner}/{repo}/pages/builds/latest", ok=(200, 404))
+        return r.json() if r.status_code == 200 else {}
+
+    def get_raw(self, path, params=None):
+        """For the Security Centre's read-only checks: (path, params) -> an answer like requests'."""
+        url = path[len(API):] if path.startswith(API) else path
+        r = (self._call("get", path=url, params=params or {}, timeout=60).get("res") or {})
+        return _Resp(int(r.get("code") or 0), r.get("headers"), r.get("body"))
 
 
 # ---------------------------------------------------------------------------
@@ -520,7 +620,7 @@ def school_meta(sch: dict, timetables: list) -> dict:
 
 # When this program was made. A school copy takes a program from the website only if it is THIS new or newer, so a
 # website still holding an older PREPFIX can never turn a school's copy back. Move it forward with every new version.
-PROGRAM_BUILD = "2026-12-16T12:50:00+03:00"
+PROGRAM_BUILD = "2026-12-20T18:30:00+03:00"
 
 
 def _when(s):
@@ -696,8 +796,14 @@ class Publisher:
         return bool(self.is_school and (self.licence or {}).get("skey") and not self.s.get("token"))
 
     @property
+    def key_in_sheet(self) -> bool:
+        """Owner copy: the website key is kept ONLY in the Google Sheet (not on this laptop)."""
+        return bool(not self.is_school and self.s.get("key_in_sheet") and not self.s.get("token")
+                    and self.s.get("owner") and self.owner_key())
+
+    @property
     def ready(self) -> bool:
-        return bool(self.s.get("token") and self.s.get("owner")) or self.relay
+        return bool(self.s.get("token") and self.s.get("owner")) or self.relay or self.key_in_sheet
 
     @property
     def github_url(self) -> str:
@@ -751,7 +857,7 @@ class Publisher:
 
     def check_token_expiry(self):
         """Owner copy: ask the website host once (a free call) so its answer says when the key expires."""
-        if self.is_school or not self.s.get("token"):
+        if self.is_school or not (self.s.get("token") or self.key_in_sheet):
             return None
         try:
             self.gh().req("GET", "/rate_limit")
@@ -759,10 +865,55 @@ class Publisher:
             return None
         return TOKEN_EXPIRES or None
 
-    def gh(self) -> GitHub:
+    def gh(self):
         if not self.ready:
             raise PublishError("Finish the one-time Setup first (Setup tab).")
+        if self.key_in_sheet:
+            return SheetGH(self)
         return GitHub(self.s.get("token"))
+
+    def move_key_to_sheet(self) -> str:
+        """Owner: keep the website key ONLY in the Google Sheet. Checked first: the Sheet must already hold the key
+        and do website work for this copy; only then is the key removed from this laptop (and its backups' next copy)."""
+        if self.is_school:
+            raise PublishError("Only Cyrus Ireri's own PREPFIX keeps a website key.")
+        if self.key_in_sheet:
+            return "The website key is already kept only in your Google Sheet."
+        if not self.s.get("token"):
+            raise PublishError("There is no website key on this laptop to move.")
+        if not self.sheet_link_website():
+            raise PublishError("The Google Sheet did not take the key: " + (self.sheet_link_note or "unknown reason"))
+        test = SheetGH(self)
+        try:
+            r = test.req("GET", f"/repos/{self.s.get('owner')}/{self.repo}", ok=(200,))
+            if not (r.json() or {}).get("name"):
+                raise PublishError("the Sheet's answer was empty")
+        except PublishError as e:
+            raise PublishError("The Google Sheet cannot do website work yet (update its script first): " + str(e))
+        self.s.set("key_in_sheet", True)
+        self.s.set("token", "")
+        self.autosave()
+        try:
+            SEC.audit("data", "website key moved: now kept only in the Google Sheet")
+        except Exception:
+            pass
+        self.log("🔐 The website key is now kept ONLY in your Google Sheet - none on this laptop.")
+        return "Done. Your website key is now kept only in your Google Sheet."
+
+    def new_key_to_sheet(self, token: str) -> str:
+        """Owner (key in the Sheet): a renewed website key goes straight to the Sheet; it is never saved here."""
+        token = (token or "").strip()
+        if not token:
+            raise PublishError("Paste the new website key first.")
+        gh = GitHub(token)
+        owner = gh.whoami().lower()
+        self.check_owner(owner)
+        j = self._sheet({"action": "ttSite", "key": self.owner_key(), "school": "owner", "token": token,
+                         "owner": owner, "repo": self.repo, "branch": self.branch}, timeout=40)
+        if not j.get("ok"):
+            raise PublishError("The Google Sheet did not take the new key: " + str(j.get("error") or j)[:200])
+        self.log("🔐 New website key sent to your Google Sheet (not saved on this laptop).")
+        return "Done. The new website key is in your Google Sheet."
 
     # ---- permanent register of schools -------------------------------------------------
     def schools(self) -> list:
@@ -1438,6 +1589,11 @@ class Publisher:
         self.log("Opening your timetable website (creating it if it does not exist yet)…")
         branch = gh.ensure_repo(owner, repo)
         gh.enable_pages(owner, repo, branch)
+        if self.s.get("key_in_sheet") and not self.is_school:     # the key lives only in the Google Sheet
+            self.s.set("owner", owner)
+            self.s.set("branch", branch)
+            self.new_key_to_sheet(token)
+            token = ""
         self.s.set("token", token)
         self.s.set("owner", owner)
         self.s.set("owner_lock", owner)
@@ -1472,6 +1628,7 @@ class Publisher:
                 "owner": self.s.get("owner", ""), "owner_lock": self.s.get("owner_lock") or self.s.get("owner", ""),
                 "branch": self.branch, "site": self.site_url if self.ready else "",
                 "key": base64.b64encode(tok[::-1].encode()).decode() if tok else "",
+                "key_in_sheet": bool(self.key_in_sheet),             # the website key lives only in the Google Sheet
                 "edition": self.edition, "copy_id": self.copy_id,
                 "licence_key": self.s.get("sign_key") if not self.is_school else None,
                 "push_url": self.s.get("push_url") if not self.is_school else None,
@@ -1560,7 +1717,8 @@ class Publisher:
             self.s.set("tk_ph_hash", doc["tk_ph"]["hash"])
         if doc.get("owner_key") and not self.is_school and not self.owner_key():
             self.s.set("owner_key", doc["owner_key"])
-        if not (tok and owner):
+        in_sheet = bool(not tok and owner and doc.get("key_in_sheet") and not self.is_school)   # the key stays in the Sheet
+        if not ((tok or in_sheet) and owner):
             return self.relay
         if doc.get("licence_key") and not self.is_school:
             self.s.set("sign_key", doc["licence_key"])
@@ -1574,10 +1732,11 @@ class Publisher:
             self.s.set("owner_pw_hash", doc["owner_pw"]["hash"])
             OWNER_PW = {"salt": doc["owner_pw"].get("salt", ""), "hash": doc["owner_pw"]["hash"]}
         self.s.set("token", tok)
+        self.s.set("key_in_sheet", in_sheet)
         self.s.set("owner", owner)
         self.s.set("owner_lock", (doc.get("owner_lock") or owner).lower())
         self.s.set("branch", doc.get("branch", "main"))
-        self.log(f"✔ Set-up imported: website {self.site_url}")
+        self.log(f"✔ Set-up imported: website {self.site_url}" + (" (website key kept in your Google Sheet)" if in_sheet else ""))
         return True
 
     def set_push_url(self, url: str) -> str:
@@ -2185,6 +2344,7 @@ class Publisher:
 
     def upload_everything(self, progress=lambda p: None):
         """Put every school and every timetable this computer has onto the website."""
+        self._prog = progress
         files = shell_files()
         for sch in self.schools():
             files.update(school_page_files(sch["code"], sch["name"]))
@@ -2204,6 +2364,7 @@ class Publisher:
 
     # ---- publish / undo -------------------------------------------------------------------
     def _upload(self, files, message, delete_prefixes=()):
+        self._last_upload = files                       # _wait_live checks the website really shows these
         if self.relay:
             return self._relay_upload(files, message, delete_prefixes)
         host = self.domain.replace("https://", "").replace("http://", "").strip("/")
@@ -2233,12 +2394,22 @@ class Publisher:
         body = {"action": "ttPublish", "school": code, "skey": self.licence.get("skey"), "message": message[:120],
                 "files": {k: base64.b64encode(v).decode() for k, v in mine.items()}, "del": dels}
         j, err = None, None
-        for attempt in range(2):                         # one quiet retry: a slow line often works the second time
+        for attempt in range(6):                         # a slow line, or other schools publishing: wait and try again
             try:
-                j = self._sheet(body, timeout=180)
-                break
+                j = self._sheet(body, timeout=330)
             except requests.RequestException as e:
-                err = e
+                err, j = e, None
+                if attempt >= 1:
+                    break
+                continue
+            if (j or {}).get("error") == "busy" and attempt < 5:   # other schools publishing: wait for the turn, quietly
+                if attempt == 0:
+                    self.log("  Publishing… please wait (it can take a few minutes).")
+                for k in range(12):
+                    self._step(32 + attempt * 6 + k * 0.5)
+                    time.sleep(5)
+                continue
+            break
         if j is None:
             try:                                         # the details stay on this computer, for Cyrus Ireri
                 (DATA_DIR / "publish-problem.txt").write_text(f"{now_iso()}  {type(err).__name__}: {err}\n", encoding="utf-8")
@@ -2253,6 +2424,9 @@ class Publisher:
                 pass
             if e == "key":
                 raise PublishError("This copy's school key was not accepted. Contact Cyrus Ireri, " + LOCKED_CONTACT + ".")
+            if e == "busy":
+                raise PublishError("Publishing is taking longer than usual today. Nothing was lost: press Publish again "
+                                   "in a few minutes.")
             short = e if len(e) < 90 and "google" not in e.lower() and "http" not in e.lower() else \
                 "the PREPFIX service is not ready. Try again later, or call Cyrus Ireri, " + LOCKED_CONTACT + "."
             detail = re.sub(r"\s+", " ", e).strip()[:300]
@@ -2261,24 +2435,41 @@ class Publisher:
                                ("" if short == e else "\n\nDetails (for Cyrus Ireri): " + detail))
         return j.get("commit") or "relay"
 
+    def _step(self, pct):
+        """Move the progress bar on (never back). Long waits show as a slowly rising percentage, not as messages."""
+        try:
+            (getattr(self, "_prog", None) or (lambda p: None))(pct)
+        except Exception:
+            pass
+
     def _wait_live(self, sha):
+        """Wait until the website REALLY shows what was just uploaded (works for every way the website is built, and for
+        school copies too), so teachers' alerts go out only when the new timetable can be opened."""
         if not sha:
             return
-        if self.relay:
-            self.log("  ✔ Sent. Teachers see it within a minute or two, the next time they open the app.")
+        files = getattr(self, "_last_upload", None) or {}
+        probe = next((k for k in files if k.endswith("/meta.json")), None) or \
+            ("schools.json" if "schools.json" in files else None) or \
+            next((k for k in files if k.endswith(".json") and len(files[k]) < 400000), None)
+        base = (self.site_url or "").rstrip("/")
+        if not probe or not base:
+            self.log("  ✔ Sent. Teachers see it within a few minutes, the next time they open the app.")
             return
-        gh = self.gh()
-        owner = self.s.get("owner")
-        for _ in range(40):
-            st = gh.pages_status(owner, self.repo)
-            if st.get("status") == "built" and (st.get("commit") or "") == sha:
-                self.log("  ✔ Live. Teachers will see it the next time they open the app.")
-                return
-            if st.get("status") == "errored" and (st.get("commit") or "") == sha:
-                raise PublishError("GitHub could not switch the website on: " +
-                                   str((st.get("error") or {}).get("message", "unknown reason")))
-            time.sleep(6)
-        self.log("  … GitHub is still busy. It will be live within a few minutes; no need to publish again.")
+        want = files[probe]
+        start = time.time()
+        told = 0
+        while time.time() - start < 420:                # GitHub usually takes 1 to 3 minutes; at most 7 minutes here
+            try:
+                r = requests.get(f"{base}/{probe}", params={"u": str(int(time.time() * 1000))}, timeout=20,
+                                 headers={"Cache-Control": "no-cache"})
+                if r.status_code == 200 and r.content == want:
+                    self.log("  ✔ Live. Teachers will see it the next time they open the app (open apps update by themselves).")
+                    return
+            except requests.RequestException:
+                pass
+            self._step(72 + 25 * min(1.0, (time.time() - start) / 420))     # 72 % -> 97 % while the website switches over
+            time.sleep(10)
+        self.log("  ✔ Sent. The website is still switching over; it will show within a few minutes - no need to publish again.")
 
     def existing_timetable(self, code, name):
         tid = tt_id(name)
@@ -2404,9 +2595,17 @@ class Publisher:
         self._not_suspended()
         sch = self.school(code)
         key = self.lock_key(code) if self.is_school else (self.s.get("lock_keys", {}) or {}).get(code)
-        people = [{"ph": LOCK.phone_hash(code, p["phone"]), "name": p["name"], "t": p.get("t", ""),
-                   "pinh": None}                       # members make their own PIN when they sign in
-                  for p in self.phones(code) if p.get("phone")]
+        def _jch(ph, slip):                             # the slip's sign-in code, scrambled (the code itself never leaves here)
+            slip = re.sub(r"\D", "", str(slip or ""))
+            return hashlib.sha256(f"jc|{code}|{ph}|{slip}".encode()).hexdigest()[:32] if len(slip) == 4 else None
+        people = []
+        for p in self.phones(code):
+            if not p.get("phone"):
+                continue
+            ph = LOCK.phone_hash(code, p["phone"])
+            people.append({"ph": ph, "name": p["name"], "t": p.get("t", ""),
+                           "pinh": None,                # members make their own PIN when they sign in
+                           "jch": _jch(ph, p.get("pin"))})   # FIRST sign-in: the code on the teacher's slip
         return self._service("/roster", {"school": code, "name": sch["name"], "lockkey": key, "people": people,
                                          "free": [LOCK.phone_hash(code, f) for f in free]})
 
@@ -2428,6 +2627,7 @@ class Publisher:
     def set_lock(self, code, on: bool, progress=lambda p: None, rekey=False):
         """Lock / unlock a school: its timetables are put on the website again, locked or open.
         rekey: a NEW school key - every phone must type its number again (e.g. after a teacher left)."""
+        self._prog = progress
         if self.is_school:
             raise PublishError("Only Cyrus Ireri's edition locks schools.")
         mine = list(self.s.get("schools", []))
@@ -2479,6 +2679,7 @@ class Publisher:
 
     def publish(self, code: str, timetable_name: str, data: dict, note: str, progress=lambda p: None,
                 action: str | None = None) -> dict:
+        self._prog = progress
         check_brand_files()
         sch = self.school(code)
         if not sch:
@@ -2562,6 +2763,7 @@ class Publisher:
         return (DATA_DIR / "history" / code / tid / "previous.json").exists()
 
     def undo(self, code: str, tid: str, progress=lambda p: None) -> dict:
+        self._prog = progress
         sch = self.school(code)
         d = self._dir(code, tid)
         prev, cur = d / "previous.json", d / "current.json"
@@ -2593,6 +2795,7 @@ class Publisher:
     def delete_timetable(self, code: str, tid: str, progress=lambda p: None) -> dict:
         """Remove one published timetable of a school from the website (so from teachers' phones too). The school's
         other timetables stay. Its history stays on this computer (moved to history/<code>/deleted-<tid>-<time>)."""
+        self._prog = progress
         sch = self.school(code)
         if not sch:
             raise PublishError("Choose a registered school first.")
@@ -2668,6 +2871,8 @@ class Publisher:
         self.sheet_link_note = ""
         if self.is_school:
             return False
+        if self.key_in_sheet:
+            return True                                   # the key already lives only in the Sheet
         if not (self.s.get("token") and self.s.get("owner") and self.owner_key()):
             self.sheet_link_note = ("not sent: " + ", ".join(x for x, ok in (("GitHub key", self.s.get("token")),
                                     ("GitHub name", self.s.get("owner")), ("owner key", self.owner_key())) if not ok)
@@ -2813,6 +3018,7 @@ class Publisher:
 
     def restore_from_sheet(self, code: str, tid: str, version: str, progress=lambda p: None) -> dict:
         """Put a version kept in the Google Sheet back on the website (and on teachers' phones)."""
+        self._prog = progress
         sch = self.school(code)
         if not sch:
             raise PublishError("Choose a registered school first.")

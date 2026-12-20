@@ -415,8 +415,12 @@ class Phones:
                 ui(after)
         threading.Thread(target=work, daemon=True).start()
 
+    def _pw_always(self, what):
+        """Security switches (lock, new key, removing a sign-in) ask for the password every time."""
+        return not hasattr(self.app, "need_pw") or bool(self.app.need_pw(what))
+
     def toggle_lock(self):
-        if not self._pw("Lock or unlock the school."):
+        if not self._pw_always("Lock or unlock the school."):
             return
         on = not self.sch.get("lock")
         if on and not (self.pub.s.get("push_url") and self.pub.owner_key()):
@@ -447,7 +451,7 @@ class Phones:
     def rekey(self):
         if not self.sch.get("lock"):
             return
-        if not self._pw("Give the school a new key."):
+        if not self._pw_always("Give the school a new key."):
             return
         if not messagebox.askyesno("New key", "Give the school a NEW key? Every phone must type its number again "
                                    "(use this after a teacher left, so their old phone stops getting new timetables).",
@@ -468,7 +472,7 @@ class Phones:
                                    "it now is signed out, and the rightful teacher can sign in (number + a new PIN).",
                                    parent=self.win):
             return
-        if not self._pw("Remove a teacher's sign-in."):
+        if not self._pw_always("Remove a teacher's sign-in."):
             return
 
         def go():
