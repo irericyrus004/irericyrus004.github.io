@@ -3,6 +3,8 @@
   'use strict';
 
   const CFG = self.IRERI_CONFIG || {};
+  // SCHOOL NAME ADDRESS (kianderi-sen-school.cbcrevisionhub.co.ke): the page carries the school's code in a meta tag.
+  const pfCode = () => { const m = document.querySelector('meta[name="pf-code"]'); const c = m ? m.getAttribute('content') || '' : ''; return /^[a-z0-9-]{1,80}$/.test(c) ? c : ''; };
   // Built in. The same on every school's app and not taken from any setting.
   const LOCKED_BRAND = 'DEVELOPED BY CYRUS IRERI';   // (older copies said: CREATED BY CYRUS IRERI)
   const LOCKED_CONTACT = '0720872582';
@@ -38,7 +40,7 @@
     const hide = () => { const el = document.getElementById('brandsplash'); if (!el) return; el.classList.add('out'); setTimeout(() => el.remove(), 600); };
     const showSchool = () => {                    // the school's name under the PREPFIX logo (remembered from the last visit)
       const el = document.getElementById('brandsplash'); if (!el) return;
-      const m = location.pathname.match(/^\/s\/([^\/]+)/); if (!m) return;
+      const m = location.pathname.match(/^\/s\/([^\/]+)/) || (pfCode() ? [0, pfCode()] : null); if (!m) return;
       let nm = ''; try { nm = localStorage.getItem('ireri:' + decodeURIComponent(m[1]) + ':sname') || ''; } catch { }
       if (!nm) return; let p = el.querySelector('.bsschool');
       if (!p) { p = document.createElement('b'); p.className = 'bsschool'; const sl = el.querySelector('.bsslogan'); el.insertBefore(p, sl || null); }   // round logo, school, slogan
@@ -318,7 +320,7 @@ const own = isOwner();
   // ------------------------------------------------------------------ routing / storage
   const pathMatch = location.pathname.match(/^\/s\/([^\/]+)\/?/);
   if (pathMatch && !location.pathname.endsWith('/')) { location.replace(location.pathname + '/' + location.search + location.hash); return; }
-  const CODE = pathMatch ? decodeURIComponent(pathMatch[1]) : null;
+  const CODE = pathMatch ? decodeURIComponent(pathMatch[1]) : (pfCode() || null);
   const POSTER = new URLSearchParams(location.search).has('poster');
   const store = {
     get(k, d = null) { try { const v = localStorage.getItem(`ireri:${CODE}:${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -346,7 +348,7 @@ const own = isOwner();
   const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const platformName = () => isIOS() ? 'ios' : /android/i.test(navigator.userAgent) ? 'android' : 'desktop';
-  const linkFor = () => `${location.origin}/s/${encodeURIComponent(CODE)}/`;
+  const linkFor = () => (!pathMatch && pfCode()) ? `${location.origin}/` : `${location.origin}/s/${encodeURIComponent(CODE)}/`;
   const isLandscape = () => state.force || matchMedia('(orientation: landscape)').matches || innerWidth >= 760;
   function fmtDate(iso) {
     if (!iso) return '';
