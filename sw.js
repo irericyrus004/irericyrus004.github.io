@@ -113,6 +113,7 @@ self.addEventListener('push', event => {
           await self.registration.showNotification(`🆕 New timetable published${plan.school ? ' · ' + plan.school : ''}`, {
             body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it.`, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
             tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: plan.url || '/' } });
+          try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'newtt' })); } catch (e) { }   // an open app updates at once
           return;
         }
       }

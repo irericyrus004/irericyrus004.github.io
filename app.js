@@ -59,6 +59,11 @@
         `<button type="button" id="dkask" class="dk" data-act="tapRead" aria-label="Tap to read aloud">${SV('M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z')}<em>TAP</em></button>`; document.body.appendChild(f); };
     if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
   })();
+  // a picture that is missing is simply left out (no inline code in the page: the security policy forbids it)
+  document.addEventListener('error', e => {
+    const t = e.target; if (!t || t.tagName !== 'IMG' || !t.dataset || !t.dataset.gone) return;
+    const x = t.dataset.gone === 'fig' ? t.closest('figure') : t; if (x) x.remove();
+  }, true);
   (function appLike() {                          // behaves like an installed app: the page never zooms or slides sideways
     const m = document.querySelector('meta[name="viewport"]');
     if (m) m.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
@@ -213,7 +218,7 @@ const own = isOwner();
     const F = await fetPageHTML();
     const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
     const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like PREPFIX timetables for my school.')}`;
-    const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" onerror="this.closest('figure').remove()"><figcaption>${esc(alt)}</figcaption></figure>`;
+    const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" data-gone="fig"><figcaption>${esc(alt)}</figcaption></figure>`;
     const contact = `<section class="lcontact"><h2>Interested? Talk to Cyrus Ireri</h2>
       <p>Timetables for your school — made, printed and on every teacher’s phone.</p>
       <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
@@ -224,7 +229,7 @@ const own = isOwner();
       ['home', '🏠 Home', `
         <section class="lhero">
           <p class="lstory">This website was first made for <b>CBC revision materials</b> (CBC Revision Hub). It has now been turned into the home of <b>timetabling solutions</b>: the PREPFIX Timetable Toolkit.</p>
-          <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." onerror="this.remove()">
+          <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
           <h1>From the timetable program to every teacher’s phone</h1>
           <p class="lsub">PREPFIX takes a school’s timetable — from FET, aSc or a PDF, Excel or Word file — checks it, prints it beautifully on A4 and puts it on every teacher’s phone, always up to date.</p>
           <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a>
@@ -1006,6 +1011,7 @@ const own = isOwner();
       <form id="joinf" autocomplete="off"><input id="joinph" type="tel" inputmode="tel" placeholder="Phone number, e.g. 0712 345 678" aria-label="Your phone number" required>
       <input id="joinpin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 numbers): make one, or type yours" aria-label="PIN" autocomplete="new-password">
       <input id="joinpin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type the PIN again" aria-label="Type the PIN again" autocomplete="new-password">
+      <input id="joincode" type="text" inputmode="numeric" maxlength="4" placeholder="Sign-in code on your slip (4 numbers)" aria-label="Sign-in code on your slip" autocomplete="one-time-code" ${state.needCode ? '' : 'hidden'}>
       <button class="btn" type="submit">Open the timetables</button></form>
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
       <p class="muted small">One number works on <b>2 devices</b> (e.g. your phone and your laptop): on the second one, type the <b>same PIN</b> you made on the first. New phone? If you added a recovery email, you will be offered a code by email. Forgot your PIN? On a signed-in device: menu ⋮ → Forgot your PIN?</p>
@@ -1020,9 +1026,16 @@ const own = isOwner();
         const pin = ($('#joinpin').value || '').replace(/\D/g, ''), pin2 = ($('#joinpin2').value || '').replace(/\D/g, '');
         if (pin.length !== 4) { msg.textContent = 'Make a PIN of 4 numbers.'; return; }
         if (pin !== pin2) { msg.textContent = 'The two PINs are not the same. Type them again.'; return; }
-        const r = await fetch(CFG.push + '/join', { method: 'POST', body: JSON.stringify({ school: CODE, ph: await phoneHash(n), pin, did: DID, plat: PLAT }) });
+        const jc = ($('#joincode').value || '').replace(/\D/g, '');
+        const r = await fetch(CFG.push + '/join', { method: 'POST', body: JSON.stringify({ school: CODE, ph: await phoneHash(n), pin, did: DID, plat: PLAT, jc }) });
         const j = await r.json().catch(() => ({}));
-        if (j.ok && j.key) return joinDone(j, n);
+        if (j.ok && j.key) { state.needCode = false; return joinDone(j, n); }
+        if (j.error === 'need-code' || j.error === 'wrong-code') {   // a number's FIRST sign-in: the code on the teacher's slip
+          state.needCode = true; const box = $('#joincode'); box.hidden = false; box.focus();
+          msg.textContent = j.error === 'need-code' ? 'First time on this number: type the 4-number sign-in code on the slip the timetable office gave you.'
+            : 'That sign-in code is not right. Check your slip and type it again. (No slip? Ask the timetable office.)';
+          return;
+        }
         if (j.error === 'second-pin') {             // 2nd device (e.g. a laptop): the PIN must be the one made on the 1st
           msg.innerHTML = 'This number is already signed in on another device. <b>To use it here as well, type the PIN you made there</b> (in both boxes).' +
             '<br><span class="muted small">Lost that device or forgot the PIN?</span><br><button type="button" class="btn small" id="recbtn">📧 Get a code by email</button>';
@@ -4143,11 +4156,12 @@ const own = isOwner();
     app.innerHTML = `<div class="poster"><img class="plogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present."><div class="ptop"><div class="logo big"></div><div><h1>${esc(name || 'School')} Timetables</h1><p>On your phone · Always up to date · Works offline</p></div></div>
       <div class="pmain"><div class="pqr" id="pqr"></div><ol>
         <li><b>Scan</b> this QR code with your phone camera.</li>
-        <li><b>Sign in</b> with the phone number the school registered and make your own 4-number PIN.</li>
+        <li><b>Sign in</b> with the phone number the school registered and make your own 4-number PIN. The first time, type the <b>sign-in code on your slip</b>.</li>
         <li><b>Install the app</b> — it is offered straight after signing in (Android: <b>Install</b> · iPhone: Share ⬆ → <b>Add to Home Screen</b> · computer: <b>Install</b> in the address bar).</li>
         <li>Tap <b>Teachers</b>, open your name and tap the <b>☆</b> next to the days. <b>My timetable</b> then appears on Home.</li></ol></div>
       <p class="plink">${esc(link)}</p><p class="pfoot">${esc(BRAND_LINE)}</p>
-      <button class="btn noprint" onclick="window.print()">Print poster</button></div>`;
+      <button class="btn noprint" id="pprint">Print poster</button></div>`;
+    $('#pprint').addEventListener('click', () => window.print());
     $('#pqr').innerHTML = await qrSvg(link);
   }
 
@@ -4401,6 +4415,9 @@ const own = isOwner();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data) stillMine(); });
   setInterval(() => { if (document.visibilityState === 'visible' && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); } }, 60000);
   setInterval(checkReminders, 15000);
+  // a new timetable shows by itself: re-check every 5 minutes while the app is open, and at once when an alert arrives
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (state.lastSync || 0) > 4.5 * 60000) sync('auto'); }, 60000);
+  try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'newtt' && navigator.onLine) sync('push'); }); } catch { }
   try { if (sessionStorage.getItem('prepfix:updated')) { sessionStorage.removeItem('prepfix:updated'); setTimeout(() => toast('✓ PREPFIX updated to the newest version', 3500), 2200); } } catch { }
   if (!CFG.preview) {
     setTimeout(() => autoCheckApp(true), 1500);                                    // every time the app opens
