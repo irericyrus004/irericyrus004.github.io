@@ -97,11 +97,22 @@ self.addEventListener('notificationclick', event => {
   }));
 });
 
-// Lesson reminder pushed by the PREPFIX reminder service: the phone works out which lesson it is
+// Lesson reminder pushed by the PREPFIX reminder service: the phone works out which lesson it is.
+// Each school opened on this phone keeps its own lesson list (/__reminders/<code>), so one push covers them all.
+async function reminderPlans() {
+  const out = [];
+  try {
+    const c = await caches.open('prepfix-rem'), seen = new Set();
+    for (const req of await c.keys()) {
+      const r = await c.match(req); if (!r) continue;
+      try { const p = await r.json(); const key = (p && p.code) || req.url; if (p && !seen.has(key)) { seen.add(key); out.push(p); } } catch (e) { }
+    }
+  } catch (e) { }
+  return out;
+}
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
-    let plan = null;
-    try { const c = await caches.open('prepfix-rem'); const r = await c.match('/__reminders'); if (r) plan = await r.json(); } catch (e) { }
+    const plans = await reminderPlans(), plan = plans.find(p => p.push) || plans[0] || null;
     // a NEW TIMETABLE alert? (the service keeps a short note for this phone; no note = a lesson reminder)
     try {
       const sub = await self.registration.pushManager.getSubscription();
@@ -110,23 +121,31 @@ self.addEventListener('push', event => {
         const j = await r.json(), notes = (j && j.notes) || [];
         if (notes.length) {
           const names = [...new Set(notes.map(n => n.title).filter(Boolean))];
-          await self.registration.showNotification(`🆕 New timetable published${plan.school ? ' · ' + plan.school : ''}`, {
+          const p2 = plans.find(p => notes.some(n => n.school && n.school === p.code)) || plan;
+          await self.registration.showNotification(`🆕 New timetable published${p2.school ? ' · ' + p2.school : ''}`, {
             body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it.`, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
-            tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: plan.url || '/' } });
+            tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: p2.url || '/' } });
           try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'newtt' })); } catch (e) { }   // an open app updates at once
           return;
         }
       }
     } catch (e) { }
     const now = new Date(), wd = now.getDay(), m = now.getHours() * 60 + now.getMinutes();
-    const L = plan && (plan.lessons || []).filter(x => x.wd === wd && x.start - m >= 2 && x.start - m <= 17).sort((a, b) => a.start - b.start)[0];
     const fmt = mm => { const h = Math.floor(mm / 60); return `${h > 12 ? h - 12 : h}:${String(mm % 60).padStart(2, '0')}`; };
-    const mins = L ? L.start - m : (plan && plan.min) || 10;
-    const title = L ? `⏰ Lesson in ${mins} minutes — ${L.label} at ${fmt(L.start)}` : '⏰ Your next lesson starts soon';
-    const body = L ? [L.title, L.body].filter(Boolean).join(' · ') : 'Open PREPFIX Timetables to see it.';
-    await self.registration.showNotification(title, {
-      body, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: L ? `lesson-${L.wd}-${L.start}` : 'lesson-next',
-      renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' },
-    });
+    const due = [];
+    for (const p of plans) for (const x of (p.lessons || [])) if (x.wd === wd && x.start - m >= 1 && x.start - m <= 17) due.push({ L: x, p });
+    due.sort((a, b) => a.L.start - b.L.start);
+    if (!due.length) {
+      await self.registration.showNotification('⏰ Your next lesson starts soon', { body: 'Open PREPFIX Timetables to see it.', icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
+        tag: 'lesson-next', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
+      return;
+    }
+    const first = due[0].L.start, many = plans.filter(p => (p.lessons || []).length).length > 1;
+    for (const { L, p } of due.filter(d => d.L.start === first)) {
+      const mins = L.start - m;
+      await self.registration.showNotification(`⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${L.label} at ${fmt(L.start)}`, {
+        body: [L.title, L.body, many && p.school ? p.school : ''].filter(Boolean).join(' · '), icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
+        tag: `lesson-${p.code || ''}-${L.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: p.url || '/' } });
+    }
   })());
 });
