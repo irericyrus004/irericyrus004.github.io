@@ -1669,10 +1669,12 @@ class App:
         self.days_lbl.configure(text=txt, bg=bg, fg=fg)
 
     def is_test_school(self, s=None):
-        """A test school (TEST SCHOOL and the like): only these get the phone & computer preview."""
+        """Cyrus Ireri's own schools: TEST SCHOOL (testing before release) and the TRIAL school(s) he shares for people
+        to try the app. Only these get the phone & computer preview."""
         s = s if s is not None else self.current_school()
         return bool(s) and not self.pub.is_school and (
-            "TEST" in core.school_words(s.get("name", "")) or str(s.get("code", "")).lower().startswith("test"))
+            "TEST" in core.school_words(s.get("name", "")) or str(s.get("code", "")).lower().startswith("test")
+            or bool(s.get("trial")))
 
     def school_changed(self):
         s = self.current_school()

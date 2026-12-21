@@ -297,7 +297,8 @@ def _backup_file():
     try:
         lic = json.loads(licence_path().read_text("utf-8"))
         gh = str(lic.get("github", "")).lower()
-        who = "school-" + re.sub(r"[^a-z0-9_-]", "", gh)
+        who = "school-" + (re.sub(r"[^a-z0-9_-]", "", gh) or                 # schools without their own account:
+                           re.sub(r"[^a-z0-9_-]", "", str(lic.get("code", "")).lower()))   # one file per school
     except Exception:
         pass
     return root / (who + ".json"), gh

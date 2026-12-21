@@ -29,7 +29,8 @@ if exist "sheet_reader.py" (
 )
 rem school copies made before: give the licence file its PREPFIX name
 if exist "ireri-licence.json" if not exist "prepfix-licence.json" ren "ireri-licence.json" "prepfix-licence.json"
-rem the PREPFIX logo icon: a shortcut in this folder and one on the desktop. Made again when the toolkit folder
+rem the PREPFIX logo icon: a shortcut in this folder and one on the desktop (a school copy's desktop icon carries
+rem the school's name, so several copies can sit on one computer). Made again when the toolkit folder
 rem was moved (it remembers where it was), so the icons always open THIS folder.
 if not exist "prepfix_data\" mkdir "prepfix_data"
 set "HERE=%~dp0"
@@ -39,13 +40,13 @@ rem "Start PREPFIX" shows the glowing Timetable Toolkit badge. In Cyrus's own fo
 rem "program" folder; the plain .bat behind it is hidden so only the badge shows.
 set "TOP=%~dp0"
 for %%A in ("%~dp0.") do if /i "%%~nxA"=="program" set "TOP=%~dp0..\"
-if /i not "%WAS%"=="%HERE%|icon4" (
+if /i not "%WAS%"=="%HERE%|icon5" (
   if exist "%TOP%PREPFIX Timetable Toolkit.lnk" if not exist "%TOP%Start PREPFIX.lnk" ren "%TOP%PREPFIX Timetable Toolkit.lnk" "Start PREPFIX.lnk" >nul 2>nul
   call :icon "%TOP%Start PREPFIX.lnk"
   call :icon desktop
   rem (school copies keep their .bat showing: their shortcut is remade on each new laptop)
   if not exist "%~dp0prepfix-licence.json" if exist "%TOP%program\" attrib +h "%TOP%Start PREPFIX.bat" >nul 2>nul
-  >"prepfix_data\desktop-icon.txt" echo %HERE%^|icon4
+  >"prepfix_data\desktop-icon.txt" echo %HERE%^|icon5
 )
 if not exist "%TOP%Start PREPFIX.lnk" call :icon "%TOP%Start PREPFIX.lnk"
 set PYTHONDONTWRITEBYTECODE=1
@@ -80,7 +81,7 @@ start "" "%PYW%" "%~dp0prepfix_timetable.py"
 exit /b 0
 
 :icon
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p='%~1'; if($p -eq 'desktop'){$p=Join-Path ([Environment]::GetFolderPath('Desktop')) 'PREPFIX Timetable Toolkit.lnk'}; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); $s.TargetPath='%~dp0Start PREPFIX.bat'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%~dp0teacher_app\brand\prepfix-start.ico,0'; $s.WindowStyle=7; $s.Description='PREPFIX Timetable Toolkit'; $s.Save()" >nul 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p='%~1'; if($p -eq 'desktop'){$n='PREPFIX Timetable Toolkit'; $l='%~dp0prepfix-licence.json'; if(Test-Path $l){try{$x=(Get-Content $l -Raw | ConvertFrom-Json).name; if($x){$bad=[IO.Path]::GetInvalidFileNameChars(); $n='PREPFIX - '+((-join ($x.ToCharArray() | Where-Object {$bad -notcontains $_})).Trim())}}catch{}}; $p=Join-Path ([Environment]::GetFolderPath('Desktop')) ($n+'.lnk')}; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); $s.TargetPath='%~dp0Start PREPFIX.bat'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%~dp0teacher_app\brand\prepfix-start.ico,0'; $s.WindowStyle=7; $s.Description='PREPFIX Timetable Toolkit'; $s.Save()" >nul 2>nul
 exit /b 0
 
 :findpy
