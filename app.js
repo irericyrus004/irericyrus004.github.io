@@ -1518,7 +1518,7 @@ const own = isOwner();
     ensureRail(); ensureAsk();
     document.documentElement.classList.toggle('on-pages', route().name === 'pages');
     document.body.classList.toggle('at-home', route().name === 'home'); trialRibbon();
-    document.body.classList.toggle('on-view', gridRoute());
+    document.body.classList.toggle('on-view', gridRoute()); try { if (state.data) sealStyle(); } catch { }
     requestAnimationFrame(() => { const v = document.querySelector('.vtop'); if (v) document.documentElement.style.setProperty('--vtoph', v.offsetHeight + 'px'); });
     document.body.classList.toggle('desk', isDesk());
     document.body.classList.toggle('fillv', fillOn() && gridRoute());
@@ -4278,6 +4278,8 @@ const own = isOwner();
     ctx.fillText(`${LOCKED_BRAND} ${LOCKED_CONTACT}  ·  ${WATERMARK}`, W / 2, fy + 20);
     ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
     ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
+    { const gx = pad + headW, gy = y0 + HH, gw = W - pad - gx, gh = bodyH;      // centred on the grid, as big as it fits
+      drawSeal(ctx, gx + gw / 2, gy + gh / 2, Math.min(gw, gh) / 2 * 0.94, bw ? '#000000' : '#12284C', bw ? 0.065 : 0.055); }
     trialMark(ctx, W, H);
     return cv;
   }
@@ -4409,6 +4411,7 @@ const own = isOwner();
     ctx.fillText(`${LOCKED_BRAND} ${LOCKED_CONTACT}  ·  ${WATERMARK}`, W / 2, fy + 20);
     ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
     ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
+    drawSeal(ctx, W / 2, (top + bodyB) / 2, (bodyB - top) / 2 * 0.94, bw ? '#000000' : '#12284C', bw ? 0.065 : 0.055);
     trialMark(ctx, W, H);
     return cv;
   }
@@ -4552,6 +4555,91 @@ const own = isOwner();
     }
     return `<button type="button" class="dpill ${cls} ${extra}" data-act="menu" aria-label="Subscription: ${esc(txt)}">${t ? '🧪' : '📅'} ${esc(txt)}</button>`;
   }
+  // ---- the school's round SEAL: a faint background on every timetable (screen, saved, printed - colour and B&W).
+  // The school's name runs round the top, from "20 to" (8 o'clock) to "20 past" (4 o'clock); 4 stars below.
+  const SEAL_A = 2 * Math.PI / 3;                       // 120°: the name goes from -120° to +120° (12 o'clock = 0)
+  function sealName() { return String(state.data?.school?.name || instLines()[0] || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function sealSub() { return String(state.data?.ttName || '').toUpperCase().trim(); }
+  function sealFit(n, R, width) {                       // letter size so the name fills the arc without crowding
+    const rt = R * 0.735, arc = 2 * SEAL_A * rt * 0.98;
+    let fs = R * 0.165; const w = width(fs); if (w > arc * 0.88) fs *= arc * 0.88 / w;
+    return { rt, arc, fs };
+  }
+  function drawSeal(ctx, cx, cy, R, col, alpha) {
+    const name = sealName(); if (!name) return;
+    ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = col; ctx.fillStyle = col;
+    const ring = (r, lw) => { ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); };
+    ring(R, R * 0.022); ring(R * 0.93, R * 0.008); ring(R * 0.555, R * 0.008); ring(R * 0.51, R * 0.016);
+    const font = fs => `800 ${fs}px Poppins, Arial`;
+    const chars = [...name];
+    const { rt, arc, fs } = sealFit(chars.length, R, f => { ctx.font = font(f); return ctx.measureText(name).width; });
+    ctx.font = font(fs); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    const ws = chars.map(c => ctx.measureText(c).width), tot = ws.reduce((a, b) => a + b, 0);
+    const gap = chars.length > 1 ? (arc - tot) / (chars.length - 1) : 0;
+    let pos = (2 * SEAL_A * rt - (tot + gap * (chars.length - 1))) / 2;
+    chars.forEach((c, i) => {
+      const a = -SEAL_A + (pos + ws[i] / 2) / rt; pos += ws[i] + gap;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.fillText(c, 0, -rt + fs * 0.36); ctx.restore();
+    });
+    const star = (a, r) => {                            // 4 stars in the gap at the bottom
+      const x = cx + rt * Math.sin(a), y = cy - rt * Math.cos(a);
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) { const rr = k % 2 ? r * 0.42 : r, t = -Math.PI / 2 + k * Math.PI / 5;
+        ctx.lineTo(x + rr * Math.cos(t), y + rr * Math.sin(t)); }
+      ctx.closePath(); ctx.fill();
+    };
+    for (let k = 1; k <= 4; k++) star(SEAL_A + k * (2 * Math.PI - 2 * SEAL_A) / 5, R * 0.075);
+    const sub = sealSub();                              // the middle: the timetable's name
+    if (sub) {
+      let f = R * 0.11; ctx.font = font(f); let L = wrapText(ctx, sub, R * 0.82);
+      while ((L.length > 3 || L.some(x => ctx.measureText(x).width > R * 0.86)) && f > R * 0.05) { f *= 0.9; ctx.font = font(f); L = wrapText(ctx, sub, R * 0.82); }
+      L = L.slice(0, 3); const lh = f * 1.15, y0 = cy - (L.length - 1) * lh / 2 + f * 0.35;
+      L.forEach((ln, i) => ctx.fillText(ln, cx, y0 + i * lh));
+    }
+    ctx.restore();
+  }
+  function sealSvg(col) {                               // the same seal for the screen (a see-through background)
+    const name = sealName(); if (!name) return '';
+    const R = 100, cx = 102, cy = 102, mctx = document.createElement('canvas').getContext('2d');
+    const { rt, fs } = sealFit(name.length, R, f => { mctx.font = `800 ${f}px Poppins, Arial`; return mctx.measureText(name).width; });
+    const p = a => `${(cx + rt * Math.sin(a)).toFixed(2)} ${(cy - rt * Math.cos(a)).toFixed(2)}`;
+    const ex = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let stars = '';
+    for (let k = 1; k <= 4; k++) {
+      const a = SEAL_A + k * (2 * Math.PI - 2 * SEAL_A) / 5, x = cx + rt * Math.sin(a), y = cy - rt * Math.cos(a), r = R * 0.075;
+      stars += `<polygon points="${Array.from({ length: 10 }, (_, j) => { const rr = j % 2 ? r * 0.42 : r, t = -Math.PI / 2 + j * Math.PI / 5;
+        return (x + rr * Math.cos(t)).toFixed(2) + ',' + (y + rr * Math.sin(t)).toFixed(2); }).join(' ')}"/>`;
+    }
+    const sub = sealSub();
+    let mid = '';
+    if (sub) {
+      let f = R * 0.11; mctx.font = `800 ${f}px Poppins, Arial`; let L = wrapText(mctx, sub, R * 0.82);
+      while ((L.length > 3 || L.some(x => mctx.measureText(x).width > R * 0.86)) && f > R * 0.05) { f *= 0.9; mctx.font = `800 ${f}px Poppins, Arial`; L = wrapText(mctx, sub, R * 0.82); }
+      L = L.slice(0, 3); const lh = f * 1.15, y0 = cy - (L.length - 1) * lh / 2 + f * 0.35;
+      mid = L.map((ln, i) => `<text x="${cx}" y="${(y0 + i * lh).toFixed(2)}" font-size="${f.toFixed(2)}" text-anchor="middle">${ex(ln)}</text>`).join('');
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 204 204"><g fill="${col}" stroke="${col}">` +
+      `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke-width="${R * 0.022}"/><circle cx="${cx}" cy="${cy}" r="${R * 0.93}" fill="none" stroke-width="${R * 0.008}"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="${R * 0.555}" fill="none" stroke-width="${R * 0.008}"/><circle cx="${cx}" cy="${cy}" r="${R * 0.51}" fill="none" stroke-width="${R * 0.016}"/>` +
+      `<path id="sa" d="M ${p(-SEAL_A)} A ${rt} ${rt} 0 1 1 ${p(SEAL_A)}" fill="none" stroke="none"/></g>` +
+      `<g fill="${col}" font-family="Poppins, Arial, sans-serif" font-weight="800">` +
+      `<text font-size="${fs.toFixed(2)}" dy="${(fs * 0.36).toFixed(2)}"><textPath href="#sa" startOffset="50%" text-anchor="middle" textLength="${(2 * SEAL_A * rt * 0.98).toFixed(1)}" lengthAdjust="spacing">${ex(name)}</textPath></text>` +
+      `${stars}${mid}</g></svg>`;
+  }
+  let sealKey = '';
+  function sealStyle() {                                // the screen timetables (teachers, classes, master, labs)
+    const name = sealName(), dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+    const key = name + '|' + sealSub() + '|' + dark; if (key === sealKey) return; sealKey = key;
+    let st = document.getElementById('sealst');
+    if (!st) { st = document.createElement('style'); st.id = 'sealst'; (document.head || document.documentElement).appendChild(st); }
+    const svg = sealSvg(dark ? '#ffffff' : '#12284C');
+    // on the timetable grid itself: centred on it and as tall as it, very faint, never in the way of reading
+    st.textContent = svg ? `main.tt table.wk{position:relative}main.tt table.wk::after{content:"";position:absolute;left:0;top:0;` +
+      `width:100%;height:100%;pointer-events:none;z-index:3;opacity:${dark ? .05 : .06};` +
+      `background:url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}") center/contain no-repeat;` +
+      `-webkit-print-color-adjust:exact;print-color-adjust:exact}` : '';
+  }
+
   function trialMark(ctx, W, H) {                       // TRIAL copies: a large, see-through TRIAL across the page
     if (!onTrial()) return;
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 7); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
