@@ -131,10 +131,24 @@ def make_code(name: str, existing=()) -> str:
     (…/s/st-barbara-kianderi-sen-school-8df5/) shows the school and cannot be guessed. Schools registered earlier
     keep their links."""
     base = slugify(name, 50) or "school"
+    taken = {nice_name(c) for c in existing if c}          # every school gets its OWN name address (…-2 if needed)
+    first, n = base, 2
+    while base in taken:
+        base, n = f"{first[:46]}-{n}", n + 1
     while True:
         code = f"{base}-{secrets.token_hex(2)}"
         if code not in existing:
             return code
+
+
+# School name addresses: kianderi-sen-school.cbcrevisionhub.co.ke opens that school's app (served by the reminder
+# service from the website). The name is the school's code without its last 4 letters. Switched on 21 Dec 2026.
+NAME_LINKS = True
+NAME_DOMAIN = "cbcrevisionhub.co.ke"
+
+
+def nice_name(code: str) -> str:
+    return re.sub(r"-[0-9a-f]{4}$", "", code or "")
 
 
 def clean_name(name: str) -> str:
@@ -849,6 +863,11 @@ class Publisher:
         site = self.site_url if self.is_school else (sch.get("site") or self.site_url)
         if self.same_site(site):
             site = self.site_url
+        host = site.split("//", 1)[-1].split("/", 1)[0].lower()
+        if NAME_LINKS and host in (NAME_DOMAIN, "www." + NAME_DOMAIN) and re.fullmatch(r"[a-z0-9-]{1,80}", code or ""):
+            nice = nice_name(code)
+            twins = [x for x in self.s.get("schools", []) if x.get("code") != code and nice_name(x.get("code", "")) == nice]
+            return f"https://{code if twins else nice}.{NAME_DOMAIN}/"
         return f"{site}/s/{code}/"
 
     def own_account(self, sch) -> bool:
