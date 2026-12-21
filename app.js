@@ -109,8 +109,24 @@
       `.swg td.to,.swlg .lg.to{background:#DFF3EA;border:2px solid var(--green);color:var(--green-2)}.swg td.to i{color:var(--green-2)}` +
       `.swg td.from,.swlg .lg.from{background:#EEF3FF;border:2px dashed #3B6FD4;color:#1E4BA8;font-size:9px}` +
       `.swok{margin:4px 0 0;font-size:12px;font-weight:700;color:var(--green-2)}.swok.warn{color:#B03A2E}` +
-      `.swg td.lk{cursor:pointer}.swg td.lk:active{filter:brightness(.92)}.swg td.need,.swlg .lg.need{box-shadow:inset 0 0 0 2px #E8891C;background:#FFF4E5}.swg th.pday{color:var(--navy)}` +
+      `.swg{border-collapse:collapse;border-spacing:0;border:2px solid var(--navy);background:#fff}` +
+      `.swg th,.swg td{border:1px solid #8E9BB3}.swg tr:first-child th{background:var(--navy);color:#fff;padding:4px 0;font-size:10.5px}.swg tr:first-child th:first-child{background:var(--navy)}` +
+      `.swg th.lh{width:50px;background:#EEF2F8;color:var(--navy);padding:2px 1px;line-height:1.15;white-space:normal}.swg th.lh b{display:block;font-size:10px}.swg th.lh small{display:block;font-size:8.5px;font-weight:600;color:#3D4A63;white-space:normal;word-break:break-word}` +
+      `.swg td{border-radius:0;height:38px}.swg td.fr{background:#fff;border-color:#8E9BB3}.swg td.na,.swg td.cont{border-color:#8E9BB3}` +
+      `.swg td.to{border:2px solid var(--green)}.swg td.from{border:2px dashed #3B6FD4}.swg td.need{box-shadow:inset 0 0 0 2px #E8891C}` +
+      `.swg td.lk{cursor:pointer}.swg td.lk:active{filter:brightness(.92)}.swg td.need,.swlg .lg.need{box-shadow:inset 0 0 0 2px #E8891C;background:#FFF4E5}.swg tr:first-child th.pday{background:#E8891C;color:#fff}` +
       `.cvseg button{white-space:normal;line-height:1.2}` +
+      `.t-board .tic{background:#0E7C86}.bdtop{align-items:center;gap:10px}.bdclock{font-size:clamp(20px,3.2vw,44px);font-weight:800;color:#fff;margin-left:auto;white-space:nowrap}` +
+      `.bdpage{padding-bottom:6px;max-width:none!important;width:auto}.bdg{margin:14px 0 6px}.bdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.bdfit{gap:clamp(4px,.7vmin,10px)}.bdfit .bdtile{font-size:1em;min-height:0;overflow:hidden;gap:.3em;padding:.45em;border-radius:.6em}.bdfit .bdnow,.bdfit .bdnext{padding:.25em .45em;flex:1 1 0;min-height:0;overflow:hidden}.bdfit .bdtile h4{font-size:1.1em;line-height:1.1}.bdshort .bdnow span,.bdshort .bdnext span,.bdshort .bdnow em,.bdshort .bdnow small,.bdshort .bdnext small{display:none}.bdshort .bdnext b::before{content:'Next: ';font-weight:600;color:#5B667A}.bdshort .bdnow,.bdshort .bdnext{display:flex;align-items:center}.bdshort .bdtile{gap:.2em;padding:.3em}.bdshort .bdpager{margin:0 0 3px;gap:4px}.bdshort .bddot{min-width:24px;height:24px;font-size:11px}.bdshort .bdpager .btn{padding:2px 8px;min-height:0}.bdtop.bdshort{padding-top:4px;padding-bottom:4px}.bdtop.bdshort h2{font-size:15px}.bdtop.bdshort p{font-size:11px}.bdtop.bdshort .bdclock{font-size:22px}.bdtop.bdshort .btn{padding:3px 8px;min-height:0}.bdpager{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px}.bddot{min-width:30px;height:30px;border-radius:15px;border:1.5px solid var(--navy);background:#fff;color:var(--navy);font-weight:800;cursor:pointer}.bddot.on{background:var(--navy);color:#fff}.bdsecs{margin-left:auto}` +
+      `@media (min-width:1400px){.bdgrid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.bdtile{font-size:1.15em}}` +
+      `.bdtile{display:flex;flex-direction:column;gap:6px;text-align:left;background:#fff;border:2px solid var(--navy);border-radius:12px;padding:8px;cursor:pointer;color:var(--ink);font:inherit;min-width:0}` +
+      `.bdtile h4{margin:0;font-size:1.15em;font-weight:800;color:var(--navy);letter-spacing:.02em}` +
+      `.bdnow,.bdnext{border-radius:8px;padding:6px 8px;min-width:0}.bdnow{background:var(--fb,#EAF1FF);border:1.5px solid var(--hl,#3B6FD4)}.bdnext{background:#F5F7FA;border:1px dashed #8E9BB3}` +
+      `.bdnow small,.bdnext small{display:block;font-size:.68em;font-weight:800;letter-spacing:.06em;color:#3D4A63}.bdnow b{display:block;font-size:1.05em;font-weight:800;color:#000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
+      `.bdnext b{display:block;font-size:.92em;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bdnow span,.bdnext span{display:block;font-size:.78em;color:#1F2A44;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
+      `.bdnow em{display:inline-block;margin-top:2px;font-style:normal;font-size:.72em;font-weight:700;background:#fff;border-radius:6px;padding:0 5px}.bdfree{background:#F0F2F5;border:1.5px solid #C9D1DE}.bdfree b{color:#5B667A}.bdnone b{color:#5B667A;font-weight:600}` +
+      `.swrap{margin:0 0 10px}.swrap .school{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}.slink{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px;background:#EEF2F8;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px}` +
+      `.slurl{flex:1 1 180px;min-width:0;font-size:12px;font-weight:700;color:var(--navy);word-break:break-all}.t-schools .tic{background:#12284C}` +
       `.swall{margin:4px 0 0;padding:8px 10px;border-radius:10px;background:#DFF3EA;border:1.5px solid var(--green);color:var(--green-2);font-weight:800;font-size:13px}` +
       `html.theme-dark .swg td{background:#16233d;border-color:#2b3b5c;color:#E7ECF5}html.theme-dark .swg td.fr{background:transparent;border-color:transparent}` +
       `html.theme-dark .swg td.to,html.theme-dark .swlg .lg.to{background:#12382c;border-color:#2f9a70;color:#BFEBD9}html.theme-dark .swg td.to i{color:#BFEBD9}` +
@@ -138,6 +154,7 @@
     search: 'M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
     refresh: 'M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.3L13 11h7V4l-2.3 2.3Z',
     clock: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 5v6l5 3 1-1.6-4-2.4V7h-2Z',
+    tv: 'M3 4h18v12H3V4Zm2 2v8h14V6H5Zm3 12h8v2H8v-2Z',
     share: 'M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z',
     install: 'M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3V3ZM4 18h16v2H4v-2Z',
     info: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 8v7h2v-7h-2Zm0-3v2h2V7h-2Z',
@@ -165,6 +182,15 @@
   // Every school's app reads Cyrus Ireri's list of ALL registered schools (also schools on their own GitHub).
   const DIRECTORY = (self.IRERI_CONFIG && self.IRERI_CONFIG.directory) || 'https://cbcrevisionhub.co.ke/schools.json';
   const schoolHref = x => `${x.site && x.site.startsWith('https://') ? x.site.replace(/\/$/, '') : ''}/s/${encodeURIComponent(x.code)}/`;
+  // A school's link to give out: kianderi-sen-school.cbcrevisionhub.co.ke (the code without its last 4 letters; the full
+  // code if two schools share a name). A school on a website of its own keeps that site's /s/<code>/ link.
+  const NAME_DOMAIN = 'cbcrevisionhub.co.ke';
+  function schoolShareLink(x, list) {
+    const site = String(x.site || '').replace(/\/$/, ''), host = site.split('//').pop().split('/')[0].toLowerCase();
+    if (site && host !== NAME_DOMAIN && host !== 'www.' + NAME_DOMAIN) return `${site}/s/${encodeURIComponent(x.code)}/`;
+    const nice = String(x.code).replace(/-[0-9a-f]{4}$/, ''), twins = (list || []).some(o => o.code !== x.code && String(o.code).replace(/-[0-9a-f]{4}$/, '') === nice);
+    return /^[a-z0-9-]{1,80}$/.test(x.code) ? `https://${twins ? x.code : nice}.${NAME_DOMAIN}/` : `https://${NAME_DOMAIN}/s/${encodeURIComponent(x.code)}/`;
+  }
   async function fetchSchools() {
     try {
       let r;
@@ -181,12 +207,15 @@
     if (!j) return '<p class="muted center-t">Could not load the list. Check your connection.</p>';
     if (!list.length) return '<p class="muted center-t">No school matches.</p>';
 const own = isOwner();
+    const all = (j && j.schools) || [];
     return list.map(x => { const link = own && x.code !== cur, t = link ? 'a' : 'div', same = !x.site || x.site.replace(/\/$/, '') === location.origin;
-      return `<${t} class="school ${x.code === cur ? 'mine' : ''} ${link ? 'olink' : ''}"${link ? ` href="${esc(schoolHref(x))}"${same ? '' : ' target="_blank" rel="noopener"'}` : ''}>
+      const share = own ? schoolShareLink(x, all) : '';
+      return (own ? '<div class="swrap">' : '') + `<${t} class="school ${x.code === cur ? 'mine' : ''} ${link ? 'olink' : ''}"${link ? ` href="${esc(schoolHref(x))}"${same ? '' : ' target="_blank" rel="noopener"'}` : ''}>
       <span class="av av-classes">${esc(String(x.name).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'S')}</span>
       <span class="nm"><b>${esc(x.name)}</b>${x.code === cur ? ' <i class="me-tag">Your school</i>' : ''}${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}<small>${esc(x.institution || '')}${x.institution ? ' · ' : ''}${[Number.isFinite(x.teachers) ? x.teachers + ' teachers' : '', Number.isFinite(x.classes) ? x.classes + ' classes' : ''].filter(Boolean).join(' · ')}</small>
       ${x.updated ? `<small>Updated ${esc(fmtDate(x.updated))}</small>` : ''}</span>
-      <span class="sstat">${Number.isFinite(x.teachers) ? `<span><b>${x.teachers}</b><small>teachers</small></span>` : ''}${Number.isFinite(x.classes) ? `<span><b>${x.classes}</b><small>classes</small></span>` : ''}</span>${link ? '<span class="sopen">Open ›</span>' : ''}</${t}>`; }).join('');
+      <span class="sstat">${Number.isFinite(x.teachers) ? `<span><b>${x.teachers}</b><small>teachers</small></span>` : ''}${Number.isFinite(x.classes) ? `<span><b>${x.classes}</b><small>classes</small></span>` : ''}</span>${link ? '<span class="sopen">Open ›</span>' : ''}</${t}>` +
+      (own ? `<div class="slink"><span class="slurl">${esc(share.replace(/^https:\/\//, ''))}</span><button type="button" class="btn small ghost" data-slcopy="${esc(share)}">Copy link</button><button type="button" class="btn small" data-slshare="${esc(share)}" data-slname="${esc(x.name)}">Share</button></div></div>` : ''); }).join('');
   }
   function wireSchoolSearch(j, cur) {
     const inp = document.getElementById('sq'), box = document.getElementById('slist');
@@ -360,6 +389,20 @@ const own = isOwner();
   }
   const ago = ms => { const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  // OWNER KEYS: the owner password (slowly worked out, PBKDF2) opens owner-keys.json - every school's key - so owner
+  // mode opens ANY school's timetables without signing in. The worked-out key stays on this phone only.
+  async function pbkdf2(pw, salt, it, bytes) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: it, hash: 'SHA-256' }, base, bytes * 8));
+  }
+  const hexOf = u => Array.from(u).map(x => x.toString(16).padStart(2, '0')).join('');
+  async function ownerPwOk(o, pw) { return o.it ? hexOf(await pbkdf2(pw, o.salt, o.it, 32)) === o.hash : (await sha256hex(o.salt + pw)) === o.hash; }
+  async function ownerKeyFor(code) {
+    let ok = ''; try { ok = localStorage.getItem('ireri:okey') || ''; } catch { }
+    if (!ok) return '';
+    try { const r = await fetch('/owner-keys.json?u=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return '';
+      const j = await r.json(); const o = await openBox(ok, j.box); return (o && o.keys && o.keys[code]) || ''; } catch { return ''; }
+  }
   async function sha256hex(s) {
     if (crypto.subtle) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); }
     let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return 'h' + (h >>> 0).toString(16) + s.length;
@@ -823,7 +866,7 @@ const own = isOwner();
         return gone.has(k) ? '<td class="from">free</td>' : '<td class="fr"></td>';
       };
       const head = `<tr><th></th>${IDX.D.map(x => `<th>${esc(x.label.slice(0, 3))}</th>`).join('')}</tr>`;
-      const rows = LS.map((pp, k) => `<tr><th class="lh">L${k + 1}</th>${IDX.D.map((_, dd) => cellH(dd, pp)).join('')}</tr>`).join('');
+      const rows = LS.map((pp, k) => `<tr><th class="lh"><b>L${k + 1}</b><small>${esc(IDX.P[pp].time || '')}</small></th>${IDX.D.map((_, dd) => cellH(dd, pp)).join('')}</tr>`).join('');
       const mv = mine.map(([l, dd, pp]) => `${esc(swLab(l))}: ${esc(swWhen(l.d, l.p))} → <b>${esc(swWhen(dd, pp))}</b>`).join('<br>');
       const nm = esc(teacherLabel(t));
       const st = ok ? `✓ ${nm} is free at ${mine.map(([, dd, pp]) => esc(swWhen(dd, pp))).join(' and ')}, with nothing else there.` : `⚠ ${nm} is not free at ${bad.map(esc).join(', ')}.`;
@@ -876,7 +919,7 @@ const own = isOwner();
     const c0 = cellAt(absent[0], d, j), L0 = cellLines('teachers', c0) || ['', ''];
     const table = t => {
       const head = `<tr><th></th>${IDX.D.map((x, dd) => `<th class="${dd === d ? 'pday' : ''}">${esc(x.label.slice(0, 3))}</th>`).join('')}</tr>`;
-      const rows = LS.map((pp, k) => `<tr><th class="lh">L${k + 1}</th>${IDX.D.map((_, dd) => {
+      const rows = LS.map((pp, k) => `<tr><th class="lh"><b>L${k + 1}</b><small>${esc(IDX.P[pp].time || '')}</small></th>${IDX.D.map((_, dd) => {
         const c = cellAt(t, dd, pp), on = mark.has(dd + '~' + pp) ? ' need' : '';
         if (c === '^') return `<td class="cont${on}">↑</td>`;
         if (isLesson(c)) { const L = cellLines('teachers', c), go = classGo(c.c, dd, pp);
@@ -1050,7 +1093,7 @@ const own = isOwner();
   function renderJoin() {
     if (state.notReg) return renderNotRegistered();
     const nm = (state.joinSchool || CODE).replace(/</g, '');
-    app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2>${esc(nm)}</h2>
+    app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2${OWN() ? ' data-act="verTap"' : ''}>${esc(nm)}</h2>
       <p>This school's timetables are for its teachers. Type <b>the phone number you registered with</b> and <b>make your own 4-number PIN</b>. You stay signed in on this phone.</p>
       <form id="joinf" autocomplete="off"><input id="joinph" type="tel" inputmode="tel" placeholder="Phone number, e.g. 0712 345 678" aria-label="Your phone number" required>
       <input id="joinpin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 numbers): make one, or type yours" aria-label="PIN" autocomplete="new-password">
@@ -1294,16 +1337,23 @@ const own = isOwner();
         if (want !== tt) store.set('tt', tt);
       }
       state.joinSchool = meta.name || ''; state.joinContact = String(meta.contact || '').replace(/[^\d+]/g, '');
+      if ((meta.locked || meta.benc) && !lockKey() && isOwner()) {          // owner mode: open with the owner's keys, no sign-in
+        const k = await ownerKeyFor(CODE);
+        if (k) { try { localStorage.setItem(LK_KEY, k); localStorage.setItem(`ireri:${CODE}:ownk`, '1'); } catch { } }
+        else state.joinMsg = 'Owner mode: to open every school without signing in, turn owner mode on again with your owner password (menu → tap App version 5 times).';
+      }
       if (meta.locked && !lockKey() && !CFG.preview) throw new NeedJoin('no key');
       if (!state.data || state.data.tt !== tt || state.data.version !== ver) {
         const switching = state.data && state.data.tt !== tt;
         const full = await getJson(path, ver);                       // the timetable itself
         if (full.benc) {                                             // a locked school: open it with this phone's key
+          if (!lockKey() && isOwner()) { const k = await ownerKeyFor(CODE); if (k) { try { localStorage.setItem(LK_KEY, k); localStorage.setItem(`ireri:${CODE}:ownk`, '1'); } catch { } } }
           if (!lockKey()) throw new NeedJoin('no key');
           try { full.bundle = await openBox(lockKey(), full.benc); }
           catch (e) { try { localStorage.removeItem(LK_KEY); } catch { } throw new NeedJoin('key'); }
         }
-        if (meta.locked || full.benc || onTrial()) seenPing();      // a TRIAL school is open to anyone: its phones report here so the toolkit can count them
+        let ownk = false; try { ownk = localStorage.getItem(`ireri:${CODE}:ownk`) === '1'; } catch { }
+        if ((meta.locked || full.benc || onTrial()) && !ownk) seenPing();      // the owner's phone is not counted as a teacher's      // a TRIAL school is open to anyone: its phones report here so the toolkit can count them
         setData({ tt, ttName: (full.timetable || {}).name || '', version: full.version || ver, school: { ...(full.school || {}), ...meta, note: (full.school || {}).note || '' }, bundle: full.bundle, savedAt: Date.now() });
         await saveCached(state.data);
         if (had && !switching) toast('Timetable updated to the latest version ✓');
@@ -1358,7 +1408,7 @@ const own = isOwner();
     const me = meTeacher();
     return [['home', 'grid', 'Dashboard', ''], ['me', 'star', 'My timetable', me ? `view/${me.id}` : ''], ['teachers', 'teacher', 'Teachers', 'list/teachers'],
       ['classes', 'classes', 'Classes', 'list/classes'], ['master', 'grid', 'Master', 'master'], ['rooms', 'lab', 'Labs & Fields', 'list/rooms'],
-      ['free', 'free', 'Free teachers', 'free'], ['cover', 'cover', 'Find cover', 'cover'], ['where', 'pin', 'Where is…?', 'where'],
+      ['free', 'free', 'Free teachers', 'free'], ['cover', 'cover', 'Find cover', 'cover'], ['where', 'pin', 'Where is…?', 'where'], ['board', 'tv', 'Live board', 'board'],
       ['ask', 'search', 'Ask by voice', '@askOpen'], ['meet', 'classes', 'Meeting', 'meet'], ['analysis', 'chart', 'Analysis', 'analysis'], ['pages', 'print', 'As printed (A4)', 'pages/teachers'], ['printall', 'print', 'Print all', '@allSheet'], ['easy', 'info', 'Easy reading', '@easy'], ['schools', 'info', 'Schools', 'schools']];
   }
   function ensureRail() {
@@ -1412,6 +1462,7 @@ const own = isOwner();
     if (r.name === 'cover') return renderCover();
     if (r.name === 'swap') return renderSwap();
     if (r.name === 'pair') return renderPair(r);
+    if (r.name === 'board') return renderBoard();
     if (r.name === 'where') return renderWhere();
     if (r.name === 'pages') return renderPages(r.kind);
     return CFG.preview && !CFG.desktop ? renderPreviewHome() : renderHome();
@@ -1872,11 +1923,13 @@ const own = isOwner();
         ['cover', 'cover', 'Find cover', 'Who can stand in', 'cover'],
         ['swap', 'swap', 'Swap', 'Move a lesson', 'swap'],
         ['where', 'pin', 'Where is…?', 'Find a teacher', 'where'],
+        ['board', 'tv', 'Live board', 'All classes now', 'board'],
         ['meet', 'classes', 'Meeting', 'All free together', 'meet'],
         ['analysis', 'chart', 'Staff analysis', 'Load & subjects', 'analysis'],
         ['ask', 'search', 'Ask', 'By voice', '@askOpen'],
       ]],
       ['More', [
+        ...(isOwner() ? [['schools', 'grid', 'My schools', 'All links', 'schools']] : []),
         ['easy', 'info', 'Easy reading', 'Size & colours', '@easy'],
         ['pages', 'print', 'As printed', 'A4 pages', 'pages/teachers'],
         ['printall', 'print', 'Print all', 'Colour or B&W', '@allSheet'],
@@ -2540,6 +2593,78 @@ const own = isOwner();
         ${sel != null ? `<h3 class="sect">2. Where it can go</h3>${body}` : '<p class="hint-box">Tap one of the lessons above.</p>'}
       </main>`;
     if (sel != null) reapplySwapSel();
+  }
+
+  // ------------------------------------------------------------------ LIVE BOARD: every class at once, now and next
+  // For a phone, a computer or a TV in the office: one tile per class with the lesson going on now and, beneath it,
+  // the next lesson. Portrait or landscape, it refreshes itself. Tap a class to open its full timetable (day or week).
+  function boardLesson(cls, d, j) {                     // the lesson a class has at day d, lesson j (start, end, cell)
+    const row = cls.grid[d] || []; let k = j; while (k > 0 && row[k] === '^') k--;
+    const c = row[k]; if (!isLesson(c)) return null;
+    let e = k; while (row[e + 1] === '^') e++;
+    return { c, k, e };
+  }
+  function boardNext(cls, d, after) {
+    const row = cls.grid[d] || [];
+    for (const p of IDX.lessons) { if (p <= after) continue; const c = row[p]; if (isLesson(c)) { let e = p; while (row[e + 1] === '^') e++; return { c, k: p, e }; } }
+    return null;
+  }
+  const bTime = (k, e) => { const a = String(IDX.P[k].time || '').split(/\s*[-–]\s*/)[0], b = String(IDX.P[e].time || '').split(/\s*[-–]\s*/).pop(); return a && b ? a + '–' + b : (IDX.P[k].time || ''); };
+  const bWho = c => teacherList(c.t).map(x => x.name).join(', ');
+  function renderBoard() {
+    const n = nowSlot(), d = n.d;
+    const clock = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const short = innerHeight < 520;                     // a phone held sideways: little height, so less on each tile
+    const head = (sub) => `<header class="vtop bdtop${short ? ' bdshort' : ''}"><div class="vtitles"><h2>Live board</h2><p>${sub}</p></div><b class="bdclock">${esc(clock)}</b>
+      <button class="btn small ghost" data-act="boardFull">${icon('rotate')} <span>${document.fullscreenElement ? 'Exit full screen' : 'Full screen'}</span></button></header>`;
+    if (d < 0) { app.innerHTML = `${head('No lessons today')}<main class="page"><p class="hint-box">There are no lessons today. The board fills in by itself on a school day.</p></main>`; return; }
+    const cur = n.status === 'lesson' ? n.j : -1;
+    const after = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.status === 'after' ? IDX.P.length : (n.j - 1);
+    const nowTxt = n.status === 'lesson' ? `${esc(IDX.P[n.j].label)} · ${esc(IDX.P[n.j].time || '')}`
+      : n.status === 'break' ? `${esc(IDX.P[n.j].label || 'Break')} · until ${esc(String(IDX.P[n.j].time || '').split(/\s*[-–]\s*/).pop())}`
+      : n.status === 'before' ? 'Before the first lesson' : n.status === 'after' ? 'Lessons are over for today' : 'Between lessons';
+    let busy = 0;
+    const tile = cls => {
+      const L = cur >= 0 ? boardLesson(cls, d, cur) : null;
+      const N = boardNext(cls, d, L ? L.e : after);
+      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}><small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson')}</b><span>${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
+        : `<div class="bdnow bdfree"><small>NOW</small><b>${n.status === 'break' ? 'Break' : n.status === 'lesson' ? 'No lesson' : n.status === 'after' ? 'Done for today' : '—'}</b></div>`;
+      const nextH = N ? `<div class="bdnext"><small>NEXT · ${esc(IDX.P[N.k].label)} · ${esc(bTime(N.k, N.e))}</small><b>${esc(N.c.s || 'Lesson')}</b><span>${esc(bWho(N.c))}</span></div>`
+        : `<div class="bdnext bdnone"><small>NEXT</small><b>No more lessons today</b></div>`;
+      return `<button class="bdtile" data-go="view/${esc(cls.id)}"${cur >= 0 ? ` data-vfocus="${d}|${cur}"` : ''}><h4>${esc(cls.name)}</h4>${nowH}${nextH}</button>`;
+    };
+    // 15 tiles a page: 5 across x 3 down (landscape), 3 across x 5 down (portrait). More classes: the pages turn by themselves.
+    const order = (IDX.grades && IDX.grades.length > 1) ? IDX.grades.flatMap(g => B.classes.filter(c => gradeOf(c.name) === g)).concat(B.classes.filter(c => !IDX.grades.includes(gradeOf(c.name)))) : B.classes.slice();
+    const PER = 15, pages = Math.max(1, Math.ceil(order.length / PER));
+    if (state.bdPage == null || state.bdPage >= pages) state.bdPage = 0;
+    const pg = state.bdPage, list = order.slice(pg * PER, pg * PER + PER);
+    order.forEach(c => { if (cur >= 0 && boardLesson(c, d, cur)) busy++; });
+    const land = innerWidth >= innerHeight, cols = land ? 5 : 3, rows = Math.max(1, Math.min(land ? 3 : 5, Math.ceil(list.length / cols)));
+    const secs = store.get('bdSecs', 10);
+    const pager = pages > 1 ? `<div class="bdpager"><button class="btn small ghost" data-bdpage="${(pg - 1 + pages) % pages}" aria-label="Previous page">‹</button>
+      ${Array.from({ length: pages }, (_, i) => `<button class="bddot ${i === pg ? 'on' : ''}" data-bdpage="${i}" aria-label="Page ${i + 1}">${i + 1}</button>`).join('')}
+      <button class="btn small ghost" data-bdpage="${(pg + 1) % pages}" aria-label="Next page">›</button>
+      <button class="btn small ghost bdsecs" data-act="bdSecs">⏱ ${secs} s a page</button></div>` : '';
+    const count = cur >= 0 ? ` · ${busy} of ${B.classes.length} classes in a lesson` : '';
+    app.innerHTML = `${head(`${esc(dayLabel(d))} · ${nowTxt}${count}${pages > 1 ? ` · page ${pg + 1} of ${pages}` : ''}`)}
+      <main class="page wide bdpage${short ? ' bdshort' : ''}">${pager}<div class="bdgrid bdfit" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${list.map(c => { const t = tile(c); return t; }).join('')}</div></main>`;
+    const g = $('.bdfit');
+    if (g) {                                            // the page fills the screen: no scrolling, letters sized to fit
+      const bar = document.getElementById('brandbar'), bottom = bar ? bar.getBoundingClientRect().height : 0;
+      const h = Math.max(rows * (short ? 48 : 70), innerHeight - g.getBoundingClientRect().top - bottom - 6);
+      g.style.height = h + 'px';
+      const tw = g.clientWidth / cols, th = h / rows;
+      g.style.fontSize = Math.max(8, Math.min(th / (short ? 5.6 : 8.6), tw / 11, 22)).toFixed(1) + 'px';
+    }
+    state.bdShown = Date.now(); if (!state.bdTurn) state.bdTurn = Date.now();
+    boardAwake(true);
+  }
+  let BOARD_LOCK = null;                                 // keep the screen on while the board is showing (TV, office PC)
+  async function boardAwake(on) {
+    try {
+      if (on && !BOARD_LOCK && navigator.wakeLock && document.visibilityState === 'visible') { BOARD_LOCK = await navigator.wakeLock.request('screen'); BOARD_LOCK.addEventListener('release', () => { BOARD_LOCK = null; }); }
+      if (!on && BOARD_LOCK) { const l = BOARD_LOCK; BOARD_LOCK = null; await l.release(); }
+    } catch { BOARD_LOCK = null; }
   }
 
   // ------------------------------------------------------------------ WHERE IS… : all teachers first, pick one, see where they are
@@ -4252,6 +4377,14 @@ const own = isOwner();
     const swbk = e.target.closest('[data-swback]'); if (swbk) { const S = state.swap; if (S) { state.swapSel = null; openSwapSheet(S.id, S.d, S.j); } else closeSheet(); return; }
     const shs = e.target.closest('[data-swshare]'); if (shs) { const [i, p] = shs.dataset.swshare.split('|'); shareSwap(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
+    const slc = e.target.closest('[data-slcopy]'); if (slc) { const u = slc.dataset.slcopy; let ok = false; try { await navigator.clipboard.writeText(u); ok = true; } catch { }
+      if (!ok) { const ta = document.createElement('textarea'); ta.value = u; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch { } ta.remove(); }
+      toast(ok ? 'Link copied' : u, ok ? 2000 : 6000); return; }
+    const sls = e.target.closest('[data-slshare]'); if (sls) { const u = sls.dataset.slshare, nm = sls.dataset.slname || 'our school';
+      const text = `${nm} timetables on your phone. Open this link, sign in with your phone number, and keep it:`;
+      try { if (navigator.share) { await navigator.share({ title: nm, text, url: u }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+      location.href = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + u); return; }
+    const bdp = e.target.closest('[data-bdpage]'); if (bdp) { state.bdPage = +bdp.dataset.bdpage; state.bdTurn = Date.now(); render(); return; }
     const cvt = e.target.closest('[data-cvtab]'); if (cvt) { const t = cvt.dataset.cvtab, box = cvt.closest('.sheet-bg, main') || document; state.cvTab = t;
       box.querySelectorAll('[data-cvtab]').forEach(x => x.classList.toggle('on', x.dataset.cvtab === t)); box.querySelectorAll('[data-cvpane]').forEach(x => { x.hidden = x.dataset.cvpane !== t; }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
@@ -4282,6 +4415,8 @@ const own = isOwner();
       case 'home': goHome(); break;
       case 'rail': toggleRail(); break;
       case 'rotate': toggleRotate(); break;
+      case 'bdSecs': { const opts = [5, 10, 15, 20, 30, 60], cur0 = store.get('bdSecs', 10); store.set('bdSecs', opts[(opts.indexOf(cur0) + 1) % opts.length]); state.bdTurn = Date.now(); render(); toast(`Each page stays ${store.get('bdSecs', 10)} seconds`); break; }
+      case 'boardFull': try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { toast('Full screen is not available here'); } setTimeout(render, 300); break;
       case 'csv': downloadCsv(); break;
       case 'csv2': downloadSessionsCsv(); break;
       case 'print': window.print(); break;
@@ -4351,9 +4486,11 @@ const own = isOwner();
       case 'zoomFit': setZoom(1); { const w = $('#gridwrap'); if (w) { w.scrollLeft = 0; w.scrollTop = 0; } } break;
       case 'verTap': { const now = Date.now(); ownTaps = (now - ownLast < 1500) ? ownTaps + 1 : 1; ownLast = now; if (ownTaps >= 5) { ownTaps = 0; openOwnerSheet(); } break; }
       case 'ownerGo': { const o = OWN(), pw = ($('#ownpw') || {}).value || ''; if (!o) { toast('Owner access is not set up yet'); break; }
-        if (await sha256hex(o.salt + pw) === o.hash) { try { localStorage.setItem('ireri:owner', o.hash); } catch { } closeSheet(); toast('Owner mode ON'); go('schools'); render(); }
+        if (await ownerPwOk(o, pw)) { try { localStorage.setItem('ireri:owner', o.hash); if (o.ks) localStorage.setItem('ireri:okey', btoa(String.fromCharCode(...await pbkdf2(pw, o.ks, o.it || 310000, 32)))); } catch { }
+          closeSheet(); toast(o.ks ? 'Owner mode ON · every school opens without signing in' : 'Owner mode ON');
+          if (state.error === 'join' || !state.data) { state.error = null; state.joinMsg = ''; await sync('owner'); render(); } else { go('schools'); render(); } }
         else toast('Wrong password'); break; }
-      case 'ownerOff': try { localStorage.removeItem('ireri:owner'); } catch { } closeSheet(); toast('Owner mode off'); render(); break;
+      case 'ownerOff': try { localStorage.removeItem('ireri:owner'); localStorage.removeItem('ireri:okey'); Object.keys(localStorage).filter(x => /^ireri:.+:ownk$/.test(x)).forEach(x => { localStorage.removeItem(x); localStorage.removeItem(x.replace(/:ownk$/, ':lk')); }); } catch { } closeSheet(); toast('Owner mode off'); render(); break;
       case 'retry': state.error = null; renderEmpty(); sync('manual'); break;
     }
   });
@@ -4463,6 +4600,15 @@ const own = isOwner();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data) stillMine(); });
   setInterval(() => { if (document.visibilityState === 'visible' && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); } }, 60000);
   setInterval(checkReminders, 15000);
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || !state.data || route().name !== 'board' || $('.sheet-bg')) return;
+    const now = Date.now(), many = B.classes.length > 15, secs = store.get('bdSecs', 10) * 1000;
+    if (many && now - (state.bdTurn || 0) >= secs) { state.bdPage = (state.bdPage || 0) + 1; state.bdTurn = now; render(); return; }
+    if (now - (state.bdShown || 0) >= 20000) render();
+  }, 1000);
+  let BD_RS = 0; addEventListener('resize', () => { clearTimeout(BD_RS); BD_RS = setTimeout(() => { if (state.data && route().name === 'board') render(); }, 250); });
+  addEventListener('hashchange', () => { if (route().name !== 'board') boardAwake(false); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data && route().name === 'board') boardAwake(true); });
   // a new timetable shows by itself: re-check every 5 minutes while the app is open, and at once when an alert arrives
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (state.lastSync || 0) > 4.5 * 60000) sync('auto'); }, 60000);
   try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'newtt' && navigator.onLine) sync('push'); }); } catch { }
