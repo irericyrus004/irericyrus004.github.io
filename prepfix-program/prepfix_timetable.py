@@ -2537,6 +2537,11 @@ class App:
             self.run.log(f"🧪 Trying under TEST SCHOOL" + (f" - the file shows {found}." if found else
                                                            " - the file shows no school's name."))
             return True
+        cur = self.current_school()
+        if test and cur and cur["code"] == test["code"]:          # TEST SCHOOL chosen at the top: anything goes in
+            self.run.log("🧪 TEST SCHOOL is chosen at the top: the timetable is imported into TEST SCHOOL whatever "
+                         "name is in the file" + (f" (the file shows {found})." if found else " (no school's name in it)."))
+            return test
         if not found:
             if try_test(f"The school's name is not written inside this {kind}."):
                 return test
