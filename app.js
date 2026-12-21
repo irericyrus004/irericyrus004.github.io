@@ -125,6 +125,11 @@
       `.bdnow small,.bdnext small{display:block;font-size:.68em;font-weight:800;letter-spacing:.06em;color:#3D4A63}.bdnow b{display:block;font-size:1.05em;font-weight:800;color:#000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
       `.bdnext b{display:block;font-size:.92em;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bdnow span,.bdnext span{display:block;font-size:.78em;color:#1F2A44;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
       `.bdnow em{display:inline-block;margin-top:2px;font-style:normal;font-size:.72em;font-weight:700;background:#fff;border-radius:6px;padding:0 5px}.bdfree{background:#F0F2F5;border:1.5px solid #C9D1DE}.bdfree b{color:#5B667A}.bdnone b{color:#5B667A;font-weight:600}` +
+      `.otot{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:6px}.otot div{padding:8px 2px}.otot b{font-size:20px}.otot small{font-size:10px}` +
+      `.olist{list-style:none;margin:8px 0;padding:0;border:1.5px solid var(--navy);border-radius:12px;overflow:hidden;background:#fff}` +
+      `.orow{display:flex;align-items:center;gap:8px;padding:9px 10px;border-top:1px solid var(--line)}.orow:first-child{border-top:0}.orow:nth-child(even){background:#F6F8FB}.orow.mine{background:#EAF7F0}` +
+      `.ono{width:26px;flex:0 0 26px;font-weight:800;color:var(--navy);text-align:right}.onm{flex:1;min-width:0}.onm b{display:block;font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.onm small{display:block;font-size:12px;color:var(--muted)}` +
+      `.odev{flex:0 0 auto;font-size:13px;font-weight:700;color:var(--navy);white-space:nowrap}.odev span{margin-left:6px}.orow .btn{flex:0 0 auto}` +
       `.swrap{margin:0 0 10px}.swrap .school{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}.slink{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px;background:#EEF2F8;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px}` +
       `.slurl{flex:1 1 180px;min-width:0;font-size:12px;font-weight:700;color:var(--navy);word-break:break-all}.t-schools .tic{background:#12284C}` +
       `.swall{margin:4px 0 0;padding:8px 10px;border-radius:10px;background:#DFF3EA;border:1.5px solid var(--green);color:var(--green-2);font-weight:800;font-size:13px}` +
@@ -3009,19 +3014,50 @@ const own = isOwner();
       app.innerHTML = `${topBar('Schools using FET', `${F.n} school${F.n === 1 ? '' : 's'}`)}<main class="page wide">${F.html}</main>`;
       F.wire(); return;
     }
-    const cur = CODE;
-    document.title = 'Schools using Timetables';
-    app.innerHTML = `${topBar('Schools using this app', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading schools…</p></main>`;
+    // OWNER: one numbered list - school, teachers and classes, phones and laptops, Open. Totals on top.
+    document.title = 'My schools';
+    app.innerHTML = `${topBar('My schools', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading schools…</p></main>`;
     const j = await fetchSchools();
     if (route().name !== 'schools') return;
-    const n = j && j.schools ? j.schools.length : 0;
-    app.innerHTML = `${topBar('Schools using this app', isOwner() ? 'Owner mode · tap a school to open it' : `${n} school${n === 1 ? '' : 's'}`)}
+    const list = ((j && j.schools) || []).slice().sort((a, b) => String(a.registered || '').localeCompare(String(b.registered || '')) || natural(a.name, b.name));
+    const sum = k => list.reduce((a, x) => a + (Number.isFinite(x[k]) ? x[k] : 0), 0);
+    const draw = (C, done) => {
+      const no = done ? '–' : '…';
+      const q = (($('#sq') || {}).value || '').toLowerCase();
+      const dev = x => { const c = C && C[x.code]; return c ? { ph: c.phones || 0, pc: c.laptops || 0 } : null; };
+      const tot = C ? list.reduce((a, x) => { const d = dev(x); return d ? [a[0] + d.ph, a[1] + d.pc] : a; }, [0, 0]) : null;
+      $('#ototals').innerHTML = `<div><b>${list.length}</b><small>schools</small></div><div><b>${sum('teachers')}</b><small>teachers</small></div><div><b>${sum('classes')}</b><small>classes</small></div>
+        <div><b>${tot ? tot[0] : no}</b><small>phones</small></div><div><b>${tot ? tot[1] : no}</b><small>laptops</small></div>`;
+      $('#olist').innerHTML = list.map((x, i) => ({ x, i })).filter(({ x }) => !q || String(x.name).toLowerCase().includes(q)).map(({ x, i }) => {
+        const d = dev(x), href = schoolHref(x), same = !x.site || x.site.replace(/\/$/, '') === location.origin;
+        return `<li class="orow${x.code === CODE ? ' mine' : ''}"><span class="ono">${i + 1}.</span>
+          <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? ' <i class="me-tag">Trial</i>' : ''}
+          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes</small></span>
+          <span class="odev" title="Phones and laptops">📱 ${d ? d.ph : (C ? 0 : no)} <span>💻 ${d ? d.pc : (C ? 0 : no)}</span></span>
+          <a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a></li>`; }).join('') || '<li class="empty">No school matches.</li>';
+    };
+    app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
       <main class="page wide">
-        <div class="stats three"><div><b>${n}</b><small>schools</small></div><div><b>${(j?.schools || []).reduce((a, x) => a + (x.teachers || 0), 0)}</b><small>teachers</small></div><div><b>${(j?.schools || []).reduce((a, x) => a + (x.classes || 0), 0)}</b><small>classes</small></div></div>
-        <div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>
-        <div id="slist">${schoolsListHTML(j, cur, '')}</div>
+        <div class="stats otot" id="ototals"></div>
+        ${list.length > 8 ? `<div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>` : ''}
+        <ol class="olist" id="olist"></ol>
+        <p class="muted small">📱 phones and 💻 laptops signed in (for a trial school: every one that opened its app). New schools appear here by themselves.</p>
       </main>`;
-    wireSchoolSearch(j, cur);
+    draw(null);
+    if ($('#sq')) $('#sq').addEventListener('input', () => draw(state.oCounts || null, true));
+    state.oCounts = await ownerCounts();
+    if (route().name === 'schools') draw(state.oCounts || null, true);
+  }
+  // phones / laptops per school from the reminder service, with the pass inside owner-keys.json (owner password only)
+  async function ownerCounts() {
+    let ok = ''; try { ok = localStorage.getItem('ireri:okey') || ''; } catch { }
+    if (!ok || !CFG.push) return null;
+    try {
+      const r = await fetch('/owner-keys.json?u=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null;
+      const o = await openBox(ok, (await r.json()).box); if (!o || !o.ct) return null;
+      const c = await (await fetch(CFG.push + '/counts', { method: 'POST', body: JSON.stringify({ t: o.ct }) })).json();
+      return c && c.ok ? c.schools : null;
+    } catch { return null; }
   }
 
   // ------------------------------------------------------------------ EASY READING sheet
