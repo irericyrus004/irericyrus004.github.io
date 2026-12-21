@@ -200,6 +200,114 @@ b{display:block;font-size:24px;margin:8px 0}p{color:#D7DEEA;max-width:560px}</st
 <body><div><div style="font-size:48px">&#9940;</div><b>PREPFIX is closed</b><p>%s</p></div></body></html>"""
 
 
+# PHONE & COMPUTER PREVIEW: the teachers' app in a phone frame (sizes, upright / sideways) next to the computer
+# version (scaled to fit), both live, both showing the timetable as it is now. Nothing is published.
+DEVICES_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PREPFIX - phone and computer preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#1B2537;font:14px/1.3 "Segoe UI",Poppins,Arial,sans-serif;color:#fff}
+header{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:6px 8px;padding:7px 12px;background:#0B1B36;border-bottom:3px solid #E0A526;flex-wrap:wrap}
+header h1{font-size:15px;margin:0 10px 0 0;white-space:nowrap;color:#F3C969}
+.grp{display:flex;gap:2px;background:#24324D;border-radius:10px;padding:3px;flex:0 0 auto}
+button{font:inherit;font-size:13px;font-weight:700;border:0;border-radius:8px;padding:6px 10px;background:transparent;color:#DCE4F2;cursor:pointer;white-space:nowrap}
+button:hover{background:#33446A}button.on{background:#E0A526;color:#0B1B36}
+.sp{flex:1}.x{background:#C62828;color:#fff}.x:hover{background:#E53935}
+main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:28px;padding:16px}
+.dev{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+.dev small{color:#AFC0DD;font-weight:600}
+.phone{background:#000;border-radius:44px;padding:14px;box-shadow:0 0 0 2px #46546F,0 18px 50px rgba(0,0,0,.5);position:relative;flex:0 0 auto}
+.phone.land{border-radius:40px}
+.phone iframe{display:block;border:0;border-radius:30px;background:#fff}
+.pc{background:#0E1626;border:10px solid #2A3650;border-bottom-width:22px;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden;position:relative}
+.pc iframe{display:block;border:0;background:#fff;transform-origin:0 0;position:absolute;left:0;top:0}
+.stand{width:120px;height:14px;background:#2A3650;border-radius:0 0 10px 10px}
+.hide{display:none!important}
+</style></head><body>
+<header><h1>📱 Phone &amp; 🖥 computer preview</h1>
+<div class="grp" id="size"><button data-w="360" data-h="740">Small phone</button><button data-w="390" data-h="844" class="on">Phone</button><button data-w="430" data-h="932">Big phone</button><button data-w="800" data-h="1180">Tablet</button></div>
+<div class="grp" id="turn"><button data-t="up" class="on">Upright</button><button data-t="side">Sideways</button></div>
+<div class="grp" id="show"><button data-s="both" class="on">Phone + computer</button><button data-s="phone">Phone only</button><button data-s="pc">Computer only</button></div>
+<div class="grp" id="pcsz"><button data-pw="1366" data-ph="768" class="on">Laptop</button><button data-pw="1920" data-ph="1080">Big screen / TV</button></div>
+<div class="grp"><button id="link" class="on" title="A tap on one is done on the other too">🔗 Linked</button></div><div class="sp"></div><button id="reload">⟳ Reload</button><button class="x" id="close">✕ Close</button></header>
+<main><div class="dev" id="dphone"><div class="phone" id="phone"><iframe id="fp" title="Phone"></iframe></div><small id="lp"></small></div>
+<div class="dev" id="dpc"><div class="pc" id="pc"><iframe id="fc" title="Computer"></iframe></div><div class="stand"></div><small id="lc"></small></div></main>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search), U=q.get('u')||'/', S={w:390,h:844,t:'up',s:'both',pw:1366,ph:768};
+  try{Object.assign(S,JSON.parse(localStorage.getItem('pfdev')||'{}'))}catch(e){}
+  var fp=document.getElementById('fp'), fc=document.getElementById('fc');
+  fp.src=U; fc.src=U;
+  function on(g,attr,val){[].forEach.call(document.querySelectorAll('#'+g+' button'),function(b){b.classList.toggle('on',b.getAttribute(attr)==String(val))})}
+  function lay(){
+    try{localStorage.setItem('pfdev',JSON.stringify(S))}catch(e){}
+    on('size','data-w',S.w); on('turn','data-t',S.t); on('show','data-s',S.s); on('pcsz','data-pw',S.pw);
+    var w=S.t==='side'?S.h:S.w, h=S.t==='side'?S.w:S.h;
+    var M=document.querySelector('main'); M.style.top=document.querySelector('header').offsetHeight+'px';
+    var AW=M.clientWidth-32, AH=M.clientHeight-60;
+    var showP=S.s!=='pc', showC=S.s!=='phone';
+    document.getElementById('dphone').classList.toggle('hide',!showP); document.getElementById('dpc').classList.toggle('hide',!showC);
+    // phone: real size; made smaller only if the screen is too small for it
+    var pf=Math.min(1,(AH)/(h+28),(showC?AW*0.45:AW)/(w+28));
+    fp.style.width=w+'px'; fp.style.height=h+'px'; fp.style.zoom='';
+    var ph=document.getElementById('phone'); ph.classList.toggle('land',S.t==='side'); ph.style.transform='scale('+pf+')'; ph.style.transformOrigin='center';
+    ph.style.margin=(-(h+28)*(1-pf)/2)+'px '+(-(w+28)*(1-pf)/2)+'px';
+    document.getElementById('lp').textContent=(S.t==='side'?'Sideways':'Upright')+' · '+w+' × '+h+(pf<1?' (shown at '+Math.round(pf*100)+'%)':'');
+    // computer: the real computer size, scaled down to the space left
+    var left=showP?AW-(w+28)*pf-28:AW, cf=Math.min(1,left/(S.pw+20),(AH-30)/(S.ph+32));
+    fc.style.width=S.pw+'px'; fc.style.height=S.ph+'px'; fc.style.transform='scale('+cf+')';
+    var pc=document.getElementById('pc'); pc.style.width=(S.pw*cf+20)+'px'; pc.style.height=(S.ph*cf+32)+'px';
+    document.getElementById('lc').textContent=(S.pw===1920?'Big screen / TV':'Laptop')+' · '+S.pw+' × '+S.ph+' (shown at '+Math.round(cf*100)+'%)';
+  }
+  document.querySelector('header').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+    if(b.dataset.w){S.w=+b.dataset.w;S.h=+b.dataset.h}else if(b.dataset.t){S.t=b.dataset.t}else if(b.dataset.s){S.s=b.dataset.s}else if(b.dataset.pw){S.pw=+b.dataset.pw;S.ph=+b.dataset.ph}
+    else if(b.id==='reload'){fp.src=U;fc.src=U;return}else if(b.id==='close'){fetch('/__prepfix/close',{method:'POST'}).catch(function(){});setTimeout(function(){window.close()},200);return}
+    lay();});
+  addEventListener('resize',lay); lay();
+
+  // LINKED: a tap, a page change or typing in one view is done in the other one too
+  var LINK=S.link!==false, SEL='button,a,summary,label,select,input[type=checkbox],input[type=radio],[data-act],[data-go],[data-day],[data-cv],[role=button],li[data-dj],td[data-dj]';
+  function setLink(v){LINK=v;S.link=v;document.getElementById('link').classList.toggle('on',v);document.getElementById('link').textContent=v?'🔗 Linked':'⛓ Not linked';try{localStorage.setItem('pfdev',JSON.stringify(S))}catch(e){}}
+  setLink(LINK);
+  document.getElementById('link').addEventListener('click',function(e){e.stopPropagation();setLink(!LINK)});
+  function attrs(el){var o=[];for(var i=0;i<el.attributes.length;i++){var a=el.attributes[i];if(a.name.indexOf('data-')===0&&a.name!=='data-fc'&&a.name!=='data-xl'||a.name==='id'||a.name==='aria-label')o.push([a.name,a.value])}return o}
+  function txt(el){return (el.textContent||'').replace(/\\s+/g,' ').trim().slice(0,80)}
+  function same(a,b){var x=attrs(a),y=attrs(b);if(x.length){return x.every(function(p){return b.getAttribute(p[0])===p[1]})}return !attrs(b).length&&txt(a)===txt(b)&&(txt(a)||a.className===b.className)}
+  function find(el,docA,docB){
+    var tag=el.tagName, listA=[].filter.call(docA.querySelectorAll(tag),function(x){return same(el,x)}), k=listA.indexOf(el);
+    var listB=[].filter.call(docB.querySelectorAll(tag),function(x){return same(el,x)});
+    if(!listB.length&&attrs(el).length){var t=txt(el);listB=[].filter.call(docB.querySelectorAll(tag),function(x){return t&&txt(x)===t})}
+    return listB[Math.min(Math.max(k,0),listB.length-1)]||null;
+  }
+  function hook(fa,fb){
+    var wa=fa.contentWindow, da; try{da=wa.document}catch(e){return}
+    if(!da||da.__pfhook)return; da.__pfhook=1;
+    da.addEventListener('click',function(e){
+      if(!LINK||!e.isTrusted)return;
+      var el=e.target.closest&&e.target.closest(SEL); if(!el){var bg=e.target.closest&&e.target.closest('.sheet-bg');if(bg&&e.target===bg)el=bg;else return}
+      var wb=fb.contentWindow, db; try{db=wb.document}catch(x){return}
+      var hashBefore=wa.location.hash, tgt=find(el,da,db);
+      setTimeout(function(){
+        if(tgt&&db.contains(tgt)){try{tgt.click()}catch(x){}}
+        setTimeout(function(){if(wa.location.hash!==wb.location.hash&&wa.location.hash!==hashBefore)wb.location.hash=wa.location.hash},60);
+      },0);
+    },true);
+    da.addEventListener('input',function(e){
+      if(!LINK||!e.isTrusted)return; var el=e.target; if(!el||!('value' in el))return;
+      var db; try{db=fb.contentWindow.document}catch(x){return}
+      var tgt=el.id?db.getElementById(el.id):find(el,da,db);
+      if(tgt&&tgt!==el&&'value' in tgt){tgt.value=el.value;tgt.dispatchEvent(new fb.contentWindow.Event('input',{bubbles:true}))}
+    },true);
+    wa.addEventListener('hashchange',function(){
+      if(!LINK)return; var wb=fb.contentWindow;
+      setTimeout(function(){try{if(wb.location.hash!==wa.location.hash)wb.location.hash=wa.location.hash}catch(x){}},120);
+    });
+  }
+  function hookBoth(){hook(fp,fc);hook(fc,fp)}
+  fp.addEventListener('load',hookBoth); fc.addEventListener('load',hookBoth); setInterval(hookBoth,1500);
+})();
+</script></body></html>"""
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "PREPFIX-preview"
 
@@ -218,6 +326,8 @@ class _Handler(BaseHTTPRequestHandler):
     def end_headers(self):
         import prepfix_security as SEC
         for k, v in SEC.SECURITY_HEADERS.items():
+            if k == "X-Frame-Options":                 # the phone & computer view shows the app inside its own page
+                v = "SAMEORIGIN"                       # (this computer only, same address) - never inside another site
             self.send_header(k, v)
         super().end_headers()
 
@@ -229,6 +339,15 @@ class _Handler(BaseHTTPRequestHandler):
             import html as _h
             body = (_CLOSED_PAGE % _h.escape(CLOSED["msg"])).encode("utf-8")
             self.send_response(403)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "__prepfix/devices":                   # the phone & computer view, side by side
+            body = DEVICES_PAGE.encode("utf-8")
+            self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")

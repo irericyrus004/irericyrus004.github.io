@@ -398,6 +398,10 @@ class App:
                            style="Accent.TButton" if txt.endswith("Publish") else "TButton")
             b.pack(side="left", padx=(0, 4))
             self.steps.append(b)
+            if txt.endswith("Preview"):                       # the same app as on a phone, next to the computer version
+                b2 = ttk.Button(row, text="📱  Phone & computer", command=lambda: self.step(lambda: self.browser_preview(True, devices=True)))
+                b2.pack(side="left", padx=(0, 4))
+                self.steps.append(b2)
         self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
                                     justify="left")
         self.pv = PS.PreviewServer()
@@ -3173,7 +3177,7 @@ class App:
             text += f" on {st['when']}"
         return {"path": "A", "text": text}
 
-    def browser_preview(self, final=False, start="teachers"):
+    def browser_preview(self, final=False, start="teachers", devices=False):
         """The teachers' app on this computer (http://127.0.0.1), full screen, with the timetable as it is now."""
         if PS.CLOSED["msg"]:
             messagebox.showerror("Preview", PS.CLOSED["msg"])
@@ -3194,7 +3198,13 @@ class App:
         except Exception as e:
             messagebox.showerror("Preview", f"The preview could not start: {e}")
             return
-        full = PS.open_full_screen(url + f"#pages/{start}", core.DATA_DIR)
+        if devices:                                          # phone frame + computer, side by side, in one window
+            from urllib.parse import quote, urlsplit
+            sp = urlsplit(url)
+            url = f"{sp.scheme}://{sp.netloc}/__prepfix/devices?u=" + quote(sp.path + f"#pages/{start}", safe="")
+            full = PS.open_full_screen(url, core.DATA_DIR)
+        else:
+            full = PS.open_full_screen(url + f"#pages/{start}", core.DATA_DIR)
         n = len((marks or {}).get("moved", []))
         self.run.log(("Preview final (" + (f"{n} moved lesson box(es) marked MOVED" if n else "no lessons moved") + ")"
                       if final else "Preview") + f" open on this computer: {url}  — nothing is published."
