@@ -565,6 +565,7 @@ const own = isOwner();
       `.sachips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.sachips button{border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:5px 11px;font:inherit;font-size:13.5px;font-weight:800;color:var(--navy);cursor:pointer}.sachips button.on{background:var(--navy);color:#fff}.sah{margin:8px 0 4px;font-size:14px;color:var(--navy)}.sacls{margin-top:8px}.sacls summary{font-weight:800;color:var(--navy);cursor:pointer;padding:4px 0}` +
       `.gtx{display:inline-block;margin:0 10px 3px 0}.gtx i{font-style:normal;font-weight:700;color:#26324A}` +
       `body #rail{width:100px!important;gap:4px!important}body #rail .ri{font-size:12.5px!important;font-weight:700!important;padding:9px 3px!important;gap:4px!important}body #rail .ri .ic{width:27px!important;height:27px!important}` +
+      `.mrow.mauto{cursor:default;opacity:.85}.mrow.mauto:active{background:transparent}` +
       `.swcell.past{background:#EEF0F4!important;color:#9AA3B5!important;border-color:#DDE1E8!important;cursor:default}.swstop{margin:10px 0;padding:12px;border-radius:12px;background:#FDECEC;border:2px solid #C62828;color:#8E1B1B;font-weight:800;font-size:16px}.swstop small{display:block;font-weight:600;font-size:14px;margin-top:4px}`;
     (document.head || document.documentElement).appendChild(st);
   })();
@@ -2172,7 +2173,8 @@ const own = isOwner();
         || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || document.visibilityState !== 'visible';
       const lastAuto = +(store.get('appAuto') || 0), looped = Date.now() - lastAuto < 10 * 60000;   // never restart over and over
       if (!busy && !looped) { store.set('appAuto', Date.now()); await applyAppUpdate(); return; }
-      if (route().name === 'home') renderBanners();                // otherwise: the Update banner stays on Home
+      if (busy && !state.appRetry) { state.appRetry = setTimeout(() => { state.appRetry = null; autoCheckApp(true); }, 60000); }   // in use: try again in a minute
+      if (route().name === 'home') renderBanners();                // meanwhile the Update banner shows on Home
     } finally { upBusy = false; }
   }
   function renderBanners() {
@@ -4577,7 +4579,7 @@ const own = isOwner();
     const si = CFG.preview ? null : subInfo();
     openSheet(`<div class="grab"></div>
       ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 || onTrial() ? 'warn' : ''}"><b>${onTrial() ? '🧪 Free TRIAL · ' : ''}${si.left < 0 ? (onTrial() ? 'trial ended' : 'Subscription ended') : si.left === 0 ? (onTrial() ? 'last day' : 'Subscription ends today') : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
-      <button class="mrow" data-act="refresh">${icon('refresh')}<span>Check for updates<small>New timetables and PREPFIX improvements · ${state.lastSync ? 'Last checked ' + ago(state.lastSync) : ''}</small></span></button>
+      <div class="mrow mauto">${icon('refresh')}<span>Updates by itself<small>New timetables and PREPFIX improvements arrive on their own whenever there is internet${state.lastSync ? ' · last checked ' + ago(state.lastSync) : ''}</small></span></div>
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
       <button class="mrow" data-go="schools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
@@ -4916,7 +4918,7 @@ const own = isOwner();
   addEventListener('resize', fitSoon);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);
   addEventListener('hashchange', () => { if (state.full && !['view', 'master'].includes(route().name)) releaseRotate(); });
-  addEventListener('online', () => { state.online = true; sync('online'); });
+  addEventListener('online', () => { state.online = true; sync('online'); setTimeout(() => autoCheckApp(true), 3000); });   // internet back: updates at once
   addEventListener('offline', () => { state.online = false; renderStatus(); });
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
