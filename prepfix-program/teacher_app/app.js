@@ -83,15 +83,7 @@
       const n = Date.now(); if (n - lastT < 300 && !e.target.closest('input,textarea,select')) e.preventDefault(); lastT = n;
     }, { passive: false });
   })();
-  (function addWatermarkStyle() {
-    const st = document.createElement('style');
-    st.textContent = `#tt::after{content:"${WATERMARK}";position:fixed;left:0;right:0;top:50%;transform:translateY(-50%) rotate(-30deg);` +
-      `text-align:center;pointer-events:none;z-index:60;white-space:nowrap;font-family:Poppins,"Segoe UI",Arial,sans-serif;` +
-      `font-weight:600;font-size:clamp(26px,7.5vw,52px);letter-spacing:.06em;color:rgba(18,40,76,.06)}` +
-      `@media (prefers-color-scheme: dark){#tt::after{color:rgba(255,255,255,.06)}}` +
-      `@media print{#tt::after{position:absolute}}`;
-    (document.head || document.documentElement).appendChild(st);
-  })();
+  // (the diagonal © watermark on screen timetables is gone: the school's seal marks them now)
   (function addStarPulseStyle() {
     const st = document.createElement('style');
     st.textContent = `@keyframes starPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(255,193,7,0))}50%{transform:scale(1.3);filter:drop-shadow(0 0 8px rgba(255,193,7,.95)) drop-shadow(0 0 16px rgba(255,193,7,.6))}}` +
@@ -4737,7 +4729,7 @@ const own = isOwner();
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
   function loadQR() { if (self.qrcode) return Promise.resolve(); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/qrcode.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-  async function qrSvg(text) { try { await loadQR(); const qr = self.qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag(6, 2); } catch { return ''; } }
+  async function qrSvg(text) { try { await loadQR(); const qr = self.qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag(6, 24); /* a full 4-module white border: every phone camera finds it */ } catch { return ''; } }
   async function openShare() {
     const link = linkFor(), name = state.data?.school?.name || 'our school';
     const msg = `PREPFIX · ${name} timetables — open on your phone, it updates automatically: ${link}`;
