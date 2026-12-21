@@ -144,6 +144,7 @@ def make_code(name: str, existing=()) -> str:
 # School name addresses: kianderi-sen-school.cbcrevisionhub.co.ke opens that school's app (served by the reminder
 # service from the website). The name is the school's code without its last 4 letters. Switched on 21 Dec 2026.
 NAME_LINKS = True
+OWNER_PW_ITER = 310000
 NAME_DOMAIN = "cbcrevisionhub.co.ke"
 
 
@@ -706,8 +707,7 @@ class Publisher:
         self.licence = load_licence()                      # present only in a school copy
         global PUSH_URL, OWNER_PW
         PUSH_URL = ((self.licence or {}).get("push") or self.s.get("push_url") or "").rstrip("/")
-        OWNER_PW = ({"salt": self.s.get("owner_pw_salt"), "hash": self.s.get("owner_pw_hash")}
-                    if (self.s.get("owner_pw_hash") and not self.licence) else {})
+        OWNER_PW = self._owner_pw_cfg() if not self.licence else {}
         self._lic_ok = False
         self._fix_mobile_settings()
 
@@ -1651,7 +1651,7 @@ class Publisher:
                 "edition": self.edition, "copy_id": self.copy_id,
                 "licence_key": self.s.get("sign_key") if not self.is_school else None,
                 "push_url": self.s.get("push_url") if not self.is_school else None,
-                "owner_pw": ({"salt": self.s.get("owner_pw_salt"), "hash": self.s.get("owner_pw_hash")}
+                "owner_pw": (dict(self._owner_pw_cfg(), kk=self.s.get("owner_kring_key", ""))
                              if (self.s.get("owner_pw_hash") and not self.is_school) else None),
                 "deleted": self.s.get("deleted", []),
                 "tk_pw": ({"salt": self.s.get("tk_pw_salt"), "hash": self.s.get("tk_pw_hash")}
@@ -1747,9 +1747,13 @@ class Publisher:
             self.set_push_url(doc["push_url"])
         if (doc.get("owner_pw") or {}).get("hash") and not self.is_school:
             global OWNER_PW
-            self.s.set("owner_pw_salt", doc["owner_pw"].get("salt", ""))
-            self.s.set("owner_pw_hash", doc["owner_pw"]["hash"])
-            OWNER_PW = {"salt": doc["owner_pw"].get("salt", ""), "hash": doc["owner_pw"]["hash"]}
+            o = doc["owner_pw"]
+            self.s.set("owner_pw_salt", o.get("salt", ""))
+            self.s.set("owner_pw_hash", o["hash"])
+            self.s.set("owner_pw_iter", int(o.get("it") or 0))
+            self.s.set("owner_kring_salt", o.get("ks", ""))
+            self.s.set("owner_kring_key", o.get("kk", ""))
+            OWNER_PW = self._owner_pw_cfg()
         self.s.set("token", tok)
         self.s.set("key_in_sheet", in_sheet)
         self.s.set("owner", owner)
@@ -1834,18 +1838,52 @@ class Publisher:
             raise PublishError("Only the owner can set the owner password.")
         pw = pw or ""
         if not pw:
-            for k in ("owner_pw_salt", "owner_pw_hash"):
+            for k in ("owner_pw_salt", "owner_pw_hash", "owner_pw_iter", "owner_kring_salt", "owner_kring_key",
+                      "owner_kring_dig", "owner_kring_file"):
                 self.s.set(k, "")
             OWNER_PW = {}
             return False
-        if len(pw) < 6:
-            raise PublishError("Choose a password of at least 6 characters.")
-        salt = secrets.token_hex(8)
-        h = hashlib.sha256((salt + pw).encode("utf-8")).hexdigest()
+        if len(pw) < 8:
+            raise PublishError("Choose a password of at least 8 characters (it now also opens every school).")
+        # The check that turns owner mode on, and a SECOND key (other salt) that opens the bundle of school keys.
+        # Both are slow to work out (PBKDF2, 310 000 rounds), so guessing the password is very slow.
+        salt, ks = secrets.token_hex(8), secrets.token_hex(16)
+        h = hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), salt.encode("utf-8"), OWNER_PW_ITER).hex()
+        kk = base64.b64encode(hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), ks.encode("utf-8"), OWNER_PW_ITER, 32)).decode()
         self.s.set("owner_pw_salt", salt)
         self.s.set("owner_pw_hash", h)
-        OWNER_PW = {"salt": salt, "hash": h}
+        self.s.set("owner_pw_iter", OWNER_PW_ITER)
+        self.s.set("owner_kring_salt", ks)
+        self.s.set("owner_kring_key", kk)
+        self.s.set("owner_kring_dig", "")
+        OWNER_PW = self._owner_pw_cfg()
         return True
+
+    def _owner_pw_cfg(self) -> dict:
+        """What the app gets for owner mode: salt + scrambled check (+ rounds, + the salt of the keys bundle)."""
+        if not self.s.get("owner_pw_hash"):
+            return {}
+        out = {"salt": self.s.get("owner_pw_salt", ""), "hash": self.s.get("owner_pw_hash")}
+        if int(self.s.get("owner_pw_iter") or 0):
+            out["it"] = int(self.s.get("owner_pw_iter"))
+        if self.s.get("owner_kring_salt") and self.s.get("owner_kring_key"):
+            out["ks"] = self.s.get("owner_kring_salt")
+        return out
+
+    def owner_keyring(self) -> bytes | None:
+        """owner-keys.json: every school's key in one box that only the owner password opens (owner mode in the app
+        opens any school with it, no sign-in). Remade only when a key changes."""
+        kk = self.s.get("owner_kring_key", "")
+        if self.is_school or not kk:
+            return None
+        keys = {c: k for c, k in (self.s.get("lock_keys", {}) or {}).items() if c and k}
+        dig = hashlib.sha256((json.dumps(keys, sort_keys=True) + "|" + kk).encode()).hexdigest()
+        if dig == self.s.get("owner_kring_dig") and self.s.get("owner_kring_file"):
+            return self.s.get("owner_kring_file").encode("utf-8")
+        body = compact_json({"v": 1, "what": "PREPFIX owner keys", "box": LOCK.lock(kk, {"v": 1, "keys": keys})})
+        self.s.set("owner_kring_dig", dig)
+        self.s.set("owner_kring_file", body.decode("utf-8"))
+        return body
 
     def signing_key(self) -> dict:
         k = self.s.get("sign_key")
@@ -2383,6 +2421,12 @@ class Publisher:
 
     # ---- publish / undo -------------------------------------------------------------------
     def _upload(self, files, message, delete_prefixes=()):
+        try:                                             # owner: the keys bundle travels with every upload (small)
+            kf = self.owner_keyring() if not self.is_school else None
+            if kf and "owner-keys.json" not in files:
+                files = dict(files, **{"owner-keys.json": kf})
+        except Exception:
+            pass
         self._last_upload = files                       # _wait_live checks the website really shows these
         if self.relay:
             return self._relay_upload(files, message, delete_prefixes)
