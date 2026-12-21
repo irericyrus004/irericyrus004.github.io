@@ -2156,3 +2156,33 @@ table.wk th .bt.btw em{font-size:9.5px!important;opacity:1;font-weight:800;white
 /* day view: the time is never cut in two either */
 .dayview li .pt.ptw em,.dayview li .pt em{white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important}
 .dayview li .pt.ptw em small{white-space:normal!important;overflow-wrap:normal!important;word-break:normal!important}
+
+/* ===== CLARITY (21 Dec 2026): small grey text was too faint - darker and bigger everywhere it is read ===== */
+:root{--muted:#3E4A61}
+html.theme-dark{--muted:#C3CCDD}
+.chips.periods .chip{padding:9px 12px;border:2px solid #A9B3C6;background:#fff;color:#0B1B36;font-size:17px;font-weight:800;min-width:86px}
+.chips.periods .chip small{font-size:14px;font-weight:700;opacity:1;color:#24324A;margin-top:2px}
+.chips.periods .chip.on{background:#12284C;border-color:#12284C;color:#fff}
+.chips.periods .chip.on small{color:#fff}
+html.theme-dark .chips.periods .chip{background:var(--card);color:var(--ink);border-color:#4A5A7C}
+html.theme-dark .chips.periods .chip small{color:var(--ink)}
+.lessonpick{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.lessonpick button{border:2px solid #A9B3C6;padding:12px}
+.lessonpick b{font-size:18px;color:#0B1B36}
+.lessonpick small{font-size:15px;font-weight:700;color:#24324A;margin-left:8px}
+.lessonpick span{font-size:19px;font-weight:800;color:#0B1B36;margin-top:6px}
+.lessonpick em{font-size:15px;font-weight:700;color:#24324A}
+html.theme-dark .lessonpick b,html.theme-dark .lessonpick span{color:var(--ink)}
+html.theme-dark .lessonpick small,html.theme-dark .lessonpick em{color:var(--muted)}
+.wrow .wname{font-size:20px}
+.wno{font-size:14px!important;font-weight:700;color:#3E4A61!important}
+.wfree{font-size:17px!important;font-weight:800!important;padding:4px 12px!important}
+.nm small{font-size:14px;font-weight:600}
+.daytabs button{font-size:15px;font-weight:800;color:#24324A}
+.seg button{font-size:15px;font-weight:700;color:#24324A}
+h3.sect{font-size:15px;color:#24324A}
+/* Meeting: the teachers' list no longer traps the scrolling - the times below are always reachable */
+.mlist{max-height:min(40vh,330px);overscroll-behavior:auto}
+.mjump{display:block;width:100%;margin:8px 0 4px;padding:12px;border-radius:12px;background:#1E7F5C;color:#fff;font-size:16px;font-weight:800;border:0;cursor:pointer}
+.vtop .vtitles p{font-size:15px;font-weight:700;opacity:1;color:#E6ECF7}
+.vtop .vtitles h2{font-size:20px}
