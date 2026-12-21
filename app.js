@@ -109,6 +109,8 @@
       `.swg td.to,.swlg .lg.to{background:#DFF3EA;border:2px solid var(--green);color:var(--green-2)}.swg td.to i{color:var(--green-2)}` +
       `.swg td.from,.swlg .lg.from{background:#EEF3FF;border:2px dashed #3B6FD4;color:#1E4BA8;font-size:9px}` +
       `.swok{margin:4px 0 0;font-size:12px;font-weight:700;color:var(--green-2)}.swok.warn{color:#B03A2E}` +
+      `.swg td.lk{cursor:pointer}.swg td.lk:active{filter:brightness(.92)}.swg td.need,.swlg .lg.need{box-shadow:inset 0 0 0 2px #E8891C;background:#FFF4E5}.swg th.pday{color:var(--navy)}` +
+      `.cvseg button{white-space:normal;line-height:1.2}` +
       `.swall{margin:4px 0 0;padding:8px 10px;border-radius:10px;background:#DFF3EA;border:1.5px solid var(--green);color:var(--green-2);font-weight:800;font-size:13px}` +
       `html.theme-dark .swg td{background:#16233d;border-color:#2b3b5c;color:#E7ECF5}html.theme-dark .swg td.fr{background:transparent;border-color:transparent}` +
       `html.theme-dark .swg td.to,html.theme-dark .swlg .lg.to{background:#12382c;border-color:#2f9a70;color:#BFEBD9}html.theme-dark .swg td.to i{color:#BFEBD9}` +
@@ -603,23 +605,23 @@ const own = isOwner();
       .sort((a, b) => (b.same - a.same) || (b.knows - a.knows) || (a.load - b.load) || natural(a.t.code, b.t.code));
     return { span, slots, subj, cls, free };
   }
-  function coverRows(free, d, j) {
-    return free.map(x => `<li><button class="row" data-go="view/${esc(x.t.id)}"${j != null ? ` data-vfocus="${d}|${j}"` : ''}><span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span>
+  function coverRows(free, d, j, absent) {
+    const pair = j != null && absent && absent.length;
+    return free.map(x => `<li><button class="row" ${pair ? `data-go="pair/${esc(absent.concat(x.t.id).join(','))}/${d}/${j}"` : `data-go="view/${esc(x.t.id)}"${j != null ? ` data-vfocus="${d}|${j}"` : ''}`}><span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span>
       <span class="nm"><b>${esc(teacherLabel(x.t))}</b><small>${plural(x.load, 'lesson')} on ${esc(dayLabel(d))}</small>
-      <span class="badges">${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">See in timetable ›</i></span></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
+      <span class="badges">${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">${pair ? 'See both timetables ›' : 'See in timetable ›'}</i></span></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
   }
-  // Cover: teachers who teach THAT class come first; anyone else free is tucked away below
-  function coverSplit(free, d, cls, j) {
+  // Cover: two buttons side by side - teachers of THAT class who are free, and teachers of the same subject (another
+  // class) who are free. Tap one to see its teachers. Nobody else is listed.
+  function coverSplit(free, d, cls, j, absent) {
     const same = free.filter(x => x.knows);
-    const team = free.filter(x => !x.knows && x.same).slice(0, 2);           // team teaching: same subject, another class, free
-    const other = free.filter(x => !x.knows && !team.includes(x));
-    return `<h4 class="cvh">✓ Teach ${esc(cls.join(', ') || 'this class')} and are free · ${same.length}</h4>
-      <ul class="list cvlist">${coverRows(same, d, j)}</ul>
-      ${team.length ? `<h4 class="cvh">✓ Teach the same subject (not this class) and are free · ${team.length}</h4>
-      <ul class="list cvlist">${coverRows(team, d, j)}</ul>
-      <p class="muted small">Good for team teaching: they know the subject and are free at this lesson.</p>` : ''}
-      ${other.length ? `<details class="cvmore"><summary>Other free teachers (they don't teach this class) · ${other.length}</summary><ul class="list cvlist">${coverRows(other, d, j)}</ul></details>` : ''}
-      <p class="muted small">Tap a teacher to see their timetable at that exact day and lesson. Press <b>Back</b> to come here and pick another.</p>`;
+    const team = free.filter(x => !x.knows && x.same);
+    const tab = state.cvTab === 'subj' || (state.cvTab !== 'cls' && !same.length && team.length) ? 'subj' : 'cls';
+    const cl = cls.join(', ') || 'this class';
+    return `<div class="seg wide-seg cvseg"><button class="${tab === 'cls' ? 'on' : ''}" data-cvtab="cls">Teach ${esc(cl)} · ${same.length}</button><button class="${tab === 'subj' ? 'on' : ''}" data-cvtab="subj">Same subject, other classes · ${team.length}</button></div>
+      <div data-cvpane="cls"${tab === 'cls' ? '' : ' hidden'}><p class="muted small">They teach ${esc(cl)} and are free at this lesson.</p><ul class="list cvlist">${coverRows(same, d, j, absent)}</ul></div>
+      <div data-cvpane="subj"${tab === 'subj' ? '' : ' hidden'}><p class="muted small">They teach the same subject (not ${esc(cl)}) and are free at this lesson.</p><ul class="list cvlist">${team.length ? coverRows(team, d, j, absent) : '<li class="empty">No teacher of this subject is free at that time.</li>'}</ul></div>
+      <p class="muted small">Tap a teacher to see ${absent && absent.length ? 'both timetables' : 'their timetable'}. Press <b>Back</b> to come here and pick another.</p>`;
   }
   // A lesson taught by several teachers together (shared subject): nobody is offered to swap or cover
   function sharedTeachers(item, d, j) {
@@ -640,7 +642,7 @@ const own = isOwner();
       ${tbox}${(() => { const sh = sharedTeachers(item, d, j); if (sh) return sharedNote(sh);
         return `${tl.length ? '<h4 class="cvh">Who can cover?</h4>' : ''}
       <button class="btn wide swapbtn" data-swap="${esc(id)}|${d}|${j}">⇄ Who can I swap with? · where can it move</button>
-      ${coverSplit(r.free, d, r.cls, j)}`; })()}
+      ${coverSplit(r.free, d, r.cls, j, item.kind === 'teachers' ? [item.id] : teacherList(c.t).map(x => IDX.tByCode[x.code]).filter(Boolean).map(t => t.id))}`; })()}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     state.reSheet = { k: 'cover', id, d, j, hash: location.hash };
   }
@@ -814,9 +816,9 @@ const own = isOwner();
       const ok = !bad.length; if (!ok) allOk = false;
       const cellH = (dd, pp) => {
         const k = dd + '~' + pp, c = (g[dd] || [])[pp];
-        if (came.has(k)) return c && c.mv ? `<td class="to"><b>${esc(c.a)}</b><i>${esc(c.b)}</i></td>` : '<td class="to cont">↑</td>';
+        if (came.has(k)) { const go = c && c.mv ? classGo(c.a, dd, pp) : ''; return c && c.mv ? `<td class="to${go ? ' lk' : ''}"${go}><b>${esc(c.a)}</b><i>${esc(c.b)}</i></td>` : '<td class="to cont">↑</td>'; }
         if (c === '^') return '<td class="cont">↑</td>';
-        if (isLesson(c)) { const L = cellLines('teachers', c); return `<td><b>${esc(L[0])}</b>${c.c && c.s ? `<i>${esc(String(c.s))}</i>` : ''}</td>`; }
+        if (isLesson(c)) { const L = cellLines('teachers', c), go = classGo(c.c, dd, pp); return `<td${go ? ' class="lk"' : ''}${go}><b>${esc(L[0])}</b>${c.c && c.s ? `<i>${esc(String(c.s))}</i>` : ''}</td>`; }
         if (c === 'X') return '<td class="na">✕</td>';
         return gone.has(k) ? '<td class="from">free</td>' : '<td class="fr"></td>';
       };
@@ -828,7 +830,7 @@ const own = isOwner();
       return `<div class="swblk"><div class="who"><span class="swcode">${esc(t.code)}</span>${nm}</div><p class="swmv">${mv}</p><div class="swgw"><table class="swg">${head}${rows}</table></div><p class="swok${ok ? '' : ' warn'}">${st}</p></div>`;
     });
     return `<div class="swcmp"><h4>Check it yourself · the week after the swap</h4>
-      <div class="swlg"><span class="lg to"></span> lesson arrives <span class="lg from"></span> lesson leaves, box becomes free</div>
+      <div class="swlg"><span class="lg to"></span> lesson arrives <span class="lg from"></span> lesson leaves, box becomes free · tap a lesson to open that class's timetable</div>
       ${blocks.join('')}${allOk ? '<p class="swall">✓ Checked: everyone is free at the new times, so this swap will work.</p>' : ''}</div>`;
   }
   // Send the picked swap to the other teacher (phone share sheet, else WhatsApp)
@@ -855,6 +857,46 @@ const own = isOwner();
       `${fromSheet ? '<button class="btn ghost wide swback" data-swback="1">← Back to the swap boxes</button>' : ''}</div><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     state.reSheet = keep;                       // opening a sheet clears it: put it back so coming back from a timetable still works
     state.swapSel = { id: S.id, d: S.d, j: S.j, i, p };
+  }
+  // A lesson in a preview timetable opens that class's REAL timetable at that day and lesson (Back comes here again)
+  function classGo(names, d, p) {
+    const nm = String(names || '').split(',').map(x => x.trim()).find(Boolean); if (!nm) return '';
+    const k = (B.classes || []).find(x => x.name === nm); if (!k) return '';
+    return ` data-go="view/${esc(k.id)}" data-vfocus="${d}|${p}"`;
+  }
+  // CHECK BEFORE YOU ASK (Find cover): the teacher whose lesson needs someone and the teacher who can stand in, both
+  // weeks one under the other, the lesson marked. Tap any lesson to open that class's real timetable.
+  function renderPair(r) {
+    const ts = r.ids.map(id => IDX.byId[id]).filter(t => t && t.kind === 'teachers');
+    const d = r.d, j = r.j;
+    if (ts.length < 2 || !IDX.D[d] || !IDX.P[j]) { app.innerHTML = `${topBar('Check both timetables')}<main class="page"><p class="hint-box">Press Back and pick the teacher again.</p></main>`; return; }
+    const stand = ts[ts.length - 1], absent = ts.slice(0, -1), LS = IDX.lessons;
+    const row0 = absent[0].grid[d] || []; let span = 1; while (row0[j + span] === '^') span++;
+    const mark = new Set(Array.from({ length: span }, (_, k) => d + '~' + (j + k)));
+    const c0 = cellAt(absent[0], d, j), L0 = cellLines('teachers', c0) || ['', ''];
+    const table = t => {
+      const head = `<tr><th></th>${IDX.D.map((x, dd) => `<th class="${dd === d ? 'pday' : ''}">${esc(x.label.slice(0, 3))}</th>`).join('')}</tr>`;
+      const rows = LS.map((pp, k) => `<tr><th class="lh">L${k + 1}</th>${IDX.D.map((_, dd) => {
+        const c = cellAt(t, dd, pp), on = mark.has(dd + '~' + pp) ? ' need' : '';
+        if (c === '^') return `<td class="cont${on}">↑</td>`;
+        if (isLesson(c)) { const L = cellLines('teachers', c), go = classGo(c.c, dd, pp);
+          return `<td class="${go ? 'lk' : ''}${on}"${go}><b>${esc(L[0])}</b>${c.c && c.s ? `<i>${esc(String(c.s))}</i>` : ''}</td>`; }
+        if (c === 'X') return `<td class="na${on}">✕</td>`;
+        return `<td class="fr${on}">${on ? 'free' : ''}</td>`;
+      }).join('')}</tr>`).join('');
+      return `<div class="swgw"><table class="swg pairg">${head}${rows}</table></div>`;
+    };
+    const standFree = [...mark].every(k => { const [dd, pp] = k.split('~').map(Number); const c = cellAt(stand, dd, pp); return !isLesson(c) && c !== '^' && c !== 'X'; });
+    app.innerHTML = `${topBar('Check both timetables', `${esc(dayLabel(d))} · ${esc(pLabel(j))}${span > 1 ? ' · double' : ''}`)}
+      <main class="page">
+        <div class="cvinfo"><b>${esc(dayLabel(d))} · ${esc(pLabel(j))}${span > 1 ? ' · double lesson' : ''}</b><span>${esc(L0[0])}${L0[1] ? ' — ' + esc(L0[1]) : ''}</span></div>
+        <div class="swlg"><span class="lg need"></span> the lesson that needs someone · tap any lesson to open that class's timetable</div>
+        ${absent.map(t => `<div class="swblk"><div class="who"><span class="swcode">${esc(t.code)}</span>${esc(teacherLabel(t))}</div><p class="swmv">Needs someone at this lesson</p>${table(t)}</div>`).join('')}
+        <div class="swblk"><div class="who"><span class="swcode">${esc(stand.code)}</span>${esc(teacherLabel(stand))}</div><p class="swmv">Can stand in</p>${table(stand)}
+          <p class="swok${standFree ? '' : ' warn'}">${standFree ? `✓ ${esc(teacherLabel(stand))} is free at this lesson.` : `⚠ ${esc(teacherLabel(stand))} is not free at this lesson.`}</p></div>
+        <button class="btn wide" data-go="view/${esc(stand.id)}" data-vfocus="${d}|${j}">Open ${esc(teacherLabel(stand))}'s timetable</button>
+        <p class="muted small">Press <b>Back</b> to go back and pick another teacher.</p>
+      </main>`;
   }
   function teacherSubjects(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.s) s.add(c.s.replace(/\s*\d+$/, '').trim()); })); return s; }
   function teacherClasses(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.c) c.c.split(',').forEach(x => s.add(x.trim())); })); return s; }
@@ -1296,6 +1338,7 @@ const own = isOwner();
     if (parts[0] === 'meet') return { name: 'meet' };
     if (parts[0] === 'schools') return { name: 'schools' };
     if (parts[0] === 'pages') return { name: 'pages', kind: parts[1] || 'teachers' };
+    if (parts[0] === 'pair') return { name: 'pair', ids: String(parts[1] || '').split(','), d: +parts[2] || 0, j: +parts[3] || 0 };
     return { name: parts[0] };
   }
   // Navigation: every page knows how deep it is, so the dashboard is always "home"
@@ -1368,6 +1411,7 @@ const own = isOwner();
     if (r.name === 'free') return renderFree();
     if (r.name === 'cover') return renderCover();
     if (r.name === 'swap') return renderSwap();
+    if (r.name === 'pair') return renderPair(r);
     if (r.name === 'where') return renderWhere();
     if (r.name === 'pages') return renderPages(r.kind);
     return CFG.preview && !CFG.desktop ? renderPreviewHome() : renderHome();
@@ -2453,7 +2497,7 @@ const own = isOwner();
       const sh = A && A.t.length > 1 ? A.t : null;
       cands = `<div class="cvsel"${hlStyle(c, 'teachers')}><small>Lesson that needs someone</small><b>${esc(dayLabel(d))} · ${esc(IDX.P[sel].label)} · ${esc(IDX.P[sel].time)}${r.span > 1 ? ' · double' : ''}</b><strong>${esc(L0[0])}</strong>${L0[1] ? `<span>${esc(L0[1])}</span>` : ''}</div>` +
         (sh ? sharedNote(sh) : '') +
-        `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel)}`;
+        `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel, [who.id])}`;
     }
     app.innerHTML = `${topBar('Find cover', esc(tLabel(who)), `<button class="txt-btn light" data-act="coverWho">Change</button>`)}
       <div class="seg wide-seg"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day & time</button></div>
@@ -4208,6 +4252,8 @@ const own = isOwner();
     const swbk = e.target.closest('[data-swback]'); if (swbk) { const S = state.swap; if (S) { state.swapSel = null; openSwapSheet(S.id, S.d, S.j); } else closeSheet(); return; }
     const shs = e.target.closest('[data-swshare]'); if (shs) { const [i, p] = shs.dataset.swshare.split('|'); shareSwap(+i, +p); return; }
     const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
+    const cvt = e.target.closest('[data-cvtab]'); if (cvt) { const t = cvt.dataset.cvtab, box = cvt.closest('.sheet-bg, main') || document; state.cvTab = t;
+      box.querySelectorAll('[data-cvtab]').forEach(x => x.classList.toggle('on', x.dataset.cvtab === t)); box.querySelectorAll('[data-cvpane]').forEach(x => { x.hidden = x.dataset.cvpane !== t; }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
     const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-swslot],[data-swwho],[data-wwho],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
     if (!b) return;
