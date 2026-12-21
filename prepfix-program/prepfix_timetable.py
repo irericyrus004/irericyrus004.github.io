@@ -556,6 +556,7 @@ class App:
         ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
+        ttk.Button(row2, text="🧪  Send app to TEST first", command=self.push_app_test).pack(side="left", padx=(0, 6))
         ttk.Button(row2, text="📱  Send app to phones", command=self.push_app).pack(side="left")
         ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program).pack(side="left", padx=(6, 0))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
@@ -994,11 +995,41 @@ class App:
                 self.root.destroy()
         self.run.ui(restart)
 
+    def push_app_test(self):
+        """Owner: the newest teachers' app goes to the TEST area only. Open a school's --test address to check it with
+        real timetables; teachers keep the app they have until "Send app to phones"."""
+        if not self.need_pw("Send the newest teachers' app to the TEST area (teachers do not see it)."):
+            return
+        try:
+            code = self.selected_code()
+        except Exception:
+            code = None
+        schools = self.pub.schools()
+        if not code or not self.pub.school(code):
+            code = next((x["code"] for x in schools if "test" in x["code"]), schools[0]["code"] if schools else None)
+
+        def go():
+            sha = self.pub.deploy_shell_test()
+            self.pub._wait_live(sha)
+            link = self.pub.test_link(code) if code else ""
+            name = (self.pub.school(code) or {}).get("name", "") if code else ""
+            self.run.log(f"🧪 Test it here: {link}" if link else "🧪 Test app is ready.")
+
+            def ask():
+                if link and messagebox.askyesno("Test app ready",
+                                                f"The new app is in the TEST area. Teachers do NOT see it.\n\n"
+                                                f"Test it with {name}'s real timetables:\n{link}\n\n"
+                                                "(Any school works: add --test to its name address.)\n\nOpen it now?"):
+                    webbrowser.open(link)
+            self.run.ui(ask)
+        self.run.run(go)
+
     def push_app(self):
         """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched."""
         if not self.need_pw("Send app improvements to teachers' phones."):
             return
-        if not messagebox.askyesno("Send app to phones", "Send the newest teachers' app to PHONES?\n\nTeachers get it the "
+        if not messagebox.askyesno("Send app to phones", "Send the newest teachers' app to PHONES?\n\nDid you check it with "
+                                   "\"Send app to TEST first\"? Teachers get it the "
                                    "next time they open the app (with internet). Schools' PREPFIX on their computers is "
                                    "NOT changed."):
             return

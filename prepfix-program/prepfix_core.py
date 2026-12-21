@@ -1877,10 +1877,12 @@ class Publisher:
         if self.is_school or not kk:
             return None
         keys = {c: k for c, k in (self.s.get("lock_keys", {}) or {}).items() if c and k}
-        dig = hashlib.sha256((json.dumps(keys, sort_keys=True) + "|" + kk).encode()).hexdigest()
+        ok = (self.s.get("owner_key") or "").strip()      # a pass for the phones/laptops counts (made from OWNER_KEY)
+        ct = hashlib.sha256(f"prepfix-counts|{ok}".encode()).hexdigest()[:32] if ok else ""
+        dig = hashlib.sha256((json.dumps(keys, sort_keys=True) + "|" + kk + "|" + ct).encode()).hexdigest()
         if dig == self.s.get("owner_kring_dig") and self.s.get("owner_kring_file"):
             return self.s.get("owner_kring_file").encode("utf-8")
-        body = compact_json({"v": 1, "what": "PREPFIX owner keys", "box": LOCK.lock(kk, {"v": 1, "keys": keys})})
+        body = compact_json({"v": 1, "what": "PREPFIX owner keys", "box": LOCK.lock(kk, {"v": 1, "keys": keys, "ct": ct})})
         self.s.set("owner_kring_dig", dig)
         self.s.set("owner_kring_file", body.decode("utf-8"))
         return body
@@ -2287,6 +2289,29 @@ class Publisher:
         sha = self._upload(files, "Update teachers' app")
         self.log("  ✔ App uploaded." if sha else "  ✔ App already up to date.")
         return sha
+
+    def deploy_shell_test(self):
+        """Owner: the newest teachers' app goes to a TEST area of the website (/test/). Teachers never see it: it opens
+        only on a school's test address, e.g. kianderi-sen-school--test.cbcrevisionhub.co.ke (real timetables).
+        When it works, "Send app to phones" sends the same files to everyone."""
+        if self.is_school:
+            raise PublishError("Only Cyrus Ireri's edition sends a test app.")
+        files = shell_files()
+        cfg_txt = files["config.js"].decode("utf-8")
+        cfg = json.loads(cfg_txt[cfg_txt.index("{"): cfg_txt.rindex("}") + 1])
+        cfg["test"] = True                               # the app shows an orange "TEST VERSION" strip
+        files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
+        up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html")}
+        self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
+        sha = self._upload(up, "Test teachers' app")
+        self.log("  ✔ Test app uploaded." if sha else "  ✔ Test app already up to date.")
+        return sha
+
+    def test_link(self, code: str) -> str:
+        """A school's test address: its name address with --test (kianderi-sen-school--test.cbcrevisionhub.co.ke)."""
+        link = self.school_link(code)
+        m = re.match(r"https://([a-z0-9-]+)\.(" + re.escape(NAME_DOMAIN) + r")/?$", link)
+        return f"https://{m.group(1)}--test.{m.group(2)}/" if m else f"https://{code}--test.{NAME_DOMAIN}/"
 
     # ---- load what is already on the website / in a saved folder -------------------------
     def _absorb(self, code, name, registered, meta, read, copy_id=""):
