@@ -2186,3 +2186,18 @@ h3.sect{font-size:15px;color:#24324A}
 .mjump{display:block;width:100%;margin:8px 0 4px;padding:12px;border-radius:12px;background:#1E7F5C;color:#fff;font-size:16px;font-weight:800;border:0;cursor:pointer}
 .vtop .vtitles p{font-size:15px;font-weight:700;opacity:1;color:#E6ECF7}
 .vtop .vtitles h2{font-size:20px}
+/* Cover plan print: full names with codes, best first, using the whole landscape page */
+@media print{
+  #printreport table.cvp{table-layout:fixed;font-size:10.5px}
+  #printreport .cvp td{padding:4px 6px}
+  #printreport .cvp .pcl{column-count:2;column-gap:14px}
+  #printreport .cvp .pc{display:block;break-inside:avoid;padding:1px 0;line-height:1.3}
+  #printreport .cvp .pc i{font-style:normal;font-weight:800;color:#12284C;display:inline-block;min-width:16px}
+  #printreport .cvp .pc small,#printreport .cvp td small{color:#444;font-size:9.5px}
+  #printreport .cvp .pl{display:block;margin-top:2px}
+  #printreport .cvp .nc{color:#B3261E}
+}
+@media print{
+  #printreport .prt tbody tr.grp td{background:#12284C!important;color:#fff!important}
+  #printreport .cvp td.n{white-space:normal}
+}
