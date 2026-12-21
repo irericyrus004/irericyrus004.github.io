@@ -407,6 +407,7 @@ class App:
                 b2 = ttk.Button(row, text="📱  Phone & computer", command=lambda: self.step(lambda: self.browser_preview(True, devices=True)))
                 b2.pack(side="left", padx=(0, 4))
                 self.steps.append(b2)
+                self.btn_devices = b2                         # shown for test schools only (see school_changed)
         self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
                                     justify="left")
         self.pv = PS.PreviewServer()
@@ -557,6 +558,7 @@ class App:
         ttk.Button(row, text="📂  Open FOR_SCHOOLS", command=self.open_for_schools).pack(side="left", padx=6)
         ttk.Button(row, text="📦  Update school copy", style="Gold.TButton", command=self.make_copy).pack(side="left")
         ttk.Button(row, text="Open school's app", command=self.open_selected_school).pack(side="left", padx=6)
+        ttk.Button(row, text="✏  Edit name…", command=self.rename_school).pack(side="left")
         more = ttk.Menubutton(row, text="More…")
         mm = tk.Menu(more, tearoff=0)
         mm.add_command(label="🗑  Delete school…", command=self.delete_school)
@@ -928,20 +930,32 @@ class App:
             webbrowser.open(core.FOR_SCHOOLS_DIR.as_uri())
 
     def rename_school(self):
+        """Edit a school's name (Cyrus Ireri only, password first). Its link stays the same."""
         code = self.selected_code()
         sch = self.pub.school(code) if code else None
         if not sch:
-            messagebox.showinfo("Rename", "First click the school in the list above.")
+            messagebox.showinfo("Edit name", "First click the school in the list above.")
             return
-        new = simpledialog.askstring("Rename school", f"New name for:\n{sch['name']}\n\nThe teachers' link stays the "
-                                     "same; phones, posters and printed pages show the new name.",
-                                     initialvalue=sch["name"], parent=self.root)
+        if not self.need_pw("Edit a school's name."):
+            return
+        new = simpledialog.askstring("Edit school's name", f"New name for:\n{sch['name']}\n\nType it exactly as it is "
+                                     "written in the school's timetable files - PREPFIX only imports files that show "
+                                     "this name.\nThe teachers' link stays the same; phones, posters and printed pages "
+                                     "show the new name.", initialvalue=sch["name"], parent=self.root)
         new = core.clean_name(new or "")
         if not new or new.upper() == sch["name"]:
             return
+        if not messagebox.askyesno("Edit school's name", f"Change\n\n{sch['name']}\n\nto\n\n{new.upper()}?"):
+            return
 
         def go():
-            nm = self.pub.rename_school(code, new)
+            try:
+                nm = self.pub.rename_school(code, new)
+            except core.PublishError as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror("Edit school's name", str(e)))
+                return
+            self.run.log(f"✔ Name changed: {sch['name']} → {nm}")
             self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools(select=nm), messagebox.showinfo(
                 "Renamed", f"Now: {nm}\n\nThe website and its copy in FOR_SCHOOLS show the new name." +
                 ("\n\nThis school publishes from its own computer: give it the updated folder from FOR_SCHOOLS."
@@ -1654,8 +1668,21 @@ class App:
         bg, fg = (("#FDECEA", "#8A1F14") if dl < 0 or n <= 7 else ("#FFF4E0", "#7A4A00") if n <= 30 or trial else ("#E7F6EE", "#0F4D36"))
         self.days_lbl.configure(text=txt, bg=bg, fg=fg)
 
+    def is_test_school(self, s=None):
+        """A test school (TEST SCHOOL and the like): only these get the phone & computer preview."""
+        s = s if s is not None else self.current_school()
+        return bool(s) and not self.pub.is_school and (
+            "TEST" in core.school_words(s.get("name", "")) or str(s.get("code", "")).lower().startswith("test"))
+
     def school_changed(self):
         s = self.current_school()
+        b2 = getattr(self, "btn_devices", None)
+        if b2 is not None:                                    # phone & computer preview: test schools only
+            if self.is_test_school(s):
+                if not b2.winfo_manager():
+                    b2.pack(side="left", padx=(0, 4))
+            else:
+                b2.pack_forget()
         self.show_days_left(s)
         self.link_var.set((self.pub.school_link(s["code"]) if self.mobile_ok() else "— mobile app not switched on for this school —")
                           if s and self.pub.ready else "")
@@ -2492,10 +2519,27 @@ class App:
         found = core.clean_name(found or "").upper()
         if found and not core.school_named(found, self.pub.schools()):
             found = core.clean_name(re.split(r"[,|;]|\s[-\u2013\u2014]\s", found)[0]) or found   # "X SCHOOL, P.O BOX 1"
+        schools = self.pub.schools()
+        test = None if self.pub.is_school else next(
+            (x for x in schools if core.school_words(x["name"]) == ["TEST", "SCHOOL"]), None)
+
+        def try_test(why):
+            """Cyrus Ireri only: any file whose school is not registered (or names no school) can be tried under
+            TEST SCHOOL - to troubleshoot a file before the school is registered. Never a registered school's file."""
+            if not test:
+                return False
+            if not messagebox.askyesno("Try it under TEST SCHOOL?", why + "\n\nTry this timetable under TEST SCHOOL "
+                                       "to check how PREPFIX reads it?\n(Only TEST SCHOOL's timetables change. "
+                                       "Choose No to stop.)"):
+                return False
+            self.run.log(f"🧪 Trying under TEST SCHOOL" + (f" - the file shows {found}." if found else
+                                                           " - the file shows no school's name."))
+            return True
         if not found:
+            if try_test(f"The school's name is not written inside this {kind}."):
+                return test
             return bad(f"✖  The school's name is not written inside this {kind}. It must be there, exactly as the "
                        "school is registered (e.g. MAKINI SEN. SCHOOL). The file's own name does not count.")
-        schools = self.pub.schools()
         sch = core.school_named(found, schools)
         if sch:
             odd = [x for x in others if x and not core.name_in_file(x, sch["name"]) and
@@ -2515,11 +2559,23 @@ class App:
             return sch
         near = core.near_school(found, schools)
         hint = (f"\n\nA registered school has a similar name: {near['name']}. The names must be exactly the same - "
-                "correct the name in the file (or rename the school on the Schools tab) and import again.") if near else ""
+                "correct the name in the file (or use ✏ Edit name on the Schools tab) and import again.") if near else ""
+        if test:
+            ans = messagebox.askyesnocancel(
+                "School not registered",
+                f"The name inside the file is:\n\n{found}\n\nNo registered school has exactly this name." + hint +
+                "\n\nYes  =  try it under TEST SCHOOL (to check how PREPFIX reads it)\n"
+                "No  =  register it as a NEW school, with exactly this name\nCancel  =  stop")
+            if ans is None:
+                return bad(f"⚠  {found} is not registered. Register it, or correct the name in the file, to publish.",
+                           "School in the file:  " + found)
+            if ans:
+                self.run.log(f"🧪 Trying under TEST SCHOOL - the file shows {found}.")
+                return test
         if not self.pub.can_register():
             return bad(f"⚠  {found} is not a registered school. The name inside the files must be exactly the "
                        "registered name." + hint.replace("\n\n", "  "), "School in the file:  " + found)
-        if not messagebox.askyesno(
+        if not test and not messagebox.askyesno(
                 "New school",
                 f"The name inside the file is:\n\n{found}\n\nNo registered school has exactly this name." + hint +
                 "\n\nRegister it as a NEW school, with exactly this name?\n(Its own PREPFIX copy is made in "
@@ -2644,12 +2700,15 @@ class App:
                 ("To use phones, contact Cyrus Ireri, " + core.LOCKED_CONTACT + "." if self.pub.is_school else
                  "To allow phones: Schools tab → click the school → 📱 Allow mobile app.")))
             return
-        ok = bool(self.data is not None and self.current_school())
-        again = bool(not ok and self.current_school() and self.pub.ready and self.pub.timetables(self.current_school()["code"]))
+        loaded = bool(self.data is not None and self.current_school())
+        ok = loaded and self.ran                              # a new timetable is published only after the preview
+        again = bool(not loaded and self.current_school() and self.pub.ready and self.pub.timetables(self.current_school()["code"]))
         self.btn_pub.configure(state="normal" if ok or again else "disabled")
         if hasattr(self, "pub_status"):
             self.pub_status.configure(text=(
                 f"Ready — {(self.current_school() or {}).get('name', '')}." if ok else
+                "Locked: press 👁 Preview first (step 2 on “Import & Run”). Publish opens once you have looked at "
+                "the timetable." if loaded else
                 f"Ready to publish AGAIN — {(self.current_school() or {}).get('name', '')}'s last timetable (no import or "
                 "preview needed). To publish a new one, add it on “Import & Run”." if again else
                 "Locked: on “Import & Run”, press 📥 Import timetable first." if self.data is None else
@@ -2954,14 +3013,15 @@ class App:
     def _after_asc(self, data, paths, tname):
         """aSc prints the school's name on every page (3rd line). It must be the registered name, on every page."""
         names = data.get("pdf_schools") or []
-        if data.get("pdf_no_school") and not names:
+        if data.get("pdf_no_school") and not names and self.pub.is_school:
             self.check_lbl.configure(text="✖  The aSc PDFs do not show the school's name (the 3rd line at the top of "
                                           "each page). Put the school's name in aSc, exactly as it is registered, and "
                                           "print the PDFs again.", style="Bad.TLabel")
             return
         if data.get("pdf_no_school"):
             self.run.log(f"⚠ {data['pdf_no_school']} page(s) show no school's name.")
-        sch = self.school_in_file(names[0] if names else "", names[1:], kind="aSc timetable")
+        sch = self.school_in_file(names[0] if names else "", names[1:],
+                                  kind="aSc timetable (the 3rd line at the top of each page)")
         if not sch:
             return
         il = [x for x in (sch["name"].upper(), (tname or "").upper()) if x]
@@ -3215,6 +3275,9 @@ class App:
                                       kind="FET timetable")
             if not sch:
                 return
+            if il and not core.name_in_file(il[0], sch["name"]):             # tried under TEST SCHOOL
+                il = [sch["name"].upper()] + list(il[1:])
+                data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
         self.run.log(f"✔ Recognised {sch['name']}.")
         self.reload_schools(select=sch["name"])
         n = self.apply_saved_list(data, sch)
@@ -3268,7 +3331,8 @@ class App:
         if not hasattr(self, "_step_text"):
             self._step_text = [b.cget("text") for b in self.steps]
         for b, txt in zip(self.steps, self._step_text):
-            b.configure(state="normal", text=("🔒 " if not loaded else "") + txt)
+            lock = not loaded or (txt.endswith("Publish") and not self.ran)    # Publish: only after the preview
+            b.configure(state="normal", text=("🔒 " if lock else "") + txt)
         if hasattr(self, "rules_state"):
             self.rules_state.configure(text="", fg=U.NAVY)          # rules are kept in FET / aSc, not here
         self.refresh_ops()
@@ -3332,6 +3396,8 @@ class App:
         except Exception as e:
             messagebox.showerror("Preview", f"The preview could not start: {e}")
             return
+        if devices and not self.is_test_school(sch):         # other schools: the computer view only
+            devices = False
         if devices and not self.pub.is_school:               # phone frame + computer, side by side (owner only)
             from urllib.parse import quote, urlsplit
             sp = urlsplit(url)
@@ -3914,13 +3980,22 @@ class App:
         ttk.Button(bb, text="Close", command=win.destroy).pack(side="right")
 
     def goto_pub_tab(self):
-        self.nb.select(self.tab_pub)                          # straight to Publish: previewing is never a must
+        if self.data is not None and not self.ran:            # a new timetable: the preview comes first, always
+            messagebox.showinfo("Preview first", "Press 👁 Preview first and look at the timetable.\n\n"
+                                "Publish opens as soon as the preview has opened.")
+            return
+        self.nb.select(self.tab_pub)
 
     def publish(self):
         sch = self.current_school()
         if sch and not self.data:                            # nothing imported now: publish the school's last timetable again
             return self.publish_again(sch)
         if not self.data or not sch:
+            return
+        if not self.ran:                                     # preview first - always, for every new timetable
+            messagebox.showinfo("Preview first", "Look at the timetable before it goes to teachers:\n\n"
+                                "press 👁 Preview (step 2 on “Import & Run”). Publish opens as soon as the preview has "
+                                "opened.")
             return
         if not self.pub.ready:
             messagebox.showinfo("Setup", "Do the one-time Setup first.")
@@ -3978,7 +4053,7 @@ class App:
         last = self.pub.last_published(sch["code"])
         if not last:
             messagebox.showinfo("Publish", f"{sch['name']} has no timetable published from this computer yet.\n\n"
-                                "Press 📥 Import timetable on “Import & Run” first (the preview is optional).")
+                                "Press 📥 Import timetable on “Import & Run” first, then 👁 Preview.")
             return
         entry, bundle = last[0]
         if len(last) > 1:

@@ -784,10 +784,8 @@ def read_files(paths, log=print, progress=None) -> dict:
     log("⏳ Finding the school's name and the timetables (days, lessons, times) …")
     schools_in = find_schools(lines + [ln for rg in regions for ln in rg.above])
     school = schools_in[0] if schools_in else ""
-    if not school:
-        raise ReadError("The school's name was not found inside the file(s).\n\nThe timetable must show the school's "
-                        "name at the top, e.g. MAKINI SEN. SCHOOL, written exactly as the school is registered in "
-                        "PREPFIX. The file's own name does not count.")
+    if not school:                                        # PREPFIX says so (or offers TEST SCHOOL to Cyrus Ireri)
+        log("⚠ The school's name was not found inside the file(s).")
     skey = re.sub(r"[^A-Z0-9]", "", school.upper())
     title = find_title(lines + [ln for rg in regions for ln in rg.above], school)
 
