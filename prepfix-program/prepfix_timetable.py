@@ -2524,6 +2524,12 @@ class App:
         schools = self.pub.schools()
         test = None if self.pub.is_school else next(
             (x for x in schools if core.school_words(x["name"]) == ["TEST", "SCHOOL"]), None)
+        bs = self.pub.bound_school if self.pub.is_school else None
+        if bs and (core.school_words(bs.get("name", "")) == ["TEST", "SCHOOL"] or
+                   str(bs.get("code", "")).lower().startswith("test")):     # TEST SCHOOL's own copy: any timetable goes in
+            self.run.log("🧪 TEST SCHOOL copy: the timetable is imported whatever name is in the file"
+                         + (f" (the file shows {found})." if found else " (no school's name in it)."))
+            return bs
 
         def try_test(why):
             """Cyrus Ireri only: any file whose school is not registered (or names no school) can be tried under
@@ -3020,7 +3026,10 @@ class App:
     def _after_asc(self, data, paths, tname):
         """aSc prints the school's name on every page (3rd line). It must be the registered name, on every page."""
         names = data.get("pdf_schools") or []
-        if data.get("pdf_no_school") and not names and self.pub.is_school:
+        bs = self.pub.bound_school if self.pub.is_school else None
+        test_copy = bool(bs) and (core.school_words(bs.get("name", "")) == ["TEST", "SCHOOL"] or
+                                  str(bs.get("code", "")).lower().startswith("test"))
+        if data.get("pdf_no_school") and not names and self.pub.is_school and not test_copy:
             self.check_lbl.configure(text="✖  The aSc PDFs do not show the school's name (the 3rd line at the top of "
                                           "each page). Put the school's name in aSc, exactly as it is registered, and "
                                           "print the PDFs again.", style="Bad.TLabel")
