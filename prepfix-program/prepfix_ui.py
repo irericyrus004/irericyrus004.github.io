@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 import prepfix_core as core
+import requests
 
 BODY = ("Segoe UI", 11)                 # normal text: regular weight
 SEMI = ("Segoe UI Semibold", 11)        # buttons, tabs, headings: semibold
@@ -465,11 +466,23 @@ class Runner:
         self.root.after(150, self._creep)
 
         ok = []
+        core.NET_NOTE = self.log                          # "The internet dropped - trying again (2 of 5)…"
+
+        def again():                                      # Retry: the same job once the last one has finished
+            if self.busy:
+                self.root.after(300, again)
+            else:
+                self.run(fn, quiet, after)
 
         def work():
             try:
                 fn()
                 ok.append(1)
+            except (getattr(core, "NetError", ()), requests.RequestException) as e:
+                self.log("✖ The internet dropped - not finished. Nothing was lost.")
+                if not quiet:
+                    msg = getattr(core, "NET_MSG", "The internet connection dropped. Check it, then press Retry.")
+                    self.ui(lambda: messagebox.askretrycancel("Internet problem", msg) and self.root.after(300, again))
             except (core.PublishError, ValueError, OSError) as e:
                 if not quiet:
                     self.log("✖ " + str(e))

@@ -39,8 +39,8 @@ NO_SW = b"self.addEventListener('install',()=>self.skipWaiting());" \
 def build_files(code: str, school_name: str, data: dict, title: str = "PREVIEW", marks: dict | None = None,
                 desktop: bool = False) -> dict:
     """The same files Publish would upload for this school and timetable, plus a preview flag."""
-    files = dict(core.shell_files())
-    files.update(core.school_page_files(code, school_name))
+    files = dict(core.shell_files(newest=True))         # the newest app in teacher_app (not yet sent to phones)
+    files.update(core.school_page_files(code, school_name, newest=True))
     bundle = dict(data)
     bundle.pop("institutions", None)
     bundle.pop("_lessons", None)
@@ -308,6 +308,9 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
 </script></body></html>"""
 
 
+DEVICES = {"ok": False}            # the phone & computer view: only Cyrus Ireri's own PREPFIX switches it on
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "PREPFIX-preview"
 
@@ -326,7 +329,7 @@ class _Handler(BaseHTTPRequestHandler):
     def end_headers(self):
         import prepfix_security as SEC
         for k, v in SEC.SECURITY_HEADERS.items():
-            if k == "X-Frame-Options":                 # the phone & computer view shows the app inside its own page
+            if k == "X-Frame-Options" and DEVICES["ok"]:   # the phone & computer view shows the app inside its own page
                 v = "SAMEORIGIN"                       # (this computer only, same address) - never inside another site
             self.send_header(k, v)
         super().end_headers()
@@ -345,7 +348,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path == "__prepfix/devices":                   # the phone & computer view, side by side
+        if path == "__prepfix/devices" and DEVICES["ok"]:  # the phone & computer view, side by side (owner only)
             body = DEVICES_PAGE.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")

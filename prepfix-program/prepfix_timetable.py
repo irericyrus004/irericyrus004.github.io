@@ -102,6 +102,12 @@ class App:
         self.logbox, self.prog = U.bottom_log(root)
         self.run = U.Runner(root, self.logbox, self.prog)
         self.pub = core.Publisher(log=self.run.log)
+        if not self.pub.is_school:                    # uploads put online the app teachers HAVE; only "Send app to
+            core.LIVE_APP["on"] = True                # phones" changes it (TEST and previews show the newest files)
+            try:
+                core.ensure_live_app()
+            except OSError:
+                pass
         try:                                             # account / storage names that must never show on screen
             U.PRIVATE_WORDS.update(w for w in (*core.LOCKED_GITHUB_OWNERS, self.pub.s.get("owner") or "", self.pub.repo or "",
                                                *(x.get("github") or "" for x in self.pub.s.get("schools", []))) if w)
@@ -233,7 +239,7 @@ class App:
         elif not self.pub.ready:
             self.run.log("Welcome. Do the one-time Setup first. See SETUP GUIDE.html.")
         else:
-            self.run.log("Ready. On “Import & Run”: add the ready timetable (FET folder or aSc PDF) → notes → Preview → Publish.")
+            self.run.log("Ready. On “Import & Run”: 📥 Import timetable (FET, aSc PDF, PDF, Excel or Word) → notes → Preview → Publish.")
             self.root.after(1500, lambda: self._safe(self.load_last_upload))   # what was uploaded last, shown again
             if not self.pub.is_school:
                 self.run.run(self.bg_sync_register, quiet=True)
@@ -348,15 +354,14 @@ class App:
         t.pack(fill="x")
         U.title_label(t, text="1.  Add the timetable",
                   style="H.TLabel").pack(side="left")
-        ttk.Button(t, text="📁  FET folder", style="Gold.TButton", command=self.add_folder).pack(side="right")
-        ttk.Button(t, text="📄  aSc PDF", style="Gold.TButton", command=self.import_sheet
-                   ).pack(side="right", padx=6)
-        ttk.Button(t, text="📑  Other timetable (PDF / Excel / Word)", style="Gold.TButton", command=self.import_any
+        ttk.Button(t, text="📥  Import timetable", style="Gold.TButton", command=self.import_timetable
                    ).pack(side="right")
         ttk.Button(t, text="👥  Teachers' list", command=self.import_teacher_list
                    ).pack(side="right", padx=6)
-        self.folder_lbl = ttk.Label(s1, text="FET, aSc PDFs, or PDF / Excel / Word",
-                                    style="CardMuted.TLabel")
+        self.folder_lbl = ttk.Label(s1, text="One button for all: a FET folder, aSc PDFs, or a "
+                                             "PDF / Excel / Word timetable.  The school's name inside the files must be "
+                                             "exactly its registered name.",
+                                    style="CardMuted.TLabel", wraplength=900, justify="left")
         self.folder_lbl.pack(anchor="w", pady=(4, 2))
         nmr = ttk.Frame(s1, style="Card.TFrame")                     # the timetable's name - typed here, at once
         nmr.pack(fill="x", pady=(4, 2))
@@ -398,13 +403,14 @@ class App:
                            style="Accent.TButton" if txt.endswith("Publish") else "TButton")
             b.pack(side="left", padx=(0, 4))
             self.steps.append(b)
-            if txt.endswith("Preview"):                       # the same app as on a phone, next to the computer version
+            if txt.endswith("Preview") and not self.pub.is_school:   # owner's PREPFIX only: phone + computer preview
                 b2 = ttk.Button(row, text="📱  Phone & computer", command=lambda: self.step(lambda: self.browser_preview(True, devices=True)))
                 b2.pack(side="left", padx=(0, 4))
                 self.steps.append(b2)
         self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
                                     justify="left")
         self.pv = PS.PreviewServer()
+        PS.DEVICES["ok"] = not self.pub.is_school             # school copies never get the phone & computer view
         self.check_lbl = ttk.Label(s1, text="", style="Card.TLabel", wraplength=900, justify="left")
         self.check_lbl.pack(anchor="w")
         self.summary = tk.Text(s1, height=4 if self.root.winfo_screenheight() < 900 else 8, relief="flat", bg="#FBF8EF", font=("Segoe UI", 10), wrap="word",
@@ -980,23 +986,39 @@ class App:
         ttk.Button(b, text="Save only", command=lambda: save(False)).pack(side="right", padx=6)
         ttk.Button(b, text="Cancel", command=w.destroy).pack(side="left")
 
-    def _self_update(self):
+    def _self_update(self, later=False):
+        """School copy: takes the newest PREPFIX from Cyrus Ireri's website by itself - nothing to press.
+        At opening it restarts into the new version at once; while open it checks again every 3 hours and the new
+        version starts the next time PREPFIX is opened (work in progress is never interrupted)."""
         try:
             n = self.pub.update_program(self.run.log)
         except Exception:
             n = 0
+        def again():                                      # keep checking every 3 hours while PREPFIX stays open
+            threading.Thread(target=self._self_update, args=(True,), daemon=True).start()
+        self.run.ui(lambda: self.root.after(3 * 3600 * 1000, again))
+        if later:                                         # also: the teachers' app on the school's own website
+            try:
+                if self.pub.sync_app_update():
+                    self.run.log("✔ Teachers' app updated to the newest PREPFIX.")
+            except Exception:
+                pass
         if not n:
+            return
+        if later:
+            self.run.log("✔ PREPFIX has been updated. The new version starts the next time PREPFIX is opened.")
             return
 
         def restart():
-            messagebox.showinfo("PREPFIX updated", "PREPFIX has been updated to the newest version.\n\nIt will now "
-                                                   "restart. Your timetables and teachers' list are kept.")
-            try:
-                import subprocess
-                import sys
-                subprocess.Popen([sys.executable] + sys.argv, cwd=str(core.APP_DIR), close_fds=True)
-            finally:
-                self.root.destroy()
+            self.run.log("✔ PREPFIX has been updated to the newest version - restarting… (timetables and teachers' list are kept)")
+            def go():
+                try:
+                    import subprocess
+                    import sys
+                    subprocess.Popen([sys.executable] + sys.argv, cwd=str(core.APP_DIR), close_fds=True)
+                finally:
+                    self.root.destroy()
+            self.root.after(2500, go)                     # a moment to read the line, then the new version opens
         self.run.ui(restart)
 
     def push_app_test(self):
@@ -1014,7 +1036,7 @@ class App:
 
         def go():
             sha = self.pub.deploy_shell_test()
-            self.pub._wait_live(sha)
+            self.pub._wait_live(sha, test=True)
             link = self.pub.test_link(code) if code else ""
             name = (self.pub.school(code) or {}).get("name", "") if code else ""
             self.run.log(f"🧪 Test it here: {link}" if link else "🧪 Test app is ready.")
@@ -1039,6 +1061,7 @@ class App:
             return
 
         def go():
+            core.save_live_app()                      # the newest app becomes the one teachers have
             sha = self.pub.deploy_shell()
             self.pub._wait_live(sha)
             self.run.ui(lambda: messagebox.showinfo(
@@ -2367,8 +2390,153 @@ class App:
                     best = (score, sch)
         return best[1] if best else None
 
-    def add_folder(self):
-        d = filedialog.askdirectory(title="Choose the FET timetables folder")
+    def import_timetable(self):
+        """ONE button for every kind of timetable: it looks at what was chosen and reads it the right way.
+        It asks: a FET folder, or files (aSc PDFs, or PDF / Excel / Word)."""
+        win = tk.Toplevel(self.root)
+        win.title("Import timetable")
+        win.configure(bg=U.CREAM)
+        win.transient(self.root)
+        win.resizable(False, False)
+        box = ttk.Frame(win, style="Card.TFrame", padding=18)
+        box.pack(fill="both", expand=True)
+        U.title_label(box, text="What are you importing?", style="H.TLabel").pack(anchor="w", pady=(0, 10))
+        pick = {"v": None}
+
+        def choose(v):
+            pick["v"] = v
+            win.destroy()
+        ttk.Button(box, text="📁   A FET folder", style="Gold.TButton", width=40,
+                   command=lambda: choose("folder")).pack(fill="x", ipady=6)
+        ttk.Label(box, text="The folder FET made (or a folder holding the timetable files)",
+                  style="CardMuted.TLabel").pack(anchor="w", pady=(2, 12))
+        ttk.Button(box, text="📄   aSc PDF  ·  PDF  ·  Excel  ·  Word", style="Gold.TButton", width=40,
+                   command=lambda: choose("files")).pack(fill="x", ipady=6)
+        ttk.Label(box, text="One file or several together (class, teachers, master)",
+                  style="CardMuted.TLabel").pack(anchor="w", pady=(2, 12))
+        ttk.Button(box, text="Cancel", command=win.destroy).pack(anchor="e")
+        win.bind("<Escape>", lambda e: win.destroy())
+        win.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_height()) // 3
+        win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        win.grab_set()
+        self.root.wait_window(win)
+        if pick["v"] == "folder":
+            d = filedialog.askdirectory(title="Choose the FET timetables folder")
+            if not d:
+                return
+            folder = Path(d)
+            if any(n.lower().endswith(("_days_vertical.html", "_days_vertical.htm"))
+                   for n in (q.name for q in folder.rglob("*.htm*"))):
+                return self.add_folder(d)
+            got = sorted(q for q in folder.iterdir() if q.is_file() and q.suffix.lower() in
+                         (".pdf", ".xlsx", ".xlsm", ".xls", ".docx", ".doc"))
+            if not got:
+                messagebox.showinfo("Import timetable", "This folder is not a FET folder and has no timetable files in "
+                                    "it.\n\nChoose the folder FET made (it holds files ending in _days_vertical.html).")
+                return
+            return self._import_files(got)
+        if pick["v"] == "files":
+            return self._import_files()
+
+    def _import_files(self, paths=None):
+        if paths:
+            return self._route_files([Path(p) for p in paths])
+        fs = filedialog.askopenfilenames(
+            title="Choose the timetable file(s): aSc PDF, PDF, Excel or Word",
+            filetypes=[("Timetables (aSc PDF, PDF, Excel, Word)", "*.pdf *.xlsx *.xlsm *.xls *.docx *.doc"),
+                       ("PDF", "*.pdf"),
+                       ("Excel", "*.xlsx *.xlsm *.xls"), ("Word", "*.docx *.doc")])
+        if not fs:
+            return
+        return self._route_files([Path(f) for f in fs])
+
+    def _route_files(self, paths):
+        fet = [p for p in paths if p.suffix.lower() in (".html", ".htm", ".fet")]
+        if fet:
+            if len(fet) != len(paths):
+                messagebox.showinfo("Import timetable", "Choose either a file in a FET folder, or the PDF / Excel / "
+                                                        "Word files - not both at once.")
+                return
+            self.run.log(f"FET folder: {fet[0].parent}")
+            return self.add_folder(str(fet[0].parent))
+        pdfs = [p for p in paths if p.suffix.lower() == ".pdf"]
+        if pdfs and len(pdfs) == len(paths):
+            by = [asc_pdf.printed_by(p) for p in pdfs]
+            if "fet" in by:
+                messagebox.showinfo("Import timetable", "This PDF was printed from FET. PREPFIX reads FET timetables "
+                                    "from the FET folder itself: press 📥 Import timetable again and choose "
+                                    "“📁 A FET folder”.")
+                return
+            asc = [b == "asc" for b in by]
+            if all(asc):
+                self.run.log("aSc Timetables PDF(s).")
+                return self.import_sheet(paths)
+            if any(asc):
+                messagebox.showinfo("Import timetable", "Some of these PDFs were printed from aSc and some were not:\n\n"
+                                    + "\n".join(("aSc:   " if a else "other: ") + p.name for p, a in zip(pdfs, asc))
+                                    + "\n\nImport the aSc PDFs on their own, and the others on their own.")
+                return
+        return self.import_any(paths)
+
+    def school_in_file(self, found, others=(), kind="timetable"):
+        """The registered school whose name is the one written INSIDE the file(s) - exactly (spaces, dots and SCH.
+        aside), never a near name.  others: more names from the files; they must all be the same school.
+        Shows why on the screen and returns None when it is not so."""
+        def bad(msg, summary=None):
+            self.check_lbl.configure(text=msg, style="Bad.TLabel")
+            if summary:
+                self.set_summary(summary)
+            return None
+        found = core.clean_name(found or "").upper()
+        if found and not core.school_named(found, self.pub.schools()):
+            found = core.clean_name(re.split(r"[,|;]|\s[-\u2013\u2014]\s", found)[0]) or found   # "X SCHOOL, P.O BOX 1"
+        if not found:
+            return bad(f"✖  The school's name is not written inside this {kind}. It must be there, exactly as the "
+                       "school is registered (e.g. MAKINI SEN. SCHOOL). The file's own name does not count.")
+        schools = self.pub.schools()
+        sch = core.school_named(found, schools)
+        if sch:
+            odd = [x for x in others if x and not core.name_in_file(x, sch["name"]) and
+                   core.school_words(x)[:len(core.school_words(sch["name"]))] != core.school_words(sch["name"])]
+            if odd:
+                return bad(f"✖  The files do not all show the same school: {sch['name']} and "
+                           f"{core.clean_name(odd[0]).upper()}. Every file must show the registered name.",
+                           "School in the files:  " + found + "  ·  " + core.clean_name(odd[0]).upper())
+        if self.pub.is_school and self.pub.bound_school:
+            if not sch or sch["code"] != self.pub.bound_school["code"]:
+                return bad(f"✖  This timetable shows {found}, not {self.pub.bound_school['name']}. This copy publishes "
+                           "only its own school's timetables, and the name inside the files must be exactly its "
+                           "registered name. Correct the name in the file and import again.",
+                           "School in the file:  " + found)
+            return sch
+        if sch:
+            return sch
+        near = core.near_school(found, schools)
+        hint = (f"\n\nA registered school has a similar name: {near['name']}. The names must be exactly the same - "
+                "correct the name in the file (or rename the school on the Schools tab) and import again.") if near else ""
+        if not self.pub.can_register():
+            return bad(f"⚠  {found} is not a registered school. The name inside the files must be exactly the "
+                       "registered name." + hint.replace("\n\n", "  "), "School in the file:  " + found)
+        if not messagebox.askyesno(
+                "New school",
+                f"The name inside the file is:\n\n{found}\n\nNo registered school has exactly this name." + hint +
+                "\n\nRegister it as a NEW school, with exactly this name?\n(Its own PREPFIX copy is made in "
+                "FOR_SCHOOLS.)\n\nIf the name in the file is wrong, choose No, correct it in the file, and import again."):
+            return bad(f"⚠  {found} is not registered. Register it, or correct the name in the file, to publish.",
+                       "School in the file:  " + found)
+        try:
+            sch = self.pub.register_school(found)
+            self.apply_edition()
+            self.fill_schools_local()
+        except core.PublishError as e:
+            messagebox.showerror("Problem", str(e))
+            return None
+        return sch
+
+    def add_folder(self, d=None):
+        d = d or filedialog.askdirectory(title="Choose the FET timetables folder")
         if not d:
             return
         self.folder = Path(d)
@@ -2484,7 +2652,7 @@ class App:
                 f"Ready — {(self.current_school() or {}).get('name', '')}." if ok else
                 f"Ready to publish AGAIN — {(self.current_school() or {}).get('name', '')}'s last timetable (no import or "
                 "preview needed). To publish a new one, add it on “Import & Run”." if again else
-                "Locked: on “Import & Run”, add the FET folder (or aSc PDF) first." if self.data is None else
+                "Locked: on “Import & Run”, press 📥 Import timetable first." if self.data is None else
                 "Locked: choose the school on “Import & Run”."))
         if hasattr(self, "btn_run2"):
             self.btn_run2.configure(state="normal" if self.ran else "disabled")
@@ -2626,7 +2794,7 @@ class App:
 
     def paste_ops(self):
         if self.data is None:
-            messagebox.showinfo("Rules", "Add the timetable first (FET folder or aSc PDF), then paste its rules.",
+            messagebox.showinfo("Rules", "Add the timetable first (📥 Import timetable), then paste its rules.",
                                 parent=self.rules_win)
             return
         w = tk.Toplevel(self.rules_win)
@@ -2745,21 +2913,17 @@ class App:
 
     def view_constraint_report(self):
         if not self.data:
-            messagebox.showinfo("Constraints", "Load a timetable first (FET folder or aSc PDF).")
+            messagebox.showinfo("Constraints", "Load a timetable first (📥 Import timetable).")
             return
         CU.show_report(self.root, self.check_constraints())
 
-    def import_sheet(self):
-        sch = self.current_school()
-        if not sch:
-            messagebox.showinfo("Choose the school", "Choose the school at the top first. An "
-                                                     "aSc PDF does not say which school it is for.")
-            return
-        fs = filedialog.askopenfilenames(title="Choose the aSc PDFs: the class timetables and the teacher timetables",
-                                         filetypes=[("aSc Timetables PDF", "*.pdf")])
-        if not fs:
-            return
-        paths = [Path(f) for f in fs]
+    def import_sheet(self, paths=None):
+        if not paths:
+            fs = filedialog.askopenfilenames(title="Choose the aSc PDFs: the class timetables and the teacher timetables",
+                                             filetypes=[("aSc Timetables PDF", "*.pdf")])
+            if not fs:
+                return
+            paths = [Path(f) for f in fs]
         pdfs = [p for p in paths if p.suffix.lower() == ".pdf"]
         if not pdfs or len(pdfs) != len(paths):
             messagebox.showinfo("aSc timetable", "Choose the PDFs printed from aSc Timetables: the class timetables and "
@@ -2778,30 +2942,45 @@ class App:
             nonlocal tname
             self.run.log("Reading " + ", ".join(p.name for p in paths) + " …")
             try:
-                data = asc_pdf.scan_pdfs(pdfs, school=sch["name"], timetable="", log=self.run.log)
+                data = asc_pdf.scan_pdfs(pdfs, school="", timetable="", log=self.run.log)
                 tname = core.tt_name(data.get("pdf_title", "")) or typed or tname   # the name printed on the PDF
-                il = [x for x in (sch["name"].upper(), (tname or "").upper()) if x]
-                data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
             except asc_pdf.PdfError as e:
                 self.run.log(f"✖ {e}")
                 self.run.ui(lambda e=e: messagebox.showerror("aSc timetable", str(e)))
                 return
-            P = data["periods"]
-            lessons = [p for p in P if not p["brk"]]
-            lines = [
-                "School:   " + sch["name"],
-                "Timetable:  " + (tname or "-"),
-                "Source:  " + ", ".join(p.name for p in paths) + "  (aSc Timetables PDF)",
-                "",
-                f"Teachers: {len(data['teachers'])}   ·   Classes: {len(data['classes'])}   ·   "
-                f"Labs & Fields: {len(data['rooms'])}",
-                f"Days: {', '.join(x['label'] for x in data['days'])}    ·    Lessons a day: {len(lessons)}",
-                f"Breaks: {', '.join(p['label'] for p in P if p['brk']) or 'none'}",
-                "",
-                "Check these numbers against your file before you publish.",
-            ]
-            self.run.ui(lambda: self.after_scan(data, lines, [sch["name"], tname]))
+            self.run.ui(lambda: self._after_asc(data, paths, tname))
         self.run.run(go)
+
+    def _after_asc(self, data, paths, tname):
+        """aSc prints the school's name on every page (3rd line). It must be the registered name, on every page."""
+        names = data.get("pdf_schools") or []
+        if data.get("pdf_no_school") and not names:
+            self.check_lbl.configure(text="✖  The aSc PDFs do not show the school's name (the 3rd line at the top of "
+                                          "each page). Put the school's name in aSc, exactly as it is registered, and "
+                                          "print the PDFs again.", style="Bad.TLabel")
+            return
+        if data.get("pdf_no_school"):
+            self.run.log(f"⚠ {data['pdf_no_school']} page(s) show no school's name.")
+        sch = self.school_in_file(names[0] if names else "", names[1:], kind="aSc timetable")
+        if not sch:
+            return
+        il = [x for x in (sch["name"].upper(), (tname or "").upper()) if x]
+        data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
+        P = data["periods"]
+        lessons = [p for p in P if not p["brk"]]
+        lines = [
+            "School:   " + sch["name"],
+            "Timetable:  " + (tname or "-"),
+            "Source:  " + ", ".join(p.name for p in paths) + "  (aSc Timetables PDF)",
+            "",
+            f"Teachers: {len(data['teachers'])}   ·   Classes: {len(data['classes'])}   ·   "
+            f"Labs & Fields: {len(data['rooms'])}",
+            f"Days: {', '.join(x['label'] for x in data['days'])}    ·    Lessons a day: {len(lessons)}",
+            f"Breaks: {', '.join(p['label'] for p in P if p['brk']) or 'none'}",
+            "",
+            "Check these numbers against your file before you publish.",
+        ]
+        self.after_scan(data, lines, [sch["name"], tname], school=sch)
 
     def school_by_name(self, name):
         """The registered school with exactly this name (spaces and dots aside): MAKINI PRI. SCHOOL == Makini Pri School.
@@ -2812,16 +2991,17 @@ class App:
                 return s
         return None
 
-    def import_any(self):
+    def import_any(self, paths=None):
         """Any timetable not made with FET or aSc: PDF, Excel or Word. It must show the school's name; that name is the
         school's registered name."""
-        fs = filedialog.askopenfilenames(
-            title="Choose the timetable file(s): PDF, Excel or Word (class timetables, master, teachers - all together)",
-            filetypes=[("Timetables (PDF, Excel, Word)", "*.pdf *.xlsx *.xlsm *.docx *.xls *.doc"),
-                       ("PDF", "*.pdf"), ("Excel", "*.xlsx *.xlsm *.xls"), ("Word", "*.docx *.doc")])
-        if not fs:
-            return
-        paths = [Path(f) for f in fs]
+        if not paths:
+            fs = filedialog.askopenfilenames(
+                title="Choose the timetable file(s): PDF, Excel or Word (class timetables, master, teachers - all together)",
+                filetypes=[("Timetables (PDF, Excel, Word)", "*.pdf *.xlsx *.xlsm *.docx *.xls *.doc"),
+                           ("PDF", "*.pdf"), ("Excel", "*.xlsx *.xlsm *.xls"), ("Word", "*.docx *.doc")])
+            if not fs:
+                return
+            paths = [Path(f) for f in fs]
         self.folder = paths[0]
         self.folder_lbl.configure(text="File: " + "  +  ".join(str(p) for p in paths))
         self.data = None
@@ -2847,36 +3027,12 @@ class App:
         self.run.run(go)
 
     def _after_any(self, data, paths, typed):
-        name = data["school_found"]
-        sch = self.school_by_name(name)
-        if self.pub.is_school and self.pub.bound_school:
-            if not sch or sch["code"] != self.pub.bound_school["code"]:
-                msg = (f"✖  This timetable is for {name}, not {self.pub.bound_school['name']}. This copy publishes "
-                       "only its own school's timetables (the school's name in the file must be its registered name).")
-                self.check_lbl.configure(text=msg, style="Bad.TLabel")
-                self.set_summary("School in the file:  " + name)
-                return
+        found = data.get("schools_found") or [data["school_found"]]
+        hit = next((n for n in found if core.school_named(n, self.pub.schools())), None)
+        name = hit or found[0]
+        sch = self.school_in_file(name)
         if not sch:
-            if not self.pub.can_register():
-                self.check_lbl.configure(text=f"⚠  {name} is not registered.", style="Bad.TLabel")
-                self.set_summary("School in the file:  " + name)
-                return
-            if not messagebox.askyesno(
-                    "New school",
-                    f"The timetable is for:\n\n{name}\n\nwhich is not registered yet.\n\nRegister it now, with "
-                    "exactly this name as it is in the file?\n(Its own PREPFIX copy is made in FOR_SCHOOLS.)\n\n"
-                    "If the name in the file is wrong, choose No, ask the school to correct it in the file, and add "
-                    "it again."):
-                self.check_lbl.configure(text=f"⚠  {name} is not registered. Register it to publish.",
-                                         style="Bad.TLabel")
-                return
-            try:
-                sch = self.pub.register_school(name)
-                self.apply_edition()
-                self.fill_schools_local()
-            except core.PublishError as e:
-                messagebox.showerror("Problem", str(e))
-                return
+            return
         tname = typed or core.tt_name(data.get("title_found") or "") or core.tt_name(paths[0].stem.replace("_", " "))
         il = [sch["name"].upper()] + ([tname] if tname else [])
         data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
@@ -2984,7 +3140,7 @@ class App:
         timetable gets its teacher's name, so classes, master and teachers' timetables all show the same names. The
         list is kept for the school and used again with its next timetables."""
         if self.data is None:
-            messagebox.showinfo("Teachers' list", "Add the timetable first (FET folder, aSc PDF or Other timetable). "
+            messagebox.showinfo("Teachers' list", "Add the timetable first (📥 Import timetable). "
                                                   "The list is matched to the teachers' codes in it.")
             return
         sch = self.current_school()
@@ -3052,36 +3208,14 @@ class App:
         lines = list(lines) + self.made_lines(data)
         # Collisions and subject errors are not looked for any more: PREPFIX shows what was imported, as it is.
         self.set_summary("\n".join(lines))
-        sch = school if school is not None else self.match_school(data)
-        if self.pub.is_school and self.pub.bound_school and not sch:
-            self.check_lbl.configure(text=f"✖  This FET timetable is not for {self.pub.bound_school['name']}. This copy "
-                                          "publishes only its own school's timetables.", style="Bad.TLabel")
-            return
-        if sch:
-            self.run.log(f"✔ Recognised {sch['name']}.")
-        elif not self.pub.can_register():
-            pass
-        else:
-            name = core.clean_name(il[0]).upper()
-            if messagebox.askyesno(
-                    "New school",
-                    f"This timetable is for:\n\n{name}\n\nwhich is not registered yet.\n\nRegister it now?\n"
-                    "Its own PREPFIX copy is made in FOR_SCHOOLS. Check the spelling (you can correct it on the next "
-                    "screen, or rename the school later on the Schools tab)."):
-                fixed = simpledialog.askstring("Register a school", "School name (as teachers know it):",
-                                               initialvalue=name, parent=self.root)
-                fixed = core.clean_name(fixed or "")
-                if fixed:
-                    try:
-                        sch = self.pub.register_school(fixed)
-                        self.apply_edition()
-                    except core.PublishError as e:
-                        messagebox.showerror("Problem", str(e))
-                        return
-        if not sch:
-            self.check_lbl.configure(text="⚠  This timetable's school is not registered. Register it to publish.",
-                                     style="Bad.TLabel")
-            return
+        if school is not None:
+            sch = school
+        else:                                                     # FET: the institution name, in every FET file
+            sch = self.school_in_file(il[0] if il else "", list((data.get("institutions") or {}).values()),
+                                      kind="FET timetable")
+            if not sch:
+                return
+        self.run.log(f"✔ Recognised {sch['name']}.")
         self.reload_schools(select=sch["name"])
         n = self.apply_saved_list(data, sch)
         if n:
@@ -3155,8 +3289,8 @@ class App:
 
     def step(self, fn):
         if self.data is None:
-            messagebox.showinfo("Timetable", "First add the timetable: step 1 at the top — “FET folder”, "
-                                             "“aSc PDF” or “Other timetable”.")
+            messagebox.showinfo("Timetable", "First add the timetable: step 1 at the top — "
+                                             "“📥 Import timetable”.")
             return
         fn()
 
@@ -3184,7 +3318,7 @@ class App:
             return
         sch = self.current_school()
         if self.data is None or not sch:
-            messagebox.showinfo("Preview", "Add the FET folder and choose the school first.")
+            messagebox.showinfo("Preview", "Press 📥 Import timetable first.")
             return
         marks = {"moved": PS.moved_cells(self.orig_data, self.data)} if final and self.orig_data is not None else {}
         if self.rules_op and (self.ops_report() or {}).get("errors"):
@@ -3198,7 +3332,7 @@ class App:
         except Exception as e:
             messagebox.showerror("Preview", f"The preview could not start: {e}")
             return
-        if devices:                                          # phone frame + computer, side by side, in one window
+        if devices and not self.pub.is_school:               # phone frame + computer, side by side (owner only)
             from urllib.parse import quote, urlsplit
             sp = urlsplit(url)
             url = f"{sp.scheme}://{sp.netloc}/__prepfix/devices?u=" + quote(sp.path + f"#pages/{start}", safe="")
@@ -3844,7 +3978,7 @@ class App:
         last = self.pub.last_published(sch["code"])
         if not last:
             messagebox.showinfo("Publish", f"{sch['name']} has no timetable published from this computer yet.\n\n"
-                                "Add the FET folder or aSc PDF on “Import & Run” first (the preview is optional).")
+                                "Press 📥 Import timetable on “Import & Run” first (the preview is optional).")
             return
         entry, bundle = last[0]
         if len(last) > 1:

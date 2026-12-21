@@ -4,7 +4,8 @@ Any timetable -> the same data PREPFIX gets from a FET folder or the aSc PDFs.
 For timetables NOT made with FET or aSc: typed in Excel or Word, or a PDF of them. PREPFIX only presents what the
 school gives; it never makes or corrects the timetable. What the file(s) must have:
 
-    * the school's name, e.g.  MAKINI PRI. SCHOOL      (that is the name the school is registered under)
+    * the school's name, e.g.  MAKINI PRI. SCHOOL      (inside the file, exactly the name the school is registered
+                                                        under - the file's own name does not count)
     * the classes              a table per class (the class name above it, e.g. "GRADE 7 BLUE" / "FORM 2 EAST"),
                                or one master table with a class column (MON | 7B | ...)
     * the teachers' numbers    in each lesson box with the subject:  "MAT 12", "ENG/5", "KIS (7)", "12 SCI"
@@ -449,7 +450,8 @@ def _school_part(line):
     return best.upper()
 
 
-def find_school(lines, paths):
+def find_schools(lines):
+    """Every school's name written INSIDE the file(s), the most often written first."""
     count, first = Counter(), {}
     for i, ln in enumerate(lines):
         s = _school_part(ln)
@@ -457,14 +459,14 @@ def find_school(lines, paths):
             k = re.sub(r"[^A-Z0-9]", "", s)
             count[k] += 1
             first.setdefault(k, (i, s))
-    if count:
-        k = max(count, key=lambda k: (count[k], -first[k][0]))
-        return first[k][1]
-    for p in paths:                                       # the file's own name: "MAKINI PRI. SCHOOL TIMETABLE.xlsx"
-        s = _school_part(Path(p).stem.replace("_", " "))
-        if s:
-            return s
-    return ""
+    return [first[k][1] for k in sorted(count, key=lambda k: (-count[k], first[k][0]))]
+
+
+def find_school(lines, paths=()):
+    """The school's name written inside the file(s). The file's own name does not count: the name must be in the
+    timetable itself, exactly as the school is registered."""
+    got = find_schools(lines)
+    return got[0] if got else ""
 
 
 def find_title(lines, school):
@@ -780,11 +782,12 @@ def read_files(paths, log=print, progress=None) -> dict:
     regions, lines = load(paths, log, tick=lambda f: bar(5 + 55 * f))
     bar(62)
     log("⏳ Finding the school's name and the timetables (days, lessons, times) …")
-    school = find_school(lines + [ln for rg in regions for ln in rg.above], paths)
+    schools_in = find_schools(lines + [ln for rg in regions for ln in rg.above])
+    school = schools_in[0] if schools_in else ""
     if not school:
-        raise ReadError("The school's name was not found in the file(s).\n\nThe timetable must show the school's name, "
-                        "e.g. MAKINI PRI. SCHOOL, at the top (or as the file's name). That is the name the school is "
-                        "registered under in PREPFIX.")
+        raise ReadError("The school's name was not found inside the file(s).\n\nThe timetable must show the school's "
+                        "name at the top, e.g. MAKINI SEN. SCHOOL, written exactly as the school is registered in "
+                        "PREPFIX. The file's own name does not count.")
     skey = re.sub(r"[^A-Z0-9]", "", school.upper())
     title = find_title(lines + [ln for rg in regions for ln in rg.above], school)
 
@@ -1090,6 +1093,7 @@ def read_files(paths, log=print, progress=None) -> dict:
         "fet": {"version": "", "when": ""},
         "source": "School file (" + ", ".join(p.name for p in paths) + ")",
         "school_found": school,
+        "schools_found": schools_in,
         "title_found": title,
         "_lessons": out_lessons,
         "_unplaced": [],

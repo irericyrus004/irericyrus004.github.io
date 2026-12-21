@@ -171,6 +171,28 @@ def _read_page(page):
     return {"kind": kind, "name": name, "title": title, "school": school, "cols": cols, "cells": cells}
 
 
+def printed_by(path) -> str:
+    """'asc' for a timetable printed from aSc Timetables, 'fet' for a PDF printed from FET, '' for anything else."""
+    try:
+        with _plumber().open(str(path)) as pdf:
+            for pg in pdf.pages[:2]:
+                txt = pg.extract_text() or ""
+                if re.search(r"generated\s+with\s+FET|\bFET\s+\d+\.\d", txt, re.I):
+                    return "fet"
+                if re.search(r"aSc\s*Timetables|Timetable\s+generated\s*:\s*\d", txt, re.I):
+                    return "asc"
+                r = _read_page(pg)
+                if r and r["cells"] and r["school"]:
+                    return "asc"
+    except Exception:
+        return ""
+    return ""
+
+
+def looks_asc(path) -> bool:
+    return printed_by(path) == "asc"
+
+
 def scan_pdfs(paths, school: str = "", timetable: str = "", log=print) -> dict:
     pl = _plumber()
     pages, stamp = [], ""
@@ -411,6 +433,8 @@ def scan_pdfs(paths, school: str = "", timetable: str = "", log=print) -> dict:
         "source": "aSc Timetables PDF (" + srcs + ")",
         "pdf_title": first["title"],
         "pdf_school": first["school"],
+        "pdf_schools": sorted({pg["school"] for pg in cls_pages + tch_pages if pg["school"]}),
+        "pdf_no_school": sum(1 for pg in cls_pages + tch_pages if not pg["school"]),
         "_lessons": out_lessons,
         "_unplaced": [],
         "_given": {"classes": bool(cls_pages), "teachers": bool(tch_pages), "master": False},

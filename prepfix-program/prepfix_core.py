@@ -156,6 +156,58 @@ def clean_name(name: str) -> str:
     return re.sub(r"\s+", " ", name or "").strip()
 
 
+# ---- the school's name INSIDE the timetable files must be its registered name (spaces, dots and "SCH." aside)
+_NAME_TAIL = {"TERM", "TIMETABLE", "TIMETABLES", "TIME", "YEAR", "END", "MASTER", "CLASS", "CLASSES", "TEACHER",
+              "TEACHERS", "REVISED", "REVISION", "DRAFT", "FINAL", "P", "PO", "BOX", "TEL", "EMAIL", "WEEKDAY",
+              "WEEKEND", "SEMESTER", "ACADEMIC", "LESSON", "LESSONS", "SCHEDULE"}
+
+
+def school_words(name: str) -> list:
+    """'ST. MARY'S KIANDERI SEN. SCH.' -> ['ST', 'MARYS', 'KIANDERI', 'SEN', 'SCHOOL']"""
+    s = (name or "").upper().replace("\u2019", "'").replace("'", "").replace("`", "").replace("&", " AND ")
+    s = re.sub(r"\bSCH\b\.?", "SCHOOL", s)
+    return [w for w in re.split(r"[^A-Z0-9]+", s) if w]
+
+
+def name_in_file(found: str, registered: str) -> bool:
+    """True when the school's name found in a file IS the registered name - not a near name:
+    'MAKINI SEN. SCHOOL - TERM 1 2027' is MAKINI SEN. SCHOOL;  'MAKINI PRI. SCHOOL' and 'MAKINI SCHOOL' are not."""
+    reg = school_words(registered)
+    if not reg:
+        return False
+    parts = [found or ""] + [x for x in re.split(r"\s[-\u2013\u2014]\s|[,|;:]", found or "") if x.strip()][:1]
+    for part in parts:
+        w = school_words(part)
+        if w[:len(reg)] != reg and "".join(w[:len(reg) + 2])[:len("".join(reg))] != "".join(reg):
+            continue
+        if "".join(w) == "".join(reg):
+            return True
+        if w[:len(reg)] == reg:
+            rest = w[len(reg):]
+            if not rest or rest[0] in _NAME_TAIL or re.fullmatch(r"(19|20)\d\d", rest[0]):
+                return True
+    return False
+
+
+def school_named(found: str, schools: list):
+    """The registered school whose name is the one in the file (the longest such name), else None."""
+    hits = [s for s in schools if name_in_file(found, s.get("name", ""))]
+    return max(hits, key=lambda s: len(school_words(s["name"]))) if hits else None
+
+
+def near_school(found: str, schools: list):
+    """A registered school with a SIMILAR name (shares its own words), to say 'did you mean …?'. Never used to match."""
+    common = {"ST", "SAINT", "THE", "OF", "AND", "SCHOOL", "HIGH", "GIRLS", "BOYS", "SEC", "SECONDARY", "SENIOR", "SEN",
+              "JUNIOR", "MIXED", "DAY", "BOARDING", "ACADEMY", "PRIMARY", "PRI", "COMPREHENSIVE", "NATIONAL", "COUNTY"}
+    fw = {w for w in school_words(found) if w not in common and not w.isdigit()}
+    best = None
+    for s in schools:
+        n = len(fw & {w for w in school_words(s.get("name", "")) if w not in common})
+        if n and (not best or n > best[0]):
+            best = (n, s)
+    return best[1] if best else None
+
+
 def tt_name(name: str) -> str:
     """Timetable names are compared in capitals with single spaces: 'Kianderi  weekday' == 'KIANDERI WEEKDAY'."""
     return clean_name(name).upper()
@@ -309,6 +361,24 @@ def token_days_left():
     return days_left(TOKEN_EXPIRES) if TOKEN_EXPIRES else None
 
 
+class NetError(PublishError):
+    """The internet dropped (or was too slow) - nothing was lost; the same job can simply be tried again."""
+
+
+NET_MSG = ("The internet connection dropped (or is too slow), so this was not finished.\n\n"
+           "Nothing was lost. Check the connection, then press Retry.")
+NET_NOTE = None                  # PREPFIX's window sets this to its log: "Internet dropped - trying again (2 of 5)…"
+NET_WAITS = (3, 6, 10, 15)       # seconds between tries: 5 tries over about half a minute (switching networks)
+
+
+def _net_note(n):
+    try:
+        if NET_NOTE:
+            NET_NOTE(f"⏳ The internet dropped - trying again ({n + 1} of {len(NET_WAITS) + 1})…")
+    except Exception:
+        pass
+
+
 class GitHub:
     def __init__(self, token: str):
         self.token = (token or "").strip()
@@ -320,13 +390,14 @@ class GitHub:
 
     def req(self, method, path, ok=(200,), **kw):
         url = path if path.startswith("http") else API + path
-        for attempt in range(4):
+        for attempt in range(len(NET_WAITS) + 1):
             try:
                 r = self.s.request(method, url, timeout=60, **kw)
             except requests.RequestException:
-                if attempt == 3:
-                    raise PublishError("No internet connection. Connect this computer to the internet and try again.")
-                time.sleep(2 + attempt * 3)
+                if attempt == len(NET_WAITS):
+                    raise NetError(NET_MSG)
+                _net_note(attempt + 1)
+                time.sleep(NET_WAITS[attempt])
                 continue
             limited = r.status_code == 429 or (r.status_code == 403 and "rate limit" in r.text.lower())
             if (r.status_code in (500, 502, 503, 504) or limited) and attempt < 3:
@@ -452,7 +523,7 @@ class SheetGH:
         try:
             j = self.pub._sheet(body, timeout=timeout)
         except requests.RequestException:
-            raise PublishError("No internet connection, or the Google Sheet did not answer. Try again.")
+            raise NetError(NET_MSG)
         if j.get("error"):
             e = str(j["error"])
             if e == "key":
@@ -535,9 +606,43 @@ class SheetGH:
 REMOTE_SHELL: dict = {}   # school copies: the newest teachers' app, taken from Cyrus Ireri's website
 
 
-def _app_bytes(name: str) -> bytes:
+# THE APP TEACHERS HAVE (Cyrus Ireri's PREPFIX only): a copy of the teachers' app exactly as it was last sent with
+# "Send app to phones". Every other upload (Publish, owner password, reminder service, registering a school) puts
+# THIS copy online, so changes still being made in teacher_app never reach teachers by accident. "Send app to TEST
+# first" and the computer previews use the newest files in teacher_app.
+LIVE_APP = {"on": False}                      # switched on by the owner's PREPFIX (never in school copies)
+LIVE_FILES = ("app.css", "app.js", "sw.js", "qrcode.js", "manifest.webmanifest", "fet_schools.json", "index.html")
+
+
+def live_app_dir() -> Path:
+    return DATA_DIR / "live_app"
+
+
+def save_live_app():
+    """'Send app to phones': the newest teachers' app becomes the one teachers have."""
+    d = live_app_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    for name in LIVE_FILES:
+        src = TEACHER_APP_DIR / name
+        if src.is_file():
+            tmp = d / (name + ".tmp")
+            tmp.write_bytes(src.read_bytes())
+            tmp.replace(d / name)
+
+
+def ensure_live_app():
+    """The first time: the app on the website is the one in teacher_app (it was put online with it)."""
+    if not all((live_app_dir() / n).is_file() for n in LIVE_FILES if (TEACHER_APP_DIR / n).is_file()):
+        save_live_app()
+
+
+def _app_bytes(name: str, newest: bool = False) -> bytes:
     if name in REMOTE_SHELL:
         return REMOTE_SHELL[name]
+    if LIVE_APP["on"] and not newest and name in LIVE_FILES:
+        p = live_app_dir() / name
+        if p.is_file():
+            return p.read_bytes()
     return (TEACHER_APP_DIR / name).read_bytes()
 
 
@@ -550,12 +655,13 @@ PC_ONLY_PICTURES = {"prepfix-logo-230.png", "prepfix-logo-760.png", "prepfix-log
                     "prepfix-badge-84.png", "prepfix-badge-380.png", "prepfix-badge-520.png", "prepfix-badge-700.png"}
 
 
-def shell_files() -> dict:
-    """The app itself (same for every school)."""
+def shell_files(newest: bool = False) -> dict:
+    """The app itself (same for every school). newest=True: the files in teacher_app (TEST area, previews);
+    otherwise, in Cyrus Ireri's PREPFIX, the app as last sent with "Send app to phones"."""
     check_brand_files()
     files = {}
     for name in ("app.css", "app.js", "sw.js", "qrcode.js", "manifest.webmanifest", "fet_schools.json"):
-        files[name] = _app_bytes(name)
+        files[name] = _app_bytes(name, newest)
     for p in sorted((TEACHER_APP_DIR / "icons").glob("*.png")):
         files["icons/" + p.name] = p.read_bytes()
     for p in sorted([*(TEACHER_APP_DIR / "brand").glob("*.png"), *(TEACHER_APP_DIR / "brand").glob("*.jpg"),
@@ -568,9 +674,9 @@ def shell_files() -> dict:
             files[k] = v
     for p in sorted((TEACHER_APP_DIR / "site").glob("*.jpg")):   # the website's front-page pictures (Cyrus's copy only)
         files["site/" + p.name] = p.read_bytes()
-    files["index.html"] = _app_bytes("index.html").replace(b"__TITLE__", PRODUCT_NAME.encode())
+    files["index.html"] = _app_bytes("index.html", newest).replace(b"__TITLE__", PRODUCT_NAME.encode())
     build = hashlib.sha1(b"".join(files[k] for k in sorted(files))).hexdigest()[:8]
-    raw = {k: (_app_bytes(k) if k == "index.html" else files[k]) for k in files}
+    raw = {k: (_app_bytes(k, newest) if k == "index.html" else files[k]) for k in files}
     files["shell.json"] = compact_json({"build": build, "files": sorted(raw), "by": LOCKED_BRAND})
     cfg = {"brand": LOCKED_BRAND, "contact": LOCKED_CONTACT, "build": build, "directory": DIRECTORY_URL}
     if OWNER_PW:
@@ -592,9 +698,9 @@ def owner_files() -> dict:
             "owner/sw.js": (d / "sw.js").read_bytes()}
 
 
-def school_page_files(code: str, name: str) -> dict:
-    page = _app_bytes("index.html").decode("utf-8").replace("__TITLE__", html.escape(name + " · " + PRODUCT_NAME))
-    manifest = json.loads(_app_bytes("manifest.webmanifest"))
+def school_page_files(code: str, name: str, newest: bool = False) -> dict:
+    page = _app_bytes("index.html", newest).decode("utf-8").replace("__TITLE__", html.escape(name + " · " + PRODUCT_NAME))
+    manifest = json.loads(_app_bytes("manifest.webmanifest", newest))
     manifest.update({"name": PRODUCT_NAME, "short_name": PRODUCT_NAME,
                      "description": f"{name} · {manifest.get('description', '')}",
                      "id": f"/s/{code}/", "start_url": f"/s/{code}/", "scope": "/"})
@@ -2296,7 +2402,7 @@ class Publisher:
         When it works, "Send app to phones" sends the same files to everyone."""
         if self.is_school:
             raise PublishError("Only Cyrus Ireri's edition sends a test app.")
-        files = shell_files()
+        files = shell_files(newest=True)                 # the newest files in teacher_app, not the app teachers have
         cfg_txt = files["config.js"].decode("utf-8")
         cfg = json.loads(cfg_txt[cfg_txt.index("{"): cfg_txt.rindex("}") + 1])
         cfg["test"] = True                               # the app shows an orange "TEST VERSION" strip
@@ -2530,7 +2636,7 @@ class Publisher:
         except Exception:
             pass
 
-    def _wait_live(self, sha):
+    def _wait_live(self, sha, test=False):
         """Wait until the website REALLY shows what was just uploaded (works for every way the website is built, and for
         school copies too), so teachers' alerts go out only when the new timetable can be opened."""
         if not sha:
@@ -2541,7 +2647,8 @@ class Publisher:
             next((k for k in files if k.endswith(".json") and len(files[k]) < 400000), None)
         base = (self.site_url or "").rstrip("/")
         if not probe or not base:
-            self.log("  ✔ Sent. Teachers see it within a few minutes, the next time they open the app.")
+            self.log("  ✔ Sent to the TEST area (teachers do not see it)." if test else
+                     "  ✔ Sent. Teachers see it within a few minutes, the next time they open the app.")
             return
         want = files[probe]
         start = time.time()
@@ -2551,7 +2658,8 @@ class Publisher:
                 r = requests.get(f"{base}/{probe}", params={"u": str(int(time.time() * 1000))}, timeout=20,
                                  headers={"Cache-Control": "no-cache"})
                 if r.status_code == 200 and r.content == want:
-                    self.log("  ✔ Live. Teachers will see it the next time they open the app (open apps update by themselves).")
+                    self.log("  ✔ The TEST app is ready (teachers do not see it)." if test else
+                             "  ✔ Live. Teachers will see it the next time they open the app (open apps update by themselves).")
                     return
             except requests.RequestException:
                 pass
@@ -2946,8 +3054,18 @@ class Publisher:
 
     def _sheet(self, body, timeout=60):
         url = (self.s.get("sheet_url") or SHEET_URL).strip()
-        r = requests.post(url, data=json.dumps(body).encode("utf-8"), timeout=timeout,
-                          headers={"Content-Type": "text/plain;charset=utf-8"})
+        for attempt in range(len(NET_WAITS) + 1):          # the internet dropping for a moment does not stop the job
+            try:
+                r = requests.post(url, data=json.dumps(body).encode("utf-8"), timeout=timeout,
+                                  headers={"Content-Type": "text/plain;charset=utf-8"})
+                if r.status_code in (429, 500, 502, 503, 504) and attempt < len(NET_WAITS):
+                    raise requests.ConnectionError(f"busy {r.status_code}")
+                break
+            except requests.RequestException:
+                if attempt == len(NET_WAITS):
+                    raise
+                _net_note(attempt + 1)
+                time.sleep(NET_WAITS[attempt])
         try:
             return r.json()
         except ValueError:
