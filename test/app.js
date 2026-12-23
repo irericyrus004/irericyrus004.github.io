@@ -646,6 +646,15 @@ const own = isOwner();
       `.bytag{display:inline-block;margin:0 0 3px;padding:2px 6px;border-radius:6px;background:#E3F2FD;color:#0D47A1;font-size:10.5px;font-weight:900;letter-spacing:.02em;line-height:1.25}.byc{outline:2px dashed #1565C0;outline-offset:-3px}td.cvby{background:#E3F2FD}td.cvby i{display:block;font-size:10px;font-weight:900;color:#0D47A1;font-style:normal}html.dark .bytag{background:#0D2A4A;color:#BBDEFB}` +
       `.cpdates{display:flex;flex-wrap:wrap;gap:8px}.cpdates .cpuntil{flex:1 1 180px}.cprange{margin:6px 2px}.cpdays button .cpdt{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px}` +
       `.daytabs{display:flex!important;flex-wrap:nowrap;gap:6px!important;padding:6px!important}.daytabs>button{flex:1 0 auto;min-width:64px;border:1.5px solid #C3CCDD!important;border-bottom:4px solid var(--dc)!important;background:#fff;border-radius:10px!important;padding:7px 10px!important;line-height:1.2;white-space:normal;word-break:keep-all}.daytabs>button.on{border-color:var(--dc)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)}.daytabs .dtog{flex:0 0 auto;border:1.5px dashed #2E7D32!important;border-bottom:1.5px dashed #2E7D32!important;color:#1B5E20;background:#E8F5E9;font-weight:800;min-width:auto}html.theme-dark .daytabs>button{background:transparent}` +
+      `.lessonpick button[data-fc]{background:var(--fb)!important;color:#000;border-color:rgba(0,0,0,.35)}.lessonpick button[data-fc] *{color:#000}.lessonpick button[data-fc].on{border-color:#E8590C!important}.lessonpick button[data-fc] .dbltag{color:#fff!important}` +
+      `.cpfbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.cpfbar span{flex:1;min-width:160px}` +
+      `details.cpft{border:2px solid #12284C;border-radius:14px;background:#fff;margin:0 0 10px;overflow:hidden}details.cpft>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;background:#F4F6FA;border-left:8px solid #8A94A8}details.cpft>summary::-webkit-details-marker{display:none}details.cpft.ok>summary{border-left-color:#1E7F5C}details.cpft.part>summary{border-left-color:#C9A227}details.cpft.no>summary{border-left-color:#C0392B}` +
+      `.cpn{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:#12284C;color:#fff;display:grid;place-items:center;font-weight:800}.cpnm{flex:1;min-width:0}.cpnm b{display:block;font-size:16px;color:#12284C}.cpnm small{display:block;font-size:12.5px;color:#4A5366}.cpnm em{color:#C0392B;font-style:normal;font-weight:800}.cpar{font-style:normal;font-size:20px;color:#12284C;transition:transform .2s}details[open]>summary .cpar{transform:rotate(180deg)}` +
+      `details.cpfd{margin:8px 10px;border:1.5px solid #C3CCDD;border-radius:12px;overflow:hidden}details.cpfd>summary{list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;cursor:pointer;background:#fff;border-bottom:4px solid var(--dc)}details.cpfd>summary::-webkit-details-marker{display:none}details.cpfd>summary b{font-size:15px;color:#12284C}details.cpfd>summary::after{content:"▾";margin-left:auto;color:#12284C}details.cpfd[open]>summary::after{content:"▴"}.cpct{font-size:12.5px;font-weight:700;color:#1E7F5C}.cpct.r{color:#C0392B}details.cpfd>section{margin:8px}` +
+      `html.theme-dark details.cpft,html.theme-dark details.cpfd>summary{background:transparent}html.theme-dark details.cpft>summary{background:rgba(255,255,255,.06)}html.theme-dark .cpnm b,html.theme-dark details.cpfd>summary b,html.theme-dark .cpar{color:#fff}html.theme-dark .cpnm small{color:#C9D1E0}` +
+      `table.cvtt td.cvnc{outline:2px dashed #C0392B;outline-offset:-3px}table.cvtt td.cvnc i{background:#C0392B;color:#fff}` +
+      `.bytag.nc{background:#C0392B!important;color:#fff!important;border-color:#C0392B!important}` +
+      `.ttnow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:6px 10px;border:2px solid #1E7F5C;border-radius:12px;background:#E9F6EF}.ttnow span{font:700 12px Poppins,Arial;color:#1E7F5C;text-transform:uppercase;letter-spacing:.6px}.ttnow b{font:800 15px/1.2 Poppins,Arial;color:#12284C;text-transform:uppercase;letter-spacing:.4px;flex:1;min-width:0;overflow-wrap:anywhere}.ttnow .btn.small{padding:4px 10px}html.theme-dark .ttnow{background:transparent;border-color:#5FD3A0}html.theme-dark .ttnow b{color:#fff}html.theme-dark .ttnow span{color:#5FD3A0}body.fullv .ttnow{padding:3px 8px;margin-bottom:3px}body.fullv .ttnow b{font-size:12px}` +
       `.donebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border:1.5px solid #C3CCDD;border-radius:12px;background:#fff}.donebar.on{background:#E8F5E9;border-color:#2E7D32;color:#1B5E20;font-weight:800}.donebar .btn.small{padding:6px 12px}html.theme-dark .donebar{background:transparent}` +
       `.daytabs{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}.daytabs>button{flex-shrink:0}` +
       `.sugli{list-style:none;margin:0 0 10px;padding:10px;border:2px solid #C9A227;border-radius:14px;background:#FFF8E1}.sughd{margin:0 0 6px;font-weight:800;color:#12284C;font-size:14px}.sugli .sugme{width:100%}html.dark .sugli{background:#2A2410}html.dark .sughd{color:#F5E7B8}` +
@@ -2369,7 +2378,13 @@ const own = isOwner();
   }
   // The school's name and term exactly as in FET, e.g. ST. BARBARA KIANDERI SEN. SCHOOL / TERM 1 2027 TIMETABLE
   function instLines() {
-    if (B && Array.isArray(B.institution_lines) && B.institution_lines.length > 1) return B.institution_lines;
+    // the school's name, then ONE line for the timetable's name (the first given; repeats like a 2nd/3rd
+    // "TERM 1 2027 TIMETABLE" are left out)
+    if (B && Array.isArray(B.institution_lines) && B.institution_lines.length > 1) {
+      const L = B.institution_lines.map(x => String(x || '').trim()).filter(Boolean);
+      const sub = L.slice(1).find(x => x.toUpperCase() !== L[0].toUpperCase());
+      return sub ? [L[0], sub] : [L[0]];
+    }
     const whole = String((B && B.institution) || state.data?.school?.institution || '').replace(/\bSCH\b\.?/g, 'SCHOOL').toUpperCase();
     if (!whole) return [];
     const m = whole.match(/\s(TERM\b.*|END\b.*|\d{4}\b.*TIMETABLE.*)$/);
@@ -2637,7 +2652,7 @@ const own = isOwner();
         <div class="vtrio"><button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button><button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${bwBtn()}</div>
         <i class="vbreak"></i>${kind === 'teachers' ? `<button class="btn small ghost myprof" data-go="analysis/${esc(item.id)}">${icon('chart')} <span class="lbl">My Profile</span></button>` : ''}${zoomCtl('ztool')}${ASK_TOP()}
       </div>
-      <div class="vhead2">
+      <div class="vhead2">${ttNow()}
         <div class="vname${isMe ? ' mine' : ''}">
           <button class="vnv fvn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
           <button class="vnm" ${isMe ? 'data-act="myDay"' : 'data-act="noop"'}><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}${isMe ? ' · <b>tap for your day</b>' : ''}</p></button>
@@ -2721,6 +2736,12 @@ const own = isOwner();
   function markDone(i, on) {
     const h = doneHand(); on ? h.add(i) : h.delete(i);
     store.set(doneKey(), [...h].sort((a, b) => a - b));
+  }
+  // which timetable is on the screen (Normal, Saturday Sessions, Remedials…) — always shown, Day and Week view
+  function ttNow() {
+    const n = String((state.data && state.data.ttName) || '').trim(); if (!n) return '';
+    const many = state.tts && state.tts.length > 1;
+    return `<div class="ttnow"><span>📅 Viewing</span><b>${esc(n)}</b>${many ? '<button class="btn small ghost" data-go="home">Change</button>' : ''}</div>`;
   }
   function dayTabs(sel, attr = 'day') {
     const today = todayIndex(), wk = thisWeekIndex(), nr = nonRep(), show = !!state.showDone;
@@ -2933,7 +2954,7 @@ const own = isOwner();
         return `<section class="mdsec${isNow ? ' now' : ''}" id="md${j}"><h4><b>${esc(p.label)}</b><small>${esc(p.time || '')}</small>${isNow ? '<span class="curtag sm">● CURRENT</span>' : ''}</h4><div class="mdgrid">${cards}</div></section>`;
       }).join('');
       app.innerHTML = `<div class="mdhead">${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>`)}
-        <div class="mbar">${dayTabs(d)}${mseg}${gradeChips()}</div></div>
+        <div class="mbar">${ttNow()}${dayTabs(d)}${mseg}${gradeChips()}</div></div>
         <main class="page wide mdpage">${secs}<p class="swipe-hint"><b>Tap a class</b> to open its timetable · <b>Week</b> shows the table</p></main>`;
       const hd = $('.mdhead'); if (hd) document.documentElement.style.setProperty('--mdh', hd.offsetHeight + 'px');   // days + Day/Week stay on top
       const goTo = n.d === d && n.status === 'lesson' ? document.getElementById('md' + n.j) : null;
@@ -2941,7 +2962,7 @@ const own = isOwner();
       return;
     }
     app.innerHTML = `${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit' : 'Rotate'}</span></button><button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>${bwBtn('icon-btn')}`)}
-      <div class="mbar">${dayTabs(d)}${mseg}${gradeChips()}${zoomCtl()}</div>
+      <div class="mbar">${ttNow()}${dayTabs(d)}${mseg}${gradeChips()}${zoomCtl()}</div>
       <main class="tt"><div class="gridwrap" id="gridwrap"><table class="wk master dc${d % 5}" id="wk"><thead><tr><th>Class</th>${headCells(d, n)}</tr></thead><tbody>${body}</tbody></table></div>
       <p class="swipe-hint"><b>Tap a lesson</b> to see the teacher · slide the table sideways · press Rotate for the whole day on one screen</p></main>${zoomCtl('zfloat')}`;
     if (fillOn() || Math.abs(zmGet('Week') - 1) > 0.01) { fitGrid(); requestAnimationFrame(() => fitGrid()); }
@@ -3161,7 +3182,8 @@ const own = isOwner();
   // a teacher's timetable WITH the cover lessons in it (nothing is changed in the real timetable)
   // "COVERED BY 12 · MR. OTIENO" / "SWAPPED · NOW 7 · MRS. WANJIKU" on the lesson of the teacher who is away / swapped
   const byTxt = codes => String(codes || '').split(/\s*,\s*/).filter(Boolean).map(c => { const t = IDX.tByCode[c]; return t ? `${c} · ${teacherLabel(t)}` : `Tr ${c}`; }).join(', ');
-  const byTag = c => c && c.by ? `<span class="bytag">${c.byk === 'swap' ? 'SWAPPED · NOW ' : 'COVERED BY '}${esc(byTxt(c.by))}</span>` : '';
+  const byTag = c => c && c.by ? `<span class="bytag">${c.byk === 'swap' ? 'SWAPPED · NOW ' : 'COVERED BY '}${esc(byTxt(c.by))}</span>` : c && c.nc ? '<span class="bytag nc">NOT COVERED</span>' : '';
+  const byLine = c => !c ? '' : c.cov ? (c.sw ? 'SWAPPED' : 'COVER' + (c.cf ? ' · for ' + forTxt(c.cf) : '')) : c.by ? (c.byk === 'swap' ? 'SWAPPED · NOW ' : 'COVERED BY ') + byTxt(c.by) : c.nc ? 'NOT COVERED' : '';
   function withCover(item, entries) {
     if (!item || !entries || !entries.length) return item;
     const grid = IDX.D.map((_, d) => (item.grid[d] || []).slice());
@@ -3170,7 +3192,9 @@ const own = isOwner();
       for (let k = 0; k < (e.span || 1); k++) row[e.j + k] = ''; });
     entries.filter(e => e.by).forEach(e => { const row = grid[e.d]; if (!row || !isLesson(row[e.j])) return;   // away: who covers it
       row[e.j] = { ...row[e.j], by: e.by, byk: 'cover' }; });
-    entries.filter(e => !e.del && !e.by).forEach(e => { const row = grid[e.d]; if (!row) return;
+    entries.filter(e => e.nc).forEach(e => { const row = grid[e.d]; if (!row || !isLesson(row[e.j])) return;   // away: nobody covers it
+      row[e.j] = { ...row[e.j], nc: 1 }; });
+    entries.filter(e => !e.del && !e.by && !e.nc).forEach(e => { const row = grid[e.d]; if (!row) return;
       if (isLesson(row[e.j]) || row[e.j] === '^') return;                        // never on top of a lesson they already have
       row[e.j] = { s: e.s, c: e.c, r: e.r, t: item.code, cov: 1, sw: e.sw ? 1 : 0, cf: e.f };
       for (let k = 1; k < (e.span || 1); k++) if (!isLesson(row[e.j + k])) row[e.j + k] = '^'; });
@@ -3259,7 +3283,7 @@ const own = isOwner();
         const sp = span > 1 ? ` colspan="${span - IDX.P.slice(j, j + span).filter(p => p.brk).length}"` : '';
         const c = cellAt(it, d, j);
         if (!isLesson(c)) { tds += `<td${sp} class="${isOff(c) ? 'x' : ''}"${isOff(c) ? ` title="${offTxt(c)}"` : ''}></td>`; continue; }
-        tds += `<td${sp} class="${c.cov ? 'cv' : c.by ? 'cvby' : ''}">${c.cov ? `<i>${c.sw ? 'SWAP' : 'COVER'}</i>` : c.by ? `<i>${c.byk === 'swap' ? 'NOW' : 'BY'} ${esc(c.by)}</i>` : ''}<b>${esc(classesText(c.c) || '')}</b><small>${esc(c.s || '')}</small>${c.cov && c.cf ? `<small>for Tr ${esc(c.cf)}</small>` : ''}</td>`; }
+        tds += `<td${sp} class="${c.cov ? 'cv' : c.by ? 'cvby' : c.nc ? 'cvnc' : ''}">${c.cov ? `<i>${c.sw ? 'SWAP' : 'COVER'}</i>` : c.by ? `<i>${c.byk === 'swap' ? 'NOW' : 'BY'} ${esc(c.by)}</i>` : c.nc ? '<i>NOT COVERED</i>' : ''}<b>${esc(classesText(c.c) || '')}</b><small>${esc(c.s || '')}</small>${c.cov && c.cf ? `<small>for Tr ${esc(c.cf)}</small>` : ''}</td>`; }
       return `<tr class="${cd.has(d) ? 'cday' : ''}"><th>${esc(dayShort(dd.label))}</th>${tds}</tr>`; }).join('');
     return `<table class="cvtt"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
   }
@@ -3290,8 +3314,8 @@ const own = isOwner();
   // the teacher who is AWAY: each of their lessons with who covers it [{d, j, span, by}]
   function cpAwayMap(P) {
     const m = {};
-    P.out.forEach(({ d, R }) => R && R.jobs.forEach(j => { if (!j.got) return;
-      j.it.abs.forEach(t => { (m[t.id] || (m[t.id] = [])).push({ d, j: j.slots[0], span: j.slots.length, by: j.got.t.code }); }); }));
+    P.out.forEach(({ d, R }) => R && R.jobs.forEach(j => {     // covered: who takes it · not covered: still shown, so it is seen
+      j.it.abs.forEach(t => { (m[t.id] || (m[t.id] = [])).push(j.got ? { d, j: j.slots[0], span: j.slots.length, by: j.got.t.code } : { d, j: j.slots[0], span: j.slots.length, nc: 1 }); }); }));
     Object.values(m).forEach(a => a.sort((x, y) => x.d - y.d || x.j - y.j));
     return m;
   }
@@ -3304,20 +3328,21 @@ const own = isOwner();
   function cvAwaySheet(tid) {
     const P = state.cpLast && state.cpLast.P; if (!P) return;
     const t = IDX.byId[tid], e = cpAwayMap(P)[tid] || [], until = cpUntil();
-    const lines = e.map(x => `${dayShort(IDX.D[x.d].label)} ${cpWhen(x)} · ${byTxt(x.by)}`);
+    const lines = e.map(x => `${dayShort(IDX.D[x.d].label)} ${cpWhen(x)} · ${x.nc ? 'NOT COVERED' : byTxt(x.by)}`);
     openSheet(`<div class="grab"></div><h3>${esc(cpWhoName(t))} · who covers their lessons</h3>
       <p class="hint-box"><b>${esc(cpRangeTxt(cpFrom(), until))}</b> · each lesson shows who takes it.</p>
       <div class="cvwrap">${cvTable(t, e)}</div><ul class="cvlines">${lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <div class="btnrow cpbtns"><button class="btn" data-act="cvAwaySend" data-tid="${esc(tid)}">Send to ${esc(teacherLabel(t))} (WhatsApp)</button>
-      <button class="btn ghost" data-act="cvAwayKeep" data-tid="${esc(tid)}">Show it in their timetable on this phone</button></div>
+      <button class="btn ghost" data-act="cvAwayKeep" data-tid="${esc(tid)}">Show it in their timetable on this phone</button>
+      <button class="btn ghost" data-act="cvAwayPrint" data-tid="${esc(tid)}">${icon('print')} Save / print (one copy)</button></div>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
   function cvAwayMsg(t, e) {
     const sch = (state.data.school || {}).name || '';
-    const data = { a: 1, k: t.code, f: cpFrom(), u: cpUntil(), t: state.data.tt, e: e.map(x => [x.d, x.j, x.span || 1, x.by]) };
+    const data = { a: 1, k: t.code, f: cpFrom(), u: cpUntil(), t: state.data.tt, e: e.map(x => [x.d, x.j, x.span || 1, x.nc ? '' : x.by]) };
     const link = location.origin + location.pathname + '?cv=' + btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return [`*YOUR LESSONS ARE COVERED — ${cpWhoName(t)}*`, `${sch}${sch ? ' · ' : ''}${cpRangeTxt()}`, '',
-      ...e.map(x => `${dayShort(IDX.D[x.d].label)} ${cpWhen(x)} · ${byTxt(x.by)}`), '',
+      ...e.map(x => `${dayShort(IDX.D[x.d].label)} ${cpWhen(x)} · ${x.nc ? 'NOT COVERED' : byTxt(x.by)}`), '',
       'Open this link to see in your timetable who takes each lesson (it goes away by itself after the date):', link].join('\n');
   }
   function cvKeep(tid) {
@@ -3335,7 +3360,7 @@ const own = isOwner();
     let data; try { data = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))))); } catch { toast('This cover link is not complete'); return; }
     const t = IDX.tByCode[data.k]; if (!t || !data.u || !Array.isArray(data.e)) { toast('This cover link is not for this timetable'); return; }
     if (data.u < isoDay(new Date())) { toast('That cover is over — your normal timetable is in use'); return; }
-    const e = data.a ? data.e.map(a => ({ d: +a[0], j: +a[1], span: +a[2] || 1, by: String(a[3] || '') })).filter(x => IDX.D[x.d] && IDX.P[x.j] && x.by)
+    const e = data.a ? data.e.map(a => a[3] ? { d: +a[0], j: +a[1], span: +a[2] || 1, by: String(a[3]) } : { d: +a[0], j: +a[1], span: +a[2] || 1, nc: 1 }).filter(x => IDX.D[x.d] && IDX.P[x.j])
       : data.e.map(a => ({ d: +a[0], j: +a[1], span: +a[2] || 1, s: a[3] || '', c: a[4] || '', r: a[5] || '', f: a[6] || '' })).filter(x => IDX.D[x.d] && IDX.P[x.j]);
     state.cvIn = { id: Math.random().toString(36).slice(2, 10), kind: data.a ? 'away' : 'cover', tt: data.t || state.data.tt, k: t.code, f: data.f || '', u: data.u, e, on: true };
     openSheet(`<div class="grab"></div><h3>${data.a ? 'Who covers the lessons of' : 'Cover lessons'} · ${esc(cpWhoName(t))}</h3>
@@ -3354,7 +3379,8 @@ const own = isOwner();
   }
   function renderCoverPlan() {
     const P = cpBuild(), abs = P.A, gd = cpDaysG(), until = cpUntil();
-    const html = P.out.filter(o => o.R).map(({ d, R }) => {
+    const byT = {};                                     // teacher → [{ d, body, les, done }] (shown folded: teacher, then days)
+    P.out.filter(o => o.R).forEach(({ d, R }) => {
     const chip = (job, x, k) => { const tid = x.t.id, mine = job.got && job.got.t.id === tid, bw = !mine ? job.slots.map(q => R.busyWith(tid, q)).find(Boolean) : null;
       const other = !mine && !bw ? (R.has[tid] || []).find(o => o !== job) : null;          // already has a cover lesson this day
       const full = !mine && !bw && (P.cnt[tid] || 0) >= 2;                                   // already 2 cover lessons in all
@@ -3372,14 +3398,24 @@ const own = isOwner();
           : it.halves ? `<div class="cpneed2">Nobody is free for both lessons — ${it.span} teachers needed, one for each lesson.</div>${jobs.map((j, i) => jobBox(j, `${i === 0 ? '1st' : '2nd'} lesson · ${esc(IDX.P[j.slots[0]].label)} · ${esc(IDX.P[j.slots[0]].time || '')}`)).join('')}`
           : jobs.map(j => jobBox(j)).join('')}</section>`;
     };
-    const cards = R.order.map((id, n) => {                       // teacher by teacher, each with all their lessons
-      const t = IDX.byId[id], mine = R.list.filter(it => it.own === n), a = abs.find(x => x.id === id);
+    R.order.forEach((id, n) => {                                  // each teacher's lessons on this day
+      const mine = R.list.filter(it => it.own === n); if (!mine.length) return;
       const jobs = R.jobs.filter(j => j.it.own === n), done = mine.filter(it => it.co.length && !it.shared).length + jobs.filter(j => j.got).length;
-      return `<h4 class="cpteach"><span>${n + 1}</span><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b><small>${a && a.les !== 'all' ? esc(cpLesTxt(a.les)) + ' · ' : ''}${mine.length ? `${plural(mine.length, 'lesson')} · ${done} covered` : 'no lessons then'}</small></h4>${mine.map(card).join('')}`;
+      const shOnly = mine.filter(it => it.shared).length;
+      (byT[id] = byT[id] || []).push({ d, body: mine.map(card).join(''), les: mine.length, done, sh: shOnly });
+    });
+    });
+    // FOLDED: tap a teacher to open their days, tap a day to open its lessons (stays open while choosing)
+    const OPEN = state.cpOpen = state.cpOpen || {};
+    const folds = abs.map((a, n) => {
+      const t = IDX.byId[a.id], rows = byT[a.id] || []; if (!t) return '';
+      const les = rows.reduce((s, r) => s + r.les, 0), done = rows.reduce((s, r) => s + r.done, 0), sh = rows.reduce((s, r) => s + r.sh, 0), left = les - done - sh;
+      const st = !les ? '' : left > 0 ? (done ? 'part' : 'no') : 'ok';
+      const days = rows.map(r => { const k = a.id + '|' + r.d, l = r.les - r.done - r.sh;
+        return `<details class="cpfd" data-cpk="${esc(k)}"${OPEN[k] ? ' open' : ''}><summary class="dc${r.d % 5}"><b>${esc(dayLabel(r.d))}</b>${cpDatesTxt(r.d) ? `<small class="cpdt">${esc(cpDatesTxt(r.d))}</small>` : ''}<span class="cpct${l > 0 ? ' r' : ''}">${plural(r.les, 'lesson')} · ${r.done} covered${l > 0 ? ` · ${l} not` : ''}</span></summary>${r.body}</details>`; }).join('');
+      return `<details class="cpft ${st}" data-cpk="${esc(a.id)}"${OPEN[a.id] ? ' open' : ''}><summary><span class="cpn">${n + 1}</span><span class="cpnm"><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b><small>${rows.length ? esc(cpDaysTxt(rows.map(r => r.d))) + ' · ' : ''}${a.les !== 'all' ? esc(cpLesTxt(a.les)) + ' · ' : ''}${les ? `${plural(les, 'lesson')} · ${done} covered${left > 0 ? ` · <em>${left} not</em>` : ''}` : 'no lessons then'}</small></span><i class="cpar">▾</i></summary>${days || '<p class="muted small">No lessons at those times.</p>'}</details>`;
     }).join('');
-    const cov = R.n.done + R.list.filter(i => i.co.length && !i.shared).length;
-    return `<h3 class="cpday dc${d % 5}">${esc(dayLabel(d))}<small>${plural(R.n.lessons, 'lesson')} · ${cov} covered${R.n.need - R.n.done ? ` · ${R.n.need - R.n.done} not` : ''}</small></h3>${cards}`;
-    }).join('');
+    const html = folds && `<div class="cpfbar"><span class="muted small">Tap a teacher to open their days · tap a day for its lessons</span><button class="btn small ghost" data-act="cpOpenAll">Open all</button><button class="btn small ghost" data-act="cpCloseAll">Fold all</button></div>${folds}`;
     const T = P.out.reduce((s, o) => { if (!o.R) return s; s.l += o.R.n.lessons; s.c += o.R.n.done + o.R.list.filter(i => i.co.length && !i.shared).length; s.x += o.R.n.need - o.R.n.done; s.sh += o.R.list.filter(i => i.shared).length; return s; }, { l: 0, c: 0, x: 0, sh: 0 });
     const sum = abs.length ? `<div class="cpsum"><span><b>${T.l}</b> lesson${T.l === 1 ? '' : 's'}</span><span class="g"><b>${T.c}</b> covered</span><span class="r"><b>${T.x}</b> cannot be covered</span>${T.sh ? `<span><b>${T.sh}</b> shared · no cover</span>` : ''}</div>` : '';
     const CM = cpCoverMap(P), covT = Object.keys(CM).map(id => IDX.byId[id]).filter(Boolean).sort((a, b) => natural(a.code, b.code));
@@ -3405,12 +3441,13 @@ const own = isOwner();
           ${(() => { const AW = cpAwayMap(P), ids = Object.keys(AW); return ids.length ? `<h3 class="sect">5. The teachers who are away · who takes their lessons</h3>
             <p class="muted small">Their own timetable shows <b>COVERED BY …</b> on each lesson. Send it to them, or show it on this phone.</p>
             <div class="cvtlist">${ids.map(id => { const t = IDX.byId[id], kept = covFor(t.code).some(x => x.kind === 'away');
-              return `<div class="cvtc"><button data-act="cvAway" data-tid="${esc(id)}"><b>${esc(cpWhoName(t))}</b><small>${plural(AW[id].length, 'lesson')} covered</small></button><button class="cvhome${kept ? ' on' : ''}" data-act="cvAwayKeep" data-tid="${esc(id)}">${kept ? '✓ On this phone' : '＋ Show on this phone'}</button></div>`; }).join('')}</div>` : ''; })()}
+              return `<div class="cvtc"><button data-act="cvAway" data-tid="${esc(id)}"><b>${esc(cpWhoName(t))}</b><small>${(() => { const c = AW[id].filter(x => !x.nc).length, n = AW[id].length - c; return plural(c, 'lesson') + ' covered' + (n ? ` · ${n} not` : ''); })()}</small></button><button class="cvhome${kept ? ' on' : ''}" data-act="cvAwayKeep" data-tid="${esc(id)}">${kept ? '✓ On this phone' : '＋ Show on this phone'}</button></div>`; }).join('')}</div>` : ''; })()}
           ${html || `<p class="hint-box">They have no lessons at those times.</p>`}
           <p class="muted small">One teacher for every lesson — the most suitable. Nobody gets two lessons at the same time, and nobody gets more than 2 cover lessons in all, so the many teachers share them.</p>`
         : '<p class="hint-box">Choose the day(s), then add the teacher (or teachers) who are away. Every lesson they have is listed with who is free, and the most suitable teacher is suggested for each one.</p>'}
       </main>`;
     state.cpLast = { P };
+    document.querySelectorAll('details[data-cpk]').forEach(el => el.addEventListener('toggle', () => { const O = state.cpOpen = state.cpOpen || {}; if (el.open) O[el.dataset.cpk] = 1; else delete O[el.dataset.cpk]; }));
     const ui = $('#cpuntil'); if (ui) ui.addEventListener('change', () => { if (ui.value) { cpSetRange(null, ui.value); render(); } });
     const uf = $('#cpfrom'); if (uf) uf.addEventListener('change', () => { if (uf.value) { cpSetRange(uf.value, null); render(); } });
   }
@@ -3506,7 +3543,7 @@ const own = isOwner();
         <div class="stickdays">${dayTabs(d)}</div>
         <h3 class="sect">1. Tap the lesson that needs someone</h3>
         <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
-          return `<button class="${sel === j ? 'on' : ''}" data-coverslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time)}</small><span>${esc(L[0])}</span><em>${esc(L[1])}</em></button>`; }).join('') || `<p class="muted">No lessons on ${esc(dayLabel(d))}.</p>`}</div>
+          return `<button class="${sel === j ? 'on' : ''}" data-coverslot="${j}"${hlStyle(cellAt(who, d, j), 'teachers')}><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time)}</small><span>${esc(L[0])}</span><em>${esc(L[1])}</em></button>`; }).join('') || `<p class="muted">No lessons on ${esc(dayLabel(d))}.</p>`}</div>
         ${cands}
       </main>`;
   }
@@ -3537,7 +3574,7 @@ const own = isOwner();
         <div class="lessonpick">${mine.map(j => { const c = cellAt(who, d, j); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
           const t0 = sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time;
           const cl = classesText(c.c) || '', sb = c.s ? [c.s, c.g].filter(Boolean).join(' ') : '';
-          return `<button class="${sel === j ? 'on' : ''}" data-swslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(t0)}</small><span>${esc(sb || cl)}</span><em>${esc(sb ? cl : '')}</em></button>`; }).join('') || '<p class="muted">No lessons on this day.</p>'}</div>
+          return `<button class="${sel === j ? 'on' : ''}" data-swslot="${j}"${hlStyle(c, 'teachers')}><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(t0)}</small><span>${esc(sb || cl)}</span><em>${esc(sb ? cl : '')}</em></button>`; }).join('') || '<p class="muted">No lessons on this day.</p>'}</div>
         ${sel != null ? `<h3 class="sect">2. Where it can go</h3>${body}` : '<p class="hint-box">Tap one of the lessons above.</p>'}
       </main>`;
     if (sel != null) reapplySwapSel();
@@ -4737,7 +4774,7 @@ const own = isOwner();
     const L = cellLines(kind, c, own);
     if (!L || kind !== 'teachers' || !c.c) return L;
     const o = oneDbl([L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')]);
-    return [o[0], o[1], o[2], L[2] || ''];       // classes · room · subject (own box) · teachers (own box)
+    return [o[0], o[1], o[2], [c.cov ? '' : L[2] || '', byLine(c)].filter(Boolean).join(' · ')];   // + COVER / COVERED BY … / NOT COVERED       // classes · room · subject (own box) · teachers (own box)
   }
   // shorten a heading to fit its column (… at the end), never past the border
   function fitText(ctx, t, maxW) { t = String(t || ''); if (ctx.measureText(t).width <= maxW) return t;
@@ -4754,6 +4791,14 @@ const own = isOwner();
   // printed / saved pages follow the same rule as the screen: the longer list runs ACROSS. A timetable with many days
   // (dated sessions) or weeks and fewer sessions is drawn with the days/weeks across and the sessions down.
   function drawTimetablePage(bw, tgt = currentTarget(), logoImg = null, SCALE = 2.2, marks = false) {
+    const it0 = tgt && !tgt.master && !tgt.free ? IDX.byId[tgt.id] : null;
+    if (it0 && it0.kind === 'teachers') {                // printed/saved: the usual timetable + what cover/swap changes
+      const pc = state.pageCov && state.pageCov.code === String(it0.code) ? state.pageCov.e : covEntries(it0.code);
+      if (pc && pc.length) { const G = it0.grid; try { it0.grid = withCover(it0, pc).grid; return drawTimetablePage1(bw, tgt, logoImg, SCALE, marks); } finally { it0.grid = G; } }
+    }
+    return drawTimetablePage1(bw, tgt, logoImg, SCALE, marks);
+  }
+  function drawTimetablePage1(bw, tgt = currentTarget(), logoImg = null, SCALE = 2.2, marks = false) {
     if (tgt && !tgt.master && !tgt.free && IDX.byId[tgt.id] && daysAcross()) {
       const item = IDX.byId[tgt.id], P0 = IDX.P, D0 = IDX.D, G0 = item.grid, L0 = IDX.lessons;
       const g = G0 || [];
@@ -4851,7 +4896,7 @@ const own = isOwner();
     const line2 = ttn || extraT;
     while (ctx.measureText(line2).width > textW && tfs > 15) { tfs -= 1; ctx.font = `800 ${tfs}px Poppins, Arial`; }
     ctx.fillText(line2, pad, 78);
-    if (ttn && extraT) { const ox = pad + ctx.measureText(ttn).width + 18; ctx.font = '700 16px Poppins, Arial'; ctx.fillStyle = bw ? INK : NAVY;
+    if (false && ttn && extraT) { const ox = pad + ctx.measureText(ttn).width + 18; ctx.font = '700 16px Poppins, Arial'; ctx.fillStyle = bw ? INK : NAVY;
       if (ox + ctx.measureText(extraT).width < pad + textW) ctx.fillText('·  ' + extraT, ox, 78); }
     ctx.fillStyle = GOLD; ctx.fillRect(pad, 94, W - pad * 2, 4);
     ctx.fillStyle = bw ? '#000' : NAVY; ctx.fillRect(pad, 104, W - pad * 2, 42);
@@ -4912,7 +4957,7 @@ const own = isOwner();
         }
         if (isCont(row.item, row.d, j)) continue;
         const c = cellAt(row.item, row.d, j), T = cellText(row, j), L = T.L, cw = T.cw;
-        const fc = !bw && L ? colourFor(kind, c, row.item.name) : null;
+        const fc = !bw && L ? (c.cov ? ['#FFD43B'] : colourFor(kind, c, row.item.name)) : null;
         ctx.fillStyle = fc ? fc[0] : '#ffffff'; ctx.fillRect(cx, y, cw, rowH);
         ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH);
         if (marks && L && c && typeof c === 'object' && c.cl != null && !c.bad) {   // preview only: a collision
@@ -5291,11 +5336,17 @@ const own = isOwner();
     e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
     return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: 'application/zip' });
   }
+  // the USUAL timetable page with the cover marks on it (one copy per teacher): the covering teacher's cover lessons
+  // in gold, or — for the teacher who is away — "COVERED BY …" / "NOT COVERED" on each of their lessons
+  async function savePageWith(t, entries, tag) {
+    state.pageCov = { code: String(t.code), e: entries, tag };
+    try { await saveImage({ id: t.id }); } finally { state.pageCov = null; }
+  }
   async function saveImage(tgt = currentTarget(), bwForce = null) {
     const fmt = store.get('saveFmt', 'image'), bw = bwForce != null ? bwForce : store.get('saveCol', 'colour') === 'bw';
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
     const cv = drawTimetablePage(bw, tgt, await loadLogo());
-    const name = saveName(tgt).base + (bw ? ' (B&W)' : ''), full = name + (fmt === 'pdf' ? '.pdf' : '.png');
+    const name = saveName(tgt).base + (state.pageCov && state.pageCov.tag ? ' - ' + state.pageCov.tag : '') + (bw ? ' (B&W)' : ''), full = name + (fmt === 'pdf' ? '.pdf' : '.png');
     if (fmt === 'print') { printPictures([cv.toDataURL('image/png')], name); return; }
     let blob;
     if (fmt === 'pdf') {
@@ -5656,7 +5707,8 @@ const own = isOwner();
       case 'cvAwayKeep': cvAwayKeep(ds.tid); closeSheet(); break;
       case 'cvAwaySend': { const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid], e = P ? cpAwayMap(P)[ds.tid] || [] : [];
         if (t && e.length) location.href = 'https://wa.me/?text=' + encodeURIComponent(cvAwayMsg(t, e)); break; }
-      case 'cvPrintOne': closeSheet(); cvPrint([ds.tid]); break;
+      case 'cvPrintOne': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, cpCoverMap(P)[ds.tid] || [], 'with cover'); break; }
+      case 'cvAwayPrint': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, cpAwayMap(P)[ds.tid] || [], 'covered by'); break; }
       case 'cvPrintAll': { const CM = cpCoverMap(state.cpLast.P); cvPrint(Object.keys(CM).sort((a, b) => natural(IDX.byId[a].code, IDX.byId[b].code))); break; }
       case 'peekBack': peekEnd(true); break;
       case 'cvInAdd': { const c = state.cvIn; if (c) { const keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(c.k) && x.kind !== 'swap' && (!x.tt || x.tt === c.tt))); keep.push(c); store.set('covTT', keep); state.cvIn = null;
@@ -5699,6 +5751,8 @@ const own = isOwner();
       case 'pickMe': closeRail(); if (mySuggest().length) { toast(`Is this you in ${state.data.ttName || 'this timetable'}? Tap “this is me” at the top`, 3500); go('list/teachers'); break; } openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
       case 'showDone': state.showDone = !state.showDone; render(); break;
+      case 'cpOpenAll': case 'cpCloseAll': { const on = ds.act === 'cpOpenAll'; state.cpOpen = {}; if (on) document.querySelectorAll('details[data-cpk]').forEach(el => { state.cpOpen[el.dataset.cpk] = 1; });
+        document.querySelectorAll('details[data-cpk]').forEach(el => { el.open = on; }); break; }
       case 'markDone': { const d = state.vday; markDone(d, true);
         const nx = IDX.D.map((_, i) => i).find(i => i > d && !dayDone(i)); const nx2 = nx != null ? nx : IDX.D.map((_, i) => i).find(i => !dayDone(i));
         toast(`✓ ${dayShort(IDX.D[d].label)} ticked as taught — it steps aside`, 2600); if (nx2 != null) state.vday = nx2; render(); break; }
