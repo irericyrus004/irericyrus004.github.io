@@ -1521,8 +1521,11 @@ const own = isOwner();
       if (!state.data || state.data.tt !== tt || state.data.version !== ver) {
         const switching = state.data && state.data.tt !== tt;
         const tname = (list && (list.find(x => x.id === tt) || {}).name) || '';
-        dl.show(tname); dlOn = true;
-        const full = await getJsonProgress(path, ver, f => dl.set(f * 85));   // the timetable itself: 0 → 85 %
+        // a timetable already saved on this phone is refreshed QUIETLY in the background (no bar, no message);
+        // the 0-100 % bar shows only when a timetable is being saved on the phone for the first time
+        const quiet = had && !switching, D = quiet ? { show() { }, set() { }, done() { }, fail() { } } : dl;
+        D.show(tname); dlOn = !quiet;
+        const full = await getJsonProgress(path, ver, f => D.set(f * 85));   // the timetable itself: 0 → 85 %
         if (full.benc) {                                             // a locked school: open it with this phone's key
           if (!lockKey() && isOwner()) { const k = await ownerKeyFor(CODE); if (k) { try { localStorage.setItem(LK_KEY, k); localStorage.setItem(`ireri:${CODE}:ownk`, '1'); } catch { } } }
           if (!lockKey()) throw new NeedJoin('no key');
@@ -1531,14 +1534,14 @@ const own = isOwner();
         }
         let ownk = false; try { ownk = localStorage.getItem(`ireri:${CODE}:ownk`) === '1'; } catch { }
         if ((meta.locked || full.benc || onTrial()) && !ownk) seenPing();      // the owner's phone is not counted as a teacher's      // a TRIAL school is open to anyone: its phones report here so the toolkit can count them
-        dl.set(90, 'Opening it…');
+        D.set(90, 'Opening it…');
         setData({ tt, ttName: (full.timetable || {}).name || '', version: full.version || ver, school: { ...(full.school || {}), ...meta, note: (full.school || {}).note || '' }, bundle: full.bundle, savedAt: Date.now() });
-        dl.set(95, 'Saving it on this phone…');
+        D.set(95, 'Saving it on this phone…');
         await saveCached(state.data);
         const back = await loadCached(tt);                           // read it back: only then is it truly offline
-        if (back && back.bundle && back.version === state.data.version) dl.done(state.data.ttName || tname); else dl.fail();
+        if (back && back.bundle && back.version === state.data.version) D.done(state.data.ttName || tname); else D.fail();
         dlOn = false;
-        if (had && !switching) toast('Timetable updated to the latest version ✓');
+        /* refreshed quietly: no message */
         state.error = null; render();
       } else { state.data.school = { ...state.data.school, ...meta, note: state.data.school.note }; state.data.savedAt = Date.now(); saveCached(state.data); if (onTrial()) seenPing(); }   // already up to date: still counts as a phone testing the trial
       if (meta.locked && lockKey()) stillMine();          // signed out here if the number was used on another phone
@@ -2215,11 +2218,8 @@ const own = isOwner();
   // SAFE UPDATE: the new app files are downloaded FIRST. Only when every one has arrived are the saved copies
   // replaced. No internet, or a file fails? Nothing is touched — the app stays exactly as it was and works offline.
   async function applyAppUpdate() {
-    if (!navigator.onLine) { toast('No internet — PREPFIX will update itself next time you are online'); return false; }
-    const box = document.createElement('div'); box.className = 'alarm-bg';
-    box.innerHTML = `<div class="alarm"><div class="abell">⬆</div><h3>Getting the newest PREPFIX…</h3><p class="awhen">A moment — your timetables stay as they are</p></div>`;
-    document.body.appendChild(box);
-    const fail = () => { box.remove(); toast('Could not reach the website — PREPFIX stays as it is and will update later'); return false; };
+    if (!navigator.onLine) return false;                       // all quietly in the background: no pop-up, no message
+    const fail = () => false;                                  // stays exactly as it was; tries again later
     try {
       const files = ['/app.js', '/app.css', '/config.js', '/qrcode.js'];
       const get = async u => {
@@ -4254,7 +4254,7 @@ const own = isOwner();
     const toks = [];
     String(text).split(/\s+/).filter(Boolean).forEach(w => {
       if (ctx.measureText(w).width <= maxW || !w.includes('/')) { toks.push([w, ' ']); return; }
-      const parts = w.split(/(?<=\/)/); parts.forEach((x, i) => toks.push([x, i === 0 ? ' ' : '']));
+      const parts = w.match(/[^\/]*\/|[^\/]+$/g) || [w];   // split after each "/" (no look-behind: older iPhones can't read it) parts.forEach((x, i) => toks.push([x, i === 0 ? ' ' : '']));
     });
     const lines = []; let cur = '';
     for (const [w, glue] of toks) { const t = cur ? cur + glue + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
