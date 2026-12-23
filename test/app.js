@@ -572,7 +572,7 @@ const own = isOwner();
       `.swg td b,.swg td i{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word;word-break:normal}` +
       `@media (min-width:900px){.sheet.wide2{max-height:94vh!important}.swside .swg{font-size:14px}.swside .swg td{padding:7px 5px;height:auto}.swside .swg td b{font-size:14.5px!important}.swside .swg td i{font-size:13px!important;font-style:normal;font-weight:600}.swside .swg th{font-size:13.5px}.swside .swg th.lh b{font-size:14px}.swside .swg th.lh small{font-size:11.5px}}` +
       `.swkeep{margin:12px 0;padding:12px;border-radius:12px;background:#FFF9E6;border:2px solid #C9A227}.swkeep p{margin:0 0 8px;font-size:15px}` +
-      `.mylist .myrow{margin:6px 0}.mylist .mynm{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--navy);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:#12284C}.mylist .myrow.on .mynm{background:#EAF1FF;border-color:#1E5BB8}.mylist .mynm b{font-size:16px}.mylist .mynm small{font-size:13px;font-weight:700;color:#3D4A63}.covrow.sub{margin-left:18px}` +
+      `.mylist .myrow.none .mynm{border-style:dashed;border-color:#9AA6BC;background:#F7F8FB}.mylist .myrow{margin:6px 0}.mylist .mynm{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--navy);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:#12284C}.mylist .myrow.on .mynm{background:#EAF1FF;border-color:#1E5BB8}.mylist .mynm b{font-size:16px}.mylist .mynm small{font-size:13px;font-weight:700;color:#3D4A63}.covrow.sub{margin-left:18px}` +
       `#peekbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--safe-b,0px));z-index:9000;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:94vw;background:#12284C;color:#fff;border:2px solid #C9A227;border-radius:16px;padding:8px 10px 8px 14px;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.25)}#peekbar button{border:0;background:#C9A227;color:#12284C;font:inherit;font-weight:900;border-radius:10px;padding:7px 12px;cursor:pointer}` +
       `.liaise{display:block;margin-top:6px;font-style:normal;font-weight:800;color:#8E1B1B;font-size:14px}` +
       `.bdtile h4{font-weight:900!important}.bdnow b{font-weight:900!important}.bdnow span{font-weight:700!important;color:#0B1B36!important}.bdnow small{font-weight:800!important;color:#1F2A44!important}.bdnow em{font-weight:800!important}` +
@@ -1474,6 +1474,7 @@ const own = isOwner();
     const m = document.createElement('link'); m.rel = 'manifest'; m.href = l.getAttribute('href'); document.head.appendChild(m); l.remove();
   }
   function setData(d, opt = {}) { enableInstall(); state.data = d; B = d.bundle;
+    try { const old = store.get('me', null); if (old != null && d.tt != null) { if (store.get('me:' + d.tt, null) == null) store.set('me:' + d.tt, old); store.del('me'); } } catch { }   // the older single choice belongs to this timetable
     try { const nm = (d.school && d.school.name) || (d.bundle && d.bundle.school) || ''; if (nm && CODE) { localStorage.setItem(`ireri:${CODE}:sname`, nm); if (self.__splashSchool) self.__splashSchool(); } } catch { } buildIndex(); buildColours(); if (!opt.peek && !state.peek && (remOn() || newsReady())) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
     if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); if (!isStandalone()) setTimeout(openInstallStep, 1400); } }
   // RIGHT AFTER SIGNING IN: install the app (before signing in there is no way to install it - the manifest is off)
@@ -1845,7 +1846,11 @@ const own = isOwner();
   }
 
   // ------------------------------------------------------------------ HOME dashboard
-  function meTeacher() { const code = store.get('me'); return code != null ? IDX.tByCode[code] || null : null; }
+  // MY TIMETABLE IS CHOSEN IN EACH PUBLISHED TIMETABLE: the same teacher can be No. 5 in one and No. 6 or 7 in another.
+  function meCode(tt) { const t = tt || (state.data && state.data.tt) || ''; return t ? store.get('me:' + t, null) : null; }
+  function setMe(code) { const t = state.data && state.data.tt; if (!t) return;
+    if (code == null) { store.del('me:' + t); store.del('men:' + t); } else { store.set('me:' + t, code); const x = IDX && IDX.tByCode[code]; if (x) store.set('men:' + t, teacherLabel(x)); } }
+  function meTeacher() { const code = meCode(); return code != null ? IDX.tByCode[code] || null : null; }
   function nowCard() {
     const n = nowSlot(), me = meTeacher();
     let when;
@@ -2362,7 +2367,7 @@ const own = isOwner();
       </main>`;
     const last = store.get('last:' + kind, '');
     const draw = () => {
-      const me = String(store.get('me'));
+      const me = String(meCode());
       let rows = listItems(kind);
       if (kind === 'teachers') {                       // ★ My timetable always comes first
         const mine = rows.find(x => String(x.code) === me);
@@ -2429,7 +2434,7 @@ const own = isOwner();
     const item0 = IDX.byId[id], kind = item0.kind;
     const covE = kind === 'teachers' ? covEntries(item0.code) : [], item = covE.length ? withCover(item0, covE) : item0;   // cover lessons kept on this phone, until their date
     const sib = siblings(item), idx = sib.findIndex(x => x.id === id);
-    const isMe = kind === 'teachers' && String(store.get('me')) === String(item.code);
+    const isMe = kind === 'teachers' && String(meCode()) === String(item.code);
     const title = kind === 'teachers' ? teacherLabel(item) : item.name;
     const sub = `${KIND[kind]?.title || 'Master'} · ${idx + 1} of ${sib.length}${kind === 'teachers' && item.name ? ' · No. ' + esc(item.code) : ''}`;
     const titleHTML = kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>${esc(title)}` : '';
@@ -2927,14 +2932,14 @@ const own = isOwner();
   // HOME: "My timetables" - the teacher's own timetable in EVERY published timetable (normal, remedial, Saturday,
   // exam…), opened without changing the published timetable; under each, the cover/swap versions to switch on or off.
   function myRows() {
-    const code = store.get('me'), list = (state.tts && state.tts.length) ? state.tts : (state.data ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable' }] : []);
-    const all = covAll(), base = curBaseTT(), isMine = x => code != null && String(x.k) === String(code);
+    const list = (state.tts && state.tts.length) ? state.tts : (state.data ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable' }] : []);
+    const all = covAll(), base = curBaseTT(), isMine = x => { const c = meCode(x.tt || base); return c != null && String(x.k) === String(c); };
     let h = '';
-    if (code != null && list.length) {
-      const t0 = IDX.tByCode[code];
-      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables${t0 ? ' · ' + esc(teacherLabel(t0)) : ''} <small>· tap one to see it — the published timetable stays as it is</small></h3>${list.map(t => {
-        const showing = state.data && t.id === state.data.tt, subs = all.filter(x => isMine(x) && (x.tt || base) === t.id);
-        return `<div class="myrow${showing ? ' on' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ My ${esc(t.name || 'timetable')}</b><small>${t.id === base ? 'the published timetable in use' : 'tap to see yours'}${showing && state.peek ? ' · on the screen now' : ''}</small></button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}</div>`;
+    if (list.length && list.some(t => meCode(t.id) != null)) {
+      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables <small>· tap one to see it — the published timetable stays as it is</small></h3>${list.map(t => {
+        const showing = state.data && t.id === state.data.tt, subs = all.filter(x => isMine(x) && (x.tt || base) === t.id), c = meCode(t.id);
+        const nm = showing && IDX.tByCode[c] ? teacherLabel(IDX.tByCode[c]) : store.get('men:' + t.id, ''), who = c == null ? '' : `${nm ? nm + ' · ' : ''}No. ${c}`;
+        return `<div class="myrow${showing ? ' on' : ''}${c == null ? ' none' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ My ${esc(t.name || 'timetable')}</b><small>${c == null ? 'not chosen yet — tap, find your name and tap ☆' : esc(who) + (t.id === base ? ' · the published timetable in use' : ' · tap to see it')}${showing && state.peek ? ' · on the screen now' : ''}</small></button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}</div>`;
     }
     const others = all.filter(x => !isMine(x));
     if (others.length) h += `<div class="ttlist covlist" role="list"><h3 class="ttl-h">Other teachers' cover / swap timetables on this phone · tick = in use</h3>${others.map(x => covRow(x, true)).join('')}</div>`;
@@ -5204,7 +5209,7 @@ const own = isOwner();
     if (tl || e.target.closest('#rail .ri[data-go]')) freshStart();   // opened from Home or the menu: start clean, not where it was left
     const g = e.target.closest('[data-go]'); if (g) { closeSheet(true); closeRail(); if (g.dataset.go === location.hash.slice(1)) { state.reSheet = null; return; }
       if (g.dataset.vfocus) { const [fd, fj] = g.dataset.vfocus.split('|').map(Number); state.vfocus = { d: fd, j: fj }; } else state.vfocus = null;
-      if (g.dataset.pickme) { store.set('me', g.dataset.pickme); state.myDay = true; }
+      if (g.dataset.pickme) { setMe(g.dataset.pickme); state.myDay = true; }
       go(g.dataset.go); return; }
     const ttb = e.target.closest('[data-tt]'); if (ttb) { switchTT(ttb.dataset.tt); return; }
     const pgs = e.target.closest('[data-pgsave]'); if (pgs && state.pgT) { const x = state.pgT[+pgs.dataset.pgsave]; if (x) saveImage(x.t, state.pgBW); return; }
@@ -5229,8 +5234,9 @@ const own = isOwner();
       else if (q.covopen) { const x = covAll().find(y => y.id === q.covopen); if (!x) return;
         if (x.tt && state.data.tt !== x.tt && !(await peekTT(x.tt))) return;
         const t = IDX.tByCode[x.k]; if (t) go('view/' + t.id); else toast('That teacher is not in this timetable'); return; }
-      else if (q.mytt) { const code = store.get('me'); if (!(await peekTT(q.mytt))) return;
-        const t = code != null ? IDX.tByCode[code] : null; if (t) go('view/' + t.id); else { toast('You are not in this timetable'); render(); } return; }
+      else if (q.mytt) { if (!(await peekTT(q.mytt))) return;
+        const code = meCode(), t = code != null ? IDX.tByCode[code] : null;
+        if (t) go('view/' + t.id); else { toast(`Find your name in ${state.data.ttName || 'this timetable'} and tap ☆ — it then shows under My timetables`, 4500); go('list/teachers'); } return; }
       else if (q.swkeep) { swapKeep(q.swkeep); return; }
       else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed from My timetables'); } else cvKeep(q.cvhome); }
       render(); return; }
@@ -5322,8 +5328,8 @@ const own = isOwner();
       case 'me': {
         store.set('starTouched', 1);
         const item = IDX.byId[route().id];
-        if (String(store.get('me')) === String(item.code)) { store.del('me'); toast('Removed from My timetable'); }
-        else { store.set('me', item.code); toast('★ Saved as My timetable'); }
+        if (String(meCode()) === String(item.code)) { setMe(null); toast('Removed from My timetables'); }
+        else { setMe(item.code); toast(`★ Saved as My timetable in ${state.data.ttName || 'this timetable'} — it is now under My timetables`, 3500); }
         render(); break;
       }
       case 'pickMe': closeRail(); openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
