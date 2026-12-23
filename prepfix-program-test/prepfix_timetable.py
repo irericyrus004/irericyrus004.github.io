@@ -1,0 +1,4379 @@
+"""
+PREPFIX Timetable Toolkit V1.
+Choose the school, name the timetable, add the FET folder, press Publish.
+Run with: Start PREPFIX.bat
+"""
+import os
+import threading
+import re
+import webbrowser
+from datetime import datetime
+import tkinter as tk
+from pathlib import Path
+from tkinter import ttk, filedialog, simpledialog
+from tkinter import messagebox as _real_messagebox
+
+
+class _FrontMessageBox:
+    """Same as tkinter.messagebox, but a pop-up never opens BEHIND the opening (splash) screen: the splash steps aside
+    first and the box belongs to the PREPFIX window. (Otherwise the OK button is hidden and PREPFIX looks stuck.)"""
+
+    def __getattr__(self, name):
+        fn = getattr(_real_messagebox, name)
+        if not callable(fn) or not name.startswith(("show", "ask")):
+            return fn
+
+        def wrapped(*a, **kw):
+            try:
+                root = tk._default_root
+                if root is not None:
+                    sp = getattr(root, "_splash", None)
+                    if sp is not None and getattr(sp, "w", None) is not None:
+                        sp.w.withdraw()
+                    if "parent" not in kw and root.winfo_viewable():
+                        kw["parent"] = root
+                    root.lift()
+            except Exception:
+                pass
+            return fn(*a, **kw)
+        return wrapped
+
+
+messagebox = _FrontMessageBox()
+
+import prepfix_core as core
+import prepfix_lock as LOCK
+import prepfix_security as SEC
+import security_ui as SECUI
+import fet_reader
+import asc_pdf
+import any_timetable
+import notes_file
+import notes_word
+import constraints as K
+import constraints_ui as CU
+import move_ui as MV
+import prepfix_ui as U
+import checks as CH
+import autofix as AF
+import subject_rules as SR
+import transfer_ui as TU
+import time
+import preview_server as PS
+import fet_rules as FR
+import my_rules_ui as MR
+import phones_ui as PH
+
+TOKEN_URL = "https://github.com/settings/tokens/new?scopes=public_repo&description=PREPFIX+Timetable+Toolkit"
+EXAMPLES = ""
+
+
+# rule types the teachers' app (phones) can check itself
+PHONE_RULES = {"teacher_clash", "class_clash", "room_clash", "break_lessons", "teacher_max_day", "teacher_max_week",
+               "teacher_max_consec", "teacher_unavailable", "subject_max_day", "subject_periods"}
+
+
+def when(iso):
+    try:
+        return datetime.fromisoformat(iso).strftime("%d %b %Y, %H:%M")
+    except Exception:
+        return iso or "—"
+
+
+class App:
+    def __init__(self, root):
+        self.root = root
+        root.title(core.PRODUCT_NAME + " " + core.PRODUCT_VERSION)
+        root.geometry("1040x860")
+        root.minsize(900, 680)
+        try:                                               # opens full screen (maximised, taskbar still visible)
+            if root.state() != "withdrawn":                # behind the opening screen: maximised when it closes
+                root.state("zoomed")
+        except tk.TclError:
+            try:
+                root.attributes("-zoomed", True)
+            except tk.TclError:
+                pass
+        root.configure(bg=U.CREAM)
+        U.set_icon(root)
+        U.style(root)
+        root.after(300, lambda: U.bold_everything(root))        # readable text size (also in windows opened later)
+        self.head_right = U.header(root, "")
+        self.logbox, self.prog = U.bottom_log(root)
+        self.run = U.Runner(root, self.logbox, self.prog)
+        self.pub = core.Publisher(log=self.run.log)
+        if not self.pub.is_school:                    # uploads put online the app teachers HAVE; only "Send app to
+            core.LIVE_APP["on"] = True                # phones" changes it (TEST and previews show the newest files)
+            try:
+                core.ensure_live_app()
+            except OSError:
+                pass
+        try:                                             # account / storage names that must never show on screen
+            U.PRIVATE_WORDS.update(w for w in (*core.LOCKED_GITHUB_OWNERS, self.pub.s.get("owner") or "", self.pub.repo or "",
+                                               *(x.get("github") or "" for x in self.pub.s.get("schools", []))) if w)
+        except Exception:
+            pass
+        if True:                                 # nothing on screen names the tools behind PREPFIX (GitHub…)
+            _log = self.run.log
+            self.run.log = lambda m, *a, **k: _log(core.public_text(m, self.pub.is_school), *a, **k)
+            self.pub.log = self.run.log
+            _CRASH["log"] = self.run.log
+            for _n in ("showinfo", "showerror", "showwarning", "askyesno", "askokcancel", "askyesnocancel"):
+                _f = getattr(messagebox, _n)
+                setattr(messagebox, _n, (lambda f: lambda title="", message="", *a, **k:
+                                         f(core.public_text(title, self.pub.is_school), core.public_text(message, self.pub.is_school), *a, **k))(_f))
+        self.data = None
+        self.orig_data = None
+        self._reviewed = None
+        self.folder = None
+        self.ran = False
+        self.applied_con = False                 # were the rules applied the last time Run was pressed?
+        self.use_con = tk.BooleanVar(value=False)   # (old switch - the rules in operation are now always kept)
+        self.rules_op, self.ops_src, self.ops_notes = [], "", []   # RULES IN OPERATION (from FET): kept on every move
+        self._ops_cache = (None, None)
+        try:
+            core.check_brand_files()
+        except core.PublishError as e:
+            messagebox.showerror("PREPFIX", str(e))
+            root.destroy()
+            return
+
+        if not self.owner_login():                   # Cyrus's PREPFIX and every school's copy open with a password
+            root.destroy()
+            return
+        sp = getattr(root, "_splash", None)
+        if sp is not None and sp.ok and getattr(sp, "w", None) is not None:
+            try:
+                sp.w.deiconify()                         # signed in: the opening screen again while PREPFIX loads
+            except tk.TclError:
+                pass
+
+        self._idle_start()
+        try:                                             # after sign-in only: a Security button in the header, on every tab
+            if not getattr(SEC, "ENABLED", True):        # school copies have no Security Centre
+                raise RuntimeError("no security here")
+            tk.Button(self.head_right.master, text="🛡  Security", command=self.open_security, bg="#F2D37A", fg="#1B2A4A",
+                      font=("Segoe UI Semibold", 11), relief="flat", padx=14, pady=4, cursor="hand2").pack(side="right", padx=6)
+        except Exception:
+            pass
+        self.sub_bar = None
+        if self.pub.is_school:                   # always in sight: how long the subscription still runs
+            self.sub_bar = tk.Label(root, text="", anchor="w", font=("Segoe UI Semibold", 10), padx=14, pady=5)
+            self.sub_bar.pack(fill="x", side="top")
+            try:
+                u, dl, _, susp = self.pub.my_subscription(online=False)
+                self.show_sub(u, dl)
+            except Exception:
+                pass
+        nb = ttk.Notebook(root)
+        nb.pack(fill="both", expand=True, padx=12, pady=(10, 0))
+        self.nb = nb
+        self.tab_imp = ttk.Frame(nb, padding=(0, 10, 0, 0))
+        self.tab_pub = ttk.Frame(nb, padding=(0, 10, 0, 0))
+        self.tab_sch = ttk.Frame(nb, padding=(0, 10, 0, 0))
+        self.tab_set = ttk.Frame(nb, padding=(0, 10, 0, 0))
+        # Four tabs, in the order the work is done. Rules and moving lessons are steps of the paths on
+        # "Import & Run" and open in their own windows, so they are not tabs any more.
+        # A school's own copy (set up by Cyrus Ireri, publishing through his service) has no Setup page: only Cyrus's
+        # toolkit shows it. The school's backup and password buttons are at the foot of the Publish tab instead.
+        self.no_setup = bool(self.pub.is_school and self.pub.relay)
+        tabs = ([] if self.no_setup else [(self.tab_set, "Setup (once)")]) + ([] if self.pub.is_school else [(self.tab_sch, "Schools")]) + \
+               [(self.tab_imp, "Import & Run"), (self.tab_pub, "Publish")]
+        for i, (t, name) in enumerate(tabs, 1):
+            nb.add(t, text=f"  {i} · {name}  ")
+        # the RULES window: 1. the rules in operation (read from FET; kept on every move)  2. extra checks (optional)
+        self.rules_win = tk.Toplevel(root)
+        self.rules_win.title("PREPFIX — Rules")
+        self.rules_win.geometry("1000x700")
+        self.rules_win.configure(bg=U.CREAM)
+        self.rules_win.withdraw()
+        self.rules_win.protocol("WM_DELETE_WINDOW", self.rules_win.withdraw)
+        rb = ttk.Frame(self.rules_win, style="Card.TFrame", padding=(14, 8))
+        rb.pack(fill="x", side="bottom")
+        ttk.Button(rb, text="Close", style="Accent.TButton", command=self.rules_win.withdraw).pack(side="right")
+        op = ttk.Frame(self.rules_win, style="Card.TFrame", padding=(14, 10))
+        op.pack(fill="x", padx=10, pady=(10, 0))
+        U.title_label(op, text="1.  Rules in operation", style="H.TLabel").pack(anchor="w")
+        ttk.Label(op, style="CardMuted.TLabel", wraplength=940, justify="left",
+                  text="The rules the timetable was made with. PREPFIX reads them by itself from the FET folder (the "
+                       "*_data_and_timetable.fet file). Or paste them: open the .fet file with Notepad, Ctrl+A, Ctrl+C, "
+                       "then “Paste rules”. PREPFIX only checks the timetable with them: it never moves a lesson.").pack(anchor="w")
+        self.ops_lbl = tk.Label(op, text="", bg="white", fg=U.NAVY, font=("Segoe UI Semibold", 10), wraplength=940,
+                                justify="left")
+        self.ops_lbl.pack(anchor="w", pady=(6, 4))
+        ob = ttk.Frame(op, style="Card.TFrame")
+        ob.pack(fill="x")
+        ttk.Button(ob, text="📋  Paste rules…", style="Gold.TButton", command=self.paste_ops).pack(side="left")
+        ttk.Button(ob, text="📂  Read a .fet file…", command=self.read_ops_file).pack(side="left", padx=6)
+        ttk.Button(ob, text="✔  Check the timetable with them", command=self.check_ops).pack(side="left")
+        ttk.Button(ob, text="List them…", command=self.list_ops).pack(side="left", padx=6)
+        ttk.Button(ob, text="Remove", command=self.clear_ops).pack(side="right")
+        U.title_label(self.rules_win, text="   2.  Extra checks (optional) — rules that may have been left out",
+                  style="H.TLabel", background=U.CREAM).pack(anchor="w", padx=10, pady=(10, 0))
+        self.tab_con = ttk.Frame(self.rules_win)
+        self.tab_con.pack(fill="both", expand=True, padx=10, pady=(2, 6))
+        self.tab_move = ttk.Frame(self.rules_win)          # the Move lessons starting page is no longer shown:
+                                                           # moving opens straight into its full screen
+        self.build_setup()
+        self.build_publish()
+        self.con = CU.ConstraintsTab(self, self.tab_con)
+        self.move = MV.MoveTab(self, self.tab_move)
+        self.my = MR.MyRules(self)                         # MY RULES: written in my own words, run when I want
+        threading.Thread(target=PS.tidy_old_profiles, daemon=True).start()   # the preview browser kept small
+        self.build_schools()
+        nb.bind("<<NotebookTabChanged>>", lambda e: self.on_tab())
+        self.refresh_header()
+        nb.select(self.tab_imp if (self.pub.ready or self.pub.is_school or self.no_setup) else self.tab_set)
+        if self.pub.is_school:                       # the school's PREPFIX updates itself from Cyrus Ireri's website
+            threading.Thread(target=self._self_update, daemon=True).start()
+            try:                                         # suspended / ended (as this computer last knew): closed at once
+                u, dl, _, susp = self.pub.my_subscription(online=False)
+                if susp or (dl is not None and dl < 0):
+                    self.lock_closed(u, susp)
+            except Exception:
+                pass
+            threading.Thread(target=self._sub_check, daemon=True).start()
+        if not self.pub.ready and self.pub.is_school:
+            self.run.log(f"Welcome, {self.pub.bound_school['name']}. Import & Run: add a timetable, check it, fix it, "
+                         "preview and print — all on this computer.")
+        elif not self.pub.ready:
+            self.run.log("Welcome. Do the one-time Setup first. See SETUP GUIDE.html.")
+        else:
+            self.run.log("Ready. On “Import & Run”: 📥 Import timetable (FET, aSc PDF, PDF, Excel or Word) → notes → Preview → Publish.")
+            self.root.after(1500, lambda: self._safe(self.load_last_upload))   # what was uploaded last, shown again
+            if not self.pub.is_school:
+                self.run.run(self.bg_sync_register, quiet=True)
+            else:                                    # school copy: bring the newest teachers' app to the school's site
+                def school_start():
+                    self.pub.sync_app_update()                    # quietly, behind the scenes (no message)
+                    ok = self.pub.mobile_allowed_here()           # has Cyrus Ireri switched the mobile app on?
+                    self._mobile_here = ok
+                    try:
+                        if self.pub.sheet_backup_all():              # this school's timetables kept in the Google Sheet
+                            self.run.log("☁ Backup done.")
+                    except Exception:
+                        pass
+
+                    def show():
+                        self.school_changed()
+                        self.update_pub_state()
+                        if ok is False:
+                            self.run.log("🖥 This school uses PREPFIX on this computer (preview and print). The mobile "
+                                         "app for teachers' phones is not switched on — contact Cyrus Ireri, "
+                                         + core.LOCKED_CONTACT + ".")
+                    self.run.ui(show)
+                self.run.run(school_start, quiet=True)
+        self.root.after(50, self.apply_edition)
+
+    # ------------------------------------------------------------------ Publish tab
+    def scrollable(self, outer):
+        """A frame inside `outer` that scrolls up / down (mouse wheel or the bar) when it is taller than the window,
+        so nothing is ever cut off on a small screen (e.g. a 1366 x 768 laptop)."""
+        cv = tk.Canvas(outer, bg=U.CREAM, highlightthickness=0, bd=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=cv.yview)
+        inner = ttk.Frame(cv)
+        win = cv.create_window((0, 0), window=inner, anchor="nw")
+        cv.configure(yscrollcommand=sb.set)
+
+        def resize(e=None):
+            cv.itemconfigure(win, width=cv.winfo_width())
+            need = inner.winfo_reqheight()
+            cv.itemconfigure(win, height=max(need, cv.winfo_height()))
+            cv.configure(scrollregion=(0, 0, cv.winfo_width(), max(need, cv.winfo_height())))
+            if need > cv.winfo_height() + 2:
+                if not sb.winfo_ismapped():
+                    sb.pack(side="right", fill="y")
+            elif sb.winfo_ismapped():
+                sb.pack_forget()
+                cv.yview_moveto(0)
+        cv.bind("<Configure>", resize)
+        inner.bind("<Configure>", resize)
+        cv.pack(side="left", fill="both", expand=True)
+
+        def wheel(e):
+            if sb.winfo_ismapped():
+                cv.yview_scroll(int(-e.delta / 120) if e.delta else (-1 if e.num == 4 else 1), "units")
+        for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            inner.bind_all(seq, lambda e: wheel(e) if str(self.nb.select()) == str(outer) else None, add="+")
+        return inner
+
+    def build_publish(self):
+        f = self.scrollable(self.tab_imp)                    # Import & Run: scrolls when the screen is small
+        g = self.scrollable(self.tab_pub)                    # tab 4: Timetable name, link, Publish (scrolls, so the published list is never squeezed out of sight)
+        top = ttk.Frame(f, style="Card.TFrame", padding=14)
+        top.pack(fill="x")
+        r = ttk.Frame(top, style="Card.TFrame")
+        r.pack(fill="x")
+        U.title_label(r, text="School:", style="H.TLabel", width=11).pack(side="left")
+        self.school_var = tk.StringVar()
+        self.school_box = ttk.Combobox(r, textvariable=self.school_var, state="readonly", width=40,
+                                       font=("Segoe UI", 11))
+        self.school_box.pack(side="left", padx=8)
+        self.school_box.bind("<<ComboboxSelected>>", lambda e: self.school_changed())
+        self.btn_reg = ttk.Button(r, text="+ Register my school (once only)…" if self.pub.is_school
+                                  else "+ Register a school…", command=self.new_school)
+        if self.pub.is_school:                               # the owner registers schools on the Schools tab
+            self.btn_reg.pack(side="left")
+        ttk.Label(r, text="", style="CardMuted.TLabel").pack(side="left", padx=6)
+        self.days_lbl = tk.Label(r, text="", font=("Segoe UI Semibold", 11), padx=10, pady=2)   # the school's days left
+        self.days_lbl.pack(side="right")
+
+        top2 = ttk.Frame(g, style="Card.TFrame", padding=14)
+        top2.pack(fill="x")
+        r1 = ttk.Frame(top2, style="Card.TFrame")
+        r1.pack(fill="x", pady=(10, 0))
+        U.title_label(r1, text="Timetable:", style="H.TLabel", width=11).pack(side="left")
+        self.tt_var = tk.StringVar()
+        self.tt_box = ttk.Combobox(r1, textvariable=self.tt_var, width=40, font=("Segoe UI", 11))
+        self.tt_box.pack(side="left", padx=8)
+        self.tt_var.trace_add("write", lambda *a: self.tt_changed(typed=not getattr(self, "_auto_tt", False)))
+        self.tt_box.bind("<<ComboboxSelected>>", lambda e: self.warn_replace(now=True))
+        self.tt_state = ttk.Label(r1, text="", style="CardMuted.TLabel")
+        self.tt_state.pack(side="left", padx=4)
+        ttk.Label(top2, text="New = add · existing = replace",
+                  style="CardMuted.TLabel", wraplength=960).pack(anchor="w", pady=(4, 0))
+
+        r2 = ttk.Frame(top2, style="Card.TFrame")
+        r2.pack(fill="x", pady=(10, 0))
+        ttk.Label(r2, text="Teachers' link:", style="Card.TLabel", width=14).pack(side="left")
+        self.link_var = tk.StringVar()
+        ttk.Entry(r2, textvariable=self.link_var, state="readonly", width=52).pack(side="left", padx=8)
+        ttk.Button(r2, text="Copy", command=self.copy_link).pack(side="left")
+        ttk.Button(r2, text="Open", command=lambda: self.open_link("")).pack(side="left", padx=4)
+        ttk.Button(r2, text="QR poster", command=lambda: self.open_link("?poster=1")).pack(side="left")
+        if self.pub.is_school:                        # a school copy has no Schools tab: its teachers' list is here
+            ttk.Button(r2, text="👥  Teachers & phones…", style="Accent.TButton",
+                       command=self.open_phones).pack(side="left", padx=(14, 0))
+
+        s2 = ttk.Frame(g, style="Card.TFrame", padding=14)
+        s2.pack(fill="x", pady=(10, 0))
+        s1 = ttk.Frame(f, style="Card.TFrame", padding=14)
+        s1.pack(fill="both", expand=True, pady=(10, 0))
+        t = ttk.Frame(s1, style="Card.TFrame")
+        t.pack(fill="x")
+        U.title_label(t, text="1.  Add the timetable",
+                  style="H.TLabel").pack(side="left")
+        ttk.Button(t, text="📥  Import timetable", style="Gold.TButton", command=self.import_timetable
+                   ).pack(side="right")
+        ttk.Button(t, text="👥  Teachers' list", command=self.import_teacher_list
+                   ).pack(side="right", padx=6)
+        self.folder_lbl = ttk.Label(s1, text="One button for all: a FET folder, aSc PDFs, or a "
+                                             "PDF / Excel / Word timetable.  The school's name inside the files must be "
+                                             "exactly its registered name.",
+                                    style="CardMuted.TLabel", wraplength=900, justify="left")
+        self.folder_lbl.pack(anchor="w", pady=(4, 2))
+        nmr = ttk.Frame(s1, style="Card.TFrame")                     # the timetable's name - typed here, at once
+        nmr.pack(fill="x", pady=(4, 2))
+        U.title_label(nmr, text="Timetable name:", style="H.TLabel").pack(side="left")
+        self.tt_box2 = ttk.Combobox(nmr, textvariable=self.tt_var, width=34, font=("Segoe UI", 11))
+        self.tt_box2.pack(side="left", padx=8)
+        self.tt_box2.bind("<<ComboboxSelected>>", lambda e: self.warn_replace(now=True))
+        self.tt_state2 = ttk.Label(nmr, text="", style="CardMuted.TLabel")
+        self.tt_state2.pack(side="left", padx=4)
+        ttk.Label(s1, text="e.g. TERM 1 2027",
+                  style="CardMuted.TLabel", wraplength=900).pack(anchor="w")
+        rr = ttk.Frame(s1, style="Card.TFrame")                      # the classic Run (kept; the paths below use it)
+        self.btn_run = ttk.Button(rr, text="▶  Run", style="Accent.TButton", command=lambda: self.run_once(False),
+                                  state="disabled")
+        # ---- after the folder is read: choose a path
+        nrow = ttk.Frame(s1, style="Card.TFrame")                   # notes come BEFORE the paths
+        nrow.pack(fill="x", pady=(4, 2))
+        U.title_label(nrow, text="Notes under the timetables (optional):", style="H.TLabel").pack(side="left")
+        self.notes_count = ttk.Label(nrow, text="", style="CardMuted.TLabel")
+        self.notes_count.pack(side="left", padx=8)
+        ttk.Button(nrow, text="📌  Add / edit notes…", command=self.open_notes).pack(side="right")
+        pf = ttk.Frame(s1, style="Card.TFrame")
+        pf.pack(fill="x", pady=(2, 6))
+        ck = ttk.Frame(pf, style="Card.TFrame")
+        self.check_line = ttk.Label(ck, text="Check: load a timetable first.", style="CardMuted.TLabel",
+                                    wraplength=760, justify="left")
+        self.check_line.pack(side="left")
+        self.btn_fullcheck = ttk.Button(ck, text="🔎  Run full check", command=self.show_check_report, state="disabled")
+        self.btn_fullcheck.pack(side="right")
+        self.path_mark = {}
+        self.path = "B"
+        self.steps = []
+        for head, txt, cmd in (("2.  Preview", "👁  Preview", lambda: self.browser_preview(True)),
+                               ("3.  Publish", "🚀  Publish", self.goto_pub_tab)):
+            U.title_label(pf, text=head, style="H.TLabel").pack(anchor="w", pady=(6, 4))
+            row = ttk.Frame(pf, style="Card.TFrame")
+            row.pack(fill="x")
+            b = ttk.Button(row, text=txt, command=lambda c=cmd: self.step(c),
+                           style="Accent.TButton" if txt.endswith("Publish") else "TButton")
+            b.pack(side="left", padx=(0, 4))
+            self.steps.append(b)
+            if txt.endswith("Preview") and not self.pub.is_school:   # owner's PREPFIX only: phone + computer preview
+                b2 = ttk.Button(row, text="📱  Phone & computer", command=lambda: self.step(lambda: self.browser_preview(True, devices=True)))
+                b2.pack(side="left", padx=(0, 4))
+                self.steps.append(b2)
+                self.btn_devices = b2                         # shown for test schools only (see school_changed)
+        self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
+                                    justify="left")
+        self.pv = PS.PreviewServer()
+        PS.DEVICES["ok"] = not self.pub.is_school             # school copies never get the phone & computer view
+        self.check_lbl = ttk.Label(s1, text="", style="Card.TLabel", wraplength=900, justify="left")
+        self.check_lbl.pack(anchor="w")
+        self.summary = tk.Text(s1, height=4 if self.root.winfo_screenheight() < 900 else 8, relief="flat", bg="#FBF8EF", font=("Segoe UI", 10), wrap="word",
+                               padx=10, pady=8)
+        self.summary.pack(fill="both", expand=True, pady=(6, 0))
+        self.set_summary("Nothing loaded yet.")
+
+        U.title_label(s2, text="Publish to teachers' phones", style="H.TLabel").pack(anchor="w")
+        self.pub_status = ttk.Label(s2, text="", style="CardMuted.TLabel", wraplength=900, justify="left")
+        self.pub_status.pack(anchor="w", pady=(2, 0))
+        n = ttk.Frame(s2, style="Card.TFrame")
+        n.pack(fill="x", pady=(6, 0))
+        ttk.Label(n, text="Message to teachers (optional):", style="Card.TLabel").pack(side="left")
+        self.note_var = tk.StringVar()
+        ttk.Entry(n, textvariable=self.note_var).pack(side="left", fill="x", expand=True, padx=8)
+        b = ttk.Frame(s2, style="Card.TFrame")
+        b.pack(fill="x", pady=(10, 0))
+        pass
+        self.btn_pub = ttk.Button(b, text="🚀  Publish", style="Accent.TButton", command=self.publish, state="disabled")
+        self.btn_pub.pack(side="right")
+        ttk.Button(b, text="↶  Undo last publish of this timetable", command=self.undo).pack(side="right", padx=8)
+        ttk.Button(b, text="☁  Restore an earlier version…", command=self.sheet_restore).pack(side="right")
+
+        s4 = ttk.Frame(g, style="Card.TFrame", padding=14)             # what is on teachers' phones now - delete
+        s4.pack(fill="both", expand=True, pady=(10, 0))
+        h4 = ttk.Frame(s4, style="Card.TFrame")
+        h4.pack(fill="x")
+        U.title_label(h4, text="Published timetables of this school — first published at the top, the newest last (on teachers' phones now)", style="H.TLabel").pack(side="left")
+        ttk.Button(h4, text="🗑  Delete…", command=lambda: self._pub_action("delete")).pack(side="right")
+        ttk.Button(h4, text="⛔  Withdraw from phones…", command=self.delete_timetable).pack(side="right", padx=8)
+        ttk.Button(h4, text="↻  Republish…", command=lambda: self._pub_action("republish")).pack(side="right")
+        self.pub_tree = ttk.Treeview(s4, columns=("no", "name", "first", "updated", "times", "size"), show="headings", height=6,
+                                     selectmode="browse")
+        for c, t, w in (("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
+                        ("times", "Times published", 110), ("size", "Teachers · Classes", 140)):
+            self.pub_tree.heading(c, text=t)
+            self.pub_tree.column(c, width=w, anchor="w")
+        self.pub_tree.pack(fill="both", expand=True, pady=(6, 0))
+        for ev in ("<ButtonRelease-1>", "<Button-3>"):
+            self.pub_tree.bind(ev, self._pub_menu)
+        ttk.Label(s4, text="👆 Click a timetable for options",
+                  style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
+
+        if getattr(self, "no_setup", False):                           # a school's copy: backup & password here
+            sb = ttk.Frame(g, style="Card.TFrame", padding=(14, 8))
+            sb.pack(fill="x", side="bottom")
+            U.title_label(sb, text="Backup & password:", style="H.TLabel").pack(side="left")
+            ttk.Button(sb, text="💾 Save backup now", command=self.save_now).pack(side="left", padx=6)
+            ttk.Button(sb, text="Backup folder…", command=self.choose_save_folder).pack(side="left")
+            ttk.Button(sb, text="📂 Import a saved folder…", command=self.import_folder).pack(side="left", padx=6)
+            ttk.Button(sb, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(side="left")
+            if getattr(SEC, "ENABLED", True):
+                ttk.Button(sb, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=6)
+        s5 = ttk.Frame(g, style="Card.TFrame", padding=14)             # every upload, newest first
+        s5.pack(fill="both", expand=True, pady=(10, 0))
+        h5 = ttk.Frame(s5, style="Card.TFrame")
+        h5.pack(fill="x")
+        U.title_label(h5, text="Upload record — everything ever published, newest first (you decide what to keep)", style="H.TLabel").pack(
+            side="left")
+        self.rec_all = tk.BooleanVar(value=False)
+        ttk.Checkbutton(h5, text="All schools", variable=self.rec_all, command=lambda: self.fill_record()).pack(side="left", padx=12)
+        self.rec_note = ttk.Label(h5, text="", style="CardMuted.TLabel")
+        self.rec_note.pack(side="left")
+        ttk.Button(h5, text="↻  Republish selected…", style="Accent.TButton", command=self.republish_selected).pack(
+            side="right")
+        ttk.Button(h5, text="📂  Open in PREPFIX", command=self.open_recorded).pack(side="right", padx=8)
+        self.rec_tree = ttk.Treeview(s5, columns=("when", "school", "name", "what", "src", "size", "now"), show="headings",
+                                     height=9, selectmode="browse")
+        for c, t, w in (("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("what", "What happened", 150),
+                        ("src", "Published from", 170), ("size", "Teachers · Classes", 120), ("now", "On phones now?", 120)):
+            self.rec_tree.heading(c, text=t)
+            self.rec_tree.column(c, width=w, anchor="w")
+        self.rec_tree.tag_configure("off", foreground="#8A8F99")
+        self.rec_tree.tag_configure("wd", foreground="#B5463A")
+        self.rec_tree.pack(fill="both", expand=True, pady=(6, 0))
+        for ev in ("<ButtonRelease-1>", "<Button-3>"):
+            self.rec_tree.bind(ev, self._rec_menu)
+        ttk.Label(s5, text="👆 Click an upload to choose: restore it on phones, open it, unpublish or delete it. Republish puts the chosen upload back on teachers' phones (with its own name). Open in "
+                           "PREPFIX loads it here to preview, print, change or publish under another name.",
+                  style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
+
+        # ---- NOTES under the timetables: paste or type, choose who it is for (own window, opened from Import & Run
+        #      BEFORE the paths, so the previews of A and B already show them and they can be checked)
+        self.notes_win = tk.Toplevel(self.root)
+        self.notes_win.title("PREPFIX — Notes under the timetables")
+        self.notes_win.geometry("1000x620")
+        self.notes_win.configure(bg=U.CREAM)
+        self.notes_win.withdraw()
+        self.notes_win.protocol("WM_DELETE_WINDOW", self.close_notes)
+        nb_ = ttk.Frame(self.notes_win, style="Card.TFrame", padding=(14, 10))
+        nb_.pack(fill="x", side="bottom")
+        ttk.Button(nb_, text="Done", style="Accent.TButton", command=self.close_notes).pack(side="right")
+        ttk.Button(nb_, text="👁  Preview with the notes", command=lambda: (self.close_notes(), self.browser_preview(
+            True, start="classes"))).pack(side="right", padx=8)
+        s3 = ttk.Frame(self.notes_win, style="Card.TFrame", padding=14)
+        s3.pack(fill="both", expand=True, padx=10, pady=(10, 0))
+        U.title_label(s3, text="📌  Notes under the timetables", style="H.TLabel").pack(anchor="w")
+        ttk.Label(s3, style="CardMuted.TLabel", wraplength=900, justify="left",
+                  text="Type or paste a note, choose who it is for and press “Add note”. It shows under that class's or "
+                       "teacher's timetable on phones and on printed pages. Notes go out with the next Publish "
+                       "(and show in the preview at once). They stay until you remove them.").pack(anchor="w", pady=(2, 6))
+        nr = ttk.Frame(s3, style="Card.TFrame")
+        nr.pack(fill="x")
+        ttk.Label(nr, text="For:", style="Card.TLabel").pack(side="left")
+        self.note_to = tk.StringVar(value="Auto — PREPFIX finds who it is for")
+        self.note_to_box = ttk.Combobox(nr, textvariable=self.note_to, state="readonly", width=40,
+                                        values=["Auto — PREPFIX finds who it is for", "Every class", "Every teacher"])
+        self.note_to_box.pack(side="left", padx=8)
+        ttk.Button(nr, text="＋  Add note", style="Gold.TButton", command=self.add_tt_note).pack(side="left")
+        ttk.Button(nr, text="Remove selected", command=self.remove_tt_note).pack(side="left", padx=6)
+        nr2 = ttk.Frame(s3, style="Card.TFrame")                    # many notes at once: a Word template
+        nr2.pack(fill="x", pady=(6, 0))
+        ttk.Label(nr2, text="Many notes?", style="Card.TLabel").pack(side="left")
+        ttk.Button(nr2, text="⬇  Download notes template (Word)", command=self.notes_template).pack(side="left", padx=8)
+        ttk.Button(nr2, text="📥  Import notes from file…", command=self.import_tt_notes).pack(side="left")
+        ttk.Label(nr2, text="write “9N: …”, “All teachers: …” or just name the class — PREPFIX finds it",
+                  style="CardMuted.TLabel").pack(side="left", padx=8)
+        nb2 = ttk.Frame(s3, style="Card.TFrame")                    # the note (left) and the saved notes (right)
+        nb2.pack(fill="both", expand=True, pady=(6, 0))
+        self.note_text = tk.Text(nb2, height=5, width=44, relief="solid", bd=1, font=("Segoe UI", 10), wrap="word",
+                                 padx=8, pady=6)
+        self.note_text.pack(side="left", fill="both", expand=True)
+        self.note_tree = ttk.Treeview(nb2, columns=("to", "text"), show="headings", height=5)
+        self.note_tree.heading("to", text="For")
+        self.note_tree.heading("text", text="Saved notes")
+        self.note_tree.column("to", width=150, stretch=False)
+        self.note_tree.column("text", width=330)
+        self.note_tree.pack(side="left", fill="both", expand=True, padx=(8, 0))
+        self.reload_schools()
+
+    # ------------------------------------------------------------------ Schools tab
+    def build_schools(self):
+        f = ttk.Frame(self.tab_sch, style="Card.TFrame", padding=14)
+        f.pack(fill="both", expand=True)
+        head = ttk.Frame(f, style="Card.TFrame")
+        head.pack(fill="x")
+        U.title_label(head, text="Registered schools", style="Big.TLabel").pack(side="left")
+        self.sch_count = ttk.Label(head, text="", style="CardMuted.TLabel")
+        self.sch_count.pack(side="left", padx=12)
+        # V1: only what Cyrus himself does - schools publish and keep their teachers' lists in their own copies
+        row = ttk.Frame(f, style="Card.TFrame")
+        row.pack(fill="x", pady=(6, 6))
+        ttk.Button(row, text="+ Register a school…", command=self.new_school).pack(side="left")
+        ttk.Button(row, text="📂  Open FOR_SCHOOLS", command=self.open_for_schools).pack(side="left", padx=6)
+        ttk.Button(row, text="📦  Update school copy", command=self.make_copy).pack(side="left")
+        ttk.Button(row, text="Open school's app", command=self.open_selected_school).pack(side="left", padx=6)
+        ttk.Button(row, text="✏  Edit name…", command=self.rename_school).pack(side="left")
+        more = ttk.Menubutton(row, text="More…")
+        mm = tk.Menu(more, tearoff=0)
+        mm.add_command(label="🔑  Password reset code…", command=self.show_reset_code)   # rare: a school that lost its number
+        mm.add_separator()
+        mm.add_command(label="🗑  Delete school…", command=self.delete_school)
+        more["menu"] = mm
+        more.pack(side="right")
+        ttk.Button(row, text="▶  Restore", command=lambda: self.suspend_school(False)).pack(side="right", padx=6)
+        ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
+        row2 = ttk.Frame(f, style="Card.TFrame")
+        row2.pack(fill="x", pady=(0, 8))
+        ttk.Button(row2, text="🧪  Send app to TEST first", style="TestApp.TButton", command=self.push_app_test).pack(side="left", padx=(0, 6))
+        ttk.Button(row2, text="📱  Send app to phones", command=self.push_app).pack(side="left")
+        ttk.Button(row2, text="🧪  Send PREPFIX to TEST first", style="TestProg.TButton", command=self.push_program_test).pack(side="left", padx=(6, 0))
+        ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program).pack(side="left", padx=(6, 0))
+        ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
+        row3 = ttk.Frame(f, style="Card.TFrame")              # the school's account: its own row, so no button is cut off
+        row3.pack(fill="x", pady=(0, 8))
+        ttk.Button(row3, text="📱  Who has the app…", command=self.open_phones).pack(side="left", padx=(0, 6))
+        ttk.Button(row3, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
+        ttk.Button(row3, text="🧪  Start trial…", command=self.trial_school).pack(side="left")
+
+        # every registered school: show by month or term of registering, sort, days left
+        frow = ttk.Frame(f, style="Card.TFrame")
+        frow.pack(fill="x", pady=(0, 6))
+        ttk.Label(frow, text="Show:", style="Card.TLabel").pack(side="left")
+        self.sch_show = tk.StringVar(value="All schools")
+        self.sch_show_cb = ttk.Combobox(frow, textvariable=self.sch_show, state="readonly", width=30)
+        self.sch_show_cb.pack(side="left", padx=(4, 12))
+        self.sch_show_cb.bind("<<ComboboxSelected>>", lambda e: self.fill_schools_local())
+        ttk.Label(frow, text="Sort:", style="Card.TLabel").pack(side="left")
+        self.sch_sort = tk.StringVar(value="Newest registered first")
+        cb2 = ttk.Combobox(frow, textvariable=self.sch_sort, state="readonly", width=24,
+                           values=["Newest registered first", "Oldest registered first", "Name A–Z", "Fewest days left first"])
+        cb2.pack(side="left", padx=4)
+        cb2.bind("<<ComboboxSelected>>", lambda e: self.fill_schools_local())
+        self.sch_shown = ttk.Label(frow, text="", style="CardMuted.TLabel")
+        self.sch_shown.pack(side="left", padx=12)
+        ttk.Label(frow, text="Terms: 1 = Jan–Apr · 2 = May–Aug · 3 = Sep–Dec", style="CardMuted.TLabel").pack(side="right")
+
+        cols = ("school", "registered", "term", "paid", "left", "status", "phones", "timetables", "last")
+        tw = ttk.Frame(f, style="Card.TFrame")
+        tw.pack(fill="both", expand=True)
+        self.sch_tree = ttk.Treeview(tw, columns=cols, show="tree headings", height=12)
+        self.sch_tree.heading("#0", text="No.")              # the school's number, and ▸ / ▾ to fold its timetables
+        self.sch_tree.column("#0", width=70, minwidth=60, stretch=False, anchor="w")
+        for c, t, w in (("school", "School", 230), ("registered", "Registered", 170), ("term", "Term", 120), ("paid", "Paid until", 125), ("left", "Days left", 130), ("status", "Status", 125), ("phones", "Phones signed in", 260), ("timetables", "Timetables", 430), ("last", "Last published", 170)):
+            self.sch_tree.heading(c, text=t)
+            self.sch_tree.column(c, width=w, anchor="w")
+        sb = ttk.Scrollbar(tw, orient="vertical", command=self.sch_tree.yview)
+        self.sch_tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.sch_tree.pack(side="left", fill="both", expand=True)
+        self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
+        self.sch_tree.bind("<Button-1>", self._sch_click, add="+")
+        self.sch_tree.bind("<<TreeviewOpen>>", lambda e: self.root.after(1, self._sch_fold_text))
+        self.sch_tree.bind("<<TreeviewClose>>", lambda e: self.root.after(1, self._sch_fold_text))
+        U.hover_rows(self.sch_tree)
+
+        U.title_label(f, text="Activity — everything that happened, newest first", style="H.TLabel").pack(anchor="w", pady=(10, 2))
+        self.act_tree = ttk.Treeview(f, columns=("when", "school", "tt", "what", "note"), show="headings", height=6)
+        for c, t, w in (("when", "When", 150), ("school", "School", 250), ("tt", "Timetable", 190),
+                        ("what", "What happened", 170), ("note", "Message to teachers", 200)):
+            self.act_tree.heading(c, text=t)
+            self.act_tree.column(c, width=w, anchor="w")
+        self.act_tree.pack(fill="x")
+        self.sch_loaded = False
+
+    def on_tab(self):
+        if self.nb.select() != str(self.tab_move):
+            self.move.want_open = False                    # a load started from "Move lessons" was abandoned
+        if self.nb.select() == str(self.tab_con):
+            self.con.refresh()
+        if self.nb.select() == str(self.tab_move):
+            self.move.refresh()
+        if self.nb.select() == str(self.tab_sch):
+            self.fill_schools_local()
+            if self.pub.ready:
+                if self.run.busy:                      # still busy starting up: try again in a moment, no pop-up
+                    self.root.after(1200, self.on_tab)
+                else:
+                    self.load_schools()
+
+    @staticmethod
+    def _reg_date(s):
+        try:
+            return datetime.strptime(str(s.get("registered") or "")[:10], "%Y-%m-%d")
+        except Exception:
+            return None
+
+    @staticmethod
+    def _term_of(d):
+        return None if d is None else (1 if d.month <= 4 else 2 if d.month <= 8 else 3)
+
+    def _school_filters(self, schools):
+        """'All schools', then every term and month that has registrations (newest first)."""
+        terms, months = set(), set()
+        for s in schools:
+            d = self._reg_date(s)
+            if d:
+                terms.add((d.year, self._term_of(d)))
+                months.add((d.year, d.month))
+        vals = ["All schools", "Trials only"]
+        vals += [f"Term {t} {y}  (registered)" for y, t in sorted(terms, reverse=True)]
+        vals += [f"{datetime(y, m, 1).strftime('%B %Y')}  (registered)" for y, m in sorted(months, reverse=True)]
+        return vals
+
+    def _school_shown(self, s, pick):
+        if not pick or pick == "All schools":
+            return True
+        if pick == "Trials only":
+            return bool(s.get("trial"))
+        d = self._reg_date(s)
+        if d is None:
+            return False
+        p = pick.replace("  (registered)", "")
+        if p.startswith("Term "):
+            t, y = p[5:].split()
+            return d.year == int(y) and self._term_of(d) == int(t)
+        return d.strftime("%B %Y") == p
+
+    def _sch_click(self, e):
+        """A click on a school's 'N timetables published' opens / folds the list of their names."""
+        try:
+            row, col = self.sch_tree.identify_row(e.y), self.sch_tree.identify_column(e.x)
+            if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col == "#8":
+                self.sch_tree.item(row, open=not self.sch_tree.item(row, "open"))
+                self._sch_fold_text()
+        except Exception:
+            pass
+
+    def _sch_fold_text(self):
+        """'6 timetables published ▸ click to see them' / '▾ click to fold' — matches what is showing."""
+        try:
+            for i in self.sch_tree.get_children():
+                n = len(self.sch_tree.get_children(i))
+                if n:
+                    self.sch_tree.set(i, "timetables", f"{n} timetable{'s' if n != 1 else ''} published  "
+                                      + ("▾ click to fold" if self.sch_tree.item(i, "open") else "▸ click to see them"))
+        except Exception:
+            pass
+
+    def fill_schools_local(self, activity=None):
+        opened = {i for i in self.sch_tree.get_children() if self.sch_tree.item(i, "open")}   # keep what was unfolded
+        self.sch_tree.delete(*self.sch_tree.get_children())
+        web = getattr(self, "web_meta", {}) or {}
+        allsch = self.pub.schools()
+        if hasattr(self, "sch_show_cb"):
+            vals = self._school_filters(allsch)
+            self.sch_show_cb.configure(values=vals)
+            if self.sch_show.get() not in vals:
+                self.sch_show.set("All schools")
+        pick = self.sch_show.get() if hasattr(self, "sch_show") else "All schools"
+        rows = [s for s in allsch if self._school_shown(s, pick)]
+        srt = self.sch_sort.get() if hasattr(self, "sch_sort") else ""
+        if srt.startswith("Name"):
+            rows.sort(key=lambda s: s.get("name", "").lower())
+        elif srt.startswith("Fewest"):
+            rows.sort(key=lambda s: (core.days_left(core.sub_until(s)) if core.days_left(core.sub_until(s)) is not None else 10 ** 6))
+        else:
+            rows.sort(key=lambda s: str(s.get("registered") or ""), reverse=not srt.startswith("Oldest"))
+        if hasattr(self, "sch_shown"):
+            self.sch_shown.configure(text=f"Showing {len(rows)} of {len(allsch)}")
+        for ri, s in enumerate(rows):
+            tts = self.pub.timetables(s["code"])
+            names = [t["name"] for t in tts]
+            dates = [t.get("updated", "") for t in tts]
+            last = max((t.get("updated", "") for t in tts), default="")
+            wm = web.get(s["code"]) or {}                  # what the school itself published (from the website)
+            wt = wm.get("timetables") or []
+            if wt and (wm.get("updated", "") >= last):
+                names, last = [t.get("name", "") for t in wt], wm.get("updated", "") or last
+                dates = [t.get("updated", "") for t in wt]
+            u = core.sub_until(s)
+            dl = core.days_left(u)
+            paid = "—" if dl is None else (f"ENDED {core.nice_day(u)}" if dl < 0 else core.nice_day(u))
+            if s.get("trial") and dl is not None and dl >= 0:
+                dl_show = dl + 1                                    # a trial counts today too: 14-day trial = 14 days left today
+                left = "last day" if dl == 0 else f"{dl_show} days (trial)"
+            else:
+                left = "—" if dl is None else ("ended" if dl < 0 else "today" if dl == 0 else f"{dl} day{'s' if dl != 1 else ''}")
+            rd = self._reg_date(s)
+            term = f"Term {self._term_of(rd)} {rd.year}" if rd else "—"
+            tag = ("susp",) if s.get("suspended") or (dl is not None and dl < 0) else ("due",) if dl is not None and dl <= 30 else ()
+            tag = tag + (("odd",) if ri % 2 else ())                 # every second row tinted, so rows are easy to follow
+            self.sch_tree.insert("", "end", iid=s["code"], tags=tag, text=f"{ri + 1}.", values=(
+                s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
+                (("⛔ Trial ended" if s.get("trial") else "⛔ Not paid") if dl is not None and dl < 0 else
+                 "🧪 TRIAL" if s.get("trial") else "✔ Active"), self._phones_text(s),
+                (f"{len(names)} timetable{'s' if len(names) != 1 else ''} published  ▸ click to see them" if names else "— none yet —"),
+                when(last) if last else "—"), open=s["code"] in opened)
+            for k, nm in enumerate(names, 1):              # one line each, by name, under the school (folded at first)
+                dt = dates[k - 1] if k - 1 < len(dates) else ""
+                self.sch_tree.insert(s["code"], "end", iid=f"{s['code']}::{k}", tags=("ttrow",),
+                                     values=("", "", "", "", "", "", "", f"{k}.  {nm}", when(dt) if dt else ""))
+        n = len(self.pub.schools())
+        ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
+        pc = getattr(self, "phone_counts", {}) or {}
+        nph = sum((v[2] if len(v) > 2 else v[0]) for v in pc.values() if isinstance(v, tuple))
+        ntr = sum((getattr(self, "trial_counts", {}) or {}).values())
+        self.sch_count.configure(text=f"{n} school{'s' if n != 1 else ''}" + (f" · {ns} suspended" if ns else "")
+                                 + (f" · 📱 {nph} device{'s' if nph != 1 else ''} signed in" if pc else "")
+                                 + (f" · 🧪 {ntr} testing trials" if ntr else ""))
+        self.sch_tree.tag_configure("susp", foreground="#B5463A")
+        self.sch_tree.tag_configure("due", foreground="#8A5A12")
+        self.sch_tree.tag_configure("odd", background="#EEF4F0")
+        self.sch_tree.tag_configure("ttrow", background="#FFF8E1", foreground="#12284C")
+        self._sch_fold_text()
+        if activity is not None:
+            self.act_tree.delete(*self.act_tree.get_children())
+            for a in activity:
+                self.act_tree.insert("", "end", values=(when(a.get("time", "")), a.get("name", ""), a.get("timetable", ""),
+                                                        a.get("what", ""), a.get("note", "")))
+
+    def _phones_text(self, s):
+        """How many of the school's registered teachers have signed in on a phone: '3 of 12'."""
+        v = (getattr(self, "phone_counts", {}) or {}).get(s["code"])
+        if v is None:
+            return "…" if s.get("lock") else "— open link"
+        if isinstance(v, tuple):
+            j, n = v[0], v[1]
+            dev = v[2] if len(v) > 2 else j
+            return (f"📱 {j} of {n}" + (f" · {dev} devices (+{dev - j} other)" if dev > j else "")) if n else "no teachers yet"
+        return str(v)
+
+    def count_phones(self):
+        """Owner: ask the sign-in service, school by school, how many phones are signed in."""
+        pc = {}
+        for sc in self.pub.schools():
+            if not sc.get("lock"):
+                if sc.get("trial"):                      # a trial: anyone with the link - count the devices testing it
+                    try:
+                        t = self.pub.tried_devices(sc["code"])
+                        n = int(t.get("devices") or 0)
+                        pc[sc["code"]] = (f"🧪 {n} testing" + (f" · {t.get('installed') or 0} installed" if n else "")
+                                          + (f" · {t.get('active7') or 0} this week" if n else "")) if t else "🧪 open link"
+                        self.trial_counts = {**(getattr(self, "trial_counts", {}) or {}), sc["code"]: n}
+                    except Exception:
+                        pc[sc["code"]] = "? (no internet)"
+                continue
+            try:
+                ppl = self.pub.roster_people(sc["code"])
+                pc[sc["code"]] = (sum(1 for x in ppl if x.get("joined")), len(ppl),
+                                  sum(int(x.get("devices") or (1 if x.get("joined") else 0)) for x in ppl))
+            except Exception:
+                pc[sc["code"]] = "? (no internet)"
+        self.phone_counts = pc
+        return pc
+
+    def load_schools(self):
+        if not self.pub.ready:
+            self.fill_schools_local()
+            return
+
+        def go():
+            d = self.pub.remote_directory()
+            self.pub._merge_register(d.get("register") or d.get("schools", []))
+            if self.pub.refresh_school_sites():
+                d = self.pub.remote_directory()
+            wm = {}
+            for sc in self.pub.schools():
+                try:
+                    m = self.pub.remote_json(f"s/{sc['code']}/meta.json")
+                    if m:
+                        wm[sc["code"]] = m
+                except Exception:
+                    pass
+            self.web_meta = wm
+            if not self.pub.is_school:
+                try:
+                    self.count_phones()
+                except Exception:
+                    pass
+            self.run.ui(lambda: (setattr(self, "sch_loaded", True), self.fill_schools_local(d.get("activity", [])),
+                                 self.reload_schools()))
+        self.run.run(go)
+
+    def bg_sync_register(self):
+        d = self.pub.remote_directory()
+        added = self.pub._merge_register(d.get("register") or d.get("schools", []))
+        if added:
+            self.run.log(f"✔ {added} registered school(s) loaded from the website.")
+        for name, on in (self.pub.adopt_web(d) if not self.pub.is_school else []):
+            self.run.log(("🔄 " + name + " was renewed") if on == "renewed" else
+                         (("⏸ " if on else "▶ ") + name + (" was suspended" if on else " was restored")) + " on your owner page.")
+        locked = self.pub.ensure_locks()               # V1: every school is locked to the teachers it registers
+        if locked:
+            self.run.log(f"🔒 {locked} school(s) now open only for the teachers they register. Give them their "
+                         "updated copy (FOR_SCHOOLS).")
+        made = self.pub.ensure_school_copies()
+        if made:
+            self.run.log(f"✔ {made} school cop{'y' if made == 1 else 'ies'} made in FOR_SCHOOLS (one for every "
+                         "registered school).")
+            self.run.ui(self.fill_schools_local)
+        self.run.ui(lambda: (self.reload_schools(), self.apply_edition()))
+        if self.pub.sheet_link_website():                # at every start: schools publish through the Google Sheet
+            self.run.log("✔ Timetable service ready: school copies can publish.")
+        elif not self.pub.is_school:
+            self.run.log("⚠ The timetable service is not ready - school copies cannot publish until it is: "
+                         + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
+        self.warn_token()
+        try:
+            for s, dl in self.pub.trials_ending(3):
+                self.run.log(f"🧪 Trial: {s['name']} — " + ("trial ENDED " + core.nice_day(core.sub_until(s)) if dl < 0 else
+                             "ends TODAY" if dl == 0 else f"{dl} day{'s' if dl != 1 else ''} left") +
+                             ". Call them: Renew = paid; or leave it to end.")
+        except Exception:
+            pass
+        try:
+            n = self.pub.sheet_backup_all()                   # timetables not yet in the Google Sheet go there now
+            if n:
+                self.run.log(f"☁ {n} timetable(s) saved in your Google Sheet (backup).")
+        except Exception:
+            pass
+
+    def warn_token(self):
+        """The website key has a last day. From 30 days before it, say so at every start (and in the log)."""
+        exp = self.pub.check_token_expiry()
+        if not exp:
+            return
+        dl = core.token_days_left()
+        if dl is None:
+            return
+        try:
+            SEC.note_token_expiry(str(exp)[:10])
+        except Exception:
+            pass
+        day = core.nice_day(exp)
+        if dl < 0:
+            msg = (f"Your website key ENDED on {day}. Publishing and everything online has stopped.\n\n"
+                   "Make a new key on the website host (Settings → Developer settings → Personal access tokens → "
+                   "Fine-grained tokens) and paste it in Setup.")
+        elif dl <= 30:
+            msg = (f"Your website key stops working on {day} - {dl} day{'s' if dl != 1 else ''} from today.\n\n"
+                   "Before then, make a new key on the website host (Settings → Developer settings → Personal access "
+                   "tokens → Fine-grained tokens → PrepFix Publisher → Regenerate) and paste it in Setup. "
+                   "If it runs out, publishing stops.")
+        else:
+            self.run.log(f"🔑 Website key good until {day} ({dl} days).")
+            return
+        self.run.log("⚠ " + msg.split("\n")[0])
+        self.run.ui(lambda: messagebox.showwarning("Website key", msg))
+
+    def import_folder(self):
+        if not self.setup_guard("Import a saved folder (this replaces the set-up on this computer)."):
+            return
+        d = filedialog.askdirectory(title="Choose your saved folder (the one with prepfix-setup.json and 'site', "
+                                          "or an older 'timetable-site' folder)")
+        if not d:
+            return
+
+        def go():
+            res = self.pub.import_folder(d)
+
+            def after():
+                self.refresh_header()
+                self.fill_schools_local()
+                self.reload_schools()
+                self.folder_var.set(self.pub.s.get("save_folder", ""))
+                if self.pub.ready:
+                    self._protect_setup_now()
+                    if res["schools"] and messagebox.askyesno(
+                            "Imported", f"Imported {res['schools']} school(s) with all their timetables.\n\n"
+                                        "Make sure the website has all of them too? (Nothing is deleted; a timetable "
+                                        "with the same name is replaced.)"):
+                        self.run.run(lambda: (self.pub.upload_everything(self.run.progress), self.pub.autosave(),
+                                              self.run.log("✅ Website and saved folder are complete.")))
+                    self.nb.select(self.tab_imp)
+                else:
+                    messagebox.showinfo("Almost there", f"Imported {res['schools']} school(s).\n\nThis folder has no "
+                                        "set-up file yet. Do the 'Very first time' part below once (website key); "
+                                        "after that, your saved folder will hold everything and setting up is just "
+                                        "importing.")
+            self.run.ui(after)
+        self.run.run(go)
+
+    def make_copy(self):
+        if not self.pub.ready:
+            messagebox.showinfo("Setup", "Finish the Setup first.")
+            return
+        code = self.selected_code()
+        sch = self.pub.school(code) if code else None
+        if not sch:
+            messagebox.showinfo("School copy", "First click the school in the list above.")
+            return
+        extra = messagebox.askyesnocancel(
+            "Update school copy", f"{sch['name']}\n\nThe school's copy in FOR_SCHOOLS is UPDATED (written over) with this "
+            "version of PREPFIX - no second copy is made. The school's teachers, password and settings in it are kept.\n\n"
+            "Also update the copy on a flash disk?\n\nYes = choose the flash disk (or the copy's folder on it): the copy "
+            "there is written over too\nNo = FOR_SCHOOLS only")
+        if extra is None:
+            return
+        d = filedialog.askdirectory(title="Choose the flash disk (or the school's copy folder on it)") if extra else ""
+
+        def go():
+            root = self.pub.make_school_copy(code, sch.get("github", ""))
+            disk = self.pub.make_school_copy(code, sch.get("github", ""), d) if d else None
+            self.run.ui(lambda: (self.fill_schools_local(), messagebox.showinfo(
+                "School copy updated", f"{sch['name']}:\n{root}" + (f"\n\nFlash disk copy updated:\n{disk}" if disk else "") +
+                "\n\nThe copy was written over (no new copy). A school whose PREPFIX is already installed gets these "
+                "improvements by itself when you press Send PREPFIX to schools.")))
+        self.run.run(go)
+
+    def open_for_schools(self):
+        core.FOR_SCHOOLS_DIR.mkdir(exist_ok=True)
+        try:
+            os.startfile(str(core.FOR_SCHOOLS_DIR))          # Windows: open the folder
+        except Exception:
+            webbrowser.open(core.FOR_SCHOOLS_DIR.as_uri())
+
+    def rename_school(self):
+        """Edit a school's name (Cyrus Ireri only, password first). Its link stays the same."""
+        code = self.selected_code()
+        sch = self.pub.school(code) if code else None
+        if not sch:
+            messagebox.showinfo("Edit name", "First click the school in the list above.")
+            return
+        if not self.need_pw("Edit a school's name."):
+            return
+        new = simpledialog.askstring("Edit school's name", f"New name for:\n{sch['name']}\n\nType it exactly as it is "
+                                     "written in the school's timetable files - PREPFIX only imports files that show "
+                                     "this name.\nThe teachers' link stays the same; phones, posters and printed pages "
+                                     "show the new name.", initialvalue=sch["name"], parent=self.root)
+        new = core.clean_name(new or "")
+        if not new or new.upper() == sch["name"]:
+            return
+        if not messagebox.askyesno("Edit school's name", f"Change\n\n{sch['name']}\n\nto\n\n{new.upper()}?"):
+            return
+
+        def go():
+            try:
+                nm = self.pub.rename_school(code, new)
+            except core.PublishError as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror("Edit school's name", str(e)))
+                return
+            self.run.log(f"✔ Name changed: {sch['name']} → {nm}")
+            self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools(select=nm), messagebox.showinfo(
+                "Renamed", f"Now: {nm}\n\nThe website and its copy in FOR_SCHOOLS show the new name." +
+                ("\n\nThis school publishes from its own computer: give it the updated folder from FOR_SCHOOLS."
+                 if self.pub.own_account(self.pub.school(code)) else ""))))
+        self.run.run(go)
+
+    def edit_fet_schools(self):
+        """Owner: the list of schools using FET, shown to teachers in the app. One school per line."""
+        w = tk.Toplevel(self.root)
+        w.title("Schools using FET Timetable Program")
+        w.geometry("560x620")
+        w.configure(bg=U.CREAM)
+        U.title_label(w, text="Schools using FET Timetable Program", style="H.TLabel", background=U.CREAM).pack(anchor="w", padx=14, pady=(12, 0))
+        ttk.Label(w, text="One school per line. Teachers see this list in the app (menu → Schools using FET). "
+                          "Save, then send it to phones.", background=U.CREAM, wraplength=520, justify="left"
+                  ).pack(anchor="w", padx=14, pady=(2, 6))
+        box = tk.Text(w, font=("Segoe UI", 11), wrap="none", height=22)
+        box.pack(fill="both", expand=True, padx=14)
+        box.insert("1.0", "\n".join(self.pub.fet_schools()))
+        cnt = ttk.Label(w, text="", background=U.CREAM)
+        cnt.pack(anchor="w", padx=14, pady=(4, 0))
+
+        def count(_=None):
+            n = len([x for x in box.get("1.0", "end").splitlines() if x.strip()])
+            cnt.configure(text=f"{n} school{'s' if n != 1 else ''}")
+        box.bind("<KeyRelease>", count)
+        count()
+
+        def save(send):
+            try:
+                n = self.pub.set_fet_schools(box.get("1.0", "end").splitlines())
+            except core.PublishError as e:
+                messagebox.showerror("Schools using FET", str(e), parent=w)
+                return
+            w.destroy()
+            self.run.log(f"✔ Schools using FET: {n} saved.")
+            if send:
+                self.push_app()
+        b = ttk.Frame(w, style="Card.TFrame", padding=(14, 8))
+        b.pack(fill="x", side="bottom")
+        ttk.Button(b, text="💾  Save and send to phones", style="Accent.TButton", command=lambda: save(True)).pack(side="right")
+        ttk.Button(b, text="Save only", command=lambda: save(False)).pack(side="right", padx=6)
+        ttk.Button(b, text="Cancel", command=w.destroy).pack(side="left")
+
+    def _self_update(self, later=False):
+        """School copy: takes the newest PREPFIX from Cyrus Ireri's website by itself - nothing to press.
+        At opening it restarts into the new version at once; while open it checks again every 3 hours and the new
+        version starts the next time PREPFIX is opened (work in progress is never interrupted)."""
+        try:
+            n = self.pub.update_program(lambda m: None)     # behind the scenes: nothing is shown
+        except Exception:
+            n = 0
+        def again():                                      # keep checking every 3 hours while PREPFIX stays open
+            threading.Thread(target=self._self_update, args=(True,), daemon=True).start()
+        self.run.ui(lambda: self.root.after(3 * 3600 * 1000, again))
+        if later:                                         # also: the teachers' app on the school's own website
+            try:
+                self.pub.sync_app_update()
+            except Exception:
+                pass
+        if not n:
+            return
+        if later:
+            return                                        # the new version starts the next time PREPFIX is opened
+
+        def restart():                                    # at opening: reopens once into the new version, no message
+            def go():
+                try:
+                    import subprocess
+                    import sys
+                    subprocess.Popen([sys.executable] + sys.argv, cwd=str(core.APP_DIR), close_fds=True)
+                finally:
+                    self.root.destroy()
+            self.root.after(300, go)
+        self.run.ui(restart)
+
+    def push_app_test(self):
+        """Owner: the newest teachers' app goes to the TEST area only. Open a school's --test address to check it with
+        real timetables; teachers keep the app they have until "Send app to phones"."""
+        if not self.need_pw("Send the newest teachers' app to the TEST area (teachers do not see it)."):
+            return
+        try:
+            code = self.selected_code()
+        except Exception:
+            code = None
+        schools = self.pub.schools()
+        if not code or not self.pub.school(code):
+            code = next((x["code"] for x in schools if "test" in x["code"]), schools[0]["code"] if schools else None)
+
+        fp = self._app_fp()
+
+        def go():
+            sha = self.pub.deploy_shell_test()
+            self.pub._wait_live(sha, test=True)
+            self.pub.s.set("app_tested", fp)                 # these exact app files have been put on TEST
+            link = self.pub.test_link(code) if code else ""
+            name = (self.pub.school(code) or {}).get("name", "") if code else ""
+            self.run.log(f"🧪 Test it here: {link}" if link else "🧪 Test app is ready.")
+
+            def ask():
+                if link and messagebox.askyesno("Test app ready",
+                                                f"The new app is in the TEST area. Teachers do NOT see it.\n\n"
+                                                f"Test it with {name}'s real timetables:\n{link}\n\n"
+                                                "(Any school works: add --test to its name address.)\n\nOpen it now?"):
+                    webbrowser.open(link)
+            self.run.ui(ask)
+        self.run.run(go)
+
+    def _app_fp(self):
+        """A fingerprint of the teachers' app files as they are now (any change = a new fingerprint)."""
+        import hashlib
+        h = hashlib.sha256()
+        for n in core.LIVE_FILES:
+            fp = core.TEACHER_APP_DIR / n
+            if fp.is_file():
+                h.update(n.encode() + b"\0" + fp.read_bytes())
+        return h.hexdigest()[:16]
+
+    def push_app(self):
+        """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched.
+        LOCKED until these exact files were sent with "Send app to TEST first" and checked."""
+        if self.pub.s.get("app_tested") != self._app_fp():
+            messagebox.showwarning("Test first", "🔒 Not tested yet.\n\nThe teachers' app has changed since it was last put on "
+                                   "TEST, so it cannot go to phones.\n\nPress  🧪 Send app to TEST first,  check it on your "
+                                   "phone, then come back to  📱 Send app to phones.")
+            return
+        if not messagebox.askyesno("Send app to phones", "Did you OPEN THE TEST LINK and check that everything works?\n\n"
+                                   "Yes = send the same app to teachers' PHONES now (they get it the next time they open "
+                                   "the app with internet). Schools' PREPFIX on their computers is NOT changed.",
+                                   icon="warning", default="no"):
+            return
+        if not self.need_pw("Send app improvements to teachers' phones."):
+            return
+
+        def go():
+            core.save_live_app()                      # the newest app becomes the one teachers have
+            sha = self.pub.deploy_shell()
+            self.pub._wait_live(sha)
+            self.run.ui(lambda: messagebox.showinfo(
+                "App sent to phones", "Done. Teachers get the improvements the next time they open the app."))
+        self.run.run(go)
+
+    def push_program_test(self):
+        """Owner: the newest PREPFIX goes to the TEST area: only TEST SCHOOL's copy takes it (the next time it is
+        opened with internet). Other schools keep the PREPFIX they have until "Send PREPFIX to schools"."""
+        if not self.need_pw("Send the newest PREPFIX to TEST SCHOOL's copy only."):
+            return
+        ver = self.pub.program_version()
+
+        def go():
+            self.pub.publish_program(test=True)
+            self.pub.s.set("prog_tested", ver)               # this exact PREPFIX has been put on TEST
+            self.run.ui(lambda: messagebox.showinfo(
+                "PREPFIX sent to TEST", "Done. Only TEST SCHOOL's PREPFIX takes it.\n\nClose TEST SCHOOL's PREPFIX and open "
+                "it again (with internet): it updates and restarts once. Check everything, then come back to  💻 Send PREPFIX "
+                "to schools."))
+        self.run.run(go)
+
+    def push_program(self):
+        """Owner: put the newest PREPFIX program on the website; every school's PREPFIX updates itself from it
+        (the next time it is opened with internet - it then restarts once). Phones are NOT touched.
+        LOCKED until this exact PREPFIX was sent with "Send PREPFIX to TEST first" and checked."""
+        if self.pub.s.get("prog_tested") != self.pub.program_version():
+            messagebox.showwarning("Test first", "🔒 Not tested yet.\n\nPREPFIX has changed since it was last sent to TEST, so it "
+                                   "cannot go to schools.\n\nPress  🧪 Send PREPFIX to TEST first,  open TEST SCHOOL's PREPFIX "
+                                   "and check it, then come back to  💻 Send PREPFIX to schools.")
+            return
+        if not messagebox.askyesno("Send PREPFIX to schools", "Did you open TEST SCHOOL's PREPFIX and check that everything "
+                                   "works?\n\nYes = send the same PREPFIX to SCHOOLS' COMPUTERS now. Each school's PREPFIX "
+                                   "updates itself the next time it is opened with internet, and restarts once. Best done in "
+                                   "the holidays or at a weekend.\n\nTeachers' phones are NOT changed.",
+                                   icon="warning", default="no"):
+            return
+        if not self.need_pw("Send the newest PREPFIX to schools' computers."):
+            return
+
+        def go():
+            self.pub.publish_program()
+            self.run.ui(lambda: messagebox.showinfo(
+                "PREPFIX sent to schools", "Done. Each school's PREPFIX updates itself the next time it is opened with internet."))
+        self.run.run(go)
+
+    def mobile_school(self, on):
+        code = self.selected_code()
+        if not code:
+            messagebox.showinfo("Schools", "Click a school in the list first.")
+            return
+        sch = self.pub.school(code)
+        if bool(self.pub.mobile_on(sch)) == bool(on):
+            messagebox.showinfo("Mobile app", f"{sch['name']} is already " + ("on the mobile app." if on else "PC only."))
+            return
+        if not messagebox.askyesno(
+                "Mobile app", (f"ALLOW the mobile app for {sch['name']}?\n\nIt can then publish timetables to teachers' "
+                               "phones (teachers' link and QR poster)." if on else
+                               f"STOP the mobile app for {sch['name']}?\n\nTeachers' phones stop showing its timetables "
+                               "(the saved copy on each phone is cleared). The school keeps PREPFIX on its computer "
+                               "(preview, print, all features). You can allow it again at any time.")):
+            return
+
+        gh = ""
+        if on and not sch.get("github"):
+            gh = simpledialog.askstring(
+                "Who publishes to phones?", f"{sch['name']}\n\nLeave this EMPTY if YOU publish this school's timetables "
+                "(on your website).\n\nIf the school publishes from its own PREPFIX copy, type the school's GitHub "
+                "username:", parent=self.root)
+            if gh is None:
+                return
+
+        def go():
+            self.pub.set_mobile(code, on, gh)
+            self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools(), self.school_changed()))
+        self.run.run(go)
+
+    def suspend_school(self, on):
+        if not self.need_pw("Suspend a school." if on else "Restore a school."):
+            return
+        code = self.selected_code()
+        if not code:
+            messagebox.showinfo("Schools", "Click a school in the list first.")
+            return
+        sch = self.pub.school(code)
+        if on and sch.get("suspended"):
+            messagebox.showinfo("Suspend", f"{sch['name']} is already suspended.")
+            return
+        if not on and not sch.get("suspended"):
+            messagebox.showinfo("Restore", f"{sch['name']} is not suspended.")
+            return
+        if on:
+            reason = simpledialog.askstring(
+                "Suspend school", f"SUSPEND {sch['name']}?\n\nTeachers' phones stop showing its timetables (and the "
+                "saved copy on each phone is cleared). Publishing is blocked. Nothing is deleted: “Restore” brings "
+                "everything back.\n\nReason (for your records, optional):", parent=self.root)
+            if reason is None:
+                return
+        else:
+            if not messagebox.askyesno("Restore school", f"Restore {sch['name']}?\n\nTeachers see its timetables "
+                                                         "again the next time they open the app, and it can publish again."):
+                return
+            reason = ""
+
+        def go():
+            self.pub.set_suspended(code, on, reason)
+            self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools()))
+        self.run.run(go)
+
+    def trial_school(self):
+        """Owner: let the selected school TRY the app for some days (free). It ends by itself; Renew makes it paid."""
+        code = self.selected_code()
+        if not code:
+            messagebox.showinfo("Start trial", "Register the school first (+ Register a school…), then click it in the list.")
+            return
+        sch = self.pub.school(code)
+        days = simpledialog.askinteger("Start trial", f"{sch['name']}\n\nHow many days may the school TRY the app for free?\n"
+                                       "Everything works; pages and the app say TRIAL. On the last day it ends by itself\n"
+                                       "(the app locks, publishing is refused) unless you press 🔄 Renew (= paid).",
+                                       initialvalue=14, minvalue=1, maxvalue=60, parent=self.root)
+        if not days:
+            return
+        if not self.need_pw("Start a school's trial."):
+            return
+
+        if not messagebox.askyesno("Start trial", f"Put  {sch['name']}  on a {days}-day FREE TRIAL?\n\n"
+                                   "(Check it is the right school — the one highlighted in the list.)"):
+            return
+
+        def go():
+            until = self.pub.start_trial(code, days)
+            self.run.ui(lambda: (self.fill_schools_local(), self._select_school_row(code), messagebox.showinfo(
+                "Trial started", f"{sch['name']} can try PREPFIX for {days} days, until {core.nice_day(until)}.\n\n"
+                "Publish their timetable as usual and send them the link and QR poster.\n"
+                "When they pay: 🔄 Renew 1 year… (the TRIAL marks go away).")))
+        self.run.run(go)
+
+    def renew_school(self):
+        code = self.selected_code()
+        if not code:
+            messagebox.showinfo("Renew", "Click a school in the list first.")
+            return
+        sch = self.pub.school(code)
+        u = core.sub_until(sch)
+        dl = core.days_left(u)
+        today = datetime.now().strftime("%Y-%m-%d")
+        d = tk.Toplevel(self.root)
+        d.title("Renew subscription")
+        d.configure(bg=U.CREAM)
+        d.resizable(False, False)
+        now_txt = ("ended on " + core.nice_day(u)) if dl is not None and dl < 0 else \
+            f"paid until {core.nice_day(u)} ({dl} days left)"
+        tk.Label(d, text=f"{sch['name']}\nNow: {now_txt}", bg=U.CREAM, font=("Segoe UI Semibold", 11),
+                 justify="left").pack(anchor="w", padx=18, pady=(16, 10))
+        how = tk.StringVar(value="end")
+        new_end = core.plus_years(u or today)
+        for val, txt in (("end", f"One more year from the day it was due to end ({core.nice_day(u)})  →  paid until "
+                                 f"{core.nice_day(new_end)}"),
+                         ("today", f"One more year from today  →  paid until {core.nice_day(core.plus_years(today))}"),
+                         ("date", "Set the last paid day myself:")):
+            tk.Radiobutton(d, text=txt, variable=how, value=val, bg=U.CREAM, anchor="w", justify="left",
+                           font=("Segoe UI", 10)).pack(anchor="w", padx=18)
+        ent = ttk.Entry(d, width=14)
+        ent.insert(0, new_end)
+        ent.pack(anchor="w", padx=44, pady=(2, 6))
+        tk.Label(d, text="(year-month-day, e.g. 2027-11-16)", bg=U.CREAM, fg="#667085").pack(anchor="w", padx=44)
+        res = {}
+        bar = tk.Frame(d, bg=U.CREAM)
+        bar.pack(fill="x", padx=18, pady=(10, 14))
+
+        def ok():
+            res["how"], res["date"] = how.get(), ent.get().strip()
+            d.destroy()
+        ttk.Button(bar, text="Renew", style="Accent.TButton", command=ok).pack(side="right")
+        ttk.Button(bar, text="Cancel", command=d.destroy).pack(side="right", padx=8)
+        d.grab_set()
+        self.front(d)
+        self.root.wait_window(d)
+        if not res:
+            return
+        if not self.need_pw("Renew a school's subscription."):
+            return
+
+        def go():
+            until = self.pub.renew_school(code, start="today" if res["how"] == "today" else "end",
+                                          until=res["date"] if res["how"] == "date" else "")
+            self.run.ui(lambda: (self.fill_schools_local(), messagebox.showinfo(
+                "Renewed", f"{sch['name']} is now paid until {core.nice_day(until)}.")))
+        self.run.run(go)
+
+    def _sub_check(self):
+        """School copies: how long this school's subscription still runs (a reminder in the last 30 days).
+        Suspended by Cyrus Ireri, or the subscription has ended: PREPFIX closes down (nothing works - not even the
+        preview) until it is restored or renewed."""
+        self.run.ui(lambda: self.root.after(20 * 60 * 1000, lambda: threading.Thread(
+            target=self._sub_check, daemon=True).start()))          # checked again every 20 minutes
+        try:
+            u, dl, online, susp = self.pub.my_subscription(online=True)
+        except Exception:
+            return
+        if susp or (dl is not None and dl < 0):
+            self.run.ui(lambda: self.lock_closed(u, susp))
+            return
+        self.run.ui(self.unlock_closed)
+        self.run.ui(lambda: (self.show_sub(u, dl), self.show_days_left()))
+        if dl is None or getattr(self, "_sub_told", False):
+            return
+        self._sub_told = True
+        msg = f"Subscription: paid until {core.nice_day(u)} — {dl} day{'s' if dl != 1 else ''} left."
+        self.run.log("📅 " + msg)
+        if dl <= 30:
+            msg += f"\n\nTo renew for another year, contact Cyrus Ireri, {core.LOCKED_CONTACT}."
+            self.run.ui(lambda: messagebox.showwarning("PREPFIX subscription", msg))
+
+    def show_sub(self, until, dl):
+        """The strip at the top of a school's PREPFIX: paid until … — N days left (amber in the last 30 days,
+        red in the last 7)."""
+        b = getattr(self, "sub_bar", None)
+        if b is None or dl is None:
+            return
+        if dl < 0:
+            t, bg, fg = f"⛔  Subscription ended on {core.nice_day(until)}.", "#FDE7E4", "#B5463A"
+        elif self.pub.s.get("sub_trial"):                 # counted like the days next to the school (today included)
+            n = dl + 1
+            t = f"🧪  Free trial until {core.nice_day(until)} — " + ("last day." if dl == 0 else f"{n} days left.")
+            dl = n
+        else:
+            t = f"📅  Subscription: paid until {core.nice_day(until)} — {dl} day{'s' if dl != 1 else ''} left."
+        if dl >= 0:
+            bg, fg = (("#FDE7E4", "#B5463A") if dl <= 7 else ("#FFF3D6", "#8A5A12") if dl <= 30 else ("#E7F5EC", "#1E7F5C"))
+        if dl <= 30:
+            t += f"   To renew for another year, contact Cyrus Ireri, {core.LOCKED_CONTACT}."
+        b.configure(text=t, bg=bg, fg=fg)
+
+    def lock_closed(self, until, suspended=False):
+        """Suspended / subscription over: a closed screen covers the whole window and the preview stops.
+        Only “Check again” and “Close” work."""
+        name = self.pub.bound_school["name"]
+        if suspended:
+            head, text = "PREPFIX is suspended", f"{name}'s PREPFIX service has been suspended by Cyrus Ireri."
+        else:
+            head, text = "PREPFIX subscription has ended", f"{name}'s subscription ended on {core.nice_day(until)}."
+        PS.CLOSED["msg"] = text + f" Contact Cyrus Ireri, {core.LOCKED_CONTACT}."
+        try:
+            PS.close_window()                              # an open preview closes too
+        except Exception:
+            pass
+        sp = getattr(getattr(self.root, "_splash", None), "w", None)
+        for w in self.root.winfo_children():               # other PREPFIX windows (Preview, rules, phones…) close
+            if isinstance(w, tk.Toplevel) and w is not sp:
+                try:
+                    w.destroy()
+                except tk.TclError:
+                    pass
+        old = getattr(self, "_closed_box", None)
+        if old:
+            old.destroy()
+        bg = "#1D2A44"
+        box = tk.Frame(self.root, bg=bg)
+        box.place(relx=0, rely=0, relwidth=1, relheight=1)
+        inner = tk.Frame(box, bg=bg)
+        inner.place(relx=0.5, rely=0.45, anchor="center")
+        tk.Label(inner, text="⛔", bg=bg, fg="#F2C14E", font=("Segoe UI", 40)).pack()
+        tk.Label(inner, text=head, bg=bg, fg="white", font=("Segoe UI", 20, "bold")).pack(pady=(4, 8))
+        tk.Label(inner, text=text + "\nPREPFIX, the preview and the teachers' phones stay closed until it is "
+                 + ("switched back on" if suspended else "renewed") + ".\n"
+                 "Your timetables and teachers' list are kept safely.\n\n"
+                 f"Contact Cyrus Ireri, {core.LOCKED_CONTACT}.", bg=bg, fg="#D7DEEA",
+                 font=("Segoe UI", 12), justify="center").pack()
+        self._closed_msg = tk.Label(inner, text="", bg=bg, fg="#F2C14E", font=("Segoe UI", 11))
+        self._closed_msg.pack(pady=(10, 0))
+        btns = tk.Frame(inner, bg=bg)
+        btns.pack(pady=14)
+        ttk.Button(btns, text="↻  Check again", style="Accent.TButton",
+                   command=self._recheck_closed).pack(side="left", padx=6)
+        ttk.Button(btns, text="Close PREPFIX", command=self.root.destroy).pack(side="left", padx=6)
+        box.lift()
+        self._closed_box = box
+        if not getattr(self, "_closed_bound", False):
+            self._closed_bound = True
+            for seq in ("<Key>", "<Button>"):
+                self.root.bind_all(seq, self._swallow_when_closed, add="+")
+
+    def _swallow_when_closed(self, e):
+        box = getattr(self, "_closed_box", None)
+        if box and not str(e.widget).startswith(str(box)):
+            return "break"
+
+    def unlock_closed(self):
+        PS.CLOSED["msg"] = ""
+        box = getattr(self, "_closed_box", None)
+        if box:
+            box.destroy()
+            self._closed_box = None
+            self.run.log("✔ PREPFIX is open again.")
+
+    def _recheck_closed(self):
+        self._closed_msg.configure(text="Checking…")
+
+        def go():
+            try:
+                u, dl, online, susp = self.pub.my_subscription(online=True)
+            except Exception:
+                u, dl, online, susp = None, None, False, True
+            if not online:
+                self.run.ui(lambda: self._closed_msg.configure(text="No internet - connect and try again."))
+            elif not susp and dl is not None and dl >= 0:
+                self.run.ui(self.unlock_closed)
+            else:
+                self.run.ui(lambda: self._closed_msg.configure(
+                    text="Still suspended." if susp else "Not renewed yet."))
+        threading.Thread(target=go, daemon=True).start()
+
+    def delete_school(self):
+        if not self.need_pw("Delete a school."):
+            return
+        code = self.selected_code()
+        sch = self.pub.school(code) if code else None
+        if not sch:
+            messagebox.showinfo("Delete school", "First click the school in the list above.")
+            return
+        if not messagebox.askyesno(
+                "Delete school?", f"Delete {sch['name']} completely?\n\n• it disappears from the list of schools\n"
+                "• its timetables are removed from the website — teachers will no longer see them\n"
+                "• this CANNOT be undone\n\nUse this only for test schools or mistakes.", icon="warning"):
+            return
+        try:
+            SEC.backup_now("before-delete")            # a safety copy first, so a mistake can be undone
+        except Exception:
+            pass
+        typed = sch["name"]                            # one Yes is enough: no typing the name
+
+        def go():
+            name = self.pub.delete_school(code, typed)
+            self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools(),
+                                 messagebox.showinfo("Deleted", f"{name} has been deleted.")))
+        self.run.run(go)
+
+    def choose_save_folder(self, ask=True):
+        if ask and not self.setup_guard("Change where your saved folder is kept."):
+            return
+        d = filedialog.askdirectory(title="Where should your saved folder be kept? (e.g. Documents or a flash disk)")
+        if not d:
+            return
+        target = Path(d)
+        if not (target / core.SETUP_FILE).exists() and not (target / core.OLD_SETUP_FILE).exists() and not (target / core.SITE_DIR).exists():
+            target = target / "PREPFIX saved folder"
+        self.pub.s.set("save_folder", str(target))
+        self.folder_var.set(str(target))
+        if self.pub.ready:
+            self.save_now()
+
+    def save_now(self):
+        if not self.pub.s.get("save_folder"):
+            self.choose_save_folder()
+            return
+        self.run.run(lambda: self.pub.save_folder())
+
+    def selected_code(self):
+        sel = self.sch_tree.selection()
+        if not sel:
+            return None
+        return self.sch_tree.parent(sel[0]) or sel[0]      # a timetable line belongs to its school
+
+    def open_phones(self):
+        code = self.selected_code()
+        if not code and self.pub.is_school:
+            sch = next(iter(self.pub.schools()), None)       # a school copy holds just its own school
+            code = sch["code"] if sch else None
+        if not code:
+            messagebox.showinfo("Teachers & phones", "Click the school in the list first.")
+            return
+        if not self.need_pw("See the teachers' list and their phone numbers."):
+            return
+        if self.pub.is_school:
+            if not self.pub.school_manages(code):
+                messagebox.showinfo("Teachers & phones", "The teachers' list of this school is kept by Cyrus Ireri, "
+                                    + core.LOCKED_CONTACT + ".")
+                return
+            PH.Phones(self, code)
+            return
+        if self.pub.school_manages(code):
+            PH.SchoolList(self, code)                       # the school types its own teachers in its copy
+            return
+        PH.Phones(self, code)
+
+    def open_selected_school(self):
+        code = self.selected_code()
+        if code and self.pub.ready:
+            webbrowser.open(self.pub.school_link(code))
+
+    def goto_publish(self):
+        code = self.selected_code()
+        s = self.pub.school(code) if code else None
+        if s:
+            self.reload_schools(select=s["name"])
+            self.nb.select(self.tab_imp)
+
+    # ------------------------------------------------------------------ Setup tab
+    def build_setup(self):
+        f = ttk.Frame(self.scrollable(self.tab_set), style="Card.TFrame", padding=18)   # scrolls on a small screen
+        f.pack(fill="both", expand=True)
+        U.title_label(f, text=("Back up everything / move to another laptop" if self.pub.relay else
+                           "Set up by importing your saved folder"), style="Big.TLabel").pack(anchor="w")
+        ttk.Label(f, text="Your saved folder holds everything: your website details, every registered school and every "
+                          "timetable. On any computer, setting up is just importing it.",
+                  style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(4, 10))
+        g = ttk.Frame(f, style="Card.TFrame")
+        g.pack(fill="x", pady=(2, 4))
+        ttk.Button(g, text="📂  Import my saved folder…", style="Accent.TButton", command=self.import_folder).pack(side="left")
+        self.setup_state = ttk.Label(g, text="", style="Card.TLabel")
+        self.setup_state.pack(side="left", padx=14)
+
+        k = ttk.Frame(f, style="Card.TFrame")
+        k.pack(fill="x", pady=(8, 2))
+        U.title_label(k, text="My saved folder:", style="H.TLabel", width=18).pack(side="left")
+        self.folder_var = tk.StringVar(value=self.pub.s.get("save_folder", ""))
+        ttk.Entry(k, textvariable=self.folder_var, state="readonly", width=58).pack(side="left", padx=6)
+        ttk.Button(k, text="Change…", command=self.choose_save_folder).pack(side="left")
+        ttk.Button(k, text="Save now", command=self.save_now).pack(side="left", padx=6)
+        ttk.Label(f, text="It is updated automatically after every registration and every publish. Keep a copy on a "
+                          "flash disk too. prepfix-setup.json inside it is private — never upload or share it.",
+                  style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w")
+
+        h = ttk.Frame(f, style="Card.TFrame")
+        h.pack(fill="x", pady=(12, 0))
+        if self.pub.is_school and self.pub.relay:
+            L = self.pub.licence
+            U.title_label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
+            ttk.Label(h, text="Nothing else to set up. Publish sends this school's timetables to teachers' phones."
+                              "\n\nBACK UP EVERYTHING: “Save now” above keeps "
+                              "every timetable, the teachers' list and the notes in your saved folder (choose a flash disk "
+                              "or Google Drive folder with “Change…”). On a new laptop: install PREPFIX, then “Import my "
+                              "saved folder” — everything comes back.", style="CardMuted.TLabel", wraplength=900,
+                      justify="left").pack(anchor="w", pady=(2, 6))
+            ttk.Button(h, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(anchor="w", pady=(0, 6))
+            if getattr(SEC, "ENABLED", True):
+                ttk.Button(h, text="🛡 Security Centre", command=self.open_security).pack(anchor="w", pady=(0, 6))
+        elif self.pub.is_school:
+            L = self.pub.licence
+            U.title_label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
+            ttk.Label(h, text="Very first time only: sign in to the school's website account, open the token page, "
+                              "create the token and paste it here. PREPFIX remembers it on this computer — it is never asked for again, "
+                              "even when you put a new version of PREPFIX in place.", style="CardMuted.TLabel", wraplength=900,
+                      justify="left").pack(anchor="w", pady=(2, 6))
+        else:
+            U.title_label(h, text="Very first time only (no saved folder yet)", style="H.TLabel").pack(anchor="w")
+            ttk.Label(h, text="Only needed once ever. Paste your website key, then choose where to keep your saved "
+                              "folder. PREPFIX then remembers it on this computer and never asks for it again (a new version of PREPFIX "
+                              "keeps it too). On another computer, use Import.", style="CardMuted.TLabel",
+                      wraplength=900).pack(anchor="w", pady=(2, 6))
+        c = ttk.Frame(h, style="Card.TFrame")
+        if not self.pub.relay:
+            c.pack(fill="x", pady=2)
+        ttk.Button(c, text="Open token page", command=lambda: webbrowser.open(TOKEN_URL)).pack(side="left")
+        self.token_var = tk.StringVar()
+        ttk.Entry(c, textvariable=self.token_var, show="•", width=44, font=("Consolas", 10)).pack(side="left", padx=8, ipady=3)
+        ttk.Button(c, text="⚙  Connect my website", command=self.do_setup).pack(side="left")
+        if not self.pub.is_school:                       # the website key: on this laptop, or only in the Google Sheet
+            ks = ttk.Frame(f, style="Card.TFrame")
+            ks.pack(fill="x", pady=(10, 0))
+            U.title_label(ks, text="🔐 Where your website key is kept", style="H.TLabel").pack(anchor="w")
+            if self.pub.key_in_sheet:
+                ttk.Label(ks, text="Only in your Google Sheet — NOT on this laptop. Publishing goes through the Sheet, like "
+                                   "the schools. When the key ends, make a new one, paste it in the box above and press "
+                                   "“Connect my website”: it goes straight to the Sheet and is not kept here.",
+                          style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+            else:
+                ttk.Label(ks, text="Right now it is kept (locked) on this laptop. Safer: keep it ONLY in your Google Sheet, "
+                                   "so a stolen laptop or copied folder cannot change your website. PREPFIX checks the Sheet "
+                                   "works first, then removes the key from here.",
+                          style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+                ttk.Button(ks, text="🔐 Keep website key only in Google", command=self.key_to_sheet).pack(anchor="w")
+        if not self.pub.is_school:                       # lesson reminders that reach phones when the app is closed
+            rr = ttk.Frame(f, style="Card.TFrame")
+            rr.pack(fill="x", pady=(10, 0))
+            U.title_label(rr, text="⏰ Lesson reminders service (Cloudflare, free)", style="H.TLabel").pack(anchor="w")
+            ttk.Label(rr, text="Paste the link of your reminder service once (see SETUP GUIDE.html, Part E). Teachers then get "
+                               "the 10-minute alert even when the app is closed. New school copies carry it too.",
+                      style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+            r2 = ttk.Frame(rr, style="Card.TFrame")
+            r2.pack(fill="x")
+            ttk.Button(r2, text="Open Cloudflare", command=lambda: webbrowser.open("https://dash.cloudflare.com/sign-up")).pack(side="left")
+            self.push_var = tk.StringVar(value=self.pub.s.get("push_url", ""))
+            ttk.Entry(r2, textvariable=self.push_var, width=52).pack(side="left", padx=8, ipady=3)
+            ttk.Button(r2, text="✔ Save & check", command=self.save_push).pack(side="left")
+
+            ow = ttk.Frame(f, style="Card.TFrame")
+            ow.pack(fill="x", pady=(10, 0))
+            U.title_label(ow, text="🔑 Owner password (see every school inside the app)", style="H.TLabel").pack(anchor="w")
+            ttk.Label(ow, text="Choose a private password (6+ characters). In the app, open the menu and tap the line ‘Version V1’ "
+                               "5 times, type the password, and the Schools page lets you open any school. Only a scrambled copy "
+                               "is put on the website. Leave the box empty and save to switch it off.",
+                      style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+            ok_ = ttk.Frame(f, style="Card.TFrame")
+            ok_.pack(fill="x", pady=(10, 0))
+            U.title_label(ok_, text="🔒 Owner key for the PREPFIX service (school lock & who has the app)", style="H.TLabel"
+                      ).pack(anchor="w")
+            ttk.Label(ok_, text="The same private password you typed as OWNER_KEY in Cloudflare (SETUP GUIDE.html, Part E). "
+                               "Needed to lock schools so that only their teachers open the timetables.",
+                      style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
+            k2 = ttk.Frame(ok_, style="Card.TFrame")
+            k2.pack(fill="x")
+            self.ownkey_var = tk.StringVar(value=self.pub.s.get("owner_key", ""))
+            ttk.Entry(k2, textvariable=self.ownkey_var, show="•", width=30).pack(side="left", padx=(0, 8), ipady=3)
+            ttk.Button(k2, text="✔ Save owner key", command=self.save_owner_key).pack(side="left")
+            o2 = ttk.Frame(ow, style="Card.TFrame")
+            o2.pack(fill="x")
+            self.ownpw_var = tk.StringVar()
+            ttk.Entry(o2, textvariable=self.ownpw_var, show="•", width=30).pack(side="left", padx=(0, 8), ipady=3)
+            ttk.Button(o2, text="✔ Save owner password", command=self.save_owner_pw).pack(side="left")
+            ttk.Button(o2, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(side="left", padx=8)
+            if getattr(SEC, "ENABLED", True):
+                ttk.Button(o2, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=8)
+
+    def save_push(self):
+        if not self.setup_guard("Change the lesson reminders service link."):
+            return
+        url = self.push_var.get()
+
+        def go():
+            u = self.pub.set_push_url(url)
+            if u and self.pub.ready:
+                self.run.log("Updating the app on your website so phones know the reminder service…")
+                self.pub.deploy_shell()
+            self.pub.autosave()
+            self.run.log("✔ Reminder service saved: " + (u or "(none)"))
+            self.run.ui(lambda: messagebox.showinfo("Lesson reminders", "Saved. Teachers who switch on ‘Lesson reminder’ "
+                                                   "will now get it even when the app is closed." if u else "Reminder service removed."))
+        self.run.run(go)
+
+    def save_owner_key(self):
+        if not self.setup_guard("Change the owner key for the PREPFIX service."):
+            self.ownkey_var.set(self.pub.s.get("owner_key", ""))
+            return
+        self.pub.s.set("owner_key", self.ownkey_var.get().strip())
+        self.run.log("✔ Owner key saved.")
+
+    def save_owner_pw(self):
+        if not self.setup_guard("Change the owner password (see every school in the app)."):
+            return
+        pw = self.ownpw_var.get()
+
+        def go():
+            on = self.pub.set_owner_password(pw)
+            if self.pub.ready:
+                self.run.log("Updating the app on your website with the owner password…")
+                self.pub.deploy_shell()
+            self.pub.autosave()
+            self.run.log("✔ Owner password " + ("saved." if on else "removed."))
+            self.run.ui(lambda: (self.ownpw_var.set(""), messagebox.showinfo(
+                "Owner password", "Saved. On your phone: menu → tap ‘App version’ 5 times → type the password." if on
+                else "Owner password removed.")))
+        self.run.run(go)
+
+    # ------------------------------------------------------------------ helpers
+    def apply_edition(self):
+        """School copies: the one licensed school; nothing else to choose."""
+        if not self.pub.is_school:
+            return
+        b = self.pub.bound_school
+        self.btn_reg.pack_forget()
+        self.school_box.configure(state="disabled")
+        self.reload_schools(select=b["name"])
+        self.refresh_header()
+
+    def refresh_header(self):
+        b = self.pub.bound_school if self.pub.is_school else None
+        if self.pub.ready and b:
+            self.head_right.configure(text=f"{b['name']}", fg="#F2D37A")
+            self.setup_state.configure(text=f"✔ {b['name']} · website {self.pub.site_url}", style="Ok.TLabel")
+        elif self.pub.is_school:
+            b = self.pub.bound_school
+            self.head_right.configure(text=f"{b['name']} · on this computer", fg="#F2D37A")
+            self.setup_state.configure(text="", style="Card.TLabel")
+        elif self.pub.ready:
+            self.head_right.configure(text=f"● Ready · {self.pub.site_url.replace('https://', '')}", fg="#9BE3C2")
+            self.setup_state.configure(text=f"✔ Connected. Website: {self.pub.site_url}", style="Ok.TLabel")
+        else:
+            self.head_right.configure(text="Setup needed", fg="#F2D37A")
+            self.setup_state.configure(text="", style="Card.TLabel")
+
+    def reload_schools(self, select=None):
+        names = [s["name"] for s in self.pub.schools()]
+        self.school_box["values"] = names
+        if select and select in names:
+            self.school_var.set(select)
+        elif names and self.school_var.get() not in names:
+            self.school_var.set(names[0])
+        self.school_changed()
+
+    def current_school(self):
+        return next((s for s in self.pub.schools() if s["name"] == self.school_var.get()), None)
+
+    def show_days_left(self, s=None):
+        """Next to the school: how many days its subscription (or trial) still runs — a reminder every day."""
+        if not hasattr(self, "days_lbl"):
+            return
+        s = s or self.current_school()
+        if not s:
+            self.days_lbl.configure(text="", bg=U.CREAM)
+            return
+        u = core.sub_until(s)
+        trial = bool(s.get("trial"))
+        if self.pub.is_school:                     # a school's copy: the SAME date as the strip at the top (Cyrus's list)
+            u = self.pub.s.get("sub_until") or u
+            trial = bool(self.pub.s.get("sub_trial", trial))
+        dl = core.days_left(u)
+        if dl is None:
+            self.days_lbl.configure(text="", bg=U.CREAM)
+            return
+        n = dl + 1 if trial else dl
+        txt = ("⛔ " + ("TRIAL ENDED" if trial else "SUBSCRIPTION ENDED") + " " + core.nice_day(u)) if dl < 0 else \
+              (("🧪 TRIAL · " if trial else "📅 ") + ("last day" if (trial and dl == 0) or (not trial and dl == 0) else f"{n} days left"))
+        bg, fg = (("#FDECEA", "#8A1F14") if dl < 0 or n <= 7 else ("#FFF4E0", "#7A4A00") if n <= 30 or trial else ("#E7F6EE", "#0F4D36"))
+        self.days_lbl.configure(text=txt, bg=bg, fg=fg)
+
+    def is_test_school(self, s=None):
+        """Cyrus Ireri's own schools: TEST SCHOOL (testing before release) and the TRIAL school(s) he shares for people
+        to try the app. Only these get the phone & computer preview."""
+        s = s if s is not None else self.current_school()
+        return bool(s) and not self.pub.is_school and (
+            "TEST" in core.school_words(s.get("name", "")) or str(s.get("code", "")).lower().startswith("test")
+            or bool(s.get("trial")))
+
+    def school_changed(self):
+        s = self.current_school()
+        b2 = getattr(self, "btn_devices", None)
+        if b2 is not None:                                    # phone & computer preview: test schools only
+            if self.is_test_school(s):
+                if not b2.winfo_manager():
+                    b2.pack(side="left", padx=(0, 4))
+            else:
+                b2.pack_forget()
+        self.show_days_left(s)
+        self.link_var.set((self.pub.school_link(s["code"]) if self.mobile_ok() else "— mobile app not switched on for this school —")
+                          if s and self.pub.ready else "")
+        names = [t["name"] for t in self.pub.timetables(s["code"])] if s else []
+        self.tt_box["values"] = names
+        if hasattr(self, "tt_box2"):
+            self.tt_box2["values"] = names
+        self.fill_published(s)
+        if s and not self.tt_var.get():
+            self.set_tt(names[0] if names else core.suggest_lock_words(s["name"]).split(" ")[0])
+        elif s and names and core.tt_name(self.tt_var.get()) not in names and getattr(self, "_last_school", None) != s["code"]:
+            self.set_tt(names[0])
+        self._last_school = s["code"] if s else None
+        self.tt_changed()
+        if hasattr(self, "note_tree"):
+            self.refresh_tt_notes()
+        if hasattr(self, "con"):
+            self.con.refresh()
+
+    # ------------------------------------------------------------------ notes under the timetables
+    def tt_notes(self):
+        sch = self.current_school()
+        return notes_word.one_per_target(list((self.pub.s.get("tt_notes", {}) or {}).get(sch["code"], []))) if sch else []
+
+    def _save_tt_notes(self, notes):
+        sch = self.current_school()
+        if not sch:
+            return
+        allm = dict(self.pub.s.get("tt_notes", {}) or {})
+        allm[sch["code"]] = notes_word.one_per_target(notes)       # one statement per class / teacher
+        self.pub.s.set("tt_notes", allm)
+
+    @staticmethod
+    def _note_label(n):
+        return {"classes": "Every class", "teachers": "Every teacher"}.get(n["to"]) or \
+            (f"Class: {n['name']}" if n["to"] == "class" else f"Teacher: {n.get('label') or n['name']}")
+
+    def open_notes(self):
+        if not self.current_school():
+            messagebox.showinfo("Notes", "Choose the school first.")
+            return
+        self.refresh_tt_notes()
+        self.front(self.notes_win)
+        try:
+            self.notes_win.state("zoomed")
+        except tk.TclError:
+            pass
+
+    def close_notes(self):
+        self.notes_win.withdraw()
+        self.refresh_tt_notes()
+
+    def refresh_tt_notes(self):
+        vals = ["Auto — PREPFIX finds who it is for", "Every class", "Every teacher"]
+        if self.data:
+            vals += [f"Class: {c['name']}" for c in self.data.get("classes", [])]
+            vals += [f"Teacher: {t['code']} · {t.get('name') or t['code']}" for t in self.data.get("teachers", [])]
+        self.note_to_box["values"] = vals
+        self.note_tree.delete(*self.note_tree.get_children())
+        for i, n in enumerate(self.tt_notes()):
+            self.note_tree.insert("", "end", iid=str(i), values=(self._note_label(n), " ".join(n["text"].split())[:160]))
+        if hasattr(self, "notes_count"):
+            k = len(self.tt_notes())
+            self.notes_count.configure(text=(f"{k} note(s) saved — they show in the previews of A and B" if k else
+                                             "none yet — add them first, then check them in the preview"))
+
+    def add_tt_note(self):
+        if not self.current_school():
+            messagebox.showinfo("Notes", "Choose the school first (Import & Run).")
+            return
+        text = self.note_text.get("1.0", "end").strip()
+        if not text:
+            messagebox.showinfo("Notes", "Type or paste the note in the box first.")
+            return
+        to = self.note_to.get()
+        if to.startswith("Auto"):                                # PREPFIX reads who it is for from the note
+            classes, teachers = self._targets()
+            who, body = notes_word.find_targets(text, classes, teachers)
+            if not who:
+                messagebox.showinfo("Notes", "PREPFIX could not tell who this note is for.\n\nStart it with the class or "
+                                             "teacher and a colon (e.g. “9N: …”, “All classes: …”, “All teachers: …”), "
+                                             "or name the class in the note — or choose “For” yourself.")
+                return
+            new = [dict(w, text=body) for w in who]
+            self._save_tt_notes(self.tt_notes() + new)
+            self.note_text.delete("1.0", "end")
+            self.refresh_tt_notes()
+            self.run.log("📌 Note added for " + ", ".join(self._note_label(n) for n in new) +
+                         " — it goes out with the next Publish.")
+            return
+        if to == "Every class":
+            n = {"to": "classes", "name": "", "text": text}
+        elif to == "Every teacher":
+            n = {"to": "teachers", "name": "", "text": text}
+        elif to.startswith("Class: "):
+            n = {"to": "class", "name": to[7:], "text": text}
+        elif to.startswith("Teacher: "):
+            code, _, nm = to[9:].partition(" · ")
+            n = {"to": "teacher", "name": code, "label": f"{code} · {nm}", "text": text}
+        else:
+            return
+        self._save_tt_notes(self.tt_notes() + [n])
+        self.note_text.delete("1.0", "end")
+        self.refresh_tt_notes()
+        self.run.log(f"📌 Note added for {self._note_label(n)} — it goes out with the next Publish.")
+
+    def _targets(self):
+        d = self.data or {}
+        return ([c["name"] for c in d.get("classes", [])],
+                [(t["code"], t.get("name") or t["code"]) for t in d.get("teachers", [])])
+
+    def notes_template(self):
+        sch = self.current_school()
+        name = U.file_name("PREPFIX notes template", sch["name"] if sch else "", ".docx")
+        f = filedialog.asksaveasfilename(title="Save the notes template (Word)", defaultextension=".docx", initialfile=name,
+                                         filetypes=[("Word document", "*.docx")])
+        if not f:
+            return
+        try:
+            notes_word.make_template(f, sch["name"] if sch else "", *self._targets())
+        except Exception as e:
+            messagebox.showerror("Notes template", f"The template could not be made: {e}")
+            return
+        self.run.log(f"✔ Notes template (Word) saved: {f}")
+        if messagebox.askyesno("Notes template", f"Saved:\n{f}\n\nWrite each note as a paragraph, starting with who it "
+                                                 "is for (“9N: …”, “All teachers: …”) or just naming the class. Save, then "
+                                                 "“Import notes from file”.\n\nOpen it in Word now?"):
+            try:
+                os.startfile(f)
+            except Exception:
+                pass
+
+    def import_tt_notes(self):
+        if not self.current_school():
+            messagebox.showinfo("Notes", "Choose the school first (Import & Run).")
+            return
+        f = filedialog.askopenfilename(title="Choose the notes file", filetypes=[("Word document", "*.docx"),
+                                                                                 ("Excel (older template)", "*.xlsx *.xlsm *.csv")])
+        if not f:
+            return
+        try:
+            notes, problems = notes_word.read_notes(f, *self._targets())
+        except Exception as e:
+            messagebox.showerror("Notes", f"The file could not be read: {e}")
+            return
+        msg = f"{len(notes)} note(s) ready to add:\n" + "\n".join(
+            f"  • {self._note_label(n)}: {' '.join(n['text'].split())[:60]}" for n in notes[:14]) + \
+            (f"\n  …and {len(notes) - 14} more" if len(notes) > 14 else "")
+        if problems:
+            msg += ("\n\nNOT added (correct them in the file and import again):\n" +
+                    "\n".join(f"  paragraph {r}: “{w}” — {why}" for r, w, why in problems[:15]) +
+                    (f"\n  …and {len(problems) - 15} more" if len(problems) > 15 else ""))
+        if not notes:
+            messagebox.showwarning("Notes", msg if problems else "No notes were found in that file.")
+            return
+        if not messagebox.askyesno("Import notes", msg + "\n\nAdd them now? (One note per class or teacher: a class that "
+                                                        "already has a note gets this one instead.)"):
+            return
+        self._save_tt_notes(self.tt_notes() + notes)
+        self.refresh_tt_notes()
+        self.run.log(f"📌 {len(notes)} note(s) imported" + (f", {len(problems)} row(s) not matched" if problems else "") +
+                     " — they go out with the next Publish.")
+
+    def remove_tt_note(self):
+        sel = self.note_tree.selection()
+        if not sel:
+            messagebox.showinfo("Notes", "Click a note in the list first.")
+            return
+        notes = [n for i, n in enumerate(self.tt_notes()) if str(i) not in sel]
+        self._save_tt_notes(notes)
+        self.refresh_tt_notes()
+        self.run.log("Note removed — teachers stop seeing it after the next Publish.")
+
+    def set_tt(self, value):
+        """Set the timetable name from the program (no pop-up)."""
+        self._auto_tt = True
+        try:
+            self.tt_var.set(value)
+        finally:
+            self._auto_tt = False
+        self._warned = core.tt_name(value)
+
+    def warn_replace(self, now=False):
+        """Pop up as soon as the name matches a timetable that is already published."""
+        if getattr(self, "_warn_job", None):
+            self.root.after_cancel(self._warn_job)
+            self._warn_job = None
+        if not now:                                  # wait until typing pauses
+            self._warn_job = self.root.after(900, lambda: self.warn_replace(now=True))
+            return
+        s = self.current_school()
+        name = core.tt_name(self.tt_var.get())
+        old = self.pub.existing_timetable(s["code"], name) if s and len(name) >= 2 else None
+        if not old:
+            self._warned = None
+            return
+        if getattr(self, "_warned", None) == name:
+            return
+        self._warned = name
+        messagebox.showwarning(
+            "This name is already published",
+            f"“{old['name']}” is already published for {s['name']}\n(last published {when(old.get('updated', ''))}).\n\n"
+            f"If you publish with this name, it will REPLACE that timetable on teachers' phones.\n\n"
+            "To ADD a new timetable instead, type a different name.")
+
+    def fill_published(self, s=None):
+        if not hasattr(self, "pub_tree"):
+            return
+        s = s if s is not None else self.current_school()
+        self.pub_tree.delete(*self.pub_tree.get_children())
+        lst = sorted(self.pub.timetables(s["code"]) if s else [], key=lambda t: (t.get("created") or t.get("updated") or ""))
+        for n, t in enumerate(lst, 1):                    # first published at the top, the newest at the bottom
+            self.pub_tree.insert("", "end", iid=t["id"], values=(n, t["name"], when(t.get("created") or t.get("updated", "")),
+                                                                  when(t.get("updated", "")), t.get("count", 1),
+                                                                  f"{t.get('teachers', '?')} · {t.get('classes', '?')}"))
+        self.fill_record(s)
+
+    def fill_record(self, s=None):
+        """Every upload: this computer's record AND everything kept in the Google Sheet (uploads made from the
+        school's own copy too). Nothing is hidden or trimmed - Cyrus decides what to delete."""
+        if not hasattr(self, "rec_tree"):
+            return
+        s = s if s is not None else self.current_school()
+        allsch = bool(getattr(self, "rec_all", None) and self.rec_all.get())
+        codes = [x["code"] for x in self.pub.schools()] if allsch else ([s["code"]] if s else [])
+        local = self.pub.upload_record(None if allsch else (s["code"] if s else "\0"))
+        self._rec_local, self._rec_sheet = local, []
+        self._render_record()
+        if not codes or not self.pub.ready:
+            return
+        self.rec_note.configure(text="☁ looking for earlier uploads…")
+        token = object()
+        self._rec_token = token
+
+        def fetch():
+            got, bad = [], 0
+            for c in codes:
+                try:
+                    got.extend(self.pub.sheet_record(c))
+                except Exception:
+                    bad += 1
+
+            def show():
+                if getattr(self, "_rec_token", None) is not token:
+                    return                                   # another school / view was chosen meanwhile
+                try:
+                    if not self.rec_tree.winfo_exists():
+                        return                               # PREPFIX is closing (e.g. restarting after an update)
+                except tk.TclError:
+                    return
+                self._rec_sheet = got
+                self._render_record()
+                self.rec_note.configure(text=("⚠ earlier uploads not reached - only this computer's uploads shown" if bad and not got
+                                              else f"☁ + {len(got)} earlier upload{'' if len(got) == 1 else 's'}" if got else ""))
+            self.run.ui(show)
+        threading.Thread(target=fetch, daemon=True).start()
+
+    @staticmethod
+    def _t(iso):
+        try:
+            return datetime.fromisoformat(str(iso)).timestamp()
+        except ValueError:
+            return 0
+
+    def _render_record(self):
+        local = list(getattr(self, "_rec_local", []))
+        sheet = []
+        for e in getattr(self, "_rec_sheet", []):             # skip what this computer already shows
+            dup = any(l["code"] == e["code"] and l["tid"] == e["tid"] and (
+                (l.get("version") and l.get("version") == e.get("version")) or abs(self._t(l["when"]) - self._t(e["when"])) < 300)
+                for l in local)
+            if not dup:
+                sheet.append(e)
+        self._rec = sorted(local + sheet, key=lambda e: self._t(e["when"]), reverse=True)
+        self.rec_tree.delete(*self.rec_tree.get_children())
+        seen = set()                                          # the newest line of each timetable says if it is on phones
+        for i, e in enumerate(self._rec):
+            k = (e["code"], e["tid"])
+            first = k not in seen
+            seen.add(k)
+            now = ("✔ On phones" if e["live"] else "— not on phones") if first else ""
+            size = f"{e.get('teachers', '')} · {e.get('classes', '')}" if e.get("teachers") not in ("", None) else ""
+            tag = ("wd",) if e["action"] == "withdrawn" else () if e["live"] else ("off",)
+            src = (f"☁ Earlier upload{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
+            self.rec_tree.insert("", "end", iid=str(i), tags=tag, values=(
+                when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
+                                                 "withdrawn": "⛔ Withdrawn", "republished": "↻ Republished",
+                                                 "restored": "↶ Put back"}.get(e["action"], str(e["action"]).capitalize()),
+                src, size, now))
+
+    # ---- click a timetable: a short menu of what can be done with it
+    def _popup(self, ev, items):
+        m = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 11))
+        for it in items:
+            if it is None:
+                m.add_separator()
+            else:
+                m.add_command(label=it[0], command=it[1], state=it[2] if len(it) > 2 else "normal")
+        try:
+            m.tk_popup(ev.x_root, ev.y_root)
+        finally:
+            m.grab_release()
+
+    def _pub_menu(self, ev):
+        iid = self.pub_tree.identify_row(ev.y)
+        if not iid:
+            return
+        self.pub_tree.selection_set(iid)
+        sch = self.current_school()
+        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == iid), None) if sch else None
+        if not t:
+            return
+        rec = next((e for e in self.pub.upload_record(sch["code"]) if e["tid"] == iid and e.get("file")), None)
+        self._popup(ev, [
+            (f"“{t['name']}”  —  on teachers' phones", None, "disabled"), None,
+            ("📂  Open in PREPFIX (preview / print)", lambda: rec and self.open_recorded(rec), "normal" if rec else "disabled"),
+            ("↻  Republish (put it on phones again)", lambda: self._pub_action("republish"), "normal" if rec else "disabled"),
+            ("⛔  Unpublish (take off phones, keep in the record)", lambda: self.delete_timetable(sch, iid)),
+            ("↶  Restore the previous version", lambda: self._undo_tid(sch, t),
+             "normal" if self.pub.can_undo(sch["code"], iid) else "disabled"),
+            ("☁  Restore an earlier version…", self.sheet_restore), None,
+            ("🗑  Delete (off phones AND out of the record)…", lambda: self.delete_forever(sch, iid, t["name"])),
+        ])
+
+    def _rec_menu(self, ev):
+        iid = self.rec_tree.identify_row(ev.y)
+        if not iid:
+            return
+        self.rec_tree.selection_set(iid)
+        e = self._rec[int(iid)]
+        sch = self.pub.school(e["code"])
+        live = e["live"]
+        sheet = e.get("src") == "sheet"
+        owner = not self.pub.is_school
+        self._popup(ev, [
+            (f"“{e['name']}”  —  {e.get('school', '')}  —  {when(e['when'])}", None, "disabled"), None,
+            ("↻  Restore: put this on teachers' phones", self.republish_selected),
+            ("📂  Open in PREPFIX (preview / print)", lambda: self.open_recorded(e)),
+            ("⛔  Unpublish (take off phones)", lambda: self.delete_timetable(sch, e["tid"]), "normal" if live else "disabled"),
+            None,
+            ("🗑  Delete this upload from the record…",
+             lambda: self.forget_upload(e), "normal" if (owner or not sheet) else "disabled"),
+            ("🗑  Delete this timetable completely…", lambda: self.delete_forever(sch, e["tid"], e["name"])),
+        ])
+
+    def _undo_tid(self, sch, t):
+        if not messagebox.askyesno("Restore the previous version", f"Put back the PREVIOUS version of “{t['name']}”?\n\n"
+                                   "(Doing it again switches back to the newer one.)"):
+            return
+        if not self.need_pw("Restore the previous version of a timetable."):
+            return
+
+        def go():
+            self.pub.undo(sch["code"], t["id"], progress=self.run.progress)
+            self.run.log(f"✅ Previous version of “{t['name']}” restored.")
+            self.run.ui(self.school_changed)
+        self.run.run(go)
+
+    def forget_upload(self, e):
+        if e.get("src") == "sheet":                           # kept in the Google Sheet (published from the school's copy)
+            if not messagebox.askyesno("Delete from the Google Sheet", f"Delete this upload of “{e['name']}” of "
+                                       f"{e.get('school', '')} ({when(e['when'])}) from the Google Sheet?\n\nIt cannot be put "
+                                       "back afterwards. Teachers' phones do not change.", icon="warning", default="no"):
+                return
+            if not self.need_pw("Delete an upload from the record."):
+                return
+
+            def go():
+                n = self.pub.sheet_delete(e["code"], e["tid"], e.get("version"))
+                self.run.log(f"🗑 {n} upload(s) of “{e['name']}” deleted from the Google Sheet.")
+                self.run.ui(self.fill_record)
+            self.run.run(go)
+            return
+        if not messagebox.askyesno("Delete from the record", f"Delete this upload of “{e['name']}” ({when(e['when'])}) "
+                                   "from the upload record?\n\nIts kept copy is deleted too. Teachers' phones do not change.",
+                                   icon="warning", default="no"):
+            return
+        if not self.need_pw("Delete an upload from the record."):
+            return
+        self.pub.record_forget(e["code"], e["tid"], e["when"])
+        self.run.log(f"🗑 One upload of “{e['name']}” deleted from the record.")
+        self.fill_record()
+
+    def delete_forever(self, sch, tid, name):
+        """Take a timetable off teachers' phones AND out of the upload record (it cannot be republished from here)."""
+        if not sch:
+            return
+        if not messagebox.askyesno("Delete completely?", f"DELETE “{name}” of {sch['name']} COMPLETELY?\n\n"
+                                   "• It is taken off the website and teachers' phones.\n"
+                                   "• Every upload of it is deleted from the upload record.\n\n"
+                                   "It cannot be republished from PREPFIX afterwards (the Google Sheet backup stays).\n\n"
+                                   "To only take it off phones, choose Unpublish instead.", icon="warning", default="no"):
+            return
+        if not self.need_pw("Delete a timetable completely."):
+            return
+        live = any(x["id"] == tid for x in self.pub.timetables(sch["code"]))
+        also_sheet = (not self.pub.is_school) and messagebox.askyesno(
+            "Google Sheet copies", f"Also delete every copy of “{name}” kept in the Google Sheet?\n\n"
+            "Yes = gone everywhere.   No = the Google Sheet copies stay (you can still put one back).", default="no")
+
+        def go():
+            if live:
+                self.pub.delete_timetable(sch["code"], tid, progress=self.run.progress)
+            if also_sheet:
+                try:
+                    k = self.pub.sheet_delete(sch["code"], tid)
+                    self.run.log(f"🗑 {k} Google Sheet cop{'y' if k == 1 else 'ies'} of “{name}” deleted.")
+                except Exception as ex:
+                    self.run.log(f"⚠ Google Sheet copies not deleted: {ex}")
+            n = self.pub.record_forget(sch["code"], tid)
+            self.run.log(f"🗑 “{name}” deleted for {sch['name']}" + (" (off phones)" if live else "") + f"; {n} upload(s) removed from the record.")
+            self.run.ui(lambda: (self.school_changed(), self.fill_schools_local() if hasattr(self, "sch_tree") else None))
+        self.run.run(go)
+
+    def _rec_selected(self, what):
+        sel = self.rec_tree.selection() if hasattr(self, "rec_tree") else ()
+        if not sel:
+            messagebox.showinfo(what, "Click an upload in the upload record first.")
+            return None
+        return self._rec[int(sel[0])]
+
+    def _pub_action(self, what):
+        """Buttons under 'Published timetables': act on the timetable clicked in that list."""
+        sel = self.pub_tree.selection() if hasattr(self, "pub_tree") else ()
+        sch = self.current_school()
+        if not sel or not sch:
+            messagebox.showinfo("Published timetables", "Click a timetable in the list first.")
+            return
+        iid = sel[0]
+        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == iid), None)
+        if not t:
+            return
+        if what == "delete":
+            self.delete_forever(sch, iid, t["name"])
+            return
+        rec = next((e for e in self.pub.upload_record(sch["code"]) if e["tid"] == iid and e.get("file") and e.get("action") != "withdrawn"), None)
+        if not rec:
+            messagebox.showerror("Republish", "No kept copy of this timetable is on this computer, so it cannot be republished from here.")
+            return
+        self.republish_selected(rec)
+
+    def republish_selected(self, e=None):
+        e = e or self._rec_selected("Republish")
+        if not e:
+            return
+        sch = self.pub.school(e["code"])
+        if not sch or not self.pub.ready:
+            messagebox.showinfo("Republish", "Do the one-time Setup first.")
+            return
+        if not self.pub.record_doc(e):
+            messagebox.showerror("Republish", "The copy of this timetable is no longer on this computer.")
+            return
+        live = next((t for t in self.pub.timetables(e["code"]) if t["id"] == e["tid"]), None)
+        if not messagebox.askyesno("Republish", f"Put “{e['name']}” of {when(e['when'])} on teachers' phones again?\n\n"
+                                   + (f"It REPLACES the “{live['name']}” teachers see now." if live else
+                                      "It comes back as one of the school's timetables."), default="yes"):
+            return
+        if not self.need_pw("Republish (restore) a timetable."):
+            return
+
+        def go():
+            res = self.pub.republish(e, progress=self.run.progress)
+            self.run.log(f"✅ “{res['timetable']}” republished for {sch['name']}. Link: {res['link']}")
+            self.run.ui(lambda: (self.school_changed(), messagebox.showinfo(
+                "Republished", f"“{res['timetable']}” is on the website for {sch['name']} again.\n\nTeachers see it "
+                               "the next time they open the app.")))
+        self.run.run(go)
+
+    def open_recorded(self, e=None, quiet=False):
+        """Load an upload from the record into PREPFIX (to preview, print, change or publish again)."""
+        e = e or self._rec_selected("Open in PREPFIX")
+        if not e:
+            return False
+        doc = self.pub.record_doc(e)
+        sch = self.pub.school(e["code"])
+        if not doc or not sch:
+            if not quiet:
+                messagebox.showerror("Open in PREPFIX", "The copy of this timetable is no longer on this computer.")
+            return False
+        data = dict(doc.get("bundle", {}))
+        what = {"withdrawn": "withdrawn", "republished": "republished"}.get(e["action"], "uploaded")
+        lines = [f"School: {sch['name']}", f"Timetable: {e['name']}",
+                 f"From the upload record: {what} on {when(e['when'])}" + (" — on teachers' phones now." if e["live"]
+                                                                          else " — not on teachers' phones now."),
+                 "", "You can preview, print, change it, or publish it again."]
+        self.folder = None
+        self.after_scan(data, lines, [sch["name"], e["name"]], school=sch, alerts=not quiet)
+        self.set_tt(e["name"])
+        if not quiet and self.data is not None:              # opened by the person: go to Import & Run and show the preview at once
+            try:
+                self.nb.select(self.tab_imp)
+            except Exception:
+                pass
+            self.root.after(250, self.browser_preview)       # preview opens full screen; print from there
+        return True
+
+    def _safe(self, fn):
+        try:
+            fn()
+        except Exception as e:                                # never stop PREPFIX opening
+            self.run.log(f"(Could not show the last upload: {e})")
+
+    def load_last_upload(self):
+        """On opening PREPFIX: the last upload of the school is loaded, so it can be seen (and republished) at once."""
+        if self.data is not None:
+            return
+        s = self.current_school()
+        if not s:
+            return
+        e = self.pub.last_upload(s["code"])
+        if e and self.open_recorded(e, quiet=True):
+            self.run.log(f"📂 Last upload loaded: “{e['name']}” ({when(e['when'])}). Preview it, or see every upload on "
+                         "the Publish tab (Upload record).")
+
+    def delete_timetable(self, sch=None, tid=None):
+        """Remove a published timetable from the website (teachers' phones). The school's other timetables stay."""
+        sch = sch or self.current_school()
+        if not sch:
+            messagebox.showinfo("Withdraw a timetable", "Choose the school first.")
+            return
+        if tid is None:
+            sel = self.pub_tree.selection() if hasattr(self, "pub_tree") else ()
+            if not sel:
+                messagebox.showinfo("Withdraw a timetable", "Click the timetable in the list first.")
+                return
+            tid = sel[0]
+        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == tid), None)
+        if not t:
+            return
+        if not self.pub.ready:
+            messagebox.showinfo("Setup", "Do the one-time Setup first.")
+            return
+        if not messagebox.askyesno(
+                "Withdraw this timetable?",
+                f"WITHDRAW “{t['name']}” of {sch['name']}?\n(last published {when(t.get('updated', ''))})\n\n"
+                "It is taken off the website and teachers' phones (they see the school's other timetables, if any; with "
+                "none, the app says no timetable is published now).\n\nIt stays in the upload record, so you can "
+                "republish it any time.\n\nWithdraw it?", icon="warning", default="no"):
+            return
+        if not self.need_pw("Unpublish (withdraw) a timetable."):
+            return
+
+        def go():
+            self.pub.delete_timetable(sch["code"], tid, progress=self.run.progress)
+            self.run.log(f"⛔ “{t['name']}” withdrawn for {sch['name']} (kept in the upload record).")
+            self.run.ui(lambda: (self.school_changed(), self.fill_schools_local() if hasattr(self, "sch_tree") else None,
+                                 messagebox.showinfo("Withdrawn", f"“{t['name']}” is no longer on teachers' phones.\n\n"
+                                                     "To bring it back: Upload record → Republish selected.")))
+        self.run.run(go)
+
+    def delete_timetable_picker(self):
+        if not self.need_pw("Delete a timetable."):
+            return
+        """Schools tab: choose one of the selected school's published timetables to delete."""
+        code = self.selected_code()
+        sch = self.pub.school(code) if code else None
+        if not sch:
+            messagebox.showinfo("Delete a timetable", "First click the school in the list above.")
+            return
+        tts = sorted(self.pub.timetables(code), key=lambda t: t.get("updated", ""), reverse=True)
+        if not tts:
+            messagebox.showinfo("Delete a timetable", f"{sch['name']} has no published timetable.")
+            return
+        w = tk.Toplevel(self.root)
+        w.title(f"Delete a timetable — {sch['name']}")
+        w.configure(bg=U.CREAM)
+        w.transient(self.root)
+        f = ttk.Frame(w, style="Card.TFrame", padding=14)
+        f.pack(fill="both", expand=True, padx=10, pady=10)
+        U.title_label(f, text=f"Published timetables of {sch['name']}", style="H.TLabel").pack(anchor="w")
+        lb = tk.Listbox(f, height=min(10, len(tts)), width=60, font=("Segoe UI", 11), exportselection=False)
+        for t in tts:
+            lb.insert("end", f"{t['name']}   —   {when(t.get('updated', ''))}")
+        lb.pack(fill="both", expand=True, pady=6)
+        lb.selection_set(0)
+        bb = ttk.Frame(f, style="Card.TFrame")
+        bb.pack(fill="x")
+
+        def do():
+            i = lb.curselection()
+            if i:
+                w.destroy()
+                self.delete_timetable(sch, tts[i[0]]["id"])
+        ttk.Button(bb, text="🗑  Delete", style="Accent.TButton", command=do).pack(side="right")
+        ttk.Button(bb, text="Cancel", command=w.destroy).pack(side="right", padx=6)
+
+    def tt_changed(self, typed=False):
+        if typed:
+            self.warn_replace()
+        s = self.current_school()
+        name = core.tt_name(self.tt_var.get())
+        labels = [self.tt_state] + ([self.tt_state2] if hasattr(self, "tt_state2") else [])
+        if not s or len(name) < 2:
+            for lb in labels:
+                lb.configure(text="")
+            return
+        old = self.pub.existing_timetable(s["code"], name)
+        for lb in labels:
+            if old:
+                lb.configure(text=f"⟳ REPLACES the one from {when(old.get('updated', ''))}", style="Bad.TLabel")
+            else:
+                lb.configure(text="＋ NEW timetable (added)", style="Ok.TLabel")
+
+    def new_school(self, name=None):
+        if not self.pub.can_register():
+            messagebox.showinfo("Registered", "This copy is already registered to its school. A school registers "
+                                              "only once.")
+            return
+        name = name or simpledialog.askstring("Register a school", "School name (as teachers know it):", parent=self.root)
+        name = core.clean_name(name or "")
+        if not name:
+            return
+        if not messagebox.askyesno(
+                "Register a school",
+                f"Register “{name.upper()}”?\n\n• no timetable is needed now\n• its own PREPFIX copy is made in "
+                "FOR_SCHOOLS at once\n• it starts as PC only (you allow the mobile app later)\n• it gets its own link "
+                "for teachers"
+                + ("\n• this copy can never register another school" if self.pub.is_school else "")
+                + "\n\nCheck the spelling (you can still rename it later)."):
+            return
+        trial = 0
+        if not self.pub.is_school:
+            ans = messagebox.askyesnocancel(
+                "Paid or free trial?", f"{name.upper()}\n\nIs this a FREE TRIAL?\n\n"
+                "YES  = free trial: you choose the number of days; the app says TRIAL and it ends by itself.\n"
+                "NO   = paid: one year from today.", icon="question", default="no")
+            if ans is None:
+                return
+            if ans:
+                trial = simpledialog.askinteger("Free trial", f"{name.upper()}\n\nHow many days may the school try PREPFIX "
+                                                "for free?", initialvalue=14, minvalue=1, maxvalue=60, parent=self.root)
+                if not trial:
+                    return
+
+        def go():
+            s = self.pub.register_school(name)
+            if trial:
+                self.pub.start_trial(s["code"], trial)
+                s = self.pub.school(s["code"]) or s
+            self.run.ui(lambda: (self.reload_schools(select=s["name"]), self.fill_schools_local(), self._select_school_row(s["code"]),
+                                 self.apply_edition(),
+                                 messagebox.showinfo("Registered", f"{s['name']} is registered.\n\n{self._sub_line(s)}\n\nIts own PREPFIX copy:\n"
+                                                     f"{self.pub.copy_path(s)}" if self.pub.has_copy(s) else
+                                                     f"{s['name']} is registered.\n\n{self._sub_line(s)}")))
+        self.run.run(go)
+
+    def _select_school_row(self, code):
+        """The school just registered / changed is the one highlighted, so the next button acts on IT."""
+        try:
+            if self.sch_tree.exists(code):
+                self.sch_tree.selection_set(code)
+                self.sch_tree.focus(code)
+                self.sch_tree.see(code)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _sub_line(s):
+        u = core.sub_until(s)
+        dl = core.days_left(u)
+        if dl is None:
+            return ""
+        last = core.nice_day(u)
+        return (f"FREE TRIAL until {last} — {dl + 1} day{'s' if dl + 1 != 1 else ''} left (today included)." if s.get("trial") else
+                f"Paid until {last} — {dl} day{'s' if dl != 1 else ''} left.")
+
+    def open_link(self, extra):
+        if self.link_var.get().startswith("http"):
+            webbrowser.open(self.link_var.get() + extra)
+
+    def copy_link(self):
+        if self.link_var.get().startswith("http"):
+            self.root.clipboard_clear()
+            self.root.clipboard_append(self.link_var.get())
+            self.run.log("Copied: " + self.link_var.get())
+
+    def set_summary(self, text):
+        self.summary.configure(state="normal")
+        self.summary.delete("1.0", "end")
+        self.summary.insert("1.0", U.hide_private(text))
+        self.summary.configure(state="disabled")
+
+    # ------------------------------------------------------------------ actions
+    def do_setup(self):
+        if not self.setup_guard("Connect the website / give a new website key."):
+            return
+        token = self.token_var.get()
+
+        def go():
+            url = self.pub.setup(token)
+
+            def done():
+                self.token_var.set("")
+                self.refresh_header()
+                self.reload_schools()
+                self.fill_schools_local()
+                self._protect_setup_now()
+                if not self.pub.s.get("save_folder"):
+                    messagebox.showinfo("Your saved folder", "Now choose where to keep your saved folder (e.g. "
+                                        "Documents). It will hold everything, so next time setting up is just importing.")
+                    self.choose_save_folder(ask=False)          # part of the set-up just allowed
+                messagebox.showinfo("Setup complete", f"Your timetable website is:\n\n{url}\n\nIt can take up to "
+                                                      "10 minutes to switch on the very first time.")
+                self.nb.select(self.tab_imp)
+            self.run.ui(done)
+        self.run.run(go)
+
+    def key_to_sheet(self):
+        if not self.setup_guard("Keep the website key only in your Google Sheet."):
+            return
+        if not messagebox.askyesno("Website key", "Keep your website key ONLY in your Google Sheet?\n\nPREPFIX first checks "
+                                   "that the Sheet can publish for you. Only then is the key removed from this laptop."):
+            return
+
+        def go():
+            msg = self.pub.move_key_to_sheet()
+
+            def done():
+                messagebox.showinfo("Website key", msg + "\n\nThe Setup tab shows the new place next time PREPFIX opens.")
+                self.refresh_header()
+            self.run.ui(done)
+        self.run.run(go)
+
+    def match_school(self, data):
+        """The registered school whose name matches the FET institution name, if any."""
+        best = None
+        for sch in self.pub.schools():
+            lock = core.suggest_lock_words(sch["name"])
+            if all(fet_reader.institution_matches(v, lock) for v in data["institutions"].values()):
+                score = len(lock.split())
+                if not best or score > best[0]:
+                    best = (score, sch)
+        return best[1] if best else None
+
+    def import_timetable(self):
+        """ONE button for every kind of timetable: it looks at what was chosen and reads it the right way.
+        It asks: a FET folder, or files (aSc PDFs, or PDF / Excel / Word)."""
+        win = tk.Toplevel(self.root)
+        win.title("Import timetable")
+        win.configure(bg=U.CREAM)
+        win.transient(self.root)
+        win.resizable(False, False)
+        box = ttk.Frame(win, style="Card.TFrame", padding=18)
+        box.pack(fill="both", expand=True)
+        U.title_label(box, text="What are you importing?", style="H.TLabel").pack(anchor="w", pady=(0, 10))
+        pick = {"v": None}
+
+        def choose(v):
+            pick["v"] = v
+            win.destroy()
+        ttk.Button(box, text="📁   A FET folder", style="Gold.TButton", width=40,
+                   command=lambda: choose("folder")).pack(fill="x", ipady=6)
+        ttk.Label(box, text="The folder FET made (or a folder holding the timetable files)",
+                  style="CardMuted.TLabel").pack(anchor="w", pady=(2, 12))
+        ttk.Button(box, text="📄   aSc PDF  ·  PDF  ·  Excel  ·  Word", style="Gold.TButton", width=40,
+                   command=lambda: choose("files")).pack(fill="x", ipady=6)
+        ttk.Label(box, text="One file or several together (class, teachers, master)",
+                  style="CardMuted.TLabel").pack(anchor="w", pady=(2, 12))
+        ttk.Button(box, text="Cancel", command=win.destroy).pack(anchor="e")
+        win.bind("<Escape>", lambda e: win.destroy())
+        win.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_height()) // 3
+        win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        win.grab_set()
+        self.root.wait_window(win)
+        if pick["v"] == "folder":
+            d = filedialog.askdirectory(title="Choose the FET timetables folder")
+            if not d:
+                return
+            folder = Path(d)
+            if any(n.lower().endswith(("_days_vertical.html", "_days_vertical.htm"))
+                   for n in (q.name for q in folder.rglob("*.htm*"))):
+                return self.add_folder(d)
+            got = sorted(q for q in folder.iterdir() if q.is_file() and q.suffix.lower() in
+                         (".pdf", ".xlsx", ".xlsm", ".xls", ".docx", ".doc"))
+            if not got:
+                messagebox.showinfo("Import timetable", "This folder is not a FET folder and has no timetable files in "
+                                    "it.\n\nChoose the folder FET made (it holds files ending in _days_vertical.html).")
+                return
+            return self._import_files(got)
+        if pick["v"] == "files":
+            return self._import_files()
+
+    def _import_files(self, paths=None):
+        if paths:
+            return self._route_files([Path(p) for p in paths])
+        fs = filedialog.askopenfilenames(
+            title="Choose the timetable file(s): aSc PDF, PDF, Excel or Word",
+            filetypes=[("Timetables (aSc PDF, PDF, Excel, Word)", "*.pdf *.xlsx *.xlsm *.xls *.docx *.doc"),
+                       ("PDF", "*.pdf"),
+                       ("Excel", "*.xlsx *.xlsm *.xls"), ("Word", "*.docx *.doc")])
+        if not fs:
+            return
+        return self._route_files([Path(f) for f in fs])
+
+    def _route_files(self, paths):
+        fet = [p for p in paths if p.suffix.lower() in (".html", ".htm", ".fet")]
+        if fet:
+            if len(fet) != len(paths):
+                messagebox.showinfo("Import timetable", "Choose either a file in a FET folder, or the PDF / Excel / "
+                                                        "Word files - not both at once.")
+                return
+            self.run.log(f"FET folder: {fet[0].parent}")
+            return self.add_folder(str(fet[0].parent))
+        pdfs = [p for p in paths if p.suffix.lower() == ".pdf"]
+        if pdfs and len(pdfs) == len(paths):
+            by = [asc_pdf.printed_by(p) for p in pdfs]
+            if "fet" in by:
+                messagebox.showinfo("Import timetable", "This PDF was printed from FET. PREPFIX reads FET timetables "
+                                    "from the FET folder itself: press 📥 Import timetable again and choose "
+                                    "“📁 A FET folder”.")
+                return
+            asc = [b == "asc" for b in by]
+            if all(asc):
+                self.run.log("aSc Timetables PDF(s).")
+                return self.import_sheet(paths)
+            if any(asc):
+                messagebox.showinfo("Import timetable", "Some of these PDFs were printed from aSc and some were not:\n\n"
+                                    + "\n".join(("aSc:   " if a else "other: ") + p.name for p, a in zip(pdfs, asc))
+                                    + "\n\nImport the aSc PDFs on their own, and the others on their own.")
+                return
+        return self.import_any(paths)
+
+    def school_in_file(self, found, others=(), kind="timetable"):
+        """The registered school whose name is the one written INSIDE the file(s) - exactly (spaces, dots and SCH.
+        aside), never a near name.  others: more names from the files; they must all be the same school.
+        Shows why on the screen and returns None when it is not so."""
+        def bad(msg, summary=None):
+            self.check_lbl.configure(text=msg, style="Bad.TLabel")
+            if summary:
+                self.set_summary(summary)
+            return None
+        found = core.clean_name(found or "").upper()
+        if found and not core.school_named(found, self.pub.schools()):
+            found = core.clean_name(re.split(r"[,|;]|\s[-\u2013\u2014]\s", found)[0]) or found   # "X SCHOOL, P.O BOX 1"
+        schools = self.pub.schools()
+        test = None if self.pub.is_school else next(
+            (x for x in schools if core.school_words(x["name"]) == ["TEST", "SCHOOL"]), None)
+        bs = self.pub.bound_school if self.pub.is_school else None
+        if bs and (core.school_words(bs.get("name", "")) == ["TEST", "SCHOOL"] or
+                   str(bs.get("code", "")).lower().startswith("test")):     # TEST SCHOOL's own copy: any timetable goes in
+            self.run.log("🧪 TEST SCHOOL copy: the timetable is imported whatever name is in the file"
+                         + (f" (the file shows {found})." if found else " (no school's name in it)."))
+            return bs
+
+        def try_test(why):
+            """Cyrus Ireri only: any file whose school is not registered (or names no school) can be tried under
+            TEST SCHOOL - to troubleshoot a file before the school is registered. Never a registered school's file."""
+            if not test:
+                return False
+            if not messagebox.askyesno("Try it under TEST SCHOOL?", why + "\n\nTry this timetable under TEST SCHOOL "
+                                       "to check how PREPFIX reads it?\n(Only TEST SCHOOL's timetables change. "
+                                       "Choose No to stop.)"):
+                return False
+            self.run.log(f"🧪 Trying under TEST SCHOOL" + (f" - the file shows {found}." if found else
+                                                           " - the file shows no school's name."))
+            return True
+        cur = self.current_school()
+        if test and cur and cur["code"] == test["code"]:          # TEST SCHOOL chosen at the top: anything goes in
+            self.run.log("🧪 TEST SCHOOL is chosen at the top: the timetable is imported into TEST SCHOOL whatever "
+                         "name is in the file" + (f" (the file shows {found})." if found else " (no school's name in it)."))
+            return test
+        if not found:
+            if try_test(f"The school's name is not written inside this {kind}."):
+                return test
+            return bad(f"✖  The school's name is not written inside this {kind}. It must be there, exactly as the "
+                       "school is registered (e.g. MAKINI SEN. SCHOOL). The file's own name does not count.")
+        sch = core.school_named(found, schools)
+        if sch:
+            odd = [x for x in others if x and not core.name_in_file(x, sch["name"]) and
+                   core.school_words(x)[:len(core.school_words(sch["name"]))] != core.school_words(sch["name"])]
+            if odd:
+                return bad(f"✖  The files do not all show the same school: {sch['name']} and "
+                           f"{core.clean_name(odd[0]).upper()}. Every file must show the registered name.",
+                           "School in the files:  " + found + "  ·  " + core.clean_name(odd[0]).upper())
+        if self.pub.is_school and self.pub.bound_school:
+            if not sch or sch["code"] != self.pub.bound_school["code"]:
+                return bad(f"✖  This timetable shows {found}, not {self.pub.bound_school['name']}. This copy publishes "
+                           "only its own school's timetables, and the name inside the files must be exactly its "
+                           "registered name. Correct the name in the file and import again.",
+                           "School in the file:  " + found)
+            return sch
+        if sch:
+            return sch
+        near = core.near_school(found, schools)
+        hint = (f"\n\nA registered school has a similar name: {near['name']}. The names must be exactly the same - "
+                "correct the name in the file (or use ✏ Edit name on the Schools tab) and import again.") if near else ""
+        if test:
+            ans = messagebox.askyesnocancel(
+                "School not registered",
+                f"The name inside the file is:\n\n{found}\n\nNo registered school has exactly this name." + hint +
+                "\n\nYes  =  try it under TEST SCHOOL (to check how PREPFIX reads it)\n"
+                "No  =  register it as a NEW school, with exactly this name\nCancel  =  stop")
+            if ans is None:
+                return bad(f"⚠  {found} is not registered. Register it, or correct the name in the file, to publish.",
+                           "School in the file:  " + found)
+            if ans:
+                self.run.log(f"🧪 Trying under TEST SCHOOL - the file shows {found}.")
+                return test
+        if not self.pub.can_register():
+            return bad(f"⚠  {found} is not a registered school. The name inside the files must be exactly the "
+                       "registered name." + hint.replace("\n\n", "  "), "School in the file:  " + found)
+        if not test and not messagebox.askyesno(
+                "New school",
+                f"The name inside the file is:\n\n{found}\n\nNo registered school has exactly this name." + hint +
+                "\n\nRegister it as a NEW school, with exactly this name?\n(Its own PREPFIX copy is made in "
+                "FOR_SCHOOLS.)\n\nIf the name in the file is wrong, choose No, correct it in the file, and import again."):
+            return bad(f"⚠  {found} is not registered. Register it, or correct the name in the file, to publish.",
+                       "School in the file:  " + found)
+        try:
+            sch = self.pub.register_school(found)
+            self.apply_edition()
+            self.fill_schools_local()
+        except core.PublishError as e:
+            messagebox.showerror("Problem", str(e))
+            return None
+        return sch
+
+    def add_folder(self, d=None):
+        d = d or filedialog.askdirectory(title="Choose the FET timetables folder")
+        if not d:
+            return
+        self.folder = Path(d)
+        self.folder_lbl.configure(text=f"Folder: {d}")
+        self.data = None
+        self.reset_run()
+        self.check_lbl.configure(text="", style="Card.TLabel")
+
+        def go():
+            self.run.log(f"Reading {d} …")
+            data = fet_reader.scan_fet(self.folder, log=self.run.log)
+            P = data["periods"]
+            lessons = [p for p in P if not p["brk"]]
+            breaks = [p["label"] for p in P if p["brk"]]
+            il = data.get("institution_lines") or [data["institution"]]
+            lines = [
+                "School (from FET):   " + il[0],
+                "Timetable (from FET):  " + (" ".join(il[1:]) or "—"),
+                "",
+                f"Teachers: {len(data['teachers'])}   ·   Classes: {len(data['classes'])}   ·   "
+                f"Master: {len(data['master'])} (day by day)   ·   Labs & Fields: {len(data['rooms'])}",
+                f"Days: {', '.join(x['label'] for x in data['days'])}    ·    Lessons a day: {len(lessons)}"
+                + (f"  ({lessons[0]['time'].split('-')[0]} – {lessons[-1]['time'].split('-')[-1]})"
+                   if lessons and lessons[0]['time'] else ""),
+                f"Breaks: {', '.join(breaks) or 'none'}",
+                "FET stamp:  " + ((f"FET {data['fet']['version']}  ·  {data['fet']['when'] or 'time not found'}")
+                                  if data.get("fet", {}).get("version") else "not found in these files (the app will still say the timetable was made with FET)"),
+                f"Teacher names: {sum(1 for t in data['teachers'] if t['name'])} of {len(data['teachers'])}"
+                + ("  (names replace codes on class & master timetables)" if all(t['name'] for t in data['teachers'])
+                   else "  ⚠ some teachers have only a code — add their names in FET (Long name) and export again"),
+            ]
+            self.run.ui(lambda: self.after_scan(data, lines, il))
+        self.run.run(go)
+
+    def changed_teachers(self):
+        return MV.affected_teachers(self.orig_data, self.data) if self.data is not None else []
+
+    def review_changes(self, ask=False):
+        """Final preview: BEFORE and AFTER for the affected teachers only. ask=True: returns True if the user chose to publish."""
+        if self.data is None or self.orig_data is None:
+            messagebox.showinfo("Final preview", "Load a timetable first (“Import & Run”).")
+            return False
+        if not self.changed_teachers():
+            if not ask:
+                messagebox.showinfo("Final preview", "No lessons were moved, so no teacher's timetable is affected.\n\n"
+                                                     "What teachers get is exactly what was imported.")
+            return True if ask else False
+        w = MV.ReviewWindow(self, self.orig_data, self.data, ask=ask)
+        self.root.wait_window(w.win)
+        if ask and w.result:
+            self._reviewed = self.data
+        return w.result
+
+    def apply_moves(self, data, n, extra="", stay=False):
+        """The Move lessons tab hands back the changed timetable; Publish now uses it."""
+        self.data = data
+        self.ran = True
+        self.update_pub_state()
+        old = self.summary.get("1.0", "end").rstrip()
+        old = old.split("\n\n✎")[0]
+        self.set_summary(old + f"\n\n✎ {n} change(s) made in “Move lessons”" + (f" — {extra}" if extra else "") +
+                         ". Press Publish to send the changed timetable "
+                               "to teachers' phones. (Your own file is not changed.)")
+        self.run.log(f"✔ {n} lesson move(s) applied" + (f" ({extra})" if extra else "") +
+                     ". Press Publish to send them to teachers.")
+        if not stay:
+            self.nb.select(self.tab_pub)
+
+    def reset_run(self):
+        """A new timetable was loaded: Run (then Publish) must be done again."""
+        self.ran = False
+        self.applied_con = False
+        self.btn_pub.configure(state="disabled")
+        for nm in ("btn_run", "btn_run2"):
+            if hasattr(self, nm):
+                getattr(self, nm).configure(state="disabled")
+
+    def rerun_needed(self):
+        """(Old: rules switched on / off.) The rules in operation are always kept now, so never."""
+        return False
+
+    def rules_active(self):
+        """Moves always keep the rules in operation."""
+        return True
+
+    def mobile_ok(self):
+        """May this school send timetables to phones? (owner: the school's switch; school copy: as Cyrus set it)"""
+        sch = self.current_school()
+        if not sch:
+            return False
+        if self.pub.is_school:
+            return getattr(self, "_mobile_here", None) is not False
+        return bool(self.pub.mobile_on(self.pub.school(sch["code"])) and not self.pub.is_suspended(sch["code"]))
+
+    def update_pub_state(self):
+        self.update_path_steps()
+        self._update_pub_state()
+
+    def _update_pub_state(self):
+        if self.current_school() and not self.mobile_ok():
+            self.btn_pub.configure(state="disabled")
+            self.pub_status.configure(text=(
+                "🖥 PC ONLY — the mobile app is not switched on for this school, so nothing is sent to phones. "
+                "Use “Import & Run” to preview and print every timetable on this computer. " +
+                ("To use phones, contact Cyrus Ireri, " + core.LOCKED_CONTACT + "." if self.pub.is_school else
+                 "To allow phones: Schools tab → click the school → 📱 Allow mobile app.")))
+            return
+        loaded = bool(self.data is not None and self.current_school())
+        ok = loaded and self.ran                              # a new timetable is published only after the preview
+        again = bool(not loaded and self.current_school() and self.pub.ready and self.pub.timetables(self.current_school()["code"]))
+        self.btn_pub.configure(state="normal" if ok or again else "disabled")
+        if hasattr(self, "pub_status"):
+            self.pub_status.configure(text=(
+                f"Ready — {(self.current_school() or {}).get('name', '')}." if ok else
+                "Locked: press 👁 Preview first (step 2 on “Import & Run”). Publish opens once you have looked at "
+                "the timetable." if loaded else
+                f"Ready to publish AGAIN — {(self.current_school() or {}).get('name', '')}'s last timetable (no import or "
+                "preview needed). To publish a new one, add it on “Import & Run”." if again else
+                "Locked: on “Import & Run”, press 📥 Import timetable first." if self.data is None else
+                "Locked: choose the school on “Import & Run”."))
+        if hasattr(self, "btn_run2"):
+            self.btn_run2.configure(state="normal" if self.ran else "disabled")
+
+    def run_once(self, again=False, mode="preview"):
+        """Step 2 (again=False): the timetable exactly as loaded, no rules, preview.
+        Step 4 (again=True): apply the rules if ticked, preview again (move lessons from there if need be)."""
+        if not self.data:
+            messagebox.showinfo("Run", "Add a folder or import a timetable first.")
+            return
+        mv = self.move
+        if mv.board is not None and mv.board.moves:                  # changes waiting? keep them before the rules change
+            mv.use_changes(stay=True)
+        use = bool(again)
+        self.applied_con = use
+        mv.src = None                                                # the screen is rebuilt with the rules in force
+        if use:
+            line = self.ops_line()
+        else:
+            line = "The timetable exactly as imported."
+        old = self.summary.get("1.0", "end").rstrip().split("\n\n▶")[0]
+        if again:
+            tail = "\nLook it over, then follow the next numbered button."
+        else:
+            tail = "\nLook it over, then follow the next numbered button."
+        self.set_summary(old + "\n\n▶ " + line + tail)
+        self.ran = True
+        self.update_pub_state()
+        self.run.log("Preview open — the timetable exactly as FET or aSc made it.")
+        self.move.open_preview(first=not again, mode="preview")       # PREPFIX never moves lessons
+
+    def con_toggled(self):
+        self.con.save_on()
+        self.update_pub_state()
+        if self.rerun_needed():
+            self.run.log("Rules switched " + ("on" if self.use_con.get() else "off") +
+                         " — press “✔ Check the timetable with these rules” before publishing.")
+
+    def current_rules(self):
+        """What may never happen when a lesson is moved: a clash (teacher, class, lab in two places) or a break lesson."""
+        return self.mandatory_rules()
+
+    def advice_rules(self):
+        """The rules FET made the timetable with: they never block a move, they only point at the best places."""
+        return list(self.rules_op)
+
+    def _old_current_rules(self):
+        """The rules every move keeps: no clashes, no lessons in breaks + the RULES IN OPERATION (from FET).
+        Rules at 100 % may never be broken; preferred ones only rank the places (★ = fewest warnings)."""
+        return self.mandatory_rules()
+
+    def mandatory_rules(self):
+        # moving only checks what is physically impossible: nobody in two places at once, no lesson in a break
+        return [r for r in K.defaults() if r["type"] in ("teacher_clash", "class_clash", "room_clash", "break_lessons")]
+
+    def extra_rules(self):
+        sch = self.current_school()
+        rules = self.con.rules if (sch and self.con.code == sch["code"]) else (self.con.rules_for(sch["code"]) if sch else [])
+        return [r for r in rules if r.get("enabled", True)]
+
+    def check_constraints(self, data=None):
+        data = data or self.data
+        self.report = K.run(data, self.current_rules()) if data else None
+        return self.report
+
+    # ------------------------------------------------------------------ RULES IN OPERATION (from FET)
+    def _ops_file(self, code):
+        return core.DATA_DIR / "rules_in_operation" / f"{code}.fet"
+
+    def load_ops(self, data, sch):
+        """A timetable was read: its rules in operation - from the folder's .fet file, else the ones pasted before for
+        this school. Returns the timetable with each lesson's FET activity (needed by some FET rules)."""
+        self.rules_op, self.ops_src, self.ops_notes = [], "", []
+        self._ops_cache = (None, None)
+        folder = self.folder if (self.folder is not None and Path(self.folder).is_dir()) else None
+        try:
+            fet = FR.find_fet(folder) if folder else None
+            if fet:
+                text = fet.read_text("utf-8", errors="replace")
+                data, rules, notes = FR.read_text(text, data, source=fet.name)
+                src = fet.name
+                if sch:
+                    self._save_ops_text(sch["code"], text)
+            elif sch and self._ops_file(sch["code"]).exists():
+                data, rules, notes = FR.read_text(self._ops_file(sch["code"]).read_text("utf-8", errors="replace"), data,
+                                                  source="the rules pasted before")
+                src = "the rules pasted before"
+            else:
+                return data
+        except Exception as e:
+            self.run.log(f"⚠ The rules in operation could not be read: {e}")
+            return data
+        self._set_ops(rules, src, notes)
+        return data
+
+    def _save_ops_text(self, code, text):
+        try:
+            f = self._ops_file(code)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8")
+        except OSError:
+            pass
+
+    def _set_ops(self, rules, src, notes):
+        self.rules_op = [r for r in rules if r.get("type") != "break_lessons"]     # breaks are always kept anyway
+        self.ops_src, self.ops_notes = src, list(notes)
+        self._ops_cache = (None, None)
+        self.move.src = None                                     # the moving screen is rebuilt with these rules
+        for line in notes:
+            self.run.log("📋 " + line)
+        self.update_path_steps()
+        self.refresh_ops()
+
+    def ops_counts(self):
+        must = sum(1 for r in self.rules_op if r.get("severity") == K.ERR)
+        return must, len(self.rules_op) - must
+
+    def ops_report(self):
+        """The rules in operation checked against the timetable as it is now (kept while the timetable is the same)."""
+        if self.data is None:
+            return None
+        if self._ops_cache[0] is not self.data:
+            try:
+                self._ops_cache = (self.data, K.run(self.data, self.mandatory_rules()))
+            except Exception:
+                self._ops_cache = (self.data, None)
+        return self._ops_cache[1]
+
+    def ops_line(self):
+        n = self.my.count() if hasattr(self, "my") else 0
+        obs = hasattr(self, "my") and self.my.observe()
+        return (f"My rules: {n} written — " + ("🔒 the timetable OBSERVES them: moves keep them." if obs else
+                                               "press 📝 My rules to run them on the timetable.") if n else
+                "My rules: none written yet (optional).")
+
+    def refresh_ops(self):
+        if hasattr(self, "ops_lbl"):
+            self.ops_lbl.configure(text=self.ops_line())
+
+    def paste_ops(self):
+        if self.data is None:
+            messagebox.showinfo("Rules", "Add the timetable first (📥 Import timetable), then paste its rules.",
+                                parent=self.rules_win)
+            return
+        w = tk.Toplevel(self.rules_win)
+        w.title("Paste the rules in operation")
+        w.geometry("820x520")
+        w.configure(bg=U.CREAM)
+        w.transient(self.rules_win)
+        tk.Label(w, bg=U.CREAM, fg=U.NAVY, font=("Segoe UI Semibold", 10), wraplength=780, justify="left",
+                 text="Open the FET file of this timetable (…_data_and_timetable.fet) with Notepad, press Ctrl+A, Ctrl+C, "
+                      "then click below and press Ctrl+V. A part of the file (the constraints only) also works."
+                 ).pack(anchor="w", padx=12, pady=(10, 6))
+        box = tk.Text(w, wrap="none", font=("Consolas", 9), relief="solid", bd=1)
+        box.pack(fill="both", expand=True, padx=12)
+        bar = tk.Frame(w, bg=U.CREAM)
+        bar.pack(fill="x", padx=12, pady=8)
+
+        def use():
+            self._use_ops_text(box.get("1.0", "end"), "the pasted rules", parent=w)
+        ttk.Button(bar, text="Use these rules", style="Accent.TButton", command=use).pack(side="right")
+        ttk.Button(bar, text="Cancel", command=w.destroy).pack(side="right", padx=8)
+        self.front(w)
+        box.focus_set()
+
+    def read_ops_file(self):
+        if self.data is None:
+            messagebox.showinfo("Rules", "Add the timetable first.", parent=self.rules_win)
+            return
+        f = filedialog.askopenfilename(parent=self.rules_win, title="Choose the FET file (.fet)",
+                                       filetypes=[("FET file", "*.fet"), ("All files", "*.*")])
+        if f:
+            self._use_ops_text(Path(f).read_text("utf-8", errors="replace"), Path(f).name)
+
+    def _use_ops_text(self, text, src, parent=None):
+        parent = parent or self.rules_win
+        moved = self.orig_data is not None and self.data is not self.orig_data and PS.moved_cells(self.orig_data, self.data)
+        if moved and not messagebox.askyesno("Rules", "New rules start again from the timetable as imported — the "
+                                             "lessons moved so far are undone.\n\nContinue?", parent=parent):
+            return
+        try:
+            data, rules, notes = FR.read_text(text, self.orig_data or self.data, source=src)
+        except ValueError as e:
+            messagebox.showerror("Rules", str(e), parent=parent)
+            return
+        if not rules:
+            messagebox.showinfo("Rules", "No FET rules were found in that text.", parent=parent)
+            return
+        sch = self.current_school()
+        if sch:
+            self._save_ops_text(sch["code"], text)
+        self.data = self.orig_data = data
+        self._set_ops(rules, src, notes)
+        if parent is not self.rules_win:
+            parent.destroy()
+        must, pref = self.ops_counts()
+        messagebox.showinfo("Rules in operation", f"{len(self.rules_op)} rules read: {must} at 100 % (never broken by "
+                            f"a move) and {pref} preferred.\n\n" + "\n".join(notes), parent=self.rules_win)
+
+    def clear_ops(self):
+        if not self.rules_op:
+            return
+        if not messagebox.askyesno("Rules", "Remove the rules in operation for this timetable? Moves will then keep "
+                                   "only the basics (no clashes, no lessons in breaks).", parent=self.rules_win):
+            return
+        sch = self.current_school()
+        if sch:
+            try:
+                self._ops_file(sch["code"]).unlink()
+            except OSError:
+                pass
+        self._set_ops([], "", [])
+
+    def check_ops(self):
+        if self.data is None:
+            messagebox.showinfo("Rules", "Add the timetable first.", parent=self.rules_win)
+            return
+        rep = self.ops_report() or K.run(self.data, self.mandatory_rules())
+        self.run.log(K.summary_line(rep).replace("  Click “View constraint report”.", ""))
+        CU.show_report(self.rules_win, rep, title="Rules in operation — this timetable", info=True,
+                       on_fix=None)
+
+    def list_ops(self):
+        w = tk.Toplevel(self.rules_win)
+        w.title("Rules in operation")
+        w.geometry("900x560")
+        w.transient(self.rules_win)
+        tv = ttk.Treeview(w, columns=("lvl", "rule"), show="headings")
+        tv.heading("lvl", text="In FET")
+        tv.heading("rule", text="Rule")
+        tv.column("lvl", width=150, stretch=False)
+        tv.column("rule", width=720)
+        sb = ttk.Scrollbar(w, command=tv.yview)
+        tv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        tv.pack(fill="both", expand=True)
+        for r in self.mandatory_rules():
+            lvl = ("100 % — never broken" if r.get("severity") == K.ERR else f"{r.get('weight', '')} % — preferred"
+                   ) if r.get("src") == "FET" else ("always" if r.get("severity") == K.ERR else "preferred")
+            tv.insert("", "end", values=(lvl, K.describe(r)))
+        self.front(w)
+
+    def run_extra(self):
+        """The optional extra checks: for information. They never block moving or publishing."""
+        if self.data is None:
+            messagebox.showinfo("Extra checks", "Add the timetable first.", parent=self.rules_win)
+            return
+        rules = self.extra_rules()
+        if not rules:
+            messagebox.showinfo("Extra checks", "Tick at least one rule first.", parent=self.rules_win)
+            return
+        rep = K.run(self.data, rules)
+        self.run.log("Extra checks: " + ("✔ the timetable passes them." if not rep["issues"] else
+                     f"{rep['errors']} problem(s), {rep['warnings']} warning(s) — correcting is up to you; "
+                     "publishing is allowed."))
+        CU.show_report(self.rules_win, rep, title="Extra checks — for your information", info=True,
+                       on_fix=None)
+
+    def view_constraint_report(self):
+        if not self.data:
+            messagebox.showinfo("Constraints", "Load a timetable first (📥 Import timetable).")
+            return
+        CU.show_report(self.root, self.check_constraints())
+
+    def import_sheet(self, paths=None):
+        if not paths:
+            fs = filedialog.askopenfilenames(title="Choose the aSc PDFs: the class timetables and the teacher timetables",
+                                             filetypes=[("aSc Timetables PDF", "*.pdf")])
+            if not fs:
+                return
+            paths = [Path(f) for f in fs]
+        pdfs = [p for p in paths if p.suffix.lower() == ".pdf"]
+        if not pdfs or len(pdfs) != len(paths):
+            messagebox.showinfo("aSc timetable", "Choose the PDFs printed from aSc Timetables: the class timetables and "
+                                                 "the teacher timetables, both together.")
+            return
+        path = paths[0]
+        self.folder = path
+        self.folder_lbl.configure(text="File: " + "  +  ".join(str(p) for p in paths))
+        self.data = None
+        self.reset_run()
+        self.check_lbl.configure(text="", style="Card.TLabel")
+        typed = core.tt_name(self.tt_var.get())
+        tname = typed or core.tt_name(path.stem.replace("_", " ").replace("-", " "))
+
+        def go():
+            nonlocal tname
+            self.run.log("Reading " + ", ".join(p.name for p in paths) + " …")
+            try:
+                data = asc_pdf.scan_pdfs(pdfs, school="", timetable="", log=self.run.log)
+                tname = core.tt_name(data.get("pdf_title", "")) or typed or tname   # the name printed on the PDF
+            except asc_pdf.PdfError as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror("aSc timetable", str(e)))
+                return
+            self.run.ui(lambda: self._after_asc(data, paths, tname))
+        self.run.run(go)
+
+    def _after_asc(self, data, paths, tname):
+        """aSc prints the school's name on every page (3rd line). It must be the registered name, on every page."""
+        names = data.get("pdf_schools") or []
+        bs = self.pub.bound_school if self.pub.is_school else None
+        test_copy = bool(bs) and (core.school_words(bs.get("name", "")) == ["TEST", "SCHOOL"] or
+                                  str(bs.get("code", "")).lower().startswith("test"))
+        if data.get("pdf_no_school") and not names and self.pub.is_school and not test_copy:
+            self.check_lbl.configure(text="✖  The aSc PDFs do not show the school's name (the 3rd line at the top of "
+                                          "each page). Put the school's name in aSc, exactly as it is registered, and "
+                                          "print the PDFs again.", style="Bad.TLabel")
+            return
+        if data.get("pdf_no_school"):
+            self.run.log(f"⚠ {data['pdf_no_school']} page(s) show no school's name.")
+        sch = self.school_in_file(names[0] if names else "", names[1:],
+                                  kind="aSc timetable (the 3rd line at the top of each page)")
+        if not sch:
+            return
+        il = [x for x in (sch["name"].upper(), (tname or "").upper()) if x]
+        data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
+        P = data["periods"]
+        lessons = [p for p in P if not p["brk"]]
+        lines = [
+            "School:   " + sch["name"],
+            "Timetable:  " + (tname or "-"),
+            "Source:  " + ", ".join(p.name for p in paths) + "  (aSc Timetables PDF)",
+            "",
+            f"Teachers: {len(data['teachers'])}   ·   Classes: {len(data['classes'])}   ·   "
+            f"Labs & Fields: {len(data['rooms'])}",
+            f"Days: {', '.join(x['label'] for x in data['days'])}    ·    Lessons a day: {len(lessons)}",
+            f"Breaks: {', '.join(p['label'] for p in P if p['brk']) or 'none'}",
+            "",
+            "Check these numbers against your file before you publish.",
+        ]
+        self.after_scan(data, lines, [sch["name"], tname], school=sch)
+
+    def school_by_name(self, name):
+        """The registered school with exactly this name (spaces and dots aside): MAKINI PRI. SCHOOL == Makini Pri School.
+        Not a near name: MAKINI PRI. SCHOOL is not MAKINI SEN. SCHOOL."""
+        key = lambda n: re.sub(r"[^A-Z0-9]", "", (n or "").upper())
+        for s in self.pub.schools():
+            if key(s["name"]) == key(name):
+                return s
+        return None
+
+    def import_any(self, paths=None):
+        """Any timetable not made with FET or aSc: PDF, Excel or Word. It must show the school's name; that name is the
+        school's registered name."""
+        if not paths:
+            fs = filedialog.askopenfilenames(
+                title="Choose the timetable file(s): PDF, Excel or Word (class timetables, master, teachers - all together)",
+                filetypes=[("Timetables (PDF, Excel, Word)", "*.pdf *.xlsx *.xlsm *.docx *.xls *.doc"),
+                           ("PDF", "*.pdf"), ("Excel", "*.xlsx *.xlsm *.xls"), ("Word", "*.docx *.doc")])
+            if not fs:
+                return
+            paths = [Path(f) for f in fs]
+        self.folder = paths[0]
+        self.folder_lbl.configure(text="File: " + "  +  ".join(str(p) for p in paths))
+        self.data = None
+        self.reset_run()
+        self.check_lbl.configure(text="", style="Card.TLabel")
+        typed = core.tt_name(self.tt_var.get())
+
+        def go():
+            self.run.log("Reading " + ", ".join(p.name for p in paths) + " … (the bar below shows how far it has got)")
+            try:
+                data = any_timetable.read_files(paths, log=self.run.log, progress=self.run.progress)
+            except any_timetable.ReadError as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror("Timetable", str(e)))
+                return
+            except Exception as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror(
+                    "Timetable", f"The file could not be read: {e}\n\nIf it is a scan or a photo, ask the school "
+                                 "for the Word or Excel file."))
+                return
+            self.run.ui(lambda: self._after_any(data, paths, typed))
+        self.run.run(go)
+
+    def _after_any(self, data, paths, typed):
+        found = data.get("schools_found") or [data["school_found"]]
+        hit = next((n for n in found if core.school_named(n, self.pub.schools())), None)
+        name = hit or found[0]
+        sch = self.school_in_file(name)
+        if not sch:
+            return
+        tname = typed or core.tt_name(data.get("title_found") or "") or core.tt_name(paths[0].stem.replace("_", " "))
+        il = [sch["name"].upper()] + ([tname] if tname else [])
+        data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
+        rep = data.get("_report", {})
+        P = data["periods"]
+        lessons = [p for p in P if not p["brk"]]
+        lines = [
+            "School:   " + sch["name"] + ("" if core.clean_name(name).upper() == sch["name"].upper()
+                                          else f"   (in the file: {name})"),
+            "Timetable:  " + (tname or "-"),
+            "Source:  " + ", ".join(p.name for p in paths),
+            "",
+            f"Teachers: {len(data['teachers'])}   ·   Classes: {len(data['classes'])}   ·   "
+            f"Lessons: {len(data['_lessons'])}",
+            f"Days: {', '.join(x['label'] for x in data['days'])}    ·    Lessons a day: {len(lessons)}"
+            + (f"  ({lessons[0]['time'].split('-')[0]} – {lessons[-1]['time'].split('-')[-1]})"
+               if lessons and lessons[0]['time'] else ""),
+            f"Breaks: {', '.join(p['label'] for p in P if p['brk']) or 'none'}",
+            "Times: " + ("✔ found" if rep.get("timed") else "⚠ not found in the file - lesson numbers only"),
+            "Teacher names: " + (f"✔ all {len(data['teachers'])}" if not rep.get("unnamed") else
+                                 f"⚠ {len(rep['unnamed'])} number(s) without a name: {', '.join(rep['unnamed'][:10])}"
+                                 " (a list like “12 - MR. KAMAU J” in the file gives the names)"),
+        ] + ([f"⚠ {rep['no_teacher']} lesson(s) have no teacher's number in their box."] if rep.get("no_teacher") else []) + \
+            ([f"Days: numbered in the file ({', '.join(rep['counted_days'][:7])}) - read as "
+              + ", ".join(x['label'] for x in data['days'])] if rep.get("counted_days") else [])
+        lines += ["", "Check these numbers against the school's file before you publish."]
+        self.after_scan(data, lines, il, school=sch)
+
+    def show_collisions(self, clashes, subj=()):
+        """Collisions (a teacher or class in two places at once) and subject errors: shown, never blocking."""
+        subj = list(subj or [])
+        win = tk.Toplevel(self.root)
+        win.title(f"Problems found: {len(clashes) + len(subj)}")
+        win.geometry("860x480")
+        win.configure(bg=U.CREAM)
+        win.transient(self.root)
+        tk.Label(win, text="⚠  " + "   ·   ".join(x for x in (
+                     f"{len(clashes)} collision(s): a teacher or a class in two places at the same time" if clashes else "",
+                     f"{len(subj)} subject error(s): double + single of a subject on one day, or a subject with more than "
+                     "5 lessons a week not 1–2 every day" if subj else "") if x),
+                 bg=U.CREAM, fg=U.RED, font=("Segoe UI Semibold", 11), wraplength=820, justify="left"
+                 ).pack(anchor="w", padx=14, pady=(12, 2))
+        tk.Label(win, text="This does NOT stop you. You can preview and publish as it is, or correct these in the "
+                           "school's timetable (FET, aSc, PDF / Word / Excel) and import it again. The preview marks them too.",
+                 bg=U.CREAM, fg=U.NAVY, wraplength=820, justify="left").pack(anchor="w", padx=14, pady=(0, 8))
+        bb = tk.Frame(win, bg=U.CREAM)                    # the buttons first, at the bottom: the list never squeezes them
+        bb.pack(side="bottom", fill="x", padx=14, pady=10)
+        box = tk.Frame(win)
+        box.pack(fill="both", expand=True, padx=14)
+        sb = ttk.Scrollbar(box)
+        sb.pack(side="right", fill="y")
+        txt = tk.Text(box, wrap="word", font=("Consolas", 10), bg="white", relief="flat", padx=10, pady=8,
+                      yscrollcommand=sb.set, height=12)
+        txt.pack(fill="both", expand=True)
+        sb.config(command=txt.yview)
+        items = ([("COLLISIONS", clashes)] if clashes else []) + ([("SUBJECT ERRORS", subj)] if subj else [])
+        text = "\n\n".join(f"{h}\n" + "\n".join(f"{i + 1}.  {c['msg']}" for i, c in enumerate(L)) for h, L in items)
+        txt.insert("1.0", text)
+        txt.configure(state="disabled")
+
+        def save():
+            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile=U.file_name("PREPFIX problems", (self.current_school() or {}).get("name", "")),
+                                             filetypes=[("Text", "*.txt")])
+            if f:
+                sch = self.current_school() or {}
+                Path(f).write_text(f"PROBLEMS - {sch.get('name', '')}\n\n{text}\n\n"
+                                   f"{core.LOCKED_BRAND} {core.LOCKED_CONTACT}\n", encoding="utf-8")
+        ttk.Button(bb, text="Save list as text…", command=save).pack(side="left")
+        ttk.Button(bb, text="Continue", command=win.destroy).pack(side="right")
+
+    @staticmethod
+    def made_lines(data):
+        """What PREPFIX made from what was given: master and teacher timetables come from the class timetables (and the
+        other way round), so a school that gives only some of them still gets all three."""
+        g = data.get("_given")
+        if not g:
+            return []
+        made = []
+        if not g.get("master") and data.get("master"):
+            made.append("the master timetable")
+        if not g.get("teachers") and data.get("teachers"):
+            made.append("the teachers' timetables")
+        if not g.get("classes") and data.get("classes"):
+            made.append("the class timetables")
+        return ["", "Made by PREPFIX from what was given: " + ", ".join(made) + "."] if made else []
+
+    def _saved_lists(self):
+        return dict(self.pub.s.get("teacher_lists", {}) or {})
+
+    def apply_saved_list(self, data, sch):
+        """The school's teachers' list (saved when it was imported) names the teachers by their codes."""
+        lst = self._saved_lists().get(sch["code"]) or {}
+        n = 0
+        for t in data.get("teachers", []):
+            nm = lst.get(any_timetable.code_key(t.get("code", "")))
+            if nm and t.get("name") != nm:
+                t["name"] = nm
+                n += 1
+        if n:
+            self.run.log(f"✔ {n} teacher name(s) from {sch['name']}'s saved teachers' list.")
+        return n
+
+    def import_teacher_list(self):
+        """A list of the teachers' names and codes (PDF, Excel, Word, CSV) for the timetable that is in: each code in the
+        timetable gets its teacher's name, so classes, master and teachers' timetables all show the same names. The
+        list is kept for the school and used again with its next timetables."""
+        if self.data is None:
+            messagebox.showinfo("Teachers' list", "Add the timetable first (📥 Import timetable). "
+                                                  "The list is matched to the teachers' codes in it.")
+            return
+        sch = self.current_school()
+        if not sch:
+            messagebox.showinfo("Teachers' list", "Choose the school at the top first.")
+            return
+        fs = filedialog.askopenfilenames(
+            title="Choose the teachers' list: names and codes (PDF, Excel, Word or CSV)",
+            filetypes=[("Teachers' list", "*.pdf *.xlsx *.xlsm *.docx *.csv *.txt"), ("All files", "*.*")])
+        if not fs:
+            return
+        paths = [Path(f) for f in fs]
+        codes = [t["code"] for t in self.data["teachers"]]
+
+        def go():
+            try:
+                names, rep = any_timetable.teacher_list(paths, codes=codes, log=self.run.log)
+            except Exception as e:
+                self.run.log(f"✖ {e}")
+                self.run.ui(lambda e=e: messagebox.showerror("Teachers' list", str(e)))
+                return
+            self.run.ui(lambda: self._use_list(sch, names, rep))
+        self.run.run(go)
+
+    def _use_list(self, sch, names, rep):
+        if not names:
+            messagebox.showwarning(
+                "Teachers' list", "None of the codes in this list are in the timetable.\n\nThe list needs each "
+                "teacher's code exactly as it is in the lesson boxes (e.g. 12 in “MAT 12”) next to the teacher's name.")
+            return
+        miss, extra = rep["not_in_list"], rep["not_in_timetable"]
+        sample = "\n".join(f"   {c}  →  {nm}" for c, nm in list(names.items())[:8])
+        msg = (f"{len(names)} of {len(self.data['teachers'])} teachers in the timetable are in the list:\n\n{sample}"
+               + ("\n   …" if len(names) > 8 else "")
+               + (f"\n\n⚠ In the timetable but not in the list ({len(miss)}): {', '.join(miss[:15])}" if miss else "")
+               + (f"\n\nℹ In the list but not teaching in this timetable ({len(extra)}): {', '.join(extra[:15])}"
+                  if extra else "")
+               + "\n\nUse these names? They are kept for " + sch["name"] + " and used again with its next timetables.")
+        if not messagebox.askyesno("Teachers' list", msg):
+            return
+        for d in {id(self.data): self.data, id(self.orig_data): self.orig_data}.values():
+            if not d:
+                continue
+            for t in d.get("teachers", []):
+                if t["code"] in names:
+                    t["name"] = names[t["code"]]
+        lists = self._saved_lists()
+        own = dict(lists.get(sch["code"]) or {})
+        own.update({any_timetable.code_key(c): nm for c, nm in names.items()})
+        lists[sch["code"]] = own
+        self.pub.s.set("teacher_lists", lists)
+        self.run.log(f"✔ Teachers' list: {len(names)} name(s) set" + (f", {len(miss)} still without a name" if miss
+                                                                       else "") + ".")
+        self.after_import_check()
+
+    def ask_ui(self, fn):
+        """Run a dialog on the window thread from the worker thread and return its answer."""
+        import threading
+        box, ev = [], threading.Event()
+        self.run.ui(lambda: (box.append(fn()), ev.set()))
+        ev.wait()
+        return box[0]
+
+    def after_scan(self, data, lines, il, school=None, alerts=True):
+        lines = list(lines) + self.made_lines(data)
+        # Collisions and subject errors are not looked for any more: PREPFIX shows what was imported, as it is.
+        self.set_summary("\n".join(lines))
+        if school is not None:
+            sch = school
+        else:                                                     # FET: the institution name, in every FET file
+            sch = self.school_in_file(il[0] if il else "", list((data.get("institutions") or {}).values()),
+                                      kind="FET timetable")
+            if not sch:
+                return
+            if il and not core.name_in_file(il[0], sch["name"]):             # tried under TEST SCHOOL
+                il = [sch["name"].upper()] + list(il[1:])
+                data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
+        self.run.log(f"✔ Recognised {sch['name']}.")
+        self.reload_schools(select=sch["name"])
+        n = self.apply_saved_list(data, sch)
+        if n:
+            self.set_summary("\n".join(lines + [f"Teacher names: {n} from the school's saved teachers' list "
+                                                 "(👥 Teachers' list to change it)."]))
+        given = core.tt_name(" ".join(il[1:]))                      # the name FET / aSc gave it (can be changed)
+        if given or not self.pub.timetables(sch["code"]):
+            self.set_tt(given or core.tt_name(sch["name"]))
+        self.tt_changed()
+        self.rules_op = []                                        # FET's rules: used only to SUGGEST good places
+        if self.folder is not None and Path(self.folder).is_dir():
+            try:
+                fet = FR.find_fet(self.folder)
+                if fet:
+                    data, rules, _notes = FR.read_text(fet.read_text("utf-8", errors="replace"), data, source=fet.name)
+                    self.rules_op = [r for r in rules if r.get("type") != "break_lessons"]
+            except Exception as e:
+                self.rules_op = []
+                pass
+        self.data = data
+        self.orig_data = data                                     # as imported: the "before" of the final preview
+        self._reviewed = None
+        self.reset_run()
+        self.btn_run.configure(state="normal")
+        self.check_lbl.configure(text=f"✔  School: {sch['name']}.  Now 2. Preview, then 3. Publish.", style="Ok.TLabel")
+        self.refresh_tt_notes()
+        self.after_import_check()
+        if not self.move.after_load():                             # loaded from "Move lessons"? that screen opens instead
+            self.run.log("Now: check the timetable name, then Preview → Publish.")
+
+    # ------------------------------------------------------------------ the two paths (A: preview & print, B: check & move)
+    def after_import_check(self):
+        try:
+            self.check_rep = CH.report(self.data)
+            line = self.check_rep["line"]
+        except Exception as e:                                       # the check must never stop the import
+            self.check_rep, line = None, f"Check could not run: {e}"
+        self.check_line.configure(text=line, style="Ok.TLabel" if self.check_rep and not self.check_rep["problems"]
+                                  else "Card.TLabel")
+        self.btn_fullcheck.configure(state="normal")
+        self.path = None
+        self.mark_path()
+        self.update_path_steps()
+
+    def update_path_steps(self):
+        """Every button always answers a click: it runs, or says to add the timetable first."""
+        if not hasattr(self, "steps"):
+            return
+        loaded = self.data is not None
+        if not hasattr(self, "_step_text"):
+            self._step_text = [b.cget("text") for b in self.steps]
+        for b, txt in zip(self.steps, self._step_text):
+            lock = not loaded or (txt.endswith("Publish") and not self.ran)    # Publish: only after the preview
+            b.configure(state="normal", text=("🔒 " if lock else "") + txt)
+        if hasattr(self, "rules_state"):
+            self.rules_state.configure(text="", fg=U.NAVY)          # rules are kept in FET / aSc, not here
+        self.refresh_ops()
+
+    def mark_path(self):
+        pass
+
+    def teacher_change(self):
+        """Removed: it could move lessons. Changes are made in the timetable program."""
+        self.path_fix()
+        return
+        if self.data is None:
+            return
+        mv = self.move
+        if mv.board is not None and mv.board.moves:
+            mv.use_changes(stay=True)
+        TU.TeacherChange(self)
+
+    def step(self, fn):
+        if self.data is None:
+            messagebox.showinfo("Timetable", "First add the timetable: step 1 at the top — "
+                                             "“📥 Import timetable”.")
+            return
+        fn()
+
+    def path_step(self, key, fn):                   # kept for older callers
+        self.step(fn)
+
+    def origin(self, data=None):
+        """The line printed on every timetable: the program that created it, with its date and time."""
+        data = self.data if data is None else data
+        src, st = str(data.get("source") or ""), data.get("fet") or {}
+        if src.startswith("aSc"):
+            text = "Created with aSc Timetables"
+        elif src.startswith("School file"):
+            return {"path": "A", "text": ""}                     # made by the school: no program is named
+        else:
+            text = "Created with FET" + (f" {st['version']}" if st.get("version") else "")
+        if st.get("when"):
+            text += f" on {st['when']}"
+        return {"path": "A", "text": text}
+
+    def browser_preview(self, final=False, start="teachers", devices=False):
+        """The teachers' app on this computer (http://127.0.0.1), full screen, with the timetable as it is now."""
+        if PS.CLOSED["msg"]:
+            messagebox.showerror("Preview", PS.CLOSED["msg"])
+            return
+        sch = self.current_school()
+        if self.data is None or not sch:
+            messagebox.showinfo("Preview", "Press 📥 Import timetable first.")
+            return
+        marks = {"moved": PS.moved_cells(self.orig_data, self.data)} if final and self.orig_data is not None else {}
+        if self.rules_op and (self.ops_report() or {}).get("errors"):
+            try:                                             # what breaks a rule in operation: red, with the rule
+                marks["bad"] = AF.bad_marks(AF.fix(self.data, self.current_rules(), max_moves=0)["left"])
+            except Exception:
+                pass
+        try:
+            url = self.pv.show(sch["code"], sch["name"], dict(self.data, origin=self.origin(), notes=self.tt_notes()),
+                               self.tt_var.get() or "PREVIEW", marks, desktop=not self.mobile_ok())
+        except Exception as e:
+            messagebox.showerror("Preview", f"The preview could not start: {e}")
+            return
+        if devices and not self.is_test_school(sch):         # other schools: the computer view only
+            devices = False
+        if devices and not self.pub.is_school:               # phone frame + computer, side by side (owner only)
+            from urllib.parse import quote, urlsplit
+            sp = urlsplit(url)
+            url = f"{sp.scheme}://{sp.netloc}/__prepfix/devices?u=" + quote(sp.path + f"#pages/{start}", safe="")
+            full = PS.open_full_screen(url, core.DATA_DIR)
+        else:
+            full = PS.open_full_screen(url + f"#pages/{start}", core.DATA_DIR)
+        n = len((marks or {}).get("moved", []))
+        self.run.log(("Preview final (" + (f"{n} moved lesson box(es) marked MOVED" if n else "no lessons moved") + ")"
+                      if final else "Preview") + f" open on this computer: {url}  — nothing is published."
+                     + ("" if full else "  (Press F11 in the browser for full screen.)"))
+        if not self.ran:                                         # looking at it counts as the Run (Publish unlocks)
+            self.ran = True
+            self.applied_con = False
+            self.update_pub_state()
+
+    # ---- TOOLKIT PASSWORD: Cyrus's PREPFIX opens only with it; delete / suspend / restore / send ask for it again ----
+    def _pw_box(self, title, lines, fields=1, forgot=False, err="", phone_field=False, plain=False):
+        """A small password window. Returns the typed password(s), "FORGOT", or None (cancel).
+        A mistake is shown in red inside the window itself (a separate message could open behind the opening
+        screen and PREPFIX would look stuck)."""
+        sp = getattr(self.root, "_splash", None)
+        if sp is not None and getattr(sp, "w", None) is not None:
+            try:
+                sp.w.withdraw()                       # the opening screen steps aside while the password is asked
+            except tk.TclError:
+                pass
+        d = tk.Toplevel(self.root)
+        d.title(title)
+        d.configure(bg=U.CREAM)
+        d.resizable(False, False)
+        res = {"v": None}
+        tk.Label(d, text=lines, bg=U.CREAM, font=("Segoe UI", 11), justify="left", wraplength=380).pack(
+            anchor="w", padx=18, pady=(16, 8))
+        if err:
+            tk.Label(d, text="✖ " + err, bg=U.CREAM, fg="#B5463A", font=("Segoe UI Semibold", 11), justify="left",
+                     wraplength=380).pack(anchor="w", padx=18, pady=(0, 8))
+        es = []
+        for i in range(fields):
+            if fields > 1:
+                tk.Label(d, text=("Password" if i == 0 else "Type it again"), bg=U.CREAM, fg="#667085").pack(
+                    anchor="w", padx=18)
+            e = ttk.Entry(d, show="" if plain else "•", width=32, font=("Segoe UI", 12))
+            e.pack(padx=18, pady=(0, 8), anchor="w")
+            es.append(e)
+        if phone_field:                                  # the admin's number: used if the password is forgotten
+            tk.Label(d, text="Your phone number (if you forget the password, you type this number to make a new one)",
+                     bg=U.CREAM, fg="#667085", wraplength=380, justify="left").pack(anchor="w", padx=18)
+            e = ttk.Entry(d, width=32, font=("Segoe UI", 12))
+            e.pack(padx=18, pady=(0, 8), anchor="w")
+            es.append(e)
+        bar = tk.Frame(d, bg=U.CREAM)
+        bar.pack(fill="x", padx=18, pady=(4, 14))
+
+        def ok(_=None):
+            res["v"] = [e.get() for e in es] if len(es) > 1 else es[0].get()
+            d.destroy()
+
+        def fg():
+            res["v"] = "FORGOT"
+            d.destroy()
+        ttk.Button(bar, text="OK", style="Accent.TButton", command=ok).pack(side="right")
+        ttk.Button(bar, text="Cancel", command=d.destroy).pack(side="right", padx=8)
+        if forgot:
+            ttk.Button(bar, text="Forgot password?", command=fg).pack(side="left")
+        for e in es:
+            e.bind("<Return>", ok)
+        d.bind("<Escape>", lambda e: d.destroy())
+        es[0].focus_set()
+        try:
+            d.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        d.grab_set()
+        self.root.wait_window(d)
+        return res["v"]
+
+    def _new_tk_password(self, why):
+        err = ""
+        ask_ph = self.pub.is_school                     # a school's admin also types their number (for a forgotten password)
+        while True:
+            v = self._pw_box("PREPFIX — password", why + "\n\nChoose a password (at least 4 characters). You will "
+                             "type it to open PREPFIX and before deleting, suspending, restoring or sending to phones.", 2,
+                             err=err, phone_field=ask_ph)
+            if v is None:
+                return False
+            if v[0] != v[1]:
+                err = "The two passwords are not the same. Try again."
+                continue
+            weak = SEC.password_weakness(v[0])
+            if weak and not messagebox.askyesno("PREPFIX — weak password", f"This password is weak: {weak}.\n\n"
+                                                "Choose a stronger one? (Yes = choose again, No = keep it anyway)"):
+                weak = ""
+            if weak:
+                err = "Choose a stronger password (8+ characters, not a common word)."
+                continue
+            if ask_ph and not LOCK.normalize_phone(v[2]):
+                err = "Type your phone number, e.g. 0712 345 678. You will need it if you forget the password."
+                continue
+            try:
+                self.pub.set_tk_password(v[0])
+                if ask_ph:
+                    self.pub.set_tk_phone(v[2])
+            except core.PublishError as e:
+                err = str(e)
+                continue
+            try:
+                self.pub.autosave()
+            except Exception:
+                pass
+            return True
+
+    def _idle_start(self):
+        """Auto-lock (off unless set in the Security Centre): after N idle minutes PREPFIX hides and asks for the password."""
+        import time as _t
+        self._last_use = _t.time()
+        self._idle_busy = False
+        for ev in ("<Motion>", "<Key>", "<Button>", "<MouseWheel>"):
+            self.root.bind_all(ev, lambda e: setattr(self, "_last_use", _t.time()), add="+")
+
+        def tick():
+            try:
+                m = SEC.idle_minutes()
+                if m and not self._idle_busy and _t.time() - self._last_use > m * 60:
+                    self._idle_busy = True
+                    self._idle_lock()
+                    self._idle_busy = False
+                    self._last_use = _t.time()
+                self.root.after(10000, tick)
+            except tk.TclError:
+                pass
+        self.root.after(10000, tick)
+        self.root.after(5000, self._mfa_nudge)
+        self.root.after(2500, self._start_checks)
+
+    def _start_checks(self):
+        """At every start: the sign-in report, then a check that PREPFIX's own files are still the trusted ones."""
+        try:
+            note = getattr(SEC, "recovery_note", lambda: "")()      # the security record had to be taken from its copy
+            if note:
+                self.run.log("⚠ " + note)
+                messagebox.showwarning("PREPFIX — security record", note)
+        except Exception:
+            pass
+        try:
+            text, bad = SEC.signin_report()
+            self.run.log(("⚠ " if bad else "🔒 ") + text)
+            if bad:
+                messagebox.showwarning("PREPFIX — sign-in report", text + "\n\nIf this was not you, someone has been trying to open PREPFIX "
+                                       "on this computer. Open the Security Centre and read the audit log.")
+        except Exception:
+            pass
+        try:
+            first, ch, ad, rm = SEC.tamper_check()
+            if ch or ad or rm:
+                body = "\n".join([*(f"changed:  {x}" for x in ch[:12]), *(f"new:  {x}" for x in ad[:12]), *(f"missing:  {x}" for x in rm[:12])])
+                if messagebox.askyesno("PREPFIX — program files changed", "These program files are different from the last time:\n\n" + body +
+                                       "\n\nDid YOU just update PREPFIX (for example with a new version from Cyrus or from this chat)?\n\n"
+                                       "Yes = trust these files from now on.\nNo = keep the warning; do not publish until you know why."):
+                    if self.need_pw("Trust the changed program files."):   # nobody else can quietly accept changed files
+                        SEC.tamper_accept()
+                    else:
+                        SEC.audit("ALERT", "changed program files NOT accepted (no password)")
+        except Exception:
+            pass
+
+    def _mfa_nudge(self):
+        """Once a day, while 2-step is still off: offer to switch it on (No = carry on as before)."""
+        try:
+            if not SEC.mfa_enabled() and SEC.nudge_due():
+                if messagebox.askyesno("PREPFIX — extra protection", "Your PREPFIX only needs a password. Add a second step "
+                                       "(a 6-digit code from your phone) for signing in and for sensitive actions such as "
+                                       "deleting a school or publishing?\n\nSwitch it on now?"):
+                    self.open_security()                      # the password is asked, as everywhere in security
+        except tk.TclError:
+            pass
+
+    def _idle_lock(self):
+        SEC.audit("auth", "auto-locked (idle)")
+        self.root.withdraw()
+        err = ""
+        while True:
+            if SEC.lockout_left():
+                messagebox.showwarning("PREPFIX", "Too many wrong passwords. PREPFIX will close.")
+                self.root.destroy()
+                return
+            if SEC.mfa_enabled():
+                if self._code_only("PREPFIX — locked", "PREPFIX locked itself after a while without use. "
+                                                       "Type the 6-digit code from your authenticator app."):
+                    SEC.login_ok()
+                    self.root.deiconify()
+                    return
+                self.root.destroy()
+                return
+            v = self._pw_box("PREPFIX — locked", "PREPFIX locked itself after a while without use. Type your password.", err=err)
+            if v is None:
+                self.root.destroy()
+                return
+            if v != "FORGOT" and self.pub.check_tk_password(v):
+                if SEC.mfa_enabled():
+                    c = self._pw_box("PREPFIX — 2-step check", "Type the 6-digit code from your authenticator app.", plain=True)
+                    if c is None or not SEC.mfa_verify(c):
+                        SEC.login_failed()
+                        err = "That code is not right."
+                        continue
+                SEC.login_ok()
+                self.root.deiconify()
+                return
+            SEC.login_failed()
+            err = "Wrong password."
+
+    def open_security(self):
+        """The Security Centre: opening it, and EVERY switch, check or page inside it, asks for the password."""
+        if self.pub.has_tk_password() or self.pub.ready:
+            if not self.need_pw("Open the Security Centre."):
+                SEC.audit("ALERT", "Security Centre: opening refused (no password)")
+                return
+        SEC.audit("auth", "Security Centre opened")
+        try:
+            SECUI.open_centre(self.root, self.pub, gate=self.need_pw)
+        except TypeError:                                  # a school copy's stand-in takes no gate
+            SECUI.open_centre(self.root, self.pub)
+
+    def _code_only(self, title, msg):
+        """2FA is ON: the 6-digit code from the authenticator app (or a recovery code) is the only thing asked - no password.
+        Returns True / False(cancelled or failed). A code already accepted in this 30-second window is not asked again."""
+        import time as _t
+        if getattr(self, "_mfa_step", None) == int(_t.time()) // 30:
+            return True
+        err = ""
+        for _m in range(3):
+            c = self._pw_box(title, msg, plain=True, err=err)
+            if c is None:
+                return False
+            if SEC.mfa_verify(c):
+                self._mfa_step = int(_t.time()) // 30
+                return True
+            err = "That code is not right, or was already used. Wait for the new code on your phone and try again."
+        SEC.login_failed()
+        return False
+
+    def owner_login(self):
+        if not self.pub.has_tk_password():
+            return self._new_tk_password("Protect your PREPFIX with a password.")
+        if SEC.mfa_enabled() and not SEC.lockout_left():     # 2FA on: just the code from the authenticator app
+            if self._code_only("PREPFIX — sign in", "Type the 6-digit code shown in your authenticator app "
+                                                   "(or one recovery code)."):
+                SEC.login_ok()
+                SEC.startup()
+                if self.pub.is_school and not self.pub.has_tk_phone():
+                    self._add_tk_phone()
+                return True
+            return False
+        err = ""
+        wait = SEC.lockout_left()
+        if wait:                                       # too many wrong tries earlier: wait, even after closing PREPFIX
+            messagebox.showwarning("PREPFIX", f"Too many wrong passwords. Try again in {wait // 60 + 1} minute(s).")
+            return False
+        for tries in range(5):
+            v = self._pw_box("PREPFIX — sign in", "Type your PREPFIX password.", forgot=True, err=err)
+            if v is None:
+                return False
+            if v == "FORGOT":
+                if self.pub.is_school and self.pub.has_tk_phone():
+                    perr = ""                             # a wrong number: try the number again (up to 5 times)
+                    for ptry in range(5):
+                        k = self._pw_box("Forgot password", "Type the phone number you gave when you made the password. "
+                                         "Then you make a new password.", plain=True, err=perr)
+                        if k is None:
+                            break                         # Cancel: back to the password
+                        if self.pub.check_tk_phone(k):
+                            return self._new_tk_password("Number accepted. Make a new password.")
+                        left = 4 - ptry
+                        perr = (f"That is not the phone number saved with this password. Check it and try again "
+                                f"({left} more tr{'ies' if left != 1 else 'y'}).") if left else ""
+                    else:
+                        # still stuck (number forgotten or changed): Cyrus Ireri's code for today opens it
+                        k = self._pw_box("Forgot password", "Still stuck? Call Cyrus Ireri, " + core.LOCKED_CONTACT +
+                                         ", for today's reset code, then type it here.")
+                        if k is not None and self.pub.reset_code_ok(k):
+                            return self._new_tk_password("Accepted. Make a new password.")
+                        err = "" if k is None else "That code is not right. Call Cyrus Ireri, " + core.LOCKED_CONTACT + "."
+                    continue
+                if self.pub.is_school:                    # copies made before: no number saved yet
+                    k = self._pw_box("Forgot password", "No phone number was saved with this password yet. Call Cyrus "
+                                     "Ireri, " + core.LOCKED_CONTACT + ", for today's reset code, then type it here.")
+                    ok = k is not None and self.pub.reset_code_ok(k)
+                else:
+                    k = self._pw_box("Forgot password", "Type your OWNER KEY (the same key as in Setup) to choose a new "
+                                     "password.")
+                    ok = k is not None and bool(k.strip()) and k.strip() == self.pub.owner_key()
+                if k is None:
+                    continue
+                if ok:
+                    return self._new_tk_password("Accepted.")
+                err = "That code is not right." if self.pub.is_school else "That is not your owner key."
+                continue
+            if self.pub.check_tk_password(v):
+                if SEC.mfa_enabled():                  # second step: the 6-digit code from the phone (or a recovery code)
+                    merr = ""
+                    for _m in range(3):
+                        c = self._pw_box("PREPFIX — 2-step check", "Type the 6-digit code from your authenticator app "
+                                         "(or one recovery code).", plain=True, err=merr)
+                        if c is None:
+                            return False
+                        if SEC.mfa_verify(c):
+                            import time as _t
+                            self._mfa_step = int(_t.time()) // 30
+                            break
+                        merr = "That code is not right."
+                    else:
+                        SEC.login_failed()
+                        return False
+                SEC.login_ok()
+                SEC.startup()
+                if self.pub.is_school and not self.pub.has_tk_phone():
+                    self._add_tk_phone()
+                return True
+            SEC.login_failed()
+            if SEC.lockout_left():
+                messagebox.showwarning("PREPFIX", "Too many wrong passwords. PREPFIX is locked for a while.")
+                return False
+            left = 4 - tries
+            err = f"Wrong password. {left} more tr{'ies' if left != 1 else 'y'}." if left else ""
+        return False
+
+    def _add_tk_phone(self):
+        """Schools whose password was made before: save the admin's number once, for a forgotten password."""
+        err = ""
+        while True:
+            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password. If you ever forget "
+                             "the password, you press “Forgot password?”, type this number and make a new one - no need "
+                             "to call anyone.", err=err, plain=True)
+            if k is None:
+                return False
+            try:
+                self.pub.set_tk_phone(k)
+                self.pub.autosave()
+                return True
+            except core.PublishError as e:
+                err = str(e)
+            except Exception:
+                return True
+
+    def setup_guard(self, what):
+        """Setup (once) is locked: EVERY change in it asks for the owner's PREPFIX password (and the 6-digit code when
+        2-step is on), every time. Every change is written to the Security record, and a refused one is marked ALERT."""
+        if not self.pub.has_tk_password() and not self.pub.ready:
+            return True                                    # a brand-new copy: nothing to protect yet
+        if self.need_pw(f"Setup is locked.\n\n{what}"):
+            SEC.audit("setup", f"Setup change allowed: {what[:60]}")
+            return True
+        SEC.audit("ALERT", f"Setup change refused (no password): {what[:60]}")
+        return False
+
+    def _protect_setup_now(self):
+        """Right after a first set-up / import: no password yet -> make one now, so Setup is locked from here on."""
+        if not self.pub.has_tk_password():
+            messagebox.showinfo("Lock Setup", "Now make your PREPFIX password. From now on, nothing in Setup can be "
+                                              "changed without it.")
+            self._new_tk_password("Protect Setup with a password.")
+
+    def need_pw(self, what):
+        """Actions that change what teachers see (publish changes, teachers' list…) ask for the password, on every copy."""
+        if not self.pub.has_tk_password():
+            messagebox.showinfo("Password needed", f"{what}\n\nThis needs a PREPFIX password, so nobody else can do it. "
+                                                   "Make one now.")
+            return bool(self._new_tk_password("Protect PREPFIX with a password."))
+        if SEC.mfa_enabled():                              # 2FA on: the authenticator code replaces the password
+            if self._code_only("PREPFIX — 2-step check", f"{what}\n\nType the 6-digit code from your authenticator app."):
+                return True
+            SEC.audit("ALERT", f"2-step check failed for: {what[:50]}")
+            messagebox.showerror("2-step check", "The code was not right. Nothing was done.")
+            return False
+        v = self._pw_box("Password needed", f"{what}\n\nType your PREPFIX password to continue.")
+        if v is None:
+            return False
+        if self.pub.check_tk_password(v):
+            if SEC.mfa_enabled():                              # password AND a 6-digit code; a code covers actions until it changes
+                import time as _t
+                if getattr(self, "_mfa_step", None) == int(_t.time()) // 30:
+                    return True                                # the code just accepted is still the current one
+                err = ""
+                for _m in range(3):
+                    c = self._pw_box("PREPFIX — 2-step check", f"{what}\n\nType the 6-digit code from your authenticator app. "
+                                     "A code you give covers your actions until it changes on your phone (30 seconds).",
+                                     plain=True, err=err)
+                    if c is None:
+                        return False
+                    if SEC.mfa_verify(c):
+                        self._mfa_step = int(_t.time()) // 30
+                        return True
+                    err = "That code is not right, or was already used. Wait for the new code and try again."
+                SEC.audit("ALERT", f"2-step check failed 3 times for: {what[:50]}")
+                messagebox.showerror("2-step check", "The code was not right. Nothing was done.")
+                return False
+            return True
+        SEC.audit("auth", f"wrong password for action: {what[:50]}")
+        messagebox.showerror("Password", "Wrong password. Nothing was done.")
+        return False
+
+    def show_reset_code(self):
+        code = self.selected_code()
+        sch = self.pub.school(code) if code else None
+        if not sch:
+            messagebox.showinfo("Password reset code", "First click the school in the list.")
+            return
+        if not self.need_pw("Show a password reset code for a school."):
+            return
+        c = self.pub.reset_code(code)
+        messagebox.showinfo("Password reset code", f"{sch['name']}\n\nToday's reset code:   {c}\n\nThe school presses "
+                            "“Forgot password?” in its PREPFIX and types this code (it works today and tomorrow).")
+
+    def change_tk_password(self):
+        if self.need_pw("Change the PREPFIX password."):
+            if self._new_tk_password("New password."):
+                self.run.log("✔ PREPFIX password changed.")
+
+    def front(self, w):
+        """Bring a window in front of the full-screen PREPFIX window (on Windows it can open behind it)."""
+        w.deiconify()
+        try:
+            w.attributes("-topmost", True)
+            w.after(400, lambda: w.attributes("-topmost", False))
+        except tk.TclError:
+            pass
+        w.lift()
+        w.focus_force()
+
+    def open_rules(self):
+        self.my.open()
+        return
+        self.con.refresh()
+        self.refresh_ops()
+        try:
+            self.rules_win.state("zoomed")
+        except tk.TclError:
+            pass
+        self.front(self.rules_win)
+
+    def path_constraints(self):                      # kept for older callers
+        self.check_ops()
+
+    def path_fix(self):
+        """PREPFIX does not move lessons (removed). Changes are made in FET / aSc / the school's file."""
+        messagebox.showinfo("PREPFIX", "PREPFIX does not move lessons.\n\nMake the change in the timetable program "
+                                       "(FET, aSc or the school's file), then import it again.")
+        return
+        if self.data is None:
+            messagebox.showinfo("Fix", "Load a timetable first.")
+            return
+        mv = self.move
+        if mv.board is not None and mv.board.moves:                  # moves waiting in "Move by hand": keep them first
+            mv.use_changes(stay=True)
+        rules, before = self.current_rules(), self.data
+        self.run.log("🛠 Streamlining: PREPFIX moves lessons so the timetable keeps your rules (no clashes, no breaks)…")
+
+        def go():
+            last = [time.time()]
+
+            def prog(done, total, text):
+                if time.time() - last[0] > 3:
+                    last[0] = time.time()
+                    self.run.log("   🛠 " + text)
+            res = AF.fix(before, rules, prog)
+            self.run.ui(lambda: self.show_fix(res, before))
+        self.run.run(go)
+
+    def show_fix(self, res, before):
+        sch = self.current_school() or {}
+        if res["moves"]:
+            self.apply_moves(res["data"], len(res["moves"]), extra="made by 🛠 Fix", stay=True)
+        self.fix_left = res["left"]
+        errs = [x for x in res["left"] if x["sev"] == K.ERR]
+        b, a = res["before"], res["after"]
+        self.run.log(f"🛠 Fix: {len(res['moves'])} move(s). Must-fix problems {b[0]} → {a[0]}"
+                     + (f" ({a[0]} could not be fixed — marked in red on the preview)." if a[0] else " — every rule obeyed."))
+        win = tk.Toplevel(self.root)
+        win.title("Fix — what PREPFIX did")
+        win.geometry("900x620")
+        win.configure(bg=U.CREAM)
+        win.transient(self.root)
+        head = (f"✔ Fixed. {len(res['moves'])} lesson move(s); every must-pass rule is now obeyed." if not a[0] else
+                f"{len(res['moves'])} lesson move(s). {b[0] - a[0]} of {b[0]} must-fix problem(s) fixed — "
+                f"{a[0]} could NOT be fixed (listed in red with the rule, and marked in red on the preview).")
+        if not res["moves"] and not b[0]:
+            head = "Nothing to fix: the timetable already obeys every must-pass rule."
+        tk.Label(win, text=head, bg=U.CREAM, fg=U.GREEN if not a[0] else U.RED, wraplength=860, justify="left",
+                 font=("Segoe UI Semibold", 11)).pack(anchor="w", padx=14, pady=(12, 6))
+        box = tk.Frame(win)
+        box.pack(fill="both", expand=True, padx=14)
+        sb = ttk.Scrollbar(box)
+        sb.pack(side="right", fill="y")
+        txt = tk.Text(box, wrap="word", font=("Segoe UI", 10), bg="white", relief="flat", padx=10, pady=8,
+                      yscrollcommand=sb.set)
+        txt.pack(fill="both", expand=True)
+        sb.config(command=txt.yview)
+        txt.tag_configure("h", font=("Segoe UI Semibold", 11), foreground=U.NAVY)
+        txt.tag_configure("bad", foreground=U.RED, font=("Segoe UI Semibold", 10))
+        txt.tag_configure("why", foreground="#7A5A00")
+        txt.tag_configure("ok", foreground=U.GREEN)
+        if errs:
+            txt.insert("end", "COULD NOT BE FIXED — the rule each one breaks\n", "h")
+            for num in sorted({x["num"] for x in errs}):
+                its = [x for x in errs if x["num"] == num]
+                txt.insert("end", f"\n● Rule {num}: {its[0]['rule']}\n", "bad")
+                whys = {x["why"] for x in its}
+                for x in its:
+                    txt.insert("end", f"     – {x['msg']}.\n")
+                    if len(whys) > 1:
+                        txt.insert("end", f"        Why: {x['why']}\n", "why")
+                if len(whys) == 1:
+                    txt.insert("end", f"     Why: {its[0]['why']}\n", "why")
+            txt.insert("end", "\n")
+        if res["moves"]:
+            txt.insert("end", f"MOVES MADE ({len(res['moves'])})\n", "h")
+            for i, m in enumerate(res["moves"], 1):
+                txt.insert("end", f"  {i}. {m}\n", "ok")
+        warns = [x for x in res["left"] if x["sev"] != K.ERR]
+        if warns:
+            txt.insert("end", f"\nWARNINGS LEFT ({len(warns)}) — publishing is allowed\n", "h")
+            for x in warns[:60]:
+                txt.insert("end", f"  – Rule {x['num']}: {x['msg']}.\n")
+        txt.configure(state="disabled")
+        bar = tk.Frame(win, bg=U.CREAM)
+        bar.pack(fill="x", padx=14, pady=10)
+
+        def undo():
+            self.data = before
+            self.fix_left = None
+            self.update_pub_state()
+            self.run.log("↶ The fixes were undone — the timetable is as it was before 🛠 Fix.")
+            win.destroy()
+
+        def save():
+            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile=U.file_name("PREPFIX fix report", sch.get("name", "")),
+                                             filetypes=[("Text", "*.txt")])
+            if f:
+                Path(f).write_text(AF.report_text(res, sch.get("name", "")) + f"\n\n{core.LOCKED_BRAND} · "
+                                   f"{core.LOCKED_CONTACT}\n", encoding="utf-8")
+        ttk.Button(bar, text="Save report…", command=save).pack(side="left")
+        if res["moves"]:
+            ttk.Button(bar, text="↶  Undo the fixes", command=undo).pack(side="left", padx=8)
+        ttk.Button(bar, text="Close", command=win.destroy).pack(side="right")
+        ttk.Button(bar, text="👁  Preview as printed" + (" (problems in red)" if errs else ""), style="Accent.TButton",
+                   command=lambda: (win.destroy(), self.browser_preview(True))).pack(side="right", padx=8)
+
+    def show_check_report(self, final=False):
+        if self.data is None:
+            return
+        rep = CH.report(self.data)
+        sch = self.current_school() or {}
+        text = CH.report_text(rep, sch.get("name", ""))
+        if final:
+            n = len(PS.moved_cells(self.orig_data, self.data)) if self.orig_data is not None else 0
+            con = "\n\nRULES IN OPERATION\n" + K.report_text(self.check_constraints())
+            text = (f"FINAL CHECK — the timetable as it will be published"
+                    f"{f' ({n} moved lesson box(es))' if n else ' (no lessons moved)'}\n\n") + text + con
+        win = tk.Toplevel(self.root)
+        win.title("Final check" if final else "Check report")
+        win.geometry("860x600")
+        win.configure(bg=U.CREAM)
+        win.transient(self.root)
+        tk.Label(win, text=rep["line"], bg=U.CREAM, fg=U.GREEN if not rep["problems"] else U.RED, wraplength=820,
+                 justify="left", font=("Segoe UI Semibold", 11)).pack(anchor="w", padx=14, pady=(12, 6))
+        box = tk.Frame(win)
+        box.pack(fill="both", expand=True, padx=14)
+        sb = ttk.Scrollbar(box)
+        sb.pack(side="right", fill="y")
+        txt = tk.Text(box, wrap="word", font=("Consolas", 10), bg="white", relief="flat", padx=10, pady=8,
+                      yscrollcommand=sb.set)
+        txt.pack(fill="both", expand=True)
+        sb.config(command=txt.yview)
+        txt.insert("1.0", text)
+        txt.configure(state="disabled")
+        bb = tk.Frame(win, bg=U.CREAM)
+        bb.pack(fill="x", padx=14, pady=10)
+
+        def save():
+            f = filedialog.asksaveasfilename(parent=win, defaultextension=".txt", initialfile=U.file_name("PREPFIX check report", (self.current_school() or {}).get("name", "")),
+                                             filetypes=[("Text", "*.txt")])
+            if f:
+                Path(f).write_text(text + f"\n\n{core.LOCKED_BRAND} {core.LOCKED_CONTACT}\n", encoding="utf-8")
+        ttk.Button(bb, text="Save as text…", command=save).pack(side="left")
+        ttk.Button(bb, text="Close", command=win.destroy).pack(side="right")
+
+    def goto_pub_tab(self):
+        if self.data is not None and not self.ran:            # a new timetable: the preview comes first, always
+            messagebox.showinfo("Preview first", "Press 👁 Preview first and look at the timetable.\n\n"
+                                "Publish opens as soon as the preview has opened.")
+            return
+        self.nb.select(self.tab_pub)
+
+    def publish(self):
+        sch = self.current_school()
+        if sch and not self.data:                            # nothing imported now: publish the school's last timetable again
+            return self.publish_again(sch)
+        if not self.data or not sch:
+            return
+        if not self.ran:                                     # preview first - always, for every new timetable
+            messagebox.showinfo("Preview first", "Look at the timetable before it goes to teachers:\n\n"
+                                "press 👁 Preview (step 2 on “Import & Run”). Publish opens as soon as the preview has "
+                                "opened.")
+            return
+        if not self.pub.ready:
+            messagebox.showinfo("Setup", "Do the one-time Setup first.")
+            if not getattr(self, "no_setup", False):
+                self.nb.select(self.tab_set)
+            return
+        # (the before / after look at moved lessons is optional now: it is no longer forced before publishing)
+        tname = core.tt_name(self.tt_var.get())
+        if len(tname) < 2:
+            messagebox.showinfo("Timetable name", "Type a name for this timetable first.")
+            return
+        old = self.pub.existing_timetable(sch["code"], tname)
+        d = self.data
+        head = (f"REPLACE the timetable “{old['name']}” of {sch['name']}?\n(last published {when(old.get('updated', ''))})"
+                if old else f"ADD a new timetable “{tname}” to {sch['name']}?\n(the school's other timetables stay as they are)")
+        msg = (f"{head}\n\nTeachers: {len(d['teachers'])}   Classes: {len(d['classes'])}\n"
+               f"Master: {len(d['days'])} days   Labs & Fields: {len(d['rooms'])}")
+        lock = core.suggest_lock_words(sch["name"])
+        if any(not fet_reader.institution_matches(v, lock) for v in d.get("institutions", {}).values()):
+            messagebox.showerror("Wrong school", f"The FET timetable says “{d['institution']}”.\n\nIt cannot be "
+                                 f"published to {sch['name']}. Choose the right school, or add that school's folder.")
+            return
+        if False and self.rules_op:                      # rules belong to FET / aSc now
+            rep = self.ops_report()
+            if rep is not None:
+                msg += ("\n\n✔ Every rule in operation is kept." if not rep["errors"] else
+                        f"\n\n⚠ {rep['errors']} rule(s) in operation broken (📋 Rules → Check). Publishing is allowed.")
+        if not messagebox.askyesno("Publish", msg):
+            return
+        note = self.note_var.get().strip()
+
+        rules_now = [r for r in self.current_rules() if r.get("type") in PHONE_RULES]
+        org = self.origin(d)
+        notes_now = self.tt_notes()
+
+        def go():
+            d["origin"] = org                                # the note on every timetable: FET as imported (A) / checked (B)
+            d["notes"] = [{k: v for k, v in n.items() if k != "label"} for n in notes_now]
+            d["rules"] = [dict(r) for r in rules_now]       # the phone's "Move / swap this lesson" screen keeps these
+            d.pop("_fet_acts", None)
+            res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
+            self.run.log(f"✅ DONE — {'replaced' if res['replaced'] else 'added'} “{tname}” for {sch['name']}.  "
+                         f"Link: {res['link']}")
+            self.run.ui(lambda: (self.school_changed(), messagebox.showinfo(
+                "Published", f"“{tname}” is on the website for {sch['name']}.\n\nTeachers see it the next time they "
+                             f"open the app.\n\nLink: {res['link']}")))
+        self.run.run(go)
+
+    def publish_again(self, sch):
+        """Publish WITHOUT importing or previewing: the timetable this computer last published for the school, as it was
+        (e.g. after adding teachers' phones, or to send it out again). Preview stays available, never a must."""
+        if not self.pub.ready:
+            messagebox.showinfo("Setup", "Do the one-time Setup first.")
+            return
+        last = self.pub.last_published(sch["code"])
+        if not last:
+            messagebox.showinfo("Publish", f"{sch['name']} has no timetable published from this computer yet.\n\n"
+                                "Press 📥 Import timetable on “Import & Run” first, then 👁 Preview.")
+            return
+        entry, bundle = last[0]
+        if len(last) > 1:
+            names = "\n".join(f"  {i + 1}. {t['name']}  (published {when(t.get('updated', ''))})" for i, (t, _) in enumerate(last))
+            k = simpledialog.askinteger("Publish again", f"{sch['name']} — which timetable?\n\n{names}\n\nType its number:",
+                                        initialvalue=1, minvalue=1, maxvalue=len(last), parent=self.root)
+            if not k:
+                return
+            entry, bundle = last[k - 1]
+        if not messagebox.askyesno("Publish again", f"Publish “{entry['name']}” of {sch['name']} again, exactly as last "
+                                   f"published ({when(entry.get('updated', ''))})?\n\nNo import or preview is needed. "
+                                   f"Teachers get it (and an alert) at once."):
+            return
+        note = self.note_var.get().strip() if hasattr(self, "note_var") else ""
+
+        def go():
+            res = self.pub.publish(sch["code"], entry["name"], dict(bundle), note or entry.get("note", ""),
+                                   progress=self.run.progress, action="published again")
+            self.run.log(f"✅ DONE — published “{entry['name']}” again for {sch['name']}.  Link: {res['link']}")
+            self.run.ui(lambda: (self.school_changed(), messagebox.showinfo(
+                "Published", f"“{entry['name']}” is on the website again for {sch['name']}.\n\nLink: {res['link']}")))
+        self.run.run(go)
+
+    def undo(self):
+        sch = self.current_school()
+        if not sch:
+            return
+        old = self.pub.existing_timetable(sch["code"], self.tt_var.get())
+        if not old or not self.pub.can_undo(sch["code"], old["id"]):
+            messagebox.showinfo("Undo", "There is no earlier version of this timetable yet.")
+            return
+        if not messagebox.askyesno("Undo last publish", f"Put back the PREVIOUS version of “{old['name']}”?\n\n"
+                                                         "(Pressing Undo again switches back to the newer one.)"):
+            return
+        if not self.need_pw("Restore the previous version of a timetable."):
+            return
+
+        def go():
+            self.pub.undo(sch["code"], old["id"], progress=self.run.progress)
+            self.run.log(f"✅ Previous version of “{old['name']}” restored.")
+            self.run.ui(self.school_changed)
+        self.run.run(go)
+
+    def sheet_restore(self):
+        """Every published version (all of them, until you delete one) is kept in the Google Sheet: pick one to put back."""
+        sch = self.current_school()
+        if not sch:
+            messagebox.showinfo("Restore", "Choose the school first.")
+            return
+        box = []
+
+        def fetch():
+            box.extend(self.pub.sheet_versions(sch["code"]))
+            self.run.ui(show)
+
+        def show():
+            if not box:
+                messagebox.showinfo("Restore", f"No versions of {sch['name']} are in the Google Sheet yet.\n\n"
+                                    "Each publish from now on is kept there.")
+                return
+            win = tk.Toplevel(self.root)
+            win.title(f"Earlier versions – {sch['name']}")
+            win.geometry("760x460")
+            win.configure(bg=U.CREAM)
+            win.transient(self.root)
+            tk.Label(win, text="Newest first. Choose a version and press Put it back: it goes on the website and "
+                               "teachers' phones again (the one there now is kept too).", bg=U.CREAM, fg=U.NAVY,
+                     wraplength=720, justify="left", font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(12, 6))
+            lb = tk.Listbox(win, font=("Consolas", 10), activestyle="dotbox")
+            lb.pack(fill="both", expand=True, padx=14)
+            for v in box:
+                when = str(v.get("at", ""))[:16].replace("T", " ")
+                lb.insert("end", f"{when}   {v.get('name', '')[:28]:<28}  {v.get('what', '')[:22]:<22} {v.get('by', '')[:22]}")
+            bar = tk.Frame(win, bg=U.CREAM)
+            bar.pack(fill="x", padx=14, pady=10)
+
+            def go_back():
+                sel = lb.curselection()
+                if not sel:
+                    return
+                v = box[sel[0]]
+                if not messagebox.askyesno("Put it back", f"Put back “{v.get('name')}” saved on "
+                                           f"{str(v.get('at', ''))[:16].replace('T', ' ')}?\n\nIt replaces the one teachers "
+                                           "see now (that one stays saved too).", parent=win):
+                    return
+                if not self.need_pw("Restore an earlier version of a timetable."):
+                    return
+                win.destroy()
+
+                def go():
+                    res = self.pub.restore_from_sheet(sch["code"], v["tid"], v["version"], progress=self.run.progress)
+                    self.run.log(f"✅ “{res['timetable']}” put back from the Google Sheet for {sch['name']}.")
+                    self.run.ui(self.school_changed)
+                self.run.run(go)
+            ttk.Button(bar, text="Close", command=win.destroy).pack(side="right")
+            ttk.Button(bar, text="↶  Put it back", style="Accent.TButton", command=go_back).pack(side="right", padx=8)
+        self.run.run(fetch)
+
+    def export_site(self):
+        d = filedialog.askdirectory(title="Choose where to save the site folder (back-up)")
+        if not d:
+            return
+        dest = Path(d) / f"timetable-site {datetime.now().strftime('%Y-%m-%d %H%M')}"
+
+        def go():
+            n = self.pub.export_site(dest)
+            self.run.log(f"✔ Saved {n} school(s) with all their timetables to {dest}")
+        self.run.run(go)
+
+
+def tidy_folder() -> bool:
+    """Cyrus's own PREPFIX folder: only "Start PREPFIX" (+ its icon) on top, everything else inside "program".
+    Done once; then PREPFIX starts again from "program". Returns True when it restarted."""
+    import shutil
+    import subprocess
+    import sys
+    here = core.APP_DIR
+    if here.name.lower() == "program" or not (here / "prepfix_core.py").is_file() or \
+            (here / core.LICENCE_FILE).is_file() or (here / core.OLD_LICENCE_FILE).is_file():
+        return False                                  # already tidy, or a school copy (tidied by Cyrus's PREPFIX)
+    prog = here / "program"
+    prog.mkdir(exist_ok=True)
+    keep = {"program", "Start PREPFIX.bat", "Start PREPFIX.lnk", "PREPFIX Timetable Toolkit.lnk"}
+    for item in list(here.iterdir()):
+        if item.name in keep:
+            continue
+        try:
+            shutil.move(str(item), str(prog / item.name))
+        except OSError:
+            pass
+    try:
+        if (here / "Start PREPFIX.bat").is_file():
+            shutil.copyfile(here / "Start PREPFIX.bat", prog / "Start PREPFIX.bat")
+        (here / "Start PREPFIX.bat").write_bytes(
+            b'@echo off\r\nrem PREPFIX Timetable Toolkit - double-click this file (or the PREPFIX icon on the desktop).\r\n'
+            b'rem The program itself is in the "program" folder.\r\n'
+            b'call "%~dp0program\\Start PREPFIX.bat"\r\n')
+    except OSError:
+        pass
+    subprocess.Popen([sys.executable, str(prog / "prepfix_timetable.py")], cwd=str(prog), close_fds=True)
+    return True
+
+
+def main():
+    try:
+        if tidy_folder():
+            return
+    except Exception:
+        pass
+    U.dpi_aware()
+    root = tk.Tk()
+    try:                                               # data locked by another computer's key: ask, never overwrite
+        root.withdraw()
+        if not SECUI.key_gate(root):
+            root.destroy()
+            return
+        root.deiconify()
+    except tk.TclError:
+        return
+    sp = U.Splash(root)                     # full-screen opening: logo, TIMETABLE TOOLKIT, slogan - in motion
+    root._splash = sp                       # (steps aside while the password is asked)
+    App(root)
+    try:
+        if not root.winfo_exists():
+            return
+        sp.keep_alive()
+        sp.close(300)
+        root.mainloop()
+    except tk.TclError:                     # closed before it opened (wrong password, cancelled)
+        pass
+
+
+_CRASH = {"log": None, "shown": False}         # the App puts its log here, so small problems show as a line, not a box
+
+
+def _crash_report(exc_type, exc, tb, fatal=True):
+    """PREPFIX runs without a black window, so a problem would be silent: write it down (for Cyrus) and say so calmly.
+    A problem inside a window that is still open never closes PREPFIX: the school just carries on."""
+    import traceback
+    if not fatal and issubclass(exc_type, tk.TclError) and ("invalid command name" in str(exc) or "has been destroyed" in str(exc)):
+        return                                       # a window that had already closed - nothing to tell anyone
+    text = "".join(traceback.format_exception(exc_type, exc, tb))
+    try:                                             # keep the last few, newest first
+        f = core.DATA_DIR / "crash.txt"
+        old = f.read_text(encoding="utf-8") if f.is_file() else ""
+        f.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{text}\n" + old[:20000], encoding="utf-8")
+    except Exception:
+        pass
+    if not fatal:
+        log = _CRASH.get("log")
+        if log:
+            try:
+                log("⚠ Something did not work as expected. PREPFIX is still open - carry on. "
+                    "(Details kept in prepfix_data\\crash.txt for Cyrus Ireri, 0720872582.)")
+                return
+            except Exception:
+                pass
+        if _CRASH["shown"]:
+            return
+        _CRASH["shown"] = True
+        try:
+            messagebox.showwarning("PREPFIX", "Something did not work as expected, but PREPFIX is still open - you can carry on.\n\n"
+                                   "If it happens again, call Cyrus Ireri, 0720872582 "
+                                   "(the details are kept in prepfix_data\\crash.txt).")
+        except Exception:
+            pass
+        return
+    try:
+        messagebox.showerror("PREPFIX", "PREPFIX could not open this time.\n\nPlease open it again. If it keeps happening, call "
+                             "Cyrus Ireri, 0720872582 (the details are kept in prepfix_data\\crash.txt).")
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    import sys
+    sys.excepthook = _crash_report
+    tk.Tk.report_callback_exception = lambda self, *a: _crash_report(*a, fatal=False)
+    try:
+        main()
+    except Exception:
+        _crash_report(*sys.exc_info())

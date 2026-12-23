@@ -1,0 +1,5562 @@
+/* Ireri Timetables — teachers' phone app (FET edition) */
+(() => {
+  'use strict';
+
+  const CFG = self.IRERI_CONFIG || {};
+  if (CFG.test) {                                   // the TEST copy (school address with --test): never what teachers see
+    const add = () => { if (document.getElementById('teststrip')) return; const t = document.createElement('div'); t.id = 'teststrip';
+      t.textContent = 'TEST VERSION · teachers do not see this';
+      t.setAttribute('style', 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:99999;background:#E8891C;color:#fff;font:800 11px/1.2 Poppins,Arial,sans-serif;letter-spacing:.06em;padding:3px 10px;border-radius:0 0 8px 8px;pointer-events:none');
+      document.body.appendChild(t); };
+    if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
+  }
+  // SCHOOL NAME ADDRESS (kianderi-sen-school.cbcrevisionhub.co.ke): the page carries the school's code in a meta tag.
+  const pfCode = () => { const m = document.querySelector('meta[name="pf-code"]'); const c = m ? m.getAttribute('content') || '' : ''; return /^[a-z0-9-]{1,80}$/.test(c) ? c : ''; };
+  // Built in. The same on every school's app and not taken from any setting.
+  const LOCKED_BRAND = 'DEVELOPED BY CYRUS IRERI';   // (older copies said: CREATED BY CYRUS IRERI)
+  const LOCKED_CONTACT = '0720872582';
+  const BRAND_LINE = LOCKED_BRAND + ' ' + LOCKED_CONTACT;
+  // Watermark over every timetable on screen and on every saved image. Built in, cannot be switched off.
+  const WATERMARK = '© Cyrus Ireri';
+  // Appearance: Light / Dark / Auto (follows the phone)
+  const THEMES = ['auto', 'light', 'dark'];
+  const getTheme = () => { try { return localStorage.getItem('ireri:theme') || 'auto'; } catch { return 'auto'; } };
+  function applyTheme() {
+    const t = getTheme(), dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('theme-dark', dark);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0B1220' : '#12284C');
+  }
+  applyTheme();
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch { }
+  // EASY READING (for teachers who need it): text size, easy-read font, strong contrast, read aloud on touch
+  const A11Y = {
+    get: (k, d) => { try { const v = localStorage.getItem('ireri:' + k); return v == null ? d : v; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem('ireri:' + k, v); } catch { } },
+  };
+  const ttsOn = () => A11Y.get('tts', '0') === '1';
+  function applyA11y() {
+    const h = document.documentElement; let fs = A11Y.get('fs', 'n');
+    if (fs === 'xl') { fs = 'l'; A11Y.set('fs', 'l'); }   // Extra large was removed: it becomes Large
+    h.classList.toggle('fs-l', fs === 'l'); h.classList.toggle('fs-xl', fs === 'xl');
+    h.classList.remove('f-easy');                       // the easy-read font option was removed
+    h.classList.toggle('hc', A11Y.get('hc', '0') === '1');
+  }
+  applyA11y();
+  (function brandSplash() {                      // PREPFIX logo every time the app opens, on every device
+    const t0 = Date.now();
+    const hide = () => { const el = document.getElementById('brandsplash'); if (!el) return; el.classList.add('out'); setTimeout(() => el.remove(), 600); };
+    const showSchool = () => {                    // the school's name under the PREPFIX logo (remembered from the last visit)
+      const el = document.getElementById('brandsplash'); if (!el) return;
+      const m = location.pathname.match(/^\/s\/([^\/]+)/) || (pfCode() ? [0, pfCode()] : null); if (!m) return;
+      let nm = ''; try { nm = localStorage.getItem('ireri:' + decodeURIComponent(m[1]) + ':sname') || ''; } catch { }
+      if (!nm) return; let p = el.querySelector('.bsschool');
+      if (!p) { p = document.createElement('b'); p.className = 'bsschool'; const sl = el.querySelector('.bsslogan'); el.insertBefore(p, sl || null); }   // round logo, school, slogan
+      p.textContent = nm;
+    };
+    self.__splashSchool = showSchool;
+    if (document.body) showSchool(); else document.addEventListener('DOMContentLoaded', showSchool);
+    addEventListener('load', () => setTimeout(hide, Math.max(0, 1700 - (Date.now() - t0))));
+    setTimeout(hide, 4000);
+  })();
+  (function addBrandBar() {                      // frozen footer, always visible
+    const add = () => { if (document.getElementById('brandbar')) return; const f = document.createElement('div'); f.id = 'brandbar';
+      const SV = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+      f.innerHTML = `<button type="button" id="dkback" class="dk" data-act="back" aria-label="Back">${SV('M15.4 4.6 8 12l7.4 7.4-1.8 1.8L4.4 12l9.2-9.2z')}<em>BACK</em></button>` +
+        `<button type="button" id="dkhome" class="dk" data-act="home" aria-label="Home">${SV('M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z')}<em>HOME</em></button>` +
+        `<span class="bbmid bbnav"><button type="button" id="bbprev" data-act="prev" aria-label="Previous timetable">${SV('M15.4 4.6 8 12l7.4 7.4-1.8 1.8L4.4 12l9.2-9.2z')}<em>PREVIOUS</em></button><button type="button" id="bbnext" data-act="next" aria-label="Next timetable"><em>NEXT</em>${SV('M8.6 4.6 16 12l-7.4 7.4 1.8 1.8 9.2-9.2-9.2-9.2z')}</button></span>` +
+        `<button type="button" id="dkmenu" class="dk" data-act="rail" aria-label="Open menu">${SV('M3 6h18v2.2H3zm0 4.9h18v2.2H3zm0 4.9h18V18H3z')}<em>MENU</em></button>` +
+        `<button type="button" id="dkask" class="dk" data-act="tapRead" aria-label="Tap to read aloud">${SV('M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z')}<em>TAP</em></button>`; document.body.appendChild(f); };
+    if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
+  })();
+  // a picture that is missing is simply left out (no inline code in the page: the security policy forbids it)
+  document.addEventListener('error', e => {
+    const t = e.target; if (!t || t.tagName !== 'IMG' || !t.dataset || !t.dataset.gone) return;
+    const x = t.dataset.gone === 'fig' ? t.closest('figure') : t; if (x) x.remove();
+  }, true);
+  (function appLike() {                          // behaves like an installed app: the page never zooms or slides sideways
+    const m = document.querySelector('meta[name="viewport"]');
+    if (m) m.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    document.documentElement.classList.add('applike');
+    document.addEventListener('gesturestart', e => e.preventDefault());          // iPhone ignores user-scalable=no
+    let lastT = 0;
+    document.addEventListener('touchend', e => {                                   // no double-tap zoom
+      const n = Date.now(); if (n - lastT < 300 && !e.target.closest('input,textarea,select')) e.preventDefault(); lastT = n;
+    }, { passive: false });
+  })();
+  // (the diagonal © watermark on screen timetables is gone: the school's seal marks them now)
+  (function addStarPulseStyle() {
+    const st = document.createElement('style');
+    st.textContent = `@keyframes starPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(255,193,7,0))}50%{transform:scale(1.3);filter:drop-shadow(0 0 8px rgba(255,193,7,.95)) drop-shadow(0 0 16px rgba(255,193,7,.6))}}` +
+      `.vnv.star.pulse{animation:starPulse 1.4s ease-in-out infinite;color:#f5b301}` +
+      `@media (prefers-reduced-motion: reduce){.vnv.star.pulse{animation:none;filter:drop-shadow(0 0 8px rgba(255,193,7,.95))}}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
+  (function addSwapCompareStyle() {
+    const st = document.createElement('style');
+    st.textContent = `.swcmp{text-align:left;margin:12px 0 2px;border-top:1px dashed var(--line);padding-top:8px;color:var(--ink)}` +
+      `.swcmp h4{margin:0 0 4px;font-size:13px;color:var(--navy)}` +
+      `.swlg{font-size:11px;color:var(--muted);margin:0 0 6px}.swlg .lg{display:inline-block;width:13px;height:13px;border-radius:4px;vertical-align:-2px;margin:0 2px 0 6px}` +
+      `.swlg .lg:first-child{margin-left:0}` +
+      `.swblk{margin:0 0 12px}.swblk .who{display:flex;align-items:center;gap:6px;font-weight:800;font-size:14px;color:var(--navy)}` +
+      `.swcode{display:inline-block;min-width:26px;padding:1px 6px;border-radius:7px;background:var(--navy);color:#fff;font-size:12px;text-align:center}` +
+      `.swmv{margin:3px 0 5px;font-size:12px;line-height:1.35;color:var(--muted)}.swmv b{color:var(--ink)}` +
+      `.swgw{overflow-x:auto}.swg{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-size:10px}` +
+      `.swg th{font-size:10px;font-weight:700;color:var(--muted);padding:1px 0;text-align:center}.swg th.lh{width:24px}` +
+      `.swg td{height:34px;border-radius:6px;background:#fff;border:1px solid var(--line);text-align:center;vertical-align:middle;padding:1px;overflow:hidden;line-height:1.1;color:var(--ink)}` +
+      `.swg td b,.swg td i{display:block;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.swg td i{font-size:9px;color:var(--muted)}` +
+      `.swg td.fr{background:transparent;border-color:transparent}.swg td.na{background:var(--soft);color:var(--muted)}.swg td.cont{color:var(--muted);background:var(--soft)}` +
+      `.swg td.to,.swlg .lg.to{background:#DFF3EA;border:2px solid var(--green);color:var(--green-2)}.swg td.to i{color:var(--green-2)}` +
+      `.swg td.from,.swlg .lg.from{background:#EEF3FF;border:2px dashed #3B6FD4;color:#1E4BA8;font-size:9px}` +
+      `.swok{margin:4px 0 0;font-size:12px;font-weight:700;color:var(--green-2)}.swok.warn{color:#B03A2E}` +
+      `.swg{border-collapse:collapse;border-spacing:0;border:2px solid var(--navy);background:#fff}` +
+      `.swg th,.swg td{border:1px solid #8E9BB3}.swg tr:first-child th{background:var(--navy);color:#fff;padding:4px 0;font-size:10.5px}.swg tr:first-child th:first-child{background:var(--navy)}` +
+      `.swg th.lh{width:50px;background:#EEF2F8;color:var(--navy);padding:2px 1px;line-height:1.15;white-space:normal}.swg th.lh b{display:block;font-size:10px}.swg th.lh small{display:block;font-size:8.5px;font-weight:600;color:#3D4A63;white-space:normal;word-break:break-word}` +
+      `.swg td{border-radius:0;height:38px}.swg td.fr{background:#fff;border-color:#8E9BB3}.swg td.na,.swg td.cont{border-color:#8E9BB3}` +
+      `.swg td.to{border:2px solid var(--green)}.swg td.from{border:2px dashed #3B6FD4}.swg td.need{box-shadow:inset 0 0 0 2px #E8891C}` +
+      `.swg td.lk{cursor:pointer}.swg td.lk:active{filter:brightness(.92)}.swg td.need,.swlg .lg.need{box-shadow:inset 0 0 0 2px #E8891C;background:#FFF4E5}.swg tr:first-child th.pday{background:#E8891C;color:#fff}` +
+      `.cvseg button{white-space:normal;line-height:1.2}` +
+      `.bdtile h4{display:flex;align-items:center;gap:.35em}.bdtile h4 span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bddbl{flex:0 0 auto;margin-left:auto;font-style:normal;font-size:.62em;font-weight:800;letter-spacing:.04em;background:#E8891C;color:#fff;border-radius:.4em;padding:.15em .45em;white-space:nowrap}` +
+      `.bdtile.bdhi{border-color:#E8891C;box-shadow:0 0 0 .22em #E8891C;animation:bdhi 1.2s ease-in-out 3}@keyframes bdhi{50%{box-shadow:0 0 0 .45em rgba(232,137,28,.45)}}.bdhitag{display:block;font-size:.62em;font-weight:800;color:#B25E00;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}` +
+      `.bdfind{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 6px}.bdfind .btn{font-weight:800}.bdhibar{display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:#FFF4E5;border:1.5px solid #E8891C;border-radius:10px;padding:4px 8px;font-size:13px}.bdhibar b{white-space:nowrap}.bdhibar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
+      `.wlist{list-style:none;margin:8px 0 0;padding:0;max-height:52vh;overflow:auto;border:1.5px solid var(--line);border-radius:12px}.wlist li{border-top:1px solid var(--line)}.wlist li:first-child{border-top:0}.wlist button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:0;padding:9px 10px;font:inherit;cursor:pointer;color:var(--ink)}.wlist button:active{background:#EEF2F8}.wlist .nm{flex:1;min-width:0}.wlist .nm b{display:block;font-size:14px}.wlist .nm small{display:block;font-size:12px;color:#3D4A63;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wst{flex:0 0 auto;font-size:11px;font-weight:800;border-radius:8px;padding:3px 7px;white-space:nowrap}.wst.in{background:#EAF1FF;color:#1D4ED8}.wst.fr{background:#1E8E3E;color:#fff}.wst.off{background:#EEF0F4;color:#5B667A}` +
+      `.wbig{border:2px solid var(--navy);border-radius:14px;padding:12px;margin:8px 0;background:#fff}.wbig h4{margin:0 0 6px;font-size:18px;color:var(--navy)}.wbig .wnow{font-size:17px;font-weight:800;margin:4px 0}.wbig .wnow.fr{color:#1E8E3E}.wbig p{margin:4px 0}` +
+      `.mdhead{position:sticky;top:0;z-index:20;box-shadow:0 3px 10px rgba(11,27,54,.18)}.mdhead .vtop{position:static}.mdhead .mbar{padding-bottom:6px}` +
+      `.mdsec{scroll-margin-top:calc(var(--mdh,120px) + 8px);border:1.5px solid var(--line);border-radius:12px;margin:0 0 10px;background:#fff;overflow:hidden}.mdsec.now{border:2.5px solid #1E8E3E;box-shadow:0 0 0 3px rgba(30,142,62,.15)}.mdsec>h4{margin:0;display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--navy);color:#fff;font-size:15px}.mdsec.now>h4{background:#1E8E3E}.mdsec>h4 small{font-weight:600;opacity:.9}.mdsec>h4 .curtag{margin-left:auto}` +
+      `.mdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;padding:8px}.mdc{display:flex;flex-direction:column;gap:2px;text-align:left;border:1.5px solid var(--hl,#8E9BB3);background:var(--fb,#fff);border-radius:9px;padding:6px 7px;min-width:0;font:inherit;color:var(--ink);cursor:pointer}.mdc b{font-size:13px;color:var(--navy);display:flex;gap:4px;align-items:center}.mdc b i{margin-left:auto;font-style:normal;font-size:9.5px;background:#E8891C;color:#fff;border-radius:5px;padding:1px 4px}.mdc span{font-size:13.5px;font-weight:800;overflow-wrap:anywhere}.mdc small{font-size:11.5px;color:#3D4A63;overflow-wrap:anywhere}.mdc.off{background:#F4F6FA;border-style:dashed;cursor:default}.mdc.off span{color:#8A94A8;font-weight:600}.mdbrk{margin:0 0 10px;padding:6px 10px;border-radius:10px;background:#F4E9CC;color:#6B4E00;font-weight:800;font-size:13px}.mdbrk small{font-weight:600}` +
+      `.cvlist .row{border-left:5px solid #1E8E3E}.bd.fr{background:#1E8E3E!important;color:#fff!important;font-weight:800;font-size:12px;padding:3px 8px}.cvlen{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-radius:10px;padding:8px 10px;margin:6px 0 8px;font-weight:800;font-size:14px}.cvlen.one{background:#EAF1FF;color:#1D4ED8;border:1.5px solid #3B6FD4}.cvlen.two{background:#FFF4E5;color:#8A4B00;border:1.5px solid #E8891C}.cvlen small{font-weight:600;font-size:12.5px;width:100%}` +
+      `.cvneed2{background:#FDECEC;border:2px solid #C62828;color:#8E1B1B;border-radius:12px;padding:10px;margin:8px 0;font-weight:800}.cvneed2 small{display:block;font-weight:600;margin-top:3px}.cvhalf{margin:10px 0 4px;font-size:14px;color:var(--navy)}.cvsplit{margin:8px 0;border:1.5px dashed #E8891C;border-radius:12px;padding:6px 10px;background:#FFFBF4}.cvsplit summary{font-weight:800;color:#8A4B00;cursor:pointer;padding:4px 0}` +
+      `.t-board .tic{background:#0E7C86}.bdtop{align-items:center;gap:10px}.bdclock{font-size:clamp(20px,3.2vw,44px);font-weight:800;color:#fff;margin-left:auto;white-space:nowrap}` +
+      `.bdpage{padding-bottom:6px;max-width:none!important;width:auto}.bdg{margin:14px 0 6px}.bdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.bdfit{gap:clamp(4px,.7vmin,10px)}.bdfit .bdtile{font-size:1em;min-height:0;overflow:hidden;gap:.3em;padding:.45em;border-radius:.6em}.bdfit .bdnow{padding:.35em .5em;flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:.15em}.bdfit .bdnow b{line-height:1.15;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}.bdfit .bdnow span{line-height:1.25;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.bdfit .bdnow small{line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bdfit .bdnow em{align-self:flex-start}.bdfit .bdtile h4{flex:0 0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bdfit .bdtile h4{font-size:1.1em;line-height:1.1}.bdshort .bdnow em,.bdshort .bdnow small{display:none}.bdshort .bdnow span{-webkit-line-clamp:1}.bdshort .bdtile{gap:.2em;padding:.3em}.bdshort .bdpager{margin:0 0 3px;gap:4px}.bdshort .bddot{min-width:24px;height:24px;font-size:11px}.bdshort .bdpager .btn{padding:2px 8px;min-height:0}.bdtop.bdshort{padding-top:4px;padding-bottom:4px}.bdtop.bdshort h2{font-size:15px}.bdtop.bdshort p{font-size:11px}.bdtop.bdshort .bdclock{font-size:22px}.bdtop.bdshort .btn{padding:3px 8px;min-height:0}.bdpager{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px}.bddot{min-width:30px;height:30px;border-radius:15px;border:1.5px solid var(--navy);background:#fff;color:var(--navy);font-weight:800;cursor:pointer}.bddot.on{background:var(--navy);color:#fff}.bdsecs{margin-left:auto}` +
+      `@media (min-width:1400px){.bdgrid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.bdtile{font-size:1.15em}}` +
+      `.bdtile{display:flex;flex-direction:column;gap:6px;text-align:left;background:#fff;border:2px solid var(--navy);border-radius:12px;padding:8px;cursor:pointer;color:var(--ink);font:inherit;min-width:0}` +
+      `.bdtile h4{margin:0;font-size:1.15em;font-weight:800;color:var(--navy);letter-spacing:.02em}` +
+      `.bdnow,.bdnext{border-radius:8px;padding:6px 8px;min-width:0}.bdnow{background:var(--fb,#EAF1FF);border:1.5px solid var(--hl,#3B6FD4)}.bdnext{background:#F5F7FA;border:1px dashed #8E9BB3}` +
+      `.bdnow small,.bdnext small{display:block;font-size:.68em;font-weight:800;letter-spacing:.06em;color:#3D4A63}.bdnow b{display:block;font-size:1.05em;font-weight:800;color:#000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
+      `.bdnext b{display:block;font-size:.92em;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bdnow span,.bdnext span{display:block;font-size:.78em;color:#1F2A44;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
+      `.bdnow em{display:inline-block;margin-top:2px;font-style:normal;font-size:.72em;font-weight:700;background:#fff;border-radius:6px;padding:0 5px}.bdfree{background:#F0F2F5;border:1.5px solid #C9D1DE}.bdfree b{color:#5B667A}.bdnone b{color:#5B667A;font-weight:600}` +
+      `.otot{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:6px}.otot div{padding:8px 2px}.otot b{font-size:20px}.otot small{font-size:10px}` +
+      `.olist{list-style:none;margin:8px 0;padding:0;border:1.5px solid var(--navy);border-radius:12px;overflow:hidden;background:#fff}` +
+      `.orow{display:flex;align-items:center;gap:8px;padding:9px 10px;border-top:1px solid var(--line)}.orow:first-child{border-top:0}.orow:nth-child(even){background:#F6F8FB}.orow.mine{background:#EAF7F0}` +
+      `.ono{width:26px;flex:0 0 26px;font-weight:800;color:var(--navy);text-align:right}.onm{flex:1;min-width:0}.onm b{display:block;font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.onm small{display:block;font-size:12px;color:var(--muted)}` +
+      `.odev{flex:0 0 auto;font-size:13px;font-weight:700;color:var(--navy);white-space:nowrap}.odev span{margin-left:6px}.orow .btn{flex:0 0 auto}` +
+      `.swrap{margin:0 0 10px}.swrap .school{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}.slink{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px;background:#EEF2F8;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px}` +
+      `.slurl{flex:1 1 180px;min-width:0;font-size:12px;font-weight:700;color:var(--navy);word-break:break-all}.t-schools .tic{background:#12284C}` +
+      `.swall{margin:4px 0 0;padding:8px 10px;border-radius:10px;background:#DFF3EA;border:1.5px solid var(--green);color:var(--green-2);font-weight:800;font-size:13px}` +
+      `html.theme-dark .swg td{background:#16233d;border-color:#2b3b5c;color:#E7ECF5}html.theme-dark .swg td.fr{background:transparent;border-color:transparent}` +
+      `html.theme-dark .swg td.to,html.theme-dark .swlg .lg.to{background:#12382c;border-color:#2f9a70;color:#BFEBD9}html.theme-dark .swg td.to i{color:#BFEBD9}` +
+      `html.theme-dark .swg td.from,html.theme-dark .swlg .lg.from{background:#16294f;border-color:#5b86e0;color:#CFE0FF}` +
+      `html.theme-dark .swg td.na,html.theme-dark .swg td.cont{background:#101a2e}html.theme-dark .swall{background:#12382c;border-color:#2f9a70;color:#BFEBD9}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
+  (function addSwapCodeStyle() {
+    const st = document.createElement('style');
+    st.textContent = `.swcell.sw.tc{font-size:11px;font-weight:800;letter-spacing:0;padding:0 1px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1}` +
+      `.swview .swback{margin-top:6px}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
+  const DATA_CACHE = 'ireri-data-v2';
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const I = {
+    back: 'M15.5 4.5 8 12l7.5 7.5-1.4 1.4L5.2 12l8.9-8.9 1.4 1.4Z',
+    more: 'M12 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z',
+    bell: 'M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2Zm7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z',
+    star: 'm12 17.3 6.2 3.7-1.6-7 5.4-4.7-7.2-.6L12 2 9.2 8.7 2 9.3l5.4 4.7-1.6 7L12 17.3Z',
+    starO: 'm12 15.4-3.8 2.3 1-4.3-3.3-2.9 4.4-.4L12 6.1l1.7 4 4.4.4-3.3 2.9 1 4.3L12 15.4ZM22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2l5.5 4.7L5.8 21 12 17.3l6.2 3.7-1.6-7.1L22 9.2Z',
+    search: 'M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
+    refresh: 'M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.3L13 11h7V4l-2.3 2.3Z',
+    clock: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 5v6l5 3 1-1.6-4-2.4V7h-2Z',
+    tv: 'M3 4h18v12H3V4Zm2 2v8h14V6H5Zm3 12h8v2H8v-2Z',
+    share: 'M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z',
+    install: 'M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3V3ZM4 18h16v2H4v-2Z',
+    info: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1 8v7h2v-7h-2Zm0-3v2h2V7h-2Z',
+    chev: 'm9 6 6 6-6 6-1.4-1.4 4.6-4.6-4.6-4.6L9 6Z',
+    prev: 'M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6 4.6-4.6Z',
+    next: 'M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6-4.6 4.6Z',
+    save: 'M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 2v4h8V5H7Zm5 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+    print: 'M7 3h10v4H7V3Zm-2 5h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2Zm4 7v3h6v-3H9Z',
+    teacher: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z',
+    classes: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 13c-3 0-6 1.5-6 4v2h12v-2c0-2.5-3-4-6-4Zm8 0c-.5 0-1 0-1.5.1 1 .8 1.5 1.8 1.5 2.9v3h6v-2c0-2.5-3-4-6-4Z',
+    lab: 'M9 3h6v2h-1v4.3l5.6 9.3A2 2 0 0 1 17.9 21H6.1a2 2 0 0 1-1.7-3.4L10 9.3V5H9V3Zm3 8.2L8.6 17h6.8L12 11.2Z',
+    grid: 'M3 4h18v16H3V4Zm2 2v3h4V6H5Zm6 0v3h4V6h-4Zm6 0v3h2V6h-2ZM5 11v3h4v-3H5Zm6 0v3h4v-3h-4Zm6 0v3h2v-3h-2ZM5 16v2h4v-2H5Zm6 0v2h4v-2h-4Zm6 0v2h2v-2h-2Z',
+    free: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1.2 13.6 6.4-6.4-1.4-1.4-5 5-2.4-2.4L7 11.8l3.8 3.8Z',
+    cover: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.7 0-6 1.3-6 3.5V19h7.5v-2.5c0-1 .4-2 1.2-2.8A9 9 0 0 0 8 13Zm8 0c-2.7 0-6 1.3-6 3.5V19h12v-2.5c0-2.2-3.3-3.5-6-3.5Z',
+    swap: 'M7 7h10.2l-2.6-2.6L16 3l5 5-5 5-1.4-1.4L17.2 9H7V7Zm10 10H6.8l2.6 2.6L8 21l-5-5 5-5 1.4 1.4L6.8 15H17v2Z',
+    pin: 'M12 2a7 7 0 0 1 7 7c0 5.2-7 13-7 13S5 14.2 5 9a7 7 0 0 1 7-7Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+    rotate: 'M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z',
+    chart: 'M4 20V10h4v10H4Zm6 0V4h4v16h-4Zm6 0v-7h4v7h-4Z',
+    home: 'M12 3 2 12h3v8h5v-5h4v5h5v-8h3L12 3Z',
+    wa: 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9 0-1.4.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.2 1.4 2.5 1.6.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z',
+  };
+  const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n] || n}"/></svg>`;
+
+  // ------------------------------------------------------------------ schools directory (works with or without a school code)
+  // Every school's app reads Cyrus Ireri's list of ALL registered schools (also schools on their own GitHub).
+  const DIRECTORY = (self.IRERI_CONFIG && self.IRERI_CONFIG.directory) || 'https://cbcrevisionhub.co.ke/schools.json';
+  const schoolHref = x => `${x.site && x.site.startsWith('https://') ? x.site.replace(/\/$/, '') : ''}/s/${encodeURIComponent(x.code)}/`;
+  // A school's link to give out: kianderi-sen-school.cbcrevisionhub.co.ke (the code without its last 4 letters; the full
+  // code if two schools share a name). A school on a website of its own keeps that site's /s/<code>/ link.
+  const NAME_DOMAIN = 'cbcrevisionhub.co.ke';
+  function schoolShareLink(x, list) {
+    const site = String(x.site || '').replace(/\/$/, ''), host = site.split('//').pop().split('/')[0].toLowerCase();
+    if (site && host !== NAME_DOMAIN && host !== 'www.' + NAME_DOMAIN) return `${site}/s/${encodeURIComponent(x.code)}/`;
+    const nice = String(x.code).replace(/-[0-9a-f]{4}$/, ''), twins = (list || []).some(o => o.code !== x.code && String(o.code).replace(/-[0-9a-f]{4}$/, '') === nice);
+    return /^[a-z0-9-]{1,80}$/.test(x.code) ? `https://${twins ? x.code : nice}.${NAME_DOMAIN}/` : `https://${NAME_DOMAIN}/s/${encodeURIComponent(x.code)}/`;
+  }
+  async function fetchSchools() {
+    try {
+      let r;
+      try { r = await fetch(DIRECTORY + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; }
+      catch { r = await fetch('/schools.json?v=' + Date.now(), { cache: 'no-store' }); }
+      if (!r.ok) throw new Error('x');
+      const j = await r.json();
+      try { localStorage.setItem('ireri:schools', JSON.stringify(j)); } catch { }
+      return j;
+    } catch { try { return JSON.parse(localStorage.getItem('ireri:schools') || 'null'); } catch { return null; } }
+  }
+  function schoolsListHTML(j, cur, q) {
+    const list = ((j && j.schools) || []).filter(x => !q || `${x.name} ${x.institution}`.toLowerCase().includes(q.toLowerCase()));
+    if (!j) return '<p class="muted center-t">Could not load the list. Check your connection.</p>';
+    if (!list.length) return '<p class="muted center-t">No school matches.</p>';
+const own = isOwner();
+    const all = (j && j.schools) || [];
+    return list.map(x => { const link = own && x.code !== cur, t = link ? 'a' : 'div', same = !x.site || x.site.replace(/\/$/, '') === location.origin;
+      const share = own ? schoolShareLink(x, all) : '';
+      return (own ? '<div class="swrap">' : '') + `<${t} class="school ${x.code === cur ? 'mine' : ''} ${link ? 'olink' : ''}"${link ? ` href="${esc(schoolHref(x))}"${same ? '' : ' target="_blank" rel="noopener"'}` : ''}>
+      <span class="av av-classes">${esc(String(x.name).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'S')}</span>
+      <span class="nm"><b>${esc(x.name)}</b>${x.code === cur ? ' <i class="me-tag">Your school</i>' : ''}${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}<small>${esc(x.institution || '')}${x.institution ? ' · ' : ''}${[Number.isFinite(x.teachers) ? x.teachers + ' teachers' : '', Number.isFinite(x.classes) ? x.classes + ' classes' : ''].filter(Boolean).join(' · ')}</small>
+      ${x.updated ? `<small>Updated ${esc(fmtDate(x.updated))}</small>` : ''}</span>
+      <span class="sstat">${Number.isFinite(x.teachers) ? `<span><b>${x.teachers}</b><small>teachers</small></span>` : ''}${Number.isFinite(x.classes) ? `<span><b>${x.classes}</b><small>classes</small></span>` : ''}</span>${link ? '<span class="sopen">Open ›</span>' : ''}</${t}>` +
+      (own ? `<div class="slink"><span class="slurl">${esc(share.replace(/^https:\/\//, ''))}</span><button type="button" class="btn small ghost" data-slcopy="${esc(share)}">Copy link</button><button type="button" class="btn small" data-slshare="${esc(share)}" data-slname="${esc(x.name)}">Share</button></div></div>` : ''); }).join('');
+  }
+  function wireSchoolSearch(j, cur) {
+    const inp = document.getElementById('sq'), box = document.getElementById('slist');
+    if (inp && box) inp.addEventListener('input', () => { box.innerHTML = schoolsListHTML(j, cur, inp.value.trim()); });
+  }
+  // SCHOOLS USING FET: the list Cyrus Ireri keeps in PREPFIX (fet_schools.json on the website)
+  let FET = null;
+  async function fetchFet() {
+    if (FET) return FET;
+    try { FET = await (await fetch('/fet_schools.json?v=' + Date.now(), { cache: 'no-store' })).json(); store.set('fet', FET); }
+    catch { FET = store.get('fet', null); }
+    return FET;
+  }
+  function fetCount() {
+    const j = store.get('fet', null), n = j && j.schools ? j.schools.length : 0;
+    fetchFet().then(f => { const el = document.querySelector('.t-schools small'); if (el && f && f.schools) el.textContent = `${f.schools.length} school${f.schools.length === 1 ? '' : 's'}`; });
+    return n ? `${n} school${n === 1 ? '' : 's'}` : 'See the list';
+  }
+  const fetRows = (list, q) => { const k = q.toLowerCase(), L = list.filter(n => !k || n.toLowerCase().includes(k));
+    return L.length ? `<ul class="list">${L.map(n => `<li><div class="row"><span class="av av-classes">${esc(String(n).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'S')}</span><span class="nm"><b>${esc(n)}</b></span></div></li>`).join('')}</ul>`
+      : '<p class="muted center-t">No school found.</p>'; };
+  async function fetPageHTML() {
+    const f = await fetchFet(), list = (f && f.schools) || [];
+    return { n: list.length, html: `<p class="hint-box">These schools have their timetables made with the FET Timetable Program, prepared by Cyrus Ireri (${esc(LOCKED_CONTACT)}).</p>
+      <div class="searchbox">${icon('search')}<input id="fq" type="search" autocomplete="off" placeholder="Search a school…"></div>
+      <div id="flist">${fetRows(list, '')}</div>`, wire: () => { const i = document.getElementById('fq'), b = document.getElementById('flist'); if (i && b) i.addEventListener('input', () => { b.innerHTML = fetRows(list, i.value.trim()); }); } };
+  }
+  // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): PREPFIX Timetable Toolkit, from importing to teachers' phones
+  async function renderRootDirectory() {
+    const el0 = document.getElementById('app');
+    document.title = 'PREPFIX Timetable Toolkit — school timetables on every teacher’s phone';
+    el0.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>PREPFIX Timetable Toolkit</h2><p>Loading…</p></div>`;
+    const F = await fetPageHTML();
+    const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
+    const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like PREPFIX timetables for my school.')}`;
+    const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" data-gone="fig"><figcaption>${esc(alt)}</figcaption></figure>`;
+    const contact = `<section class="lcontact"><h2>Interested? Talk to Cyrus Ireri</h2>
+      <p>Timetables for your school — made, printed and on every teacher’s phone.</p>
+      <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
+        <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a>
+        <a class="btn ghost" href="sms:+${tel}">💬 SMS</a></div>
+      <p class="muted small">Ireri Venture · PREPFIX Timetable Toolkit · ${esc(LOCKED_BRAND)}</p></section>`;
+    const TABS = [
+      ['home', '🏠 Home', `
+        <section class="lhero">
+          <p class="lstory">This website was first made for <b>CBC revision materials</b> (CBC Revision Hub). It has now been turned into the home of <b>timetabling solutions</b>: the PREPFIX Timetable Toolkit.</p>
+          <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
+          <h1>From the timetable program to every teacher’s phone</h1>
+          <p class="lsub">PREPFIX takes a school’s timetable — from FET, aSc or a PDF, Excel or Word file — checks it, prints it beautifully on A4 and puts it on every teacher’s phone, always up to date.</p>
+          <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a>
+            <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a>
+            <button type="button" class="btn ghost" data-ltab="how">How it works →</button></div>
+          <p class="lteach">👩‍🏫 <b>Teacher?</b> Open your school’s timetables with the link or QR code from your school.</p>
+        </section>
+        <div class="lduo">${img('phone-home', 'The teachers’ app: what is on now and next', 'ph')}${img('pc-week', 'A teacher’s week on a computer')}</div>
+        <section class="lfeat">${[
+          ['📥', 'Imports any timetable', 'FET folder, aSc PDF, or the school’s own PDF, Excel or Word file.'],
+          ['🔍', 'Finds the mistakes', 'Teachers in two places, double + single of a subject on one day, too many of a subject in a day.'],
+          ['🖨️', 'Prints on A4', 'Teachers, classes, master, labs, free teachers — colour or black & white.'],
+          ['📱', 'On every phone', 'Always the latest timetable, works without internet once opened.'],
+          ['⏰', 'Lesson reminders', 'An alarm before each lesson, with the sound the teacher chooses.'],
+          ['🎤', 'Ask by voice', '“Where is Mr Kamau?” “What is my next class?” — answered on screen and aloud.'],
+          ['🔒', 'Only your teachers', 'Locked: opens only on phones the school registers.'],
+          ['💸', 'No extra cost', 'Nothing more to pay for teachers’ phones.']].map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</section>`],
+      ['how', '⚙️ How it works', `
+        <h2 class="lh">Five steps, from the timetable program to teachers’ phones</h2>
+        <ol class="lsteps">
+          <li><div><b>1 · Import</b><p>Open the FET folder, the aSc PDF printouts, or any timetable in PDF, Excel or Word. PREPFIX reads the classes, teachers, subjects, rooms, times and breaks by itself, with a progress bar.</p></div>${img('desk-import', 'PREPFIX on the computer: Import & Run')}</li>
+          <li><div><b>2 · Check</b><p>Every problem is listed and marked in colour: a teacher in two classes at once, a double and a single of the same subject on one day, a subject with more than 5 lessons that is not 1–2 every day. Nothing is changed by PREPFIX — the school decides.</p></div>${img('pc-collisions', 'Collisions marked in the preview (never printed)')}</li>
+          <li><div><b>3 · Preview & print</b><p>See every teacher, class and the master timetable exactly as they print on A4 — in colour or black & white, with the school’s name and notes.</p></div>${img('print-teacher', 'A teacher’s timetable on A4')}</li>
+          <li><div><b>4 · Publish</b><p>One click puts it on the school’s page. Every upload is kept: withdraw it, restore it or republish it any time — each with a password.</p></div>${img('desk-publish', 'PREPFIX: Publish to teachers’ phones')}</li>
+          <li><div><b>5 · Teachers’ phones</b><p>Teachers open the school’s link or QR code once and sign in with their number and own PIN. From then on the newest timetable is always there.</p></div>${img('phone-day', 'My timetable on the phone: the current lesson highlighted', 'ph')}</li>
+        </ol>`],
+      ['app', '📱 Teachers’ app', `
+        <h2 class="lh">Everything a teacher needs, in the pocket</h2>
+        <div class="lgrid ph">${img('phone-home', 'Now and next lesson, reminders', 'ph')}${img('phone-day', 'My day, lesson by lesson', 'ph')}${img('phone-free', 'Who is free now — find cover', 'ph')}
+          ${img('phone-ask', 'Ask by voice or typing', 'ph')}${img('phone-easy', 'Easy reading: bigger text, clear font, contrast, read aloud', 'ph')}${img('phone-sound', 'Choose the reminder sound', 'ph')}${img('phone-dark-large', 'Dark mode and large text', 'ph')}</div>
+        <ul class="ltick"><li>Teachers, classes, master, labs & fields</li><li>Day and week view, rotate for the whole week</li><li>Free teachers, free afternoons, find cover, meeting finder, where is…?</li>
+          <li>Lesson reminders with a choice of sounds</li><li>Ask by voice: where is a teacher, my next class, what a class is having, when teachers can meet</li>
+          <li>Normal, large and extra-large text, easy-read font, strong contrast, dark mode, read aloud on touch</li><li>Works without internet once opened · Android, iPhone and computer</li></ul>`],
+      ['desk', '💻 Computer', `
+        <h2 class="lh">PREPFIX on the computer</h2>
+        <div class="lgrid">${img('desk-import', 'Import & Run: any timetable, read by itself')}${img('desk-publish', 'Publish, withdraw, restore — with a password')}
+          ${img('pc-week', 'A teacher’s week — fills the whole screen')}${img('pc-master', 'Master timetable: every class, day by day')}${img('pc-analysis', 'Staff analysis: lessons per teacher and subject')}${img('pc-home', 'The dashboard on a computer')}</div>
+        <ul class="ltick"><li>Reads FET, aSc PDF and the school’s own PDF, Excel or Word timetables</li><li>Lists collisions and subject errors — never blocks, never changes a lesson</li>
+          <li>Upload record: see what was uploaded, withdraw, restore, republish or delete</li><li>Teachers & phones: who is registered and who has the app</li><li>Password for every change teachers would see</li></ul>`],
+      ['print', '🖨️ Printing', `
+        <h2 class="lh">Beautiful A4 printouts, ready for the staffroom</h2>
+        <div class="lgrid">${img('print-teacher', 'Teacher — with the total lessons')}${img('print-class', 'Class — subject and teacher number')}${img('print-master', 'Master — all classes, one page per day')}
+          ${img('print-free', 'Free teachers at every lesson, Monday to Friday')}${img('print-afternoons', 'Free afternoons')}</div>
+        <p class="lnote">One PDF for everything, or straight to the printer · colour or black & white.</p>`],
+      ['safe', '🔒 Safe & free', `
+        <h2 class="lh">Safe for the school, free for teachers</h2>
+        <div class="lfeat">${[
+          ['🔐', 'Locked timetables', 'Each school’s timetable is locked with its own key; only registered teachers’ phones can open it.'],
+          ['📞', 'One phone per number', 'A teacher signs in with their number and own PIN; the admin can remove a sign-in.'],
+          ['🔑', 'Password for changes', 'Unpublishing, restoring, deleting and changing teachers need the PREPFIX password.'],
+          ['✍️', 'Signed updates', 'Program updates carry Cyrus Ireri’s signature, so a changed copy is refused.'],
+          ['💾', 'Every version kept', 'Every published timetable is backed up and can be put back.'],
+          ['💸', 'No extra cost', 'Teachers and the school pay nothing more for the app, reminders or voice.']].map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</div>`],
+      ['schools', `🏫 Schools <small>${F.n}</small>`, `<section class="lschools"><h2>Schools we serve <small>${F.n}</small></h2>${F.html}</section>`],
+      ['contact', '📞 Contact', ''],
+    ];
+    el0.innerHTML = `<main class="land">
+      <nav class="ltabs" role="tablist">${TABS.map(([k, l], i) => `<button type="button" role="tab" data-ltab="${k}" class="${i ? '' : 'on'}" aria-selected="${!i}">${l}</button>`).join('')}</nav>
+      ${TABS.map(([k, , h], i) => `<div class="lpane" data-lpane="${k}" ${i ? 'hidden' : ''}>${h}${contact}</div>`).join('')}
+      <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>
+      <div class="lbox" id="lbox" hidden><img alt=""><button type="button" aria-label="Close">✕</button></div>`;
+    F.wire();
+    const show = k => { $$('[data-ltab]').forEach(b => { if (b.closest('.ltabs')) { const on = b.dataset.ltab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); } });
+      $$('[data-lpane]').forEach(p => p.hidden = p.dataset.lpane !== k); window.scrollTo({ top: 0 });
+      try { history.replaceState(null, '', k === 'home' ? location.pathname : '#' + k); } catch { } };
+    el0.addEventListener('click', e => {
+      const t = e.target.closest('[data-ltab]'); if (t) { show(t.dataset.ltab); return; }
+      const im = e.target.closest('.lshot img'); if (im) { const bx = $('#lbox'); bx.querySelector('img').src = im.dataset.full; bx.querySelector('img').alt = im.alt; bx.hidden = false; }
+    });
+    $('#lbox').addEventListener('click', () => { $('#lbox').hidden = true; });
+    const start = (location.hash || '').slice(1); if (TABS.some(t => t[0] === start)) show(start);
+  }
+  async function renderRootDirectoryOld() {
+    const el = document.getElementById('app');
+    el.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>School timetables</h2><p>Loading schools…</p></div>`;
+    const j = await fetchSchools();
+    const n = j && j.schools ? j.schools.length : 0;
+    el.innerHTML = `<header class="top"><div class="brandrow"><div class="logo" aria-hidden="true"></div><div class="titles"><h1>PREPFIX Timetables</h1><p class="sub">${n} school${n === 1 ? '' : 's'} using this app</p></div></div></header>
+      <main class="page wide"><p class="hint-box">Schools using PREPFIX Timetables. To open your school's timetables, use the link or QR code from your school.</p>
+      <div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search for your school…"></div>
+      <div id="slist">${schoolsListHTML(j, null, '')}</div>
+      <footer class="foot">${esc(BRAND_LINE)}</footer></main>`;
+    wireSchoolSearch(j, null);
+  }
+
+  // ------------------------------------------------------------------ routing / storage
+  const pathMatch = location.pathname.match(/^\/s\/([^\/]+)\/?/);
+  if (pathMatch && !location.pathname.endsWith('/')) { location.replace(location.pathname + '/' + location.search + location.hash); return; }
+  const CODE = pathMatch ? decodeURIComponent(pathMatch[1]) : (pfCode() || null);
+  const POSTER = new URLSearchParams(location.search).has('poster');
+  const store = {
+    get(k, d = null) { try { const v = localStorage.getItem(`ireri:${CODE}:${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(`ireri:${CODE}:${k}`, JSON.stringify(v)); } catch { } },
+    del(k) { try { localStorage.removeItem(`ireri:${CODE}:${k}`); } catch { } },
+  };
+  if (!CODE) {
+    let last = null; try { last = localStorage.getItem('ireri:last'); } catch { }
+    if (last) { location.replace(`/s/${encodeURIComponent(last)}/`); return; }
+    renderRootDirectory();
+    return;
+  }
+  try { localStorage.setItem('ireri:last', CODE); } catch { }
+  if (store.get('bwView', false)) document.documentElement.classList.add('bwv');
+
+  const state = {
+    data: null, online: navigator.onLine, syncing: false, lastSync: 0, error: null, installEvt: null,
+    layout: 'auto', day: null, slot: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null,
+    coverPick: false, navDepth: 0, force: false, meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' },
+  };
+  let B = null;           // timetable data
+  let IDX = null;         // derived indexes
+
+  // ------------------------------------------------------------------ helpers
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const platformName = () => isIOS() ? 'ios' : /android/i.test(navigator.userAgent) ? 'android' : 'desktop';
+  const linkFor = () => (!pathMatch && pfCode()) ? `${location.origin}/` : `${location.origin}/s/${encodeURIComponent(CODE)}/`;
+  const isLandscape = () => state.force || matchMedia('(orientation: landscape)').matches || innerWidth >= 760;
+  function fmtDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso); if (isNaN(d)) return iso;
+    return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ', ' +
+      d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  }
+  const ago = ms => { const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
+  const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  // OWNER KEYS: the owner password (slowly worked out, PBKDF2) opens owner-keys.json - every school's key - so owner
+  // mode opens ANY school's timetables without signing in. The worked-out key stays on this phone only.
+  async function pbkdf2(pw, salt, it, bytes) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: it, hash: 'SHA-256' }, base, bytes * 8));
+  }
+  const hexOf = u => Array.from(u).map(x => x.toString(16).padStart(2, '0')).join('');
+  async function ownerPwOk(o, pw) { return o.it ? hexOf(await pbkdf2(pw, o.salt, o.it, 32)) === o.hash : (await sha256hex(o.salt + pw)) === o.hash; }
+  async function ownerKeyFor(code) {
+    let ok = ''; try { ok = localStorage.getItem('ireri:okey') || ''; } catch { }
+    if (!ok) return '';
+    try { const r = await fetch('/owner-keys.json?u=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return '';
+      const j = await r.json(); const o = await openBox(ok, j.box); return (o && o.keys && o.keys[code]) || ''; } catch { return ''; }
+  }
+  async function sha256hex(s) {
+    if (crypto.subtle) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); }
+    let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return 'h' + (h >>> 0).toString(16) + s.length;
+  }
+  // OWNER MODE: the owner types a private password once (menu -> tap 'App version' 5 times). Then the Schools page
+  // lets this phone open any school. The password is never in the app; only its salted SHA-256 is.
+  const OWN = () => (CFG.ownerPw && CFG.ownerPw.hash) ? CFG.ownerPw : null;
+  const isOwner = () => { try { const o = OWN(); return !!(o && localStorage.getItem('ireri:owner') === o.hash); } catch { return false; } };
+  let toastTimer;
+  function toast(msg, ms = 3000) { const t = $('#toast'); t.innerHTML = esc(msg); t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+
+  // ------------------------------------------------------------------ timetable logic
+  // CLASS GROUPS, exactly as the school writes its classes - nothing is renamed or guessed:
+  // "Y4"…"Y11" -> one group "Y" (one class a level), "F3A","F3B" -> "F3", "GRADE 10 GREEN" -> "GRADE 10",
+  // "3A","3B" -> "3". A class whose name does not start with letters + a number, or a number, is in "Other".
+  function lvlParts(name) {
+    const m = String(name || '').trim().match(/^([A-Za-z]*)([\s.]*)(\d{1,3})/); if (!m) return null;
+    const n = m[3];
+    return { pre: m[1].toUpperCase(), sep: m[2] ? ' ' : '', n: String(+n) };
+  }
+  let LVL = null;
+  function levels() {
+    const cls = (B && B.classes) || [];
+    if (LVL && LVL.src === cls) return LVL;
+    const key = {}, label = {}, count = {}, keysOf = {};
+    cls.forEach(c => { const p = lvlParts(c.name); if (!p) return; const k = p.pre + '|' + p.n;
+      count[k] = (count[k] || 0) + 1; (keysOf[p.pre] = keysOf[p.pre] || new Set()).add(k); if (!label[k]) label[k] = (p.pre + p.sep + p.n).trim(); });
+    cls.forEach(c => { const p = lvlParts(c.name); if (!p) { key[c.name] = ''; return; }
+      const k = p.pre + '|' + p.n, ks = [...keysOf[p.pre]];
+      // a letter used for many levels with one class each (Y4, Y5 … Y11): one group under that letter
+      if (p.pre && ks.length > 1 && ks.every(x => count[x] === 1)) { key[c.name] = p.pre + '|*'; label[p.pre + '|*'] = p.pre; }
+      else key[c.name] = k; });
+    return (LVL = { src: cls, key, label });
+  }
+  function gradeOf(name) { const L = levels(); return name in L.key ? L.key[name] : (lvlParts(name) ? lvlParts(name).pre + '|' + lvlParts(name).n : ''); }
+  function gradeName(g) { return !g ? 'Other' : (levels().label[g] || String(g).replace('|*', '').replace('|', ' ').trim()); }
+  // short class name for lists: "GRADE 10 GREEN" -> "10 GREEN", "FORM 3 EAST" -> "3 EAST"
+  const classAv = n => { const t = String(n || '').trim(), w = t.split(/\s+/), p = lvlParts(t); if (w.length === 1 || !p) return t.replace(/\s+/g, '').slice(0, 4).toUpperCase();
+    const last = w[w.length - 1]; return (/^\d+$/.test(last) ? p.n : p.n + last[0]).toUpperCase(); };   // as written: Y10, F3A, 10 GREEN -> 10G
+  const classShort = n => String(n || '').replace(/^\s*(form|grade)\s*/i, '').trim() || String(n || '');
+  function buildIndex() {
+    const P = B.periods, D = B.days;
+    // every SUBJECT name in capitals, the same as the teachers' names (screen, print, save, voice, search)
+    for (const k of ['teachers', 'classes', 'rooms', 'master']) (B[k] || []).forEach(x => (x.grid || []).forEach(row => (row || []).forEach(c => {
+      if (c && typeof c === 'object' && typeof c.s === 'string') c.s = c.s.toUpperCase(); })));
+    const lessons = P.map((p, i) => i).filter(i => !P[i].brk);
+    const tByCode = {};
+    B.teachers.forEach(t => { tByCode[t.code] = t; });
+    const byId = {};
+    for (const k of ['teachers', 'classes', 'rooms', 'master']) (B[k] || []).forEach(x => { x.kind = k; byId[x.id] = x; });
+    const grades = [...new Set(B.classes.map(c => gradeOf(c.name)).filter(Boolean))]; // keep the school's own order: 10, 11, 4 …
+    const nm = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    const who = {};                                       // class|day|period -> teacher codes, from the teachers' timetables
+    B.teachers.forEach(tc => (tc.grid || []).forEach((row, d) => row.forEach((c, p) => {
+      if (!c || typeof c !== 'object') return;
+      String(c.c || '').split(',').map(nm).filter(Boolean).forEach(cl => {
+        const k = `${cl}|${d}|${p}`; (who[k] = who[k] || []).includes(tc.code) || who[k].push(tc.code);
+      });
+    })));
+    for (const k of ['classes', 'master']) (B[k] || []).forEach(x => (x.grid || []).forEach((row, d) => row.forEach((c, p) => {
+      if (c && typeof c === 'object' && !c.t) { const w = who[`${nm(x.name)}|${d}|${p}`]; if (w) c.t = w.join(', '); }
+    })));
+    IDX = { P, D, lessons, tByCode, byId, grades };
+    try { SUBJ_CANON = buildCanon(); } catch { SUBJ_CANON = {}; }
+  }
+  function cellAt(item, d, j) {
+    const row = item.grid[d] || [];
+    let k = j; while (k > 0 && row[k] === '^') k--;
+    const c = row[k];
+    return c === undefined ? '' : c;
+  }
+  const isLesson = c => c && typeof c === 'object';
+  const isDoubleStart = (item, d, j) => (item.grid[d] || [])[j + 1] === '^';
+  const isCont = (item, d, j) => (item.grid[d] || [])[j] === '^';
+  function teacherLabel(t) {
+    if (!t) return '';
+    if (t.name) return t.name;
+    return /^\d+$/.test(t.code) ? `Teacher ${t.code}` : t.code;
+  }
+  const tLabel = t => t ? (t.name ? `${t.code} · ${t.name}` : teacherLabel(t)) : '';
+  function teachersText(codes, max = Infinity) {          // every teacher by NAME (code only when FET has no name)
+    if (!codes) return '';
+    const list = String(codes).split(',').map(s => s.trim()).filter(Boolean);
+    if (list.length > max) return `${list.length} teachers`;
+    return list.map(c => { const t = IDX.tByCode[c]; return t ? (t.name || (/^\d+$/.test(c) ? `Tr ${c}` : c)) : c; }).join(', ');
+  }
+  // Class timetables show only the teacher CODE (short, prints neatly); tapping a lesson shows the full name. Master and Labs & Fields show names.
+  function teacherCodes(codes) { return codes ? String(codes).split(',').map(x => x.trim()).filter(Boolean).join(', ') : ''; }
+  function teacherList(codes) {
+    return String(codes || '').split(',').map(x => x.trim()).filter(Boolean).map(code => { const t = IDX.tByCode[code]; return { code, name: t ? teacherLabel(t) : (/^\d+$/.test(code) ? `Teacher ${code}` : code) }; });
+  }
+  function classesText(c) {                         // every class by its name - never "All 11s"
+    if (!c) return '';
+    return String(c).split(',').map(s => s.trim()).filter(Boolean).join(', ');
+  }
+  // Text for a lesson cell in each kind of timetable: [main line, small line]
+  // NOTES written in PREPFIX for one class, every class, one teacher or every teacher (shown under the timetable)
+  function notesFor(item) {
+    const all = (B && Array.isArray(B.notes)) ? B.notes : [];
+    if (!item) return [];
+    return all.filter(n => n && n.text && (
+      (item.kind === 'classes' && (n.to === 'classes' || (n.to === 'class' && String(n.name) === String(item.name)))) ||
+      (item.kind === 'teachers' && (n.to === 'teachers' || (n.to === 'teacher' && String(n.name) === String(item.code))))));
+  }
+  function notesHTML(item) {
+    const L = notesFor(item);
+    return L.length ? `<section class="ttnotes"><h4><mark>NOTE:</mark></h4>${L.map(n => `<p>${esc(String(n.text).toUpperCase())}</p>`).join('')}</section>` : '';
+  }
+  // a long list of classes or teachers is shown in smaller type (never cut), so the row does not grow tall
+  const zc = t => { const n = String(t || '').length; return n > 56 ? ' z3' : n > 34 ? ' z2' : n > 18 ? ' z1' : ''; };
+  (function addCellFitStyle() {
+    const st = document.createElement('style');
+    st.textContent = `table.wk td.l small.rm,table.wk td.l small.sj,table.wk td.l small.tn,.dayview li.has .pc small.rm,.dayview li.has .pc small.sj,.dayview li.has .pc .tn,.dayview .pc small,.dayview .pc .tn` +
+      `{display:block!important;width:fit-content;max-width:calc(100% - 6px);padding-left:8px!important;padding-right:8px!important;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box;overflow-wrap:normal;word-break:normal;white-space:normal}` +
+      `table.wk:not(.master){table-layout:fixed}table.wk:not(.master) thead th:first-child{width:54px}table.wk:not(.master) tbody>tr>th:first-child{font-size:15px!important;font-weight:900!important;letter-spacing:0!important;padding-left:2px!important;padding-right:2px!important;overflow:hidden;text-align:center}table.wk:not(.master) thead th.b{width:34px}` +
+      `table.wk:not(.master) td.l,table.wk:not(.master) td.l b{overflow-wrap:normal;word-break:normal;white-space:normal;min-width:0}` +
+      `table.wk td.l small.tn,.dayview .pc .tn{margin-top:4px!important}` +
+      `.tn.tk,table.wk td.l small.tn.tk,.dayview li.has .pc .tn.tk,.dayview li.has .tn.tk{color:#000!important}` +
+      `td.l small.z1{zoom:.86}td.l small.z2{zoom:.74}td.l small.z3{zoom:.63}` +
+      `td.l small.z1,td.l small.z2,td.l small.z3{line-height:1.3;overflow-wrap:break-word}` +
+      // every class list and teacher-code list sits in its own box, with room left and right; boxes never touch the words
+      `table.wk td.l small.rm,.dayview li.has .pc small.rm{background:#fff!important;color:#0B3D91!important;border:1.5px solid #0B3D91!important;border-radius:7px;font-weight:800;text-shadow:none!important;-webkit-text-stroke:0!important}` +
+      `table.wk td.l small.rm,table.wk td.l small.sj,table.wk td.l small.tn,.dayview li.has .pc small.rm,.dayview li.has .pc small.sj,.dayview li.has .pc .tn{padding:4px 11px!important;margin-top:6px!important;line-height:1.4!important}` +
+      `table.wk td.l b,.dayview li.has .pc strong{display:block;padding:0 4px;line-height:1.25}` +
+      `.dayview li.has .pc strong,.dayview li.has .pc small,.dayview li.has .pc .tn{overflow-wrap:break-word!important;white-space:normal!important}` +
+      `td[data-xl],li[data-xl],.mdc[data-xl],.bdnow[data-xl]{background:#fff!important}td[data-xl] b,li[data-xl] strong,.mdc[data-xl] span{color:#8A94A8!important;text-shadow:none!important;-webkit-text-stroke:0!important}td[data-xl] small,li[data-xl] small,li[data-xl] .tn{border-color:#C9D0DC!important;color:#8A94A8!important}` +
+      `.pairg{font-size:13px;border-spacing:3px}.pairg th{font-size:13px;color:var(--ink);font-weight:800}.pairg th.lh{width:46px}.pairg th.lh b{display:block;font-size:13px}.pairg th.lh small{display:block;font-size:10px;font-weight:600;color:#3D4A63;line-height:1.1}` +
+      `.pairg td{height:auto;min-height:46px;padding:4px 2px;border:1.5px solid #9AA6BC;line-height:1.2}.pairg td b,.pairg td i{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;word-break:normal}.pairg td b{font-size:13px;color:#0B1B36}.pairg td i{font-size:11.5px;color:#26324A;font-weight:600}` +
+      `.pairg td.fr{border:1.5px dashed #D4DAE5;background:#fff}.pairg td.need{background:#FFF4E5;box-shadow:inset 0 0 0 3px #E8891C}.pairg td.fr.need{background:#E7F6EC;box-shadow:inset 0 0 0 3px #1E8E3E}.frbig{font-style:normal;font-weight:900;font-size:13px;color:#1E8E3E;letter-spacing:.03em}` +
+      `.pairg th.pday{background:#E8891C;color:#fff;border-radius:6px}.swblk .who{font-size:18px;font-weight:800}.swblk .swcode{font-size:16px;min-width:34px}.swmv{font-size:14px;font-weight:700}.swok{font-size:16px;font-weight:800;padding:10px 12px;border-radius:10px;background:#E7F6EC;color:#14632B}.swok.warn{background:#FDECEC;color:#8E1B1B}.cvinfo b{font-size:16px}.cvinfo span{font-size:15px}` +
+      `.cvlist .row{padding:12px 10px}.cvlist .row .nm b{font-size:17px;color:#0B1B36}.cvlist .row .nm small{font-size:13.5px;color:#26324A}.cvlist .row .av{width:44px;height:44px;font-size:15px}.cvlist .bd{font-size:12.5px;padding:3px 8px}.cvlist .bd.fr{font-size:13.5px}` +
+      `.cvseg button{font-size:15px!important;font-weight:800!important;padding:10px 8px!important;min-height:56px}.cvseg button.on{box-shadow:0 0 0 2px var(--navy)}.cvpane>p{font-size:14px}` +
+      `.cvmodes button{font-size:14px!important;font-weight:800!important}.cpabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}.cpa{display:inline-flex;align-items:center;gap:6px;background:#FDECEC;border:1.5px solid #C62828;color:#8E1B1B;border-radius:20px;padding:5px 6px 5px 12px;font-weight:800;font-size:15px}.cpa button{border:0;background:#C62828;color:#fff;border-radius:50%;width:26px;height:26px;font-weight:900;cursor:pointer}` +
+      `.cpsum{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.cpsum span{flex:1;min-width:100px;text-align:center;border-radius:12px;padding:8px;background:#EEF2F8;font-size:14px;font-weight:700}.cpsum b{display:block;font-size:24px}.cpsum .g{background:#E7F6EC;color:#14632B}.cpsum .r{background:#FDECEC;color:#8E1B1B}.cpbtns{margin:8px 0 12px;display:flex;gap:8px;flex-wrap:wrap}` +
+      `.sv.four{display:grid!important;grid-template-columns:1fr 1fr;gap:4px}.sv.four button{font-size:15px;padding:10px 6px}` +
+      `.dlbox{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:300;width:min(92vw,440px);background:#12284C;color:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3);border:2px solid #C9A227}.dlbox .dlt{display:block;font-size:17px;font-weight:800;margin-bottom:8px}.dlbar{height:14px;border-radius:8px;background:rgba(255,255,255,.2);overflow:hidden}.dlbar i{display:block;height:100%;background:#2FBF71;border-radius:8px;transition:width .25s}.dlp{margin:8px 0 0;font-size:15px}.dlp span{font-size:20px;font-weight:900;margin-right:6px}.dlp small{font-size:14px;color:#E6ECF7}.dlbox.ok{background:#1E7F5C;border-color:#2FBF71}.dlbox.bad{background:#8E1B1B;border-color:#F5A3A3}.dlx{margin-top:10px;padding:8px 18px;border-radius:10px;border:0;background:#fff;color:#8E1B1B;font-weight:800;font-size:15px}.ttoff{font-style:normal;font-size:12.5px;font-weight:800;padding:3px 8px;border-radius:999px;white-space:nowrap}.ttoff.ok{background:#E3F5EA;color:#14532D}.ttoff.old,.ttoff.no{background:#FFF1D6;color:#7A4B00}` +
+      `.cpteach{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 8px;padding:10px 12px;border-radius:12px;background:#12284C;color:#fff}.cpteach span{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:50%;background:#C9A227;color:#12284C;font-weight:900;font-size:16px}.cpteach b{font-size:17px}.cpteach small{font-size:14px;font-weight:700;opacity:.85;margin-left:auto}.bd.r{background:#FDE2E1;color:#8E1B1B}.cvavoid{margin-top:8px}.cvavoid>summary{cursor:pointer;font-weight:800;color:#8E1B1B;padding:8px 2px}#printreport tr.grp td{background:#12284C!important;color:#fff!important;font-size:14px;padding:6px 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}#printreport tr.grp2 td{background:#E8EDF6!important;color:#12284C!important;font-size:13px;padding:5px 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}` +
+      `.cpi{border:2px solid var(--line);border-radius:14px;margin:0 0 12px;background:#fff;overflow:hidden}.cpi.ok,.cpi.co{border-color:#1E8E3E}.cpi.sh{border-color:#7A8599}.cpc.has1{opacity:.6;border-style:dashed}.cpi.sh .sharedbox{margin:10px 12px}.cpi.no{border-color:#C62828}.cpi.part{border-color:#E8891C}.cpi>header{display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:var(--fb,#EEF2F8);border-bottom:1.5px solid var(--line)}.cpi>header b{font-size:15px;color:#0B1B36}.cpi>header strong{font-size:18px;color:#0B1B36}.cpi>header span{font-size:14px;font-weight:700;color:#8E1B1B}` +
+      `.cpjob{padding:10px 12px;border-top:1px dashed var(--line)}.cpjob:first-of-type{border-top:0}.cpjob h5{margin:0 0 6px;font-size:15px;color:var(--navy)}.cpok{font-size:18px;font-weight:900;color:#14632B;background:#E7F6EC;border-radius:10px;padding:8px 10px;margin:8px 12px}.cpjob .cpok{margin:0 0 8px}.cpok small{display:block;font-size:13px;font-weight:700;color:#2E6B40}.cpok.co{font-size:15px}.cpno{font-size:16px;font-weight:900;color:#8E1B1B;background:#FDECEC;border-radius:10px;padding:8px 10px;margin:0 0 8px}.cpneed2{margin:8px 12px 0;font-weight:800;color:#8E1B1B}` +
+      `.cplab{margin:4px 0;font-size:13.5px;font-weight:700;color:#26324A}.cpchips{display:flex;flex-wrap:wrap;gap:6px}.cpc{display:flex;flex-wrap:wrap;align-items:center;gap:4px;text-align:left;border:1.5px solid #9AA6BC;background:#fff;border-radius:10px;padding:6px 9px;font:inherit;font-size:14px;font-weight:700;color:#0B1B36;cursor:pointer;max-width:100%}.cpc b{background:var(--navy);color:#fff;border-radius:6px;padding:0 6px}.cpc small{width:100%;font-size:12px;font-weight:600;color:#3D4A63}.cpc.on{border:2.5px solid #1E8E3E;background:#E7F6EC}.cpc.busy{opacity:.5;cursor:not-allowed;text-decoration:none}.cpc.busy small{color:#8E1B1B}.cpmore{margin-top:8px}.cpmore summary{font-weight:800;color:var(--navy);cursor:pointer;font-size:14px}.cpmore .cpchips{margin-top:6px}` +
+      `.cpck{flex:0 0 auto;width:26px;height:26px;border-radius:7px;border:2px solid #9AA6BC;display:grid;place-items:center;font-weight:900;color:#fff}.cpck.on{background:#1E8E3E;border-color:#1E8E3E}.cptext{width:100%;min-height:240px;font:inherit;font-size:13px;padding:8px;border-radius:10px;border:1.5px solid var(--line)}` +
+      `.wmulti .wli{display:flex;align-items:stretch}.wmulti .wli .row{flex:1;min-width:0}.wdel{flex:0 0 44px;border:0;background:#FDECEC;color:#8E1B1B;font-weight:900;font-size:18px;cursor:pointer}.wadded{display:block;color:#1E8E3E;font-weight:700}` +
+      `.sachips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.sachips button{border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:5px 11px;font:inherit;font-size:13.5px;font-weight:800;color:var(--navy);cursor:pointer}.sachips button.on{background:var(--navy);color:#fff}.sah{margin:8px 0 4px;font-size:14px;color:var(--navy)}.sacls{margin-top:8px}.sacls summary{font-weight:800;color:var(--navy);cursor:pointer;padding:4px 0}` +
+      `.gtx{display:inline-block;margin:0 10px 3px 0}.gtx i{font-style:normal;font-weight:700;color:#26324A}` +
+      `body #rail{width:100px!important;gap:4px!important}body #rail .ri{font-size:12.5px!important;font-weight:700!important;padding:9px 3px!important;gap:4px!important}body #rail .ri .ic{width:27px!important;height:27px!important}` +
+      `.mrow.mauto{cursor:default;opacity:.85}.mrow.mauto:active{background:transparent}` +
+      `.cpstep{background:#F4F7FC;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0 10px}.cpstep h5{margin:0 0 6px;font-size:15.5px;color:var(--navy)}.cpdays{display:flex;flex-wrap:wrap;gap:6px}.cpdays button,.cples button,.cpjs button{border:2px solid #9AA6BC;background:#fff;color:#26324A;border-radius:12px;padding:8px 14px;font:inherit;font-size:15px;font-weight:800;cursor:pointer}.cpdays button.on,.cples button.on,.cpjs button.on{background:#12284C;border-color:#12284C;color:#fff}.cpjs button small{display:block;font-size:11.5px;font-weight:700;opacity:.85}.cples{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.cpjs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}` +
+      `.cpuntil{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-weight:800;font-size:15px;color:#26324A}.cpuntil input{font:inherit;font-size:15px;padding:7px 10px;border:2px solid #9AA6BC;border-radius:10px}.cpa .cpw{font-size:12.5px;font-weight:700;color:#5A2A2A;background:#fff;border-radius:10px;padding:2px 8px}.cpa .cped{background:#12284C;width:auto;border-radius:12px;padding:0 10px;font-size:13px;white-space:nowrap;flex:0 0 auto}` +
+      `.cpday{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 4px;padding:10px 14px;border-radius:12px;background:#C9A227;color:#12284C;font-size:19px;font-weight:900}.cpday small{margin-left:auto;font-size:14px;font-weight:800}` +
+      `.cvtlist{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}.cvtlist button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid #C9A227;background:#FFF9E6;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:#12284C}.cvtlist b{font-size:16px}.cvtlist small{font-size:13.5px;font-weight:700;color:#26324A}` +
+      `.cvtt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px}.cvtt th,.cvtt td{border:1.5px solid #9AA6BC;padding:5px 4px;text-align:center;vertical-align:middle;overflow-wrap:break-word;word-break:normal;hyphens:none}.cvtt thead th{background:#12284C;color:#fff;font-size:12px}.cvtt thead th small{display:block;font-weight:600;font-size:10.5px}.cvtt tbody th{background:#EEF2F8;color:#12284C;font-weight:900;width:52px}.cvtt tr.cday th{background:#C9A227}.cvtt td b{display:block;font-size:12.5px}.cvtt td small{display:block;font-size:11px;font-weight:700;color:#26324A}.cvtt td.cv{background:#FFE8A3;border:2.5px solid #B8860B;-webkit-print-color-adjust:exact;print-color-adjust:exact}.cvtt td.cv i{display:inline-block;white-space:nowrap;font-style:normal;font-weight:900;font-size:10px;background:#B8860B;color:#fff;border-radius:6px;padding:1px 5px;margin-bottom:2px}.cvtt td.x{background:#F1F1F1}.cvwrap{overflow-x:auto;margin:6px 0 10px}.cvwrap .cvtt{min-width:560px}` +
+      `@media (min-width:900px){.swside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}.swside.n1{grid-template-columns:1fr}.swside .swg td b,.swside .swg td i{font-size:12px}.swside.n3{grid-template-columns:repeat(3,minmax(0,1fr))}.swside>.swblk{margin:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:#fff}.sheet.wide2{max-width:min(1400px,96vw)!important;width:96vw}}` +
+      `.swg td b,.swg td i{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word;word-break:normal}` +
+      `@media (min-width:900px){.sheet.wide2{max-height:94vh!important}.swside .swg{font-size:14px}.swside .swg td{padding:7px 5px;height:auto}.swside .swg td b{font-size:14.5px!important}.swside .swg td i{font-size:13px!important;font-style:normal;font-weight:600}.swside .swg th{font-size:13.5px}.swside .swg th.lh b{font-size:14px}.swside .swg th.lh small{font-size:11.5px}}` +
+      `.swkeep{margin:12px 0;padding:12px;border-radius:12px;background:#FFF9E6;border:2px solid #C9A227}.swkeep p{margin:0 0 8px;font-size:15px}` +
+      `.mylist .myrow{margin:6px 0}.mylist .mynm{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--navy);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:#12284C}.mylist .myrow.on .mynm{background:#EAF1FF;border-color:#1E5BB8}.mylist .mynm b{font-size:16px}.mylist .mynm small{font-size:13px;font-weight:700;color:#3D4A63}.covrow.sub{margin-left:18px}` +
+      `#peekbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--safe-b,0px));z-index:9000;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:94vw;background:#12284C;color:#fff;border:2px solid #C9A227;border-radius:16px;padding:8px 10px 8px 14px;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.25)}#peekbar button{border:0;background:#C9A227;color:#12284C;font:inherit;font-weight:900;border-radius:10px;padding:7px 12px;cursor:pointer}` +
+      `.liaise{display:block;margin-top:6px;font-style:normal;font-weight:800;color:#8E1B1B;font-size:14px}` +
+      `.bdtile h4{font-weight:900!important}.bdnow b{font-weight:900!important}.bdnow span{font-weight:700!important;color:#0B1B36!important}.bdnow small{font-weight:800!important;color:#1F2A44!important}.bdnow em{font-weight:800!important}` +
+      `.covlist{margin-top:10px}.covrow{display:flex;align-items:stretch;gap:0;border:2px solid #B8860B;background:#FFF9E6;border-radius:12px;margin:6px 0;overflow:hidden}.covrow.off{border-color:#9AA6BC;background:#F4F6FA}.covck{flex:0 0 52px;border:0;background:#1E8E3E;color:#fff;font-size:24px;font-weight:900;cursor:pointer}.covrow.off .covck{background:#fff;box-shadow:inset 0 0 0 2.5px #9AA6BC}.covnm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:0;background:transparent;padding:9px 10px;font:inherit;cursor:pointer;color:#12284C}.covnm b{font-size:15.5px}.covnm small{font-size:13px;font-weight:700;color:#3D4A63}.covdel{flex:0 0 44px;border:0;background:#FDECEC;color:#8E1B1B;font-weight:900;font-size:18px;cursor:pointer}.covbanner.off{background:#F4F6FA;border-color:#9AA6BC;color:#26324A}` +
+      `.cvtc{display:flex;flex-direction:column;border:2px solid #C9A227;background:#FFF9E6;border-radius:12px;overflow:hidden}.cvtlist .cvtc>button{border:0;border-radius:0;background:transparent}.cvtlist .cvtc>button.cvhome{margin-top:auto;background:#fff}.cvtlist .cvtc>button.cvhome.on{background:#E7F6EC}.cvtlist .cvhome{background:#fff;border-top:1.5px solid #E2C76B;font-size:13.5px;font-weight:800;color:#12284C;padding:8px 10px;align-items:center}.cvtlist .cvhome.on{background:#E7F6EC;color:#14632B}` +
+      `.covtag{display:inline-block;background:#B8860B;color:#fff;font-weight:900;font-size:10.5px;letter-spacing:.3px;border-radius:6px;padding:1px 6px;margin-bottom:2px}td.covc,li.covc{background:#FFE8A3!important;box-shadow:inset 0 0 0 2.5px #B8860B}.covbanner{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 10px;padding:10px 12px;border-radius:12px;background:#FFF4CC;border:2px solid #B8860B;color:#5A4300;font-size:15px;font-weight:700}.covbanner button{margin-left:auto}` +
+      `#printreport .cvtt{font-size:10.5px;margin-bottom:6px}#printreport .cvblk{page-break-inside:avoid;break-inside:avoid;margin:0 0 14px}#printreport .cvblk h3{margin:4px 0;font-size:14px;color:#12284C}#printreport .cvblk ul{margin:2px 0 0 18px;padding:0}` +
+      `.swcell.past{background:#EEF0F4!important;color:#9AA3B5!important;border-color:#DDE1E8!important;cursor:default}.swstop{margin:10px 0;padding:12px;border-radius:12px;background:#FDECEC;border:2px solid #C62828;color:#8E1B1B;font-weight:800;font-size:16px}.swstop small{display:block;font-weight:600;font-size:14px;margin-top:4px}`;
+    (document.head || document.documentElement).appendChild(st);
+  })();
+  // "DBL" (double lesson) is written ONCE per lesson, wherever it comes from (subject name, tag or the double-lesson label)
+  const allThree = c => !!(c && typeof c === 'object' && c.c && c.s && c.t);   // classes + subject + teacher codes: the codes are printed black
+  const hasDbl = L => /\bDBL\b/i.test((L || []).join(' '));
+  function oneDbl(lines) {
+    let seen = false;
+    return lines.map(x => typeof x !== 'string' ? x : x.replace(/\bDBL\b\.?/gi, m => { if (seen) return ''; seen = true; return m; })
+      .replace(/(\s*·\s*){2,}/g, ' · ').replace(/\s*·\s*$/, '').replace(/^\s*·\s*/, '').replace(/[ \t]{2,}/g, ' ').trim());
+  }
+  function cellLines(kind, c, ownName) {
+    const L = cellLines0(kind, c, ownName);
+    return L ? oneDbl(L) : L;
+  }
+  function cellLines0(kind, c, ownName) {
+    if (!isLesson(c)) return null;
+    const tag = c.g ? ` ${c.g}` : '';
+    if (kind === 'teachers') return [classesText(c.c) || c.s || '', [c.c ? c.s : '', tag.trim(), c.r].filter(Boolean).join(' · '),
+      // the teachers of the lesson exactly as FET lists them (their numbers), in a line of their own
+      String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).join(', ')];
+    if (kind === 'classes' || kind === 'master') {
+      const all = c.c ? c.c.split(',').map(s => s.trim()).filter(Boolean) : [];
+      // Class and Master timetables: the subject and the teacher CODES (tap the lesson for the teachers' names).
+      // A lesson for several classes names every one of them (never "with ...").
+      return [(c.s || '') + tag, [c.r, all.length > 1 ? all.join(', ') : ''].filter(Boolean).join(' · '),
+        String(c.t || '').split(',').map(s => s.trim()).filter(Boolean).join(', ')];
+    }
+    return [[classesText(c.c), c.s].filter(Boolean).join(' · '), '', teachersText(c.t)];
+  }
+  const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  function todayIndex() { const wd = new Date().getDay(); return IDX.D.findIndex(d => d.wd === wd); }
+  function nowSlot() {
+    const d = todayIndex();
+    if (d < 0) return { d: -1, j: -1, status: 'noday' };
+    const m = nowMinutes(), P = IDX.P;
+    for (let j = 0; j < P.length; j++) if (P[j].start != null && m >= P[j].start && m < P[j].end) return { d, j, status: P[j].brk ? 'break' : 'lesson' };
+    const first = P.find(p => p.start != null), last = [...P].reverse().find(p => p.end != null);
+    if (first && m < first.start) return { d, j: IDX.lessons[0], status: 'before' };
+    if (last && m >= last.end) return { d, j: -1, status: 'after' };
+    return { d, j: P.findIndex(p => p.start != null && p.start > m), status: 'between' };
+  }
+  function defaultSlot() {
+    const n = nowSlot();
+    if (n.d < 0) return { d: 0, j: IDX.lessons[0] };
+    if (n.status === 'after') return { d: n.d, j: IDX.lessons[IDX.lessons.length - 1] };
+    let j = n.j;
+    if (j < 0 || IDX.P[j].brk) j = IDX.lessons.find(x => x > (j < 0 ? -1 : j)) ?? IDX.lessons[0];
+    return { d: n.d, j };
+  }
+  const pLabel = j => { const p = IDX.P[j]; return p ? `${p.label}${p.time ? ' · ' + p.time : ''}` : ''; };
+  const dayLabel = d => IDX.D[d] ? IDX.D[d].label : '';
+  // timetables always name the days short: MON, TUE, WED, THUR, FRI (SAT, SUN)
+  const DAY_SHORT = { MO: 'MON', TU: 'TUE', WE: 'WED', TH: 'THUR', FR: 'FRI', SA: 'SAT', SU: 'SUN' };
+  const dayShort = lab => { const k = String(lab || '').trim().toUpperCase(); return DAY_SHORT[k.slice(0, 2)] || k; };
+  const freeAt = (d, j) => B.teachers.filter(t => cellAt(t, d, j) === '');
+  const coverFree = (d, j) => freeAt(d, j).filter(t => !(IDX.P[j].pm && afternoonFree(t, d)));   // cover: only teachers who can really help
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const lessonsOnDay = (t, d) => (t.grid[d] || []).filter(c => isLesson(c) || c === '^').length;
+  function freeAfternoons(t) {
+    const pm = IDX.lessons.filter(j => IDX.P[j].pm);
+    if (!pm.length) return [];
+    return IDX.D.map((_, d) => d).filter(d => pm.every(j => { const c = cellAt(t, d, j); return c === '' || c === 'X'; }));
+  }
+  const subjHue = s => { const k = String(s || '').replace(/\s*\d+$/, '').trim().toLowerCase(); let h = 7; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+  // FET's own subject colours (as exported), else a steady colour per subject
+  const fetColour = subj => { const C = (B && B.colours) || {}, k = String(subj || '').trim().toUpperCase();
+    return C[k] || C[k.split(/\s*[,+]\s*/)[0]] || C[k.replace(/\s*\d+$/, '')] || null; };
+  // One colour for each CLASS + SUBJECT pair, so a teacher's 11 I CHEM and 4 B CHEM look different
+  // A lesson shared by several classes gets ONE colour everywhere (master, each class, each teacher), and a subject's
+  // single and double lessons in a class share the same colour ("CHEM" = "CHEM DBL").
+  const colSubj = s => String(s || '').replace(/\s*\b(DBL|DOUBLE)\b\.?\s*$/i, '').replace(/\s*\d+$/, '').trim();
+  const colClasses = s => String(s || '').split(',').map(x => x.replace(/\s+/g, ' ').trim().toUpperCase()).filter(Boolean).sort().join(',');
+  const colKey = (kind, c, own) => { const cl = colClasses(c.c), many = cl.includes(',');
+    const who = (kind === 'classes' || kind === 'master') && !many ? (colClasses(own) || cl) : cl;
+    return `${who}|${colSubj(c.s)}`.toUpperCase().replace(/\s+/g, ' '); };
+  function hslHex(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0'); return `#${f(0)}${f(8)}${f(4)}`; }
+  // The text colour (navy-black or white) that reads best on a lesson colour. Dark mode uses it so text never collides with the box.
+  function bestInk(hex) {
+    const n = parseInt(String(hex).replace('#', ''), 16), ch = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+    const L = .2126 * ch((n >> 16) & 255) + .7152 * ch((n >> 8) & 255) + .0722 * ch(n & 255);
+    return (L + .05) / .0612 >= 1.05 / (L + .05) ? '#0B1B36' : '#FFFFFF';   // .0612 = (luminance of #0B1B36) + .05
+  }
+  function buildColours() {
+    const keys = new Set();
+    B.teachers.forEach(t => t.grid.forEach(r => r.forEach(c => { if (isLesson(c)) keys.add(colKey('teachers', c)); })));
+    ['classes', 'master', 'rooms'].forEach(k => (B[k] || []).forEach(it => it.grid.forEach(r => r.forEach(c => { if (isLesson(c)) keys.add(colKey(k, c, it.name)); }))));
+    const L = [76, 66, 84, 71, 62], S = [78, 70, 85, 62, 72], map = {};     // light enough for black words
+    [...keys].sort().forEach((k, i) => { const h = (i * 137.508) % 360, l = L[i % 5], sat = S[(i >> 1) % 5];
+      const bg = hslHex(h, sat, l);
+      map[k] = [bg, bestInk(bg), bestInk(bg)]; });     // black or white, whichever reads best on that colour
+    IDX.colours = map;
+  }
+  const colourFor = (kind, c, own) => (isLesson(c) && IDX.colours) ? IDX.colours[colKey(kind === 'master' ? 'master' : kind, c, own)] || null : null;
+  // PREVIEW: collision marks (one colour per subject). Only the preview's copy carries them: never printed, saved or published.
+  const CLC = ['#E8590C', '#7048E8', '#0B7285', '#C2255C', '#2B8A3E', '#1864AB', '#B08900', '#862E9C'];
+  const clCls = c => (c && typeof c === 'object' && c.cl != null) ? ` clc clc${c.cl % 8}` : '';
+  const clTag = c => (c && typeof c === 'object' && c.cl != null) ? `<span class="cltag clb${c.cl % 8}">⚠ ${esc(c.clk || 'COLLISION')}</span>` : '';
+  const bwOn = () => !!store.get('bwView', false);      // BLACK & WHITE on the screen (a choice, remembered on this device)
+  const bwBtn = (cls = 'btn small ghost') => `<button class="${cls} bwbtn${bwOn() ? ' on' : ''}" data-act="bwView" aria-pressed="${bwOn()}" aria-label="${bwOn() ? 'Show in colour' : 'Show in black and white'}"><svg class="bwic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg> <span class="lbl">${bwOn() ? 'Colour' : 'B&amp;W'}</span></button>`;
+  const isXL = c => isLesson(c) && /x/i.test(String(c.s || '')) && /^[\s\-–—_.*xX]+$/.test(String(c.s || ''));   // "-X-", "XXX": no class there
+  const hlStyle = (c, kind = 'teachers', own = '') => { if (!isLesson(c)) return ''; if (isXL(c)) return ' data-xl'; const f = colourFor(kind, c, own);
+    if (f && bwOn()) return ` data-fc style="--hl:#000000;--fb:#FFFFFF;--ff:#000000;--fd:#000000;--fo:#FFFFFF"`;
+    return f ? ` data-fc style="--hl:${subjHue(c.s || '')};--fb:${f[0]};--ff:#000000;--fd:#000000;--fo:#FFFFFF"` : ''; };
+  // longest run of lessons with no class after lunch (3 or 4 in a row = a free afternoon)
+  function afternoonFree(t, d) {
+    const pm = IDX.lessons.filter(j => IDX.P[j].pm); if (!pm.length) return null;
+    let best = [], cur = [];
+    for (const j of pm) { const c = cellAt(t, d, j); if (c === '' || c === 'X') { cur.push(j); if (cur.length > best.length) best = cur.slice(); } else cur = []; }
+    if (best.length < pm.length) return null;          // free afternoon = the WHOLE afternoon, lunch to end of day
+    return { j0: best[0], j1: best[best.length - 1], n: best.length, full: best.length === pm.length };
+  }
+  const runLabel = r => r.full ? `Whole afternoon · ${IDX.P[r.j0].time.split('-')[0]}–${IDX.P[r.j1].time.split('-')[1] || ''}` : `${IDX.P[r.j0].label}–${IDX.P[r.j1].label} · ${r.n} free`;
+  // Cover order: 0 = teaches the class and has NOT been / will not be with it today; 1 = teaches the class and is with
+  // it once today; 2 = same subject, another class; 3 = teaches the class but is already with it twice today - the
+  // class would see that teacher a 3rd time: never suggested (shown last, "not advised").
+  function meetsToday(t, d, cls) {
+    // every LESSON counts: a double with the class is 2 lessons. A lesson of many classes together does not count.
+    let n = 0, at = [], run = false;
+    for (const j of IDX.lessons) { const c = (t.grid[d] || [])[j];
+      if (c === '^') { if (run) { n++; at[at.length - 1] = at[at.length - 1].replace(/–.*$/, '') + '–' + IDX.P[j].label; } continue; }
+      const cs = String(c && c.c || '').split(',').map(x => x.trim()).filter(Boolean);
+      run = isLesson(c) && !isXL(c) && cs.length === 1 && cls.includes(cs[0]);
+      if (run) { n++; at.push(IDX.P[j].label); } }
+    return { n, at };
+  }
+  function coverTag(t, d, cls, subj) {
+    const knows = cls.some(x => teacherClasses(t).has(x)), same = !!subj && teacherSubjects(t).has(subj);
+    const m = knows ? meetsToday(t, d, cls) : { n: 0, at: [] };
+    const tier = knows ? (m.n === 0 ? 0 : m.n === 1 ? 1 : 3) : same ? 2 : 4;
+    return { t, knows, same, seen: m.n, seenAt: m.at, tier, load: lessonsOnDay(t, d) };
+  }
+  // Teachers 1-3 (mostly administrators) are never given lessons to cover. A teacher with 7 or more lessons that day
+  // comes after everyone else: fewest lessons first within each group.
+  const isAdminCode = t => /^(1|2|3)$/.test(String(t && t.code || '').trim());
+  const HEAVY = 7;
+  // order: teachers of the class first (then the subject's), FEWEST LESSONS THAT DAY FIRST; with equal lessons, one who is
+  // not with the class that day comes before one who is. 7+ lessons that day: after everyone else.
+  const grpOf = x => x.tier <= 1 ? 0 : x.tier === 2 ? 1 : x.tier;
+  const byTier = (a, b) => ((a.load >= HEAVY) - (b.load >= HEAVY)) || (grpOf(a) - grpOf(b)) || (a.load - b.load) || (a.tier - b.tier) || natural(a.t.code, b.t.code);
+  const tierBadge = (x, cl) => x.tier === 0 ? `<i class="bd g">Not with ${esc(cl)} today</i>` : x.tier === 1 ? `<i class="bd y">With ${esc(cl)} today · ${esc(x.seenAt.join(', '))}</i>`
+    : x.tier === 3 ? `<i class="bd r">Already ${x.seen} lessons with ${esc(cl)} today</i>` : '';
+
+  function candidates(item, d, j, c) {
+    let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
+    const slots = Array.from({ length: span }, (_, k) => j + k);
+    const subj = baseSubj(c.s || '');
+    let cls = (c.c || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (!cls.length && item.kind === 'classes') cls = [item.name];
+    const ex = new Set(); if (item.kind === 'teachers') ex.add(item.id);
+    String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(cd => { const t = IDX.tByCode[cd]; if (t) ex.add(t.id); });
+    const free = B.teachers.filter(t => !ex.has(t.id) && !isAdminCode(t) && slots.every(k => cellAt(t, d, k) === ''))
+      .map(t => ({ ...coverTag(t, d, cls, subj), pmfree: IDX.P[j].pm ? afternoonFree(t, d) : null }))
+      .filter(x => !x.pmfree && x.tier !== 3)          // already with the class twice today (on their own): never offered
+      .sort(byTier);
+    const both = new Set(free.map(x => x.t.id));
+    const parts = span > 1 ? slots.map(k => B.teachers.filter(t => !ex.has(t.id) && !both.has(t.id) && !isAdminCode(t) && cellAt(t, d, k) === '')
+      .map(t => ({ ...coverTag(t, d, cls, subj), pmfree: null, half: k }))
+      .filter(x => (x.knows || x.same) && x.tier !== 3).sort(byTier)) : [];
+    return { span, slots, subj, cls, free, parts };
+  }
+  function coverRows(free, d, j, absent, freeTxt, cl = '') {
+    const pair = j != null && absent && absent.length;
+    return free.map(x => `<li><button class="row" ${pair ? `data-go="pair/${esc(absent.concat(x.t.id).join(','))}/${d}/${x.half != null ? x.half + '/1' : j}"` : `data-go="view/${esc(x.t.id)}"${j != null ? ` data-vfocus="${d}|${j}"` : ''}`}><span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span>
+      <span class="nm"><b>${esc(teacherLabel(x.t))}</b><small>${plural(x.load, 'lesson')} on ${esc(dayLabel(d))}</small>
+      <span class="badges"><i class="bd fr">✓ FREE${freeTxt ? ' · ' + esc(freeTxt) : ''}</i>${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.knows ? tierBadge(x, cl || 'the class') : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">${pair ? 'See both timetables ›' : 'See in timetable ›'}</i></span></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
+  }
+  // Cover: two buttons side by side - teachers of THAT class who are free, and teachers of the same subject (another
+  // class) who are free. Tap one to see its teachers. Nobody else is listed.
+  function coverSplit(free, d, cls, j, absent, r) {
+    const same = free.filter(x => x.knows && x.tier < 3);          // best first: not with the class today, then once
+    const avoid = free.filter(x => x.tier === 3);                     // would see the class a 3rd time: not advised
+    const team = free.filter(x => !x.knows && x.same);
+    const tab = state.cvTab === 'subj' || (state.cvTab !== 'cls' && !same.length && team.length) ? 'subj' : 'cls';
+    const cl = cls.join(', ') || 'this class';
+    const span = r ? r.span : 1, last = j + span - 1;
+    const tTxt = (a, b) => bTime(a, b);
+    // how long is it? one lesson, or a double (2 lessons)
+    const len = span > 1 ? `<div class="cvlen two">DOUBLE LESSON · ${span} lessons · ${esc(IDX.P[j].label)}–${esc(IDX.P[last].label)} · ${esc(tTxt(j, last))}<small>Teachers below are free for ${span === 2 ? 'BOTH lessons' : 'ALL ' + span + ' lessons'}.</small></div>`
+      : `<div class="cvlen one">ONE LESSON · ${esc(IDX.P[j].label)} · ${esc(IDX.P[j].time || '')}</div>`;
+    const halves = span > 1 && r.parts ? r.slots.map((k, i) => `<h4 class="cvhalf">${i === 0 ? '1st' : i === 1 ? '2nd' : (i + 1) + 'th'} lesson · ${esc(IDX.P[k].label)} · ${esc(IDX.P[k].time || '')}</h4>
+      <ul class="list cvlist">${r.parts[i].length ? coverRows(r.parts[i], d, k, absent, IDX.P[k].label + ' only', cls.join(', ')) : `<li class="empty">Nobody who teaches ${esc(cl)} or this subject is free for ${esc(IDX.P[k].label)}.</li>`}</ul>`).join('') : '';
+    if (span > 1 && !same.length && !team.length) {    // nobody can take the whole double: two teachers needed
+      return `${len.replace(/<small>.*?<\/small>/, '')}<div class="cvneed2">⚠ Nobody is free for ${span === 2 ? 'both lessons' : 'all ' + span + ' lessons'}. You need ${span} teachers — one for each lesson.<small>Choose one teacher for each lesson below.</small></div>${halves}
+        <p class="muted small">Tap a teacher to see both timetables. Press <b>Back</b> to come here and pick another.</p>`;
+    }
+    const split = halves ? `<details class="cvsplit"><summary>Or share it between ${span} teachers (one for each lesson)</summary>${halves}</details>` : '';
+    return `${len}<div class="seg wide-seg cvseg"><button class="${tab === 'cls' ? 'on' : ''}" data-cvtab="cls">Teach ${esc(cl)} · ${same.length}</button><button class="${tab === 'subj' ? 'on' : ''}" data-cvtab="subj">Same subject, other classes · ${team.length}</button></div>
+      <div data-cvpane="cls"${tab === 'cls' ? '' : ' hidden'}><p class="muted small">They teach ${esc(cl)} and are free at this lesson. <b>${same.length}</b> can cover without a clash — first those not with ${esc(cl)} today, then those with ${esc(cl)} once today.</p><ul class="list cvlist">${same.length ? coverRows(same, d, j, absent, span > 1 ? 'both lessons' : '', cl) : `<li class="empty">No teacher of ${esc(cl)} is free without seeing ${esc(cl)} a 3rd time today.</li>`}</ul>
+        ${'' && avoid.length ? `<details class="cvavoid"><summary>Not advised · ${avoid.length} · ${esc(cl)} would see them a 3rd time today</summary><ul class="list cvlist">${coverRows(avoid, d, j, absent, '', cl)}</ul></details>` : ''}</div>
+      <div data-cvpane="subj"${tab === 'subj' ? '' : ' hidden'}><p class="muted small">They teach the same subject (not ${esc(cl)}) and are free at this lesson.</p><ul class="list cvlist">${team.length ? coverRows(team, d, j, absent, span > 1 ? 'both lessons' : '', cl) : '<li class="empty">No teacher of this subject is free at that time.</li>'}</ul></div>${split}
+      <p class="muted small">Tap a teacher to see ${absent && absent.length ? 'both timetables' : 'their timetable'}. Press <b>Back</b> to come here and pick another.</p>`;
+  }
+  // A lesson taught by several teachers together (shared subject): nobody is offered to swap or cover
+  function sharedTeachers(item, d, j) {
+    let p = j; const row = item.grid[d] || []; while (p > 0 && row[p] === '^') p--;
+    const L = swapModel().find(l => l.d === d && l.p === p && (item.kind === 'teachers' ? l.t.includes(item.code) : item.kind === 'rooms' ? l.r.includes(item.name) : l.c.includes(item.name)));
+    return L && L.t.length > 1 ? L.t : null;
+  }
+  const sharedNote = codes => `<div class="sharedbox"><b>Shared lesson · ${codes.length} teachers</b><span>${esc(codes.map(swT).join(', '))}</span><small>This subject is taught by several teachers together, so no swap or cover is offered for it.</small><em class="liaise">Kindly liaise with the subject teachers.</em></div>`;
+  function openCoverSheet(id, d, j) {
+    const item = IDX.byId[id]; if (!item) return;
+    const c = cellAt(item, d, j); if (!isLesson(c)) return;
+    const r = candidates(item, d, j, c);
+    const L = cellLines(item.kind === 'master' ? 'classes' : item.kind, c, item.name) || ['', ''];
+    const tl = item.kind === 'teachers' ? [] : teacherList(c.t);
+    const tbox = tl.length ? `<div class="tbox"><small>${tl.length > 1 ? 'Teachers' : 'Teacher'} in this lesson</small>${tl.map(t => `<div class="trow"><i>${esc(t.code)}</i><b>${esc(t.name)}</b></div>`).join('')}</div>` : '';
+    openSheet(`<div class="grab"></div><h3>${tl.length ? 'Lesson details' : 'Who can be there?'}</h3>
+      <div class="cvinfo"><b>${esc(dayLabel(d))} · ${esc(pLabel(j))}${r.span > 1 ? ' · double lesson' : ''}</b><span>${esc(L[0])}${L[1] ? ' — ' + esc(L[1]) : ''}</span></div>
+      ${tbox}${(() => { const sh = sharedTeachers(item, d, j); if (sh) return sharedNote(sh);
+        return `${tl.length ? '<h4 class="cvh">Who can cover?</h4>' : ''}
+      <button class="btn wide swapbtn" data-swap="${esc(id)}|${d}|${j}">⇄ Who can I swap with? · where can it move</button>
+      ${coverSplit(r.free, d, r.cls, j, item.kind === 'teachers' ? [item.id] : teacherList(c.t).map(x => IDX.tByCode[x.code]).filter(Boolean).map(t => t.id), r)}`; })()}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    state.reSheet = { k: 'cover', id, d, j, hash: location.hash };
+  }
+
+  // ------------------------------------------------------------------ MOVE / SWAP a lesson
+  // Shows every day + lesson where the tapped lesson could be taken instead, using the school's own rules
+  // (bundle.rules, saved by the Publisher when "Check constraints" is ticked) plus the standard checks.
+  const nU = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  const tokS = s => String(s || '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+  function swapModel() {
+    if (IDX.swapLessons) return IDX.swapLessons;
+    const out = {}, covered = new Set(), P = IDX.P;
+    const span = (row, j) => { let n = 1; while (j + n < row.length && row[j + n] === '^') n++; return n; };
+    B.teachers.forEach(t => t.grid.forEach((row, d) => row.forEach((c, p) => {
+      if (!isLesson(c)) return;
+      const cl = tokS(c.c), key = [d, p, c.s || '', cl.join('|')].join('~');
+      const l = out[key] || (out[key] = { d, p, n: span(row, p), c: cl, s: c.s || '', t: [], r: tokS(c.r) });
+      if (!l.t.includes(t.code)) l.t.push(t.code);
+      for (let k = 0; k < l.n; k++) cl.forEach(x => covered.add(d + '~' + (p + k) + '~' + x));
+    })));
+    const list = Object.values(out);
+    (B.classes || []).forEach(cl => cl.grid.forEach((row, d) => row.forEach((c, p) => {
+      if (isLesson(c) && !covered.has(d + '~' + p + '~' + cl.name)) list.push({ d, p, n: span(row, p), c: [cl.name], s: c.s || '', t: [], r: tokS(c.r) });
+    })));
+    list.forEach((l, i) => { l.i = i; });
+    return (IDX.swapLessons = list);
+  }
+  const swSlots = (l, d = l.d, p = l.p) => Array.from({ length: l.n }, (_, k) => [d, p + k]).filter(([, q]) => q < IDX.P.length);
+  const swWhen = (d, p) => `${dayLabel(d)} · ${pLabel(p)}`;
+  const swLab = l => [l.c.join(', '), l.s].filter(Boolean).join(' ') || 'a lesson';
+  const swT = c => { const t = IDX.tByCode[c]; return t ? teacherLabel(t) : c; };
+  function swDayOk(d, toks) { if (!toks.length) return true; const lab = nU(IDX.D[d].label); return toks.some(t => lab.slice(0, 3) === nU(t).slice(0, 3)); }
+  function swPerOk(p, toks) { if (!toks.length) return true; const pr = IDX.P[p], names = [nU(pr.label), nU(pr.time || ''), String(pr.n || '')]; return toks.some(t => names.includes(nU(t))); }
+  function swSubjOk(spec, s) { spec = nU(spec); return !spec || spec === '*' || spec === 'ALL' || spec === nU(s) || String(s || '').split(/[\/,]/).map(nU).includes(spec); }
+  function swTeachers(spec) { spec = nU(spec); return (!spec || spec === '*' || spec === 'ALL') ? B.teachers.map(t => t.code) : B.teachers.filter(t => spec === nU(t.code) || spec === nU(t.name)).map(t => t.code); }
+  // All problems for a set of lessons -> Map(key -> message). Same rules as the Publisher's Constraints tab.
+  function swProblems(L) {
+    const P = IDX.P, rules = (B.rules || []).filter(r => r && r.enabled !== false), M = new Map();
+    const add = (k, m) => { if (!M.has(k)) M.set(k, m); };
+    const by = { t: {}, c: {}, r: {} };
+    const tSlots = {}, cSubj = {};
+    L.forEach(l => swSlots(l).forEach(([d, p]) => {
+      if (P[p].brk) add(`brk~${l.i}~${d}~${p}`, `${swLab(l)} would fall in a break`);
+      [['t', l.t], ['c', l.c], ['r', l.r]].forEach(([k, arr]) => arr.forEach(w => { (by[k][`${nU(w)}~${d}~${p}`] = by[k][`${nU(w)}~${d}~${p}`] || []).push([w, l, d, p]); }));
+      l.t.forEach(t => { (tSlots[nU(t)] = tSlots[nU(t)] || []).push([d, p]); });
+      l.c.forEach(c => { const k = `${c}~${nU(l.s)}~${d}`; cSubj[k] = (cSubj[k] || { c, s: l.s, d, n: 0, l: l }); cSubj[k].n++; });
+    }));
+    const dayS = {};                                     // class + subject + day: how many lessons, and is one a double?
+    L.forEach(l => { if (!l.s) return; l.c.forEach(c => { const k = `${c}~${nU(baseSubj(l.s))}~${l.d}`; const o = dayS[k] || (dayS[k] = { c, s: baseSubj(l.s), d: l.d, per: 0, les: 0, dbl: false }); o.per += l.n; o.les++; if (l.n > 1) o.dbl = true; }); });
+    Object.entries(dayS).forEach(([k, o]) => {
+      if (o.dbl && o.les > 1) add(`ds~${k}`, `${o.c} would have a double and a single ${o.s} lesson on ${dayLabel(o.d)}`);
+      if (o.per > 2) add(`d3~${k}`, `${o.c} would have ${o.per} ${o.s} lessons on ${dayLabel(o.d)} (2 at most)`);
+    });
+    // P.E. only goes in the last lesson before a break or lunch
+    const isPE = x => /^(P\.?\s*E\.?|PHYSICAL\s+(EDUCATION|ED\.?)|PHYS\.?\s*ED\.?)(\s|$|[\/,])/i.test(String(x || '').trim());
+    L.forEach(l => { if (!isPE(l.s)) return; const nx = P[l.p + l.n];
+      if (!(nx && nx.brk)) add(`pe~${l.i}~${l.d}~${l.p}`, `P.E. (${l.c.join(', ') || 'this class'}) can only be the last lesson before a break or lunch, not ${swWhen(l.d, l.p)}`); });
+    const nm = { t: w => swT(w), c: w => w, r: w => w }, what = { t: 'Teacher', c: 'Class', r: 'Room' };
+    Object.entries(by).forEach(([k, g]) => Object.entries(g).forEach(([key, arr]) => { if (arr.length > 1) { const [w, , d, p] = arr[0];
+      add(`clash~${k}~${key}`, `${what[k]} ${nm[k](w)} would be in two lessons at ${swWhen(d, p)}`); } }));
+    rules.forEach((r, ri) => {
+      const mx = +r.max || 0;
+      if (r.type === 'teacher_max_day' || r.type === 'teacher_max_week' || r.type === 'teacher_max_consec' || r.type === 'teacher_unavailable') {
+        const codes = new Set(swTeachers(r.teacher).map(nU));
+        Object.entries(tSlots).forEach(([tc, sl]) => {
+          if (!codes.has(tc)) return;
+          const tn = swT((B.teachers.find(t => nU(t.code) === tc) || {}).code || tc);
+          if (r.type === 'teacher_max_week' && sl.length > mx) add(`r${ri}~${tc}`, `${tn} would have ${sl.length} lessons a week (limit ${mx})`);
+          if (r.type === 'teacher_max_day') { const per = {}; sl.forEach(([d]) => { per[d] = (per[d] || 0) + 1; }); Object.entries(per).forEach(([d, n]) => { if (n > mx) add(`r${ri}~${tc}~${d}`, `${tn} would have ${n} lessons on ${dayLabel(+d)} (limit ${mx})`); }); }
+          if (r.type === 'teacher_max_consec') { [...new Set(sl.map(x => x[0]))].forEach(d => { const ps = sl.filter(x => x[0] === d).map(x => x[1]).sort((a, b) => a - b); let run = 1, best = 1; for (let i = 1; i < ps.length; i++) { run = ps[i] === ps[i - 1] + 1 ? run + 1 : 1; best = Math.max(best, run); } if (best > mx) add(`r${ri}~${tc}~${d}`, `${tn} would teach ${best} lessons in a row on ${dayLabel(d)} (limit ${mx})`); }); }
+          if (r.type === 'teacher_unavailable') { const days = tokS(Array.isArray(r.days) ? r.days.join(',') : r.days), per = tokS(Array.isArray(r.periods) ? r.periods.join(',') : r.periods);
+            sl.forEach(([d, p]) => { if (swDayOk(d, days) && swPerOk(p, per)) add(`r${ri}~${tc}~${d}~${p}`, `${tn} is not available at ${swWhen(d, p)}`); }); }
+        });
+      } else if (r.type === 'subject_max_day') {
+        Object.values(cSubj).forEach(o => { if (swSubjOk(r.subject, o.s) && o.n > mx) add(`r${ri}~${o.c}~${nU(o.s)}~${o.d}`, `${o.c} would have ${o.n} ${o.s || 'lesson'} periods on ${dayLabel(o.d)} (limit ${mx})`); });
+      } else if (r.type === 'subject_periods') {
+        const per = tokS(Array.isArray(r.periods) ? r.periods.join(',') : r.periods), never = (r.mode || 'never in') === 'never in';
+        L.forEach(l => { if (l.s && swSubjOk(r.subject, l.s)) swSlots(l).forEach(([d, p]) => { const inside = swPerOk(p, per); if (never ? inside : !inside) add(`r${ri}~${l.i}~${d}~${p}`, `${swLab(l)} is not allowed at ${swWhen(d, p)}`); }); });
+      }
+    });
+    return M;
+  }
+  // Work out, for every day + lesson, whether the lesson can go there (move into a gap, or swap with another lesson)
+  // a lesson already taught (or going on) this week: earlier days, and earlier today
+  function swPast(d, p) {
+    const n = nowSlot(); if (n.d < 0) return false;                       // weekend: the whole coming week is still to come
+    if (n.status === 'after' && n.d === IDX.D.length - 1) return false;   // the week is over: planning for next week
+    if (d < n.d) return true; if (d > n.d) return false;
+    const st = IDX.P[p] && IDX.P[p].start; return st != null && st <= nowMinutes();
+  }
+  const swShared = l => !!l && ((l.t || []).length > 1 || (l.c || []).length > 1 || /\//.test(String(l.s || '')));
+  function swapOptions(A) {
+    const L = swapModel(), P = IDX.P, base = swProblems(L), res = {};
+    const trial = (moves) => { const L2 = L.map(l => moves[l.i] ? { ...l, d: moves[l.i][0], p: moves[l.i][1] } : l);
+      const now = swProblems(L2), why = []; now.forEach((m, k) => { if (!base.has(k)) why.push(m); }); return why; };
+    IDX.D.forEach((_, d) => IDX.lessons.forEach(p => {
+      const key = d + '~' + p;
+      if (d === A.d && p === A.p) { res[key] = { st: 'here' }; return; }
+      if (swSlots(A, d, p).some(([dd, q]) => swPast(dd, q))) { res[key] = { st: 'past', why: ['Already taught this week'] }; return; }
+      if (p + A.n > P.length || swSlots(A, d, p).some(([, q]) => P[q].brk)) { res[key] = { st: 'no', why: ['A lesson this long does not fit here'] }; return; }
+      const tgt = swSlots(A, d, p).map(x => x.join('~'));
+      const hit = L.filter(l => l.i !== A.i && l.c.some(c => A.c.includes(c)) && swSlots(l).some(x => tgt.includes(x.join('~'))));
+      if (!hit.length) { const why = trial({ [A.i]: [d, p] }); res[key] = why.length ? { st: 'no', why } : { st: 'move' }; return; }
+      const B2 = hit[0];
+      if (!hit.every(l => l.t && l.t.length)) { res[key] = { st: 'no', hidden: true, why: ['This lesson has no teacher, so there is nobody to swap with'] }; return; }   // no teacher = not offered
+      if (hit.some(swShared)) { res[key] = { st: 'no', why: ['That lesson is shared by several teachers, classes or subjects, so it cannot be swapped — kindly liaise with the subject teachers'] }; return; }
+      if (hit.length > 1 || B2.n !== A.n || B2.d !== d || B2.p !== p) { res[key] = { st: 'no', why: ['It overlaps lessons of different length, so a swap is not possible here'] }; return; }
+      const why = trial({ [A.i]: [d, p], [B2.i]: [A.d, A.p] });
+      res[key] = why.length ? { st: 'no', why, other: B2 } : { st: 'swap', other: B2 };
+    }));
+    return res;
+  }
+  function openSwapSheet(id, d, j) {
+    const body = swapBody(id, d, j); if (!body) return;
+    openSheet(`<div class="grab"></div><h3>⇄ Move or swap this lesson</h3>${body}<button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    state.reSheet = { k: 'swap', id, d, j, hash: location.hash }; reapplySwapSel();
+  }
+  // coming back from a teacher's timetable: the swap box that was picked is picked again
+  function reapplySwapSel() { const S = state.swap, x = state.swapSel; if (S && x && x.id === S.id && x.d === S.d && x.j === S.j) setTimeout(() => { if ($('#swdetail')) swapDetail(x.i, x.p); }, 0); }
+  // the swap screen itself (the Swap tile's page and the pop-up from a lesson): the lesson, the week grid, who can swap
+  function swapBody(id, d, j) {
+    const item = IDX.byId[id]; if (!item) return '';
+    const L = swapModel(); let start = j; const row = item.grid[d] || []; while (start > 0 && row[start] === '^') start--;
+    const A = L.find(l => l.d === d && l.p === start && (item.kind === 'teachers' ? l.t.includes(item.code) : item.kind === 'rooms' ? l.r.includes(item.name) : l.c.includes(item.name)));
+    if (!A) { toast('Could not find that lesson'); return ''; }
+    const head = `<div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>`;
+    if (swShared(A)) return `${head}<div class="swstop">⛔ This lesson cannot be swapped.<small>It is shared by ${[(A.t || []).length > 1 ? (A.t || []).length + ' teachers' : '', (A.c || []).length > 1 ? (A.c || []).length + ' classes' : '', /\//.test(A.s) ? 'several subjects' : ''].filter(Boolean).join(', ')}. Moving it would move all of them.</small><em class="liaise">Kindly liaise with the subject teachers.</em></div>`;
+    if (swPast(A.d, A.p)) return `${head}<div class="swstop">⏱ This lesson has already been taught this week.<small>Swapping is only for lessons still to come.</small></div>`;
+    const opt = swapOptions(A), ND = IDX.D.length, LS = IDX.lessons;
+    state.swap = { id, d, j, A, opt, sel: null };
+    const nrules = (B.rules || []).filter(r => r && r.enabled !== false).length;
+    const cell = (i, p) => { const o = opt[i + '~' + p]; if (o.st === 'past') return '<span class="swcell past" aria-label="already taught">–</span>'; if (o.st === 'move' || o.hidden) return '<span class="swcell" style="visibility:hidden" aria-hidden="true"></span>'; const cls = { here: 'here', move: 'ok', swap: 'sw', no: 'bad' }[o.st];
+      let sym = { here: '●', move: '✓', swap: '⇄', no: '✕' }[o.st], tc = '';
+      if (o.st === 'swap') { const cs = (o.other.t || []).filter(Boolean); if (cs.length) { sym = esc(String(cs[0])) + (cs.length > 1 ? '+' : ''); tc = ' tc'; } }
+      const lab = o.st === 'swap' && tc ? `swap with ${(o.other.t || []).map(swT).join(', ')} · ${swWhen(i, p)}` : `${swWhen(i, p)}: ${o.st}`;
+      return `<button class="swcell ${cls}${tc}" ${o.st === 'here' ? '' : `data-swapcell="${i}|${p}"`} aria-label="${esc(lab)}">${sym}</button>`; };
+    const horiz = LS.length > 8 && LS.length > ND;
+    const lh = (k, p) => `<div class="hd"><b>L${k + 1}</b><small>${esc(IDX.P[p].time || '')}</small></div>`;
+    const dh = i => `<div class="hd dh"><b>${esc(IDX.D[i].label.slice(0, 6))}</b></div>`;
+    const grid = !horiz
+      ? `<div class="cvgrid" style="grid-template-columns:minmax(52px,auto) repeat(${ND},minmax(0,1fr))"><div></div>${IDX.D.map((_, i) => dh(i)).join('')}${LS.map((p, k) => lh(k, p) + IDX.D.map((_, i) => cell(i, p)).join('')).join('')}</div>`
+      : `<div class="cvscroll"><div class="cvgrid cvh" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div class="hd corner"></div>${LS.map((p, k) => lh(k, p)).join('')}${IDX.D.map((_, i) => dh(i) + LS.map(p => cell(i, p)).join('')).join('')}</div></div>`;
+    const nOk = Object.values(opt).filter(o => o.st === 'swap').length;
+    return `<div class="cvinfo"><b>${esc(swWhen(A.d, A.p))}${A.n > 1 ? ' · double lesson' : ''}</b><span>${esc(swLab(A))}${A.t.length ? ' — ' + esc(A.t.map(swT).join(', ')) : ''}</span></div>
+      <div class="swkey"><i class="swcell sw tc">CODE</i> teacher you can swap with <i class="swcell bad">✕</i> not allowed <i class="swcell past">–</i> already taught</div>
+      ${grid}
+      <div id="swdetail" class="swdetail"><b>${nOk} place${nOk === 1 ? '' : 's'} work.</b> Tap a teacher's code to see how the lessons will swap.</div>
+`;
+  }
+  // WHO CAN I SWAP WITH? Every lesson of the same class that can change places with this one without breaking the
+  // timetable: the class keeps all its lessons, no teacher / class / room is in two places, no break, no school rule
+  // broken. Nearest first: the same day, then the following days. Tap a teacher to see their timetable.
+  function swapPartnersHTML(A, opt) {
+    const ND = IDX.D.length, dist = d => (d - A.d + ND) % ND;
+    const pick = st => Object.entries(opt).filter(([, o]) => o.st === st).map(([k, o]) => { const [d, p] = k.split('~').map(Number); return { d, p, o }; })
+      .sort((a, b) => dist(a.d) - dist(b.d) || a.p - b.p);
+    const mv = pick('move');
+    return `
+      ${mv.length ? `<details class="cvmore"><summary>✓ Free times ${esc(A.c.join(', ') || 'the class')} can take this lesson instead · ${mv.length}</summary><ul class="list cvlist">${mv.map(x => `<li class="empty" style="text-align:left">${esc(swWhen(x.d, x.p))}${x.d === A.d ? ' · same day' : ''}</li>`).join('')}</ul></details>` : ''}`;
+  }
+  // Only the teacher(s) of the box that was tapped; tap the name to see that timetable
+  function swapWithHTML(A, d, p, other, when) {
+    const ts = other.t.map(c => IDX.tByCode[c]).filter(Boolean);
+    const own = other.t.length && other.t.every(c => A.t.includes(c));
+    const rows = own ? '' : ts.map(t => `<li><button class="row" data-go="view/${esc(t.id)}" data-vfocus="${d}|${p}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>Tap to see this timetable</small></span>${icon('chev', 'chev')}</button></li>`).join('');
+    return `<b>⇄ ${esc(when)}</b> — swap with <b>${esc(swLab(other))}</b>.${own ? ' This is the same teacher’s own lesson.' : !ts.length ? ' No teacher is named for this lesson.' : `<ul class="list cvlist">${rows}</ul>`}${swapCompareHTML(A, other, d, p)}<button class="btn wide" style="margin-top:8px" data-swshare="${d}|${p}">Send this swap on WhatsApp</button>`;
+  }
+  // SEE IT BEFORE YOU AGREE: once a swap is picked, each teacher's week as it will be after the swap, with the
+  // lesson that arrives and the box that becomes free marked, and a check that the teacher really is free there.
+  function swapCompareHTML(A, B2, d, p) {
+    const LS = IDX.lessons, moves = [[A, d, p], [B2, A.d, A.p]];
+    const codes = []; A.t.concat(B2.t).forEach(c => { if (IDX.tByCode[c] && !codes.includes(c)) codes.push(c); });
+    if (!codes.length) return '';
+    let allOk = true;
+    const blocks = codes.map(code => {
+      const t = IDX.tByCode[code], g = (t.grid || []).map(r => (r || []).slice());
+      const mine = moves.filter(([l]) => l.t.includes(code)), gone = new Set(), came = new Set(), bad = [];
+      mine.forEach(([l]) => swSlots(l).forEach(([dd, pp]) => { if (g[dd]) g[dd][pp] = ''; gone.add(dd + '~' + pp); }));
+      mine.forEach(([l, dd, pp]) => swSlots(l, dd, pp).forEach(([, q], k) => {
+        g[dd] = g[dd] || []; const cur = g[dd][q];
+        if (cur !== '' && cur != null) bad.push(swWhen(dd, q));
+        g[dd][q] = k === 0 ? { mv: 1, a: l.c.join(', '), b: l.s || '' } : '^'; came.add(dd + '~' + q);
+      }));
+      const ok = !bad.length; if (!ok) allOk = false;
+      const cellH = (dd, pp) => {
+        const k = dd + '~' + pp, c = (g[dd] || [])[pp];
+        if (came.has(k)) { const go = c && c.mv ? classGo(c.a, dd, pp) : ''; return c && c.mv ? `<td class="to${go ? ' lk' : ''}"${go}><b>${esc(c.a)}</b><i>${esc(c.b)}</i></td>` : '<td class="to cont">↑</td>'; }
+        if (c === '^') return '<td class="cont">↑</td>';
+        if (isLesson(c)) { const L = cellLines('teachers', c), go = classGo(c.c, dd, pp); return `<td${go ? ' class="lk"' : ''}${go}><b>${esc(classesText(c.c) || L[0])}</b>${c.c && c.s ? `<i>${esc(String(c.s))}</i>` : ''}</td>`; }
+        if (c === 'X') return '<td class="na">✕</td>';
+        return gone.has(k) ? '<td class="from">free</td>' : '<td class="fr"></td>';
+      };
+      const head = `<tr><th></th>${IDX.D.map(x => `<th>${esc(x.label.slice(0, 3))}</th>`).join('')}</tr>`;
+      const rows = LS.map((pp, k) => `<tr><th class="lh"><b>L${k + 1}</b><small>${esc(IDX.P[pp].time || '')}</small></th>${IDX.D.map((_, dd) => cellH(dd, pp)).join('')}</tr>`).join('');
+      const mv = mine.map(([l, dd, pp]) => `${esc(swLab(l))}: ${esc(swWhen(l.d, l.p))} → <b>${esc(swWhen(dd, pp))}</b>`).join('<br>');
+      const nm = esc(teacherLabel(t));
+      const st = ok ? `✓ ${nm} is free at ${mine.map(([, dd, pp]) => esc(swWhen(dd, pp))).join(' and ')}, with nothing else there.` : `⚠ ${nm} is not free at ${bad.map(esc).join(', ')}.`;
+      return `<div class="swblk"><div class="who"><span class="swcode">${esc(t.code)}</span>${nm}</div><p class="swmv">${mv}</p><div class="swgw"><table class="swg">${head}${rows}</table></div><p class="swok${ok ? '' : ' warn'}">${st}</p></div>`;
+    });
+    return `<div class="swcmp"><h4>Check it yourself · the week after the swap</h4>
+      <div class="swlg"><span class="lg to"></span> lesson arrives <span class="lg from"></span> lesson leaves, box becomes free · tap a lesson to open that class's timetable</div>
+      <div class="swside n${blocks.length}">${blocks.join('')}</div>${allOk ? '<p class="swall">✓ Checked: everyone is free at the new times, so this swap will work.</p>' : ''}</div>`;
+  }
+  // Send the picked swap to the other teacher (phone share sheet, else WhatsApp)
+  async function shareSwap(i, p) {
+    const S = state.swap, o = S && S.opt[i + '~' + p]; if (!o || o.st !== 'swap') return;
+    const A = S.A, B2 = o.other, names = B2.t.map(swT), who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || '');
+    const text = `Hello${who ? ' ' + who : ''}, hope you are doing well. 😊\n\nI kindly request a swap of our lessons:\n\n• My ${swLab(A)} lesson on ${swWhen(A.d, A.p)} would move to ${swWhen(i, p)}.\n• Your ${swLab(B2)} lesson on ${swWhen(B2.d, B2.p)} would move to ${swWhen(A.d, A.p)}.\n\nKindly let me know if this works for you. Thank you!`;
+    try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(text);
+  }
+  function swapDetail(i, p) {
+    const S = state.swap; if (!S) return; const o = S.opt[i + '~' + p], box = $('#swdetail'); if (!box) return;
+    state.swapSel = { id: S.id, d: S.d, j: S.j, i, p };
+    const when = swWhen(i, p);
+    if (o.st === 'swap') { openSwapView(i, p); return; }
+    box.innerHTML = o.st === 'move' ? `<b>✓ ${esc(when)}</b> is free for ${esc(S.A.c.join(', ') || 'this class')} and breaks no rule. The lesson can be taken here.`
+      : `<b>✕ ${esc(when)}</b> is not possible${o.other ? ' (swap with ' + esc(swLab(o.other)) + ')' : ''}:<ul>${(o.why || []).slice(0, 6).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
+  }
+  // A SWAP AGREED: each teacher's timetable with the two lessons in their new places, kept under My timetables (until
+  // removed) and switched on/off there - the published timetable is not changed.
+  function swapEntries(A, B2, d, p, code) {
+    const moves = [[A, d, p], [B2, A.d, A.p]].filter(([l]) => (l.t || []).includes(code)), e = [];
+    moves.forEach(([l]) => swSlots(l).forEach(([dd, pp]) => e.push({ d: dd, j: pp, span: 1, del: 1 })));
+    moves.forEach(([l, dd, pp]) => { const sl = swSlots(l, dd, pp); if (sl.length) e.push({ d: dd, j: sl[0][1], span: sl.length, s: l.s || '', c: (l.c || []).join(', '), r: '', f: '', sw: 1 }); });
+    return e;
+  }
+  function swapKeep(v) {
+    const [code, i, p] = v.split('|'), S = state.swap, o = S && S.opt[i + '~' + p]; if (!o || o.st !== 'swap') return;
+    const e = swapEntries(S.A, o.other, +i, +p, code); if (!e.length) return;
+    const a = (store.get('covTT', []) || []).filter(Boolean);
+    a.push({ id: Math.random().toString(36).slice(2, 10), kind: 'swap', tt: state.data.tt, k: code, u: NEVER, e, on: true });
+    store.set('covTT', a);
+    const t = IDX.tByCode[code], me = meTeacher();
+    toast(me && t && me.id === t.id ? '✓ Added under My timetables (in use) — remove it there when the swap is over' : `✓ Added under ${t ? teacherLabel(t) : 'their'}'s timetables on this phone`, 4000);
+    const b = document.querySelector(`[data-swkeep="${CSS.escape(v)}"]`); if (b) { b.disabled = true; b.textContent = '✓ Added under My timetables'; }
+  }
+  // Tapping a teacher's code: a page of its own showing how the two lessons change places, each teacher's week after the swap
+  function openSwapView(i, p) {
+    const S = state.swap, o = S && S.opt[i + '~' + p]; if (!o || o.st !== 'swap') return;
+    const keep = state.reSheet, fromSheet = !!(keep && keep.k === 'swap');
+    const me = meTeacher(), codes = []; S.A.t.concat(o.other.t).forEach(c => { if (IDX.tByCode[c] && !codes.includes(c)) codes.push(c); });
+    codes.sort((a, b) => (me && b === me.code) - (me && a === me.code));
+    const keepBtns = codes.map(c => { const t = IDX.tByCode[c], mine = me && me.code === c;
+      return `<button class="btn${mine ? '' : ' ghost'}" data-swkeep="${esc(c)}|${i}|${p}">${mine ? '★ Add this swap to My timetables' : '＋ Add under ' + esc(teacherLabel(t)) + '\'s timetables'}</button>`; }).join('');
+    openSheet(`<div class="grab"></div><h3>⇄ How the swap will work</h3><div class="swview">${swapWithHTML(S.A, i, p, o.other, swWhen(i, p))}` +
+      `<div class="swkeep"><p><b>Agreed?</b> Keep the swapped timetable under <b>My timetables</b> on Home — switch it on or off there, and remove it when the swap is over. The published timetable is not changed.</p><div class="btnrow">${keepBtns}</div></div>` +
+      `${fromSheet ? '<button class="btn ghost wide swback" data-swback="1">← Back to the swap boxes</button>' : ''}</div><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    { const sh = $('.sheet'); if (sh) sh.classList.add('wide2'); }   // a computer: wide enough for both weeks side by side
+    state.reSheet = keep;                       // opening a sheet clears it: put it back so coming back from a timetable still works
+    state.swapSel = { id: S.id, d: S.d, j: S.j, i, p };
+  }
+  // A lesson in a preview timetable opens that class's REAL timetable at that day and lesson (Back comes here again)
+  function classGo(names, d, p) {
+    const nm = String(names || '').split(',').map(x => x.trim()).find(Boolean); if (!nm) return '';
+    const k = (B.classes || []).find(x => x.name === nm); if (!k) return '';
+    return ` data-go="view/${esc(k.id)}" data-vfocus="${d}|${p}"`;
+  }
+  // CHECK BEFORE YOU ASK (Find cover): the teacher whose lesson needs someone and the teacher who can stand in, both
+  // weeks one under the other, the lesson marked. Tap any lesson to open that class's real timetable.
+  function renderPair(r) {
+    const ts = r.ids.map(id => IDX.byId[id]).filter(t => t && t.kind === 'teachers');
+    const d = r.d, j = r.j;
+    if (ts.length < 2 || !IDX.D[d] || !IDX.P[j]) { app.innerHTML = `${topBar('Check both timetables')}<main class="page"><p class="hint-box">Press Back and pick the teacher again.</p></main>`; return; }
+    const stand = ts[ts.length - 1], absent = ts.slice(0, -1), LS = IDX.lessons;
+    const row0 = absent[0].grid[d] || []; let span = 1; while (!r.one && row0[j + span] === '^') span++;
+    const mark = new Set(Array.from({ length: span }, (_, k) => d + '~' + (j + k)));
+    let j0 = j; while (j0 > 0 && row0[j0] === '^') j0--;
+    const c0 = cellAt(absent[0], d, j0), L0 = cellLines('teachers', c0) || ['', ''];
+    const table = t => {
+      const head = `<tr><th></th>${IDX.D.map((x, dd) => `<th class="${dd === d ? 'pday' : ''}">${esc(x.label.slice(0, 3))}</th>`).join('')}</tr>`;
+      const rows = LS.map((pp, k) => `<tr><th class="lh"><b>L${k + 1}</b><small>${esc(IDX.P[pp].time || '')}</small></th>${IDX.D.map((_, dd) => {
+        const c = cellAt(t, dd, pp), on = mark.has(dd + '~' + pp) ? ' need' : '';
+        if (c === '^') return `<td class="cont${on}">↑</td>`;
+        if (isLesson(c)) { const L = cellLines('teachers', c), go = classGo(c.c, dd, pp);
+          return `<td class="${go ? 'lk' : ''}${on}"${go}><b>${nbc(L[0])}</b>${c.c && c.s ? `<i>${wb(String(c.s))}</i>` : ''}</td>`; }
+        if (c === 'X') return `<td class="na${on}">✕</td>`;
+        return `<td class="fr${on}">${on ? '<em class="frbig">FREE</em>' : ''}</td>`;
+      }).join('')}</tr>`).join('');
+      return `<div class="swgw"><table class="swg pairg">${head}${rows}</table></div>`;
+    };
+    const standFree = [...mark].every(k => { const [dd, pp] = k.split('~').map(Number); const c = cellAt(stand, dd, pp); return !isLesson(c) && c !== '^' && c !== 'X'; });
+    const half = r.one && (row0[j] === '^' || row0[j + 1] === '^') ? (row0[j] === '^' ? ' · 2nd lesson of a double' : ' · 1st lesson of a double') : '';
+    app.innerHTML = `${topBar('Check both timetables', `${esc(dayLabel(d))} · ${esc(pLabel(j))}${span > 1 ? ' · double' : half}`)}
+      <main class="page wide">
+        <div class="cvinfo"><b>${esc(dayLabel(d))} · ${esc(pLabel(j))}${span > 1 ? ' · double lesson (both lessons)' : half}</b><span>${esc(L0[0])}${L0[1] ? ' — ' + esc(L0[1]) : ''}</span></div>
+        <div class="swlg"><span class="lg need"></span> the lesson that needs someone · tap any lesson to open that class's timetable</div>
+        <div class="swside n${absent.length + 1}">${absent.map(t => `<div class="swblk"><div class="who"><span class="swcode">${esc(t.code)}</span>${esc(teacherLabel(t))}</div><p class="swmv">Needs someone at this lesson</p>${table(t)}</div>`).join('')}
+        <div class="swblk"><div class="who"><span class="swcode">${esc(stand.code)}</span>${esc(teacherLabel(stand))}</div><p class="swmv">Can stand in</p>${table(stand)}
+          <p class="swok${standFree ? '' : ' warn'}">${standFree ? `✓ ${esc(teacherLabel(stand))} is free at this lesson.` : `⚠ ${esc(teacherLabel(stand))} is not free at this lesson.`}</p></div></div>
+        <button class="btn wide" data-go="view/${esc(stand.id)}" data-vfocus="${d}|${j}">Open ${esc(teacherLabel(stand))}'s timetable</button>
+        <p class="muted small">Press <b>Back</b> to go back and pick another teacher.</p>
+      </main>`;
+  }
+  function teacherSubjects(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.s) s.add(baseSubj(c.s)); })); return s; }
+  function teacherClasses(t) { const s = new Set(); t.grid.forEach(r => r.forEach(c => { if (isLesson(c) && c.c) c.c.split(',').forEach(x => s.add(x.trim())); })); return s; }
+
+  // ------------------------------------------------------------------ data
+  // Each school can have several timetables (e.g. KIANDERI, KIANDERI WEEKDAY, END TERM EXAM).
+  const curTT = () => store.get('tt', '') || '';
+  const cacheKey = tt => `/__data/${CODE}/${tt || 'main'}.json`;
+  async function loadCached(tt = curTT()) {
+    try { if ('caches' in self) { const c = await caches.open(DATA_CACHE); const r = await c.match(cacheKey(tt)); if (r) return await r.json(); } } catch { }
+    try { const v = localStorage.getItem(`ireri:${CODE}:data3:${tt}`); return v ? JSON.parse(v) : null; } catch { return null; }
+  }
+  async function saveCached(obj) {
+    const tt = obj.tt || '';
+    const body = JSON.stringify(obj);
+    try { if ('caches' in self) { const c = await caches.open(DATA_CACHE); await c.put(cacheKey(tt), new Response(body, { headers: { 'Content-Type': 'application/json' } })); return; } } catch { }
+    try { localStorage.setItem(`ireri:${CODE}:data3:${tt}`, body); } catch { }
+  }
+  class NotFound extends Error { }
+  class Locked extends Error { }
+  class NeedJoin extends Error { }
+
+  // ------------------------------------------------------------------ SCHOOL LOCK: only teachers on the school's
+  // list (by phone number) open its timetables. The phone gets the school's key once, then works offline too.
+  const LK_KEY = `ireri:${CODE}:lk`, PH_KEY = `ireri:${CODE}:ph`;
+  const lockKey = () => { try { return localStorage.getItem(LK_KEY) || ''; } catch { return ''; } };
+  const DID = (() => { try { let d = localStorage.getItem('ireri:did'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('ireri:did', d); } return d; } catch { return 'x' + Date.now(); } })();
+  const PLAT = /android/i.test(navigator.userAgent) ? 'and' : /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : 'pc';
+  const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function openBox(key, box) {
+    const k = b64d(key), S = crypto.subtle;
+    const mk = new Uint8Array(await S.digest('SHA-256', new Uint8Array([...k, ...new TextEncoder().encode('|mac')])));
+    const iv = b64d(box.iv), ct = b64d(box.ct), mac = b64d(box.mac);
+    const hk = await S.importKey('raw', mk, { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+    const both = new Uint8Array(iv.length + ct.length); both.set(iv); both.set(ct, iv.length);
+    if (!await S.verify('HMAC', hk, mac, both)) throw new NeedJoin('key');
+    const ek = await S.importKey('raw', k, 'AES-CTR', false, ['decrypt']);
+    const z = await S.decrypt({ name: 'AES-CTR', counter: iv, length: 128 }, ek, ct);
+    return JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).text());
+  }
+  function normPhone(s) {
+    const raw = String(s || '').trim(); let d = raw.replace(/\D/g, '');
+    if (raw.startsWith('+') && d.length >= 9) return d.startsWith('2540') ? '254' + d.slice(4) : d;
+    if (d.startsWith('2540')) d = '254' + d.slice(4);
+    if (d.length === 10 && d[0] === '0' && '17'.includes(d[1])) return '254' + d.slice(1);
+    if (d.length === 9 && '17'.includes(d[0])) return '254' + d;
+    if (d.length === 12 && d.startsWith('254') && '17'.includes(d[3])) return d;
+    return '';
+  }
+  async function phoneHash(n) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`prepfix|${CODE}|${n}`)));
+    return Array.from(h, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  }
+  // still this number's phone? Asked when online: every time the app is opened or comes back to the screen, and every
+  // 2 minutes while it is open. If the timetable office changed the number, took the teacher off the list or freed
+  // the sign-in, this phone forgets the school straight away and asks for the number again.
+  async function stillMine() {
+    if (!CFG.push || CFG.preview || !lockKey()) return;
+    const k = 'ireri:chk:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 25e3) return; } catch { }
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    if (!ph) return;
+    try {
+      const r = await fetch(CFG.push + '/check', { method: 'POST', body: JSON.stringify({ school: CODE, ph, did: DID }) });
+      const j = await r.json();
+      try { localStorage.setItem(k, Date.now()); } catch { }
+      if (j.ok && j.locked && j.mine === false) {
+        try { [LK_KEY, PH_KEY, k].forEach(x => localStorage.removeItem(x)); Object.keys(localStorage).filter(x => x.startsWith(`ireri:${CODE}:data3:`)).forEach(x => localStorage.removeItem(x)); } catch { }
+        try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+        state.data = null; B = null; state.error = 'join';
+        state.joinMsg = 'You have been signed out: the school\'s timetable administrator changed or removed your number. Sign in with the number now on the teachers\' list, or ask the administrator.';
+        render();
+      }
+    } catch { }
+  }
+  // SIGN OUT (with the member's PIN): this phone forgets the school; the number can sign in again anywhere
+  function openSignOut() {
+    openSheet(`<div class="grab"></div><h3>Sign out</h3><p>Your number becomes free to sign in on another phone. Type your PIN to sign out.</p>
+      <input id="soPin" type="password" inputmode="numeric" maxlength="4" placeholder="Your PIN" style="font:600 20px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;text-align:center;width:100%">
+      <p class="joinmsg" id="soMsg"></p><button class="btn wide" data-act="signOutGo">Sign out</button>
+      <button class="btn ghost wide" data-act="newPin">Forgot your PIN? Make a new one</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  // FORGOT PIN: on the phone signed in with the number, the teacher makes a new PIN at once (the phone itself shows it
+  // is theirs - no admin needed). On another phone this is not possible: ask the administrator to remove the sign-in.
+  function openNewPin() {
+    openSheet(`<div class="grab"></div><h3>Make a new PIN</h3><p>This phone is signed in with your number, so you can make a new 4-number PIN now. The old PIN stops working.</p>
+      <input id="npPin" type="password" inputmode="numeric" maxlength="4" placeholder="New PIN (4 numbers)" autocomplete="new-password" style="font:600 20px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;text-align:center;width:100%;margin-bottom:8px">
+      <input id="npPin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type it again" autocomplete="new-password" style="font:600 20px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;text-align:center;width:100%">
+      <p class="joinmsg" id="npMsg"></p><button class="btn wide" data-act="newPinGo">Save my new PIN</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  async function newPinGo() {
+    const m = $('#npMsg'), pin = ($('#npPin').value || '').replace(/\D/g, ''), pin2 = ($('#npPin2').value || '').replace(/\D/g, '');
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    if (pin.length !== 4) { m.textContent = 'Make a PIN of 4 numbers.'; return; }
+    if (pin !== pin2) { m.textContent = 'The two PINs are not the same. Type them again.'; return; }
+    m.textContent = 'Saving…';
+    try {
+      const r = await fetch(CFG.push + '/newpin', { method: 'POST', body: JSON.stringify({ school: CODE, ph, did: DID, pin }) });
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) {
+        m.textContent = j.error === 'not-this-phone' ? 'This phone is no longer signed in with your number. Sign in again.'
+          : r.status === 404 ? 'This is not ready yet on the school\'s service. Ask the timetable administrator.'
+          : j.error === 'too-many' ? 'Too many tries. Wait an hour.' : 'Could not save the new PIN. Try again.';
+        return;
+      }
+    } catch { m.textContent = 'You need the internet to make a new PIN.'; return; }
+    closeSheet(); toast('✓ New PIN saved. Use it from now on.', 4000);
+  }
+  async function signOutGo() {
+    const m = $('#soMsg'), pin = ($('#soPin').value || '').replace(/\D/g, '');
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    if (pin.length !== 4) { m.textContent = 'Type your 4-number PIN.'; return; }
+    m.textContent = 'Signing out…';
+    try {
+      const r = await fetch(CFG.push + '/signout', { method: 'POST', body: JSON.stringify({ school: CODE, ph, did: DID, pin }) });
+      const j = await r.json();
+      if (!j.ok) { m.textContent = j.error === 'wrong-pin' ? 'That is not your PIN.' : j.error === 'too-many' ? 'Too many tries. Wait an hour.' : 'Could not sign out. Try again.'; return; }
+    } catch { m.textContent = 'You need the internet to sign out.'; return; }
+    try { [LK_KEY, PH_KEY].forEach(x => localStorage.removeItem(x)); Object.keys(localStorage).filter(x => x.startsWith(`ireri:${CODE}:data3:`)).forEach(x => localStorage.removeItem(x)); } catch { }
+    try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+    closeSheet(); state.data = null; B = null; state.error = 'join'; state.joinMsg = 'You have signed out.'; render();
+  }
+  function seenPing() {                          // so Cyrus sees who uses the app (once in 6 hours, no timetable details)
+    if (!CFG.push || CFG.preview) return;
+    const k = 'ireri:ping:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 6 * 3600e3) return; localStorage.setItem(k, Date.now()); } catch { }
+    fetch(CFG.push + '/hit', { method: 'POST', body: JSON.stringify({ did: DID, ev: 'open', school: CODE, name: store.get('myname', '') || '', plat: PLAT }) }).catch(() => { });
+  }
+  // NOT REGISTERED: a clear page, not a small red line - who to ask, and a ready message to send them
+  function renderNotRegistered() {
+    const nm = (state.joinSchool || CODE).replace(/</g, ''), num = state.notReg || '', tel = state.joinContact || '';
+    const ask = `Hello, please register my number for the ${nm} timetable app (PREPFIX).\nName: \nPhone: ${num}`;
+    app.innerHTML = `<div class="splash joinbox notreg"><div class="nr-icon" aria-hidden="true">!</div>
+      <h2>Not registered yet</h2>
+      <p class="nr-num">${esc(num)}</p>
+      <p>This number is <b>not on ${esc(nm)}'s teachers' list</b>, so the timetables cannot open on this device yet.</p>
+      <div class="nr-steps"><p class="nr-big">📞 Contact the <b>timetabler</b> to have your number registered.</p>
+        ${tel ? `<p class="nr-tel">Timetabler: <a href="tel:${esc(tel)}"><b>${esc(tel)}</b></a></p>` : ''}
+        <ol><li>Give the timetabler your <b>name</b> and <b>this phone number</b>.</li>
+        <li>When they tell you it is done, come back here and sign in with the same number.</li></ol></div>
+      <div class="nr-btns">${tel ? `<a class="btn" href="tel:${esc(tel)}">📞 Call the timetabler</a>` : ''}
+        <button class="btn${tel ? ' ghost' : ''}" data-act="nrSend">💬 ${tel ? 'WhatsApp the timetabler' : 'Send my request'}</button>
+        <button class="btn ghost" data-act="nrRetry">Try another number</button></div>
+      <p class="nr-foot">Typed the number wrongly? Press <b>Try another number</b>.</p></div>`;
+    state.notRegAsk = ask;
+  }
+  async function nrSend() {
+    const text = state.notRegAsk || '', tel = state.joinContact || '';
+    if (tel) { const intl = tel.replace(/^\+/, '').replace(/^0/, '254'); location.href = `https://wa.me/${intl}?text=` + encodeURIComponent(text); return; }
+    try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(text);   // WhatsApp: choose the timetabler
+  }
+  function renderJoin() {
+    if (state.notReg) return renderNotRegistered();
+    const nm = (state.joinSchool || CODE).replace(/</g, '');
+    app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2${OWN() ? ' data-act="verTap"' : ''}>${esc(nm)}</h2>
+      <p>This school's timetables are for its teachers. Type <b>the phone number you registered with</b> and <b>make your own 4-number PIN</b>. You stay signed in on this phone.</p>
+      <form id="joinf" autocomplete="off"><input id="joinph" type="tel" inputmode="tel" placeholder="Phone number, e.g. 0712 345 678" aria-label="Your phone number" required>
+      <input id="joinpin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 numbers): make one, or type yours" aria-label="PIN" autocomplete="new-password">
+      <input id="joinpin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type the PIN again" aria-label="Type the PIN again" autocomplete="new-password">
+      <input id="joincode" type="text" inputmode="numeric" maxlength="4" placeholder="Sign-in code on your slip (4 numbers)" aria-label="Sign-in code on your slip" autocomplete="one-time-code" ${state.needCode ? '' : 'hidden'}>
+      <button class="btn" type="submit">Open the timetables</button></form>
+      <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
+      <p class="muted small">One number works on <b>2 devices</b> (e.g. your phone and your laptop): on the second one, type the <b>same PIN</b> you made on the first. New phone? If you added a recovery email, you will be offered a code by email. Forgot your PIN? On a signed-in device: menu ⋮ → Forgot your PIN?</p>
+      <p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></div>`;
+    $('#joinf').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const msg = $('#joinmsg'), n = normPhone($('#joinph').value);
+      if (!n) { msg.textContent = 'That is not a phone number. Type it like 0712 345 678.'; return; }
+      if (!CFG.push) { msg.textContent = 'The timetable service is not ready yet. Please ask the school office.'; return; }
+      msg.textContent = 'Checking…';
+      try {
+        const pin = ($('#joinpin').value || '').replace(/\D/g, ''), pin2 = ($('#joinpin2').value || '').replace(/\D/g, '');
+        if (pin.length !== 4) { msg.textContent = 'Make a PIN of 4 numbers.'; return; }
+        if (pin !== pin2) { msg.textContent = 'The two PINs are not the same. Type them again.'; return; }
+        const jc = ($('#joincode').value || '').replace(/\D/g, '');
+        const r = await fetch(CFG.push + '/join', { method: 'POST', body: JSON.stringify({ school: CODE, ph: await phoneHash(n), pin, did: DID, plat: PLAT, jc }) });
+        const j = await r.json().catch(() => ({}));
+        if (j.ok && j.key) { state.needCode = false; return joinDone(j, n); }
+        if (j.error === 'need-code' || j.error === 'wrong-code') {   // a number's FIRST sign-in: the code on the teacher's slip
+          state.needCode = true; const box = $('#joincode'); box.hidden = false; box.focus();
+          msg.textContent = j.error === 'need-code' ? 'First time on this number: type the 4-number sign-in code on the slip the timetable office gave you.'
+            : 'That sign-in code is not right. Check your slip and type it again. (No slip? Ask the timetable office.)';
+          return;
+        }
+        if (j.error === 'second-pin') {             // 2nd device (e.g. a laptop): the PIN must be the one made on the 1st
+          msg.innerHTML = 'This number is already signed in on another device. <b>To use it here as well, type the PIN you made there</b> (in both boxes).' +
+            '<br><span class="muted small">Lost that device or forgot the PIN?</span><br><button type="button" class="btn small" id="recbtn">📧 Get a code by email</button>';
+          $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
+        }
+        if (j.error === 'in-use') {                  // 2 devices already: sign out on one, or a code by email frees the number
+          msg.innerHTML = 'This number is already signed in on 2 devices (the most allowed). Sign out on one of them (menu ⋮ → Sign out).' +
+            '<br><button type="button" class="btn small" id="recbtn">📧 Lost a device? Get a code by email</button>' +
+            '<br><span class="muted small">No email added? Ask the timetable office to remove the old sign-in.</span>';
+          $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
+        }
+        if (j.error === 'no-match' || j.error === 'not-registered') {
+          state.notReg = $('#joinph').value.trim() || n; state.joinMsg = ''; renderJoin(); return;
+        }
+        msg.textContent = j.error === 'in-use' ? 'This number is already signed in on another phone. If that is not you, tell the timetable office - they will remove that sign-in.'
+          : j.error === 'need-pin' ? 'Make a PIN of 4 numbers.'
+          : j.error === 'too-many' ? 'Too many tries. Wait an hour and try again.'
+          : j.error === 'not-locked' ? 'Please try again in a minute.' : 'Could not check the number. Try again.';
+      } catch { msg.textContent = navigator.onLine ? 'Could not reach the timetable service. Try again.' : 'You are offline. Connect to the internet and try again.'; }
+    });
+  }
+  async function joinDone(j, n) {
+    try { localStorage.setItem(LK_KEY, j.key); localStorage.setItem(PH_KEY, await phoneHash(n)); localStorage.setItem('ireri:chk:' + CODE, Date.now()); } catch { }
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { }   // keep it: do not let the browser clear it
+    if (j.t) store.set('me', j.t);
+    if (j.name) store.set('myname', j.name);
+    store.set('askInstall', true);                  // the next step after signing in: install the app
+    state.error = null; state.joinMsg = '';
+    toast(j.second ? `✓ Signed in here too${j.name ? ', ' + j.name : ''} (2 devices)` : j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
+    closeSheet(); renderEmpty(); sync('manual');
+  }
+  // ---------------------------------------------------------------- RECOVERY EMAIL (free: codes sent by PREPFIX's Google script)
+  const post = async (path, body) => { const r = await fetch(CFG.push + path, { method: 'POST', body: JSON.stringify(body) }); return [r.status, await r.json().catch(() => ({}))]; };
+  const codeErr = e => e === 'wrong-code' ? 'That code is not right. Check the email and try again.' : e === 'expired' ? 'That code has expired. Ask for a new one.'
+    : e === 'too-many' ? 'Too many wrong codes. Ask for a new code and use the newest one.' : e === 'no-code' ? 'Ask for a code first.' : e === 'mail-off' ? 'Email codes are not switched on yet. Ask the timetable office.'
+    : e === 'mail-failed' ? 'The email could not be sent just now. Try again in a minute.' : 'Something went wrong. Try again.';
+  const inp = (id, ph, type = 'text', extra = '') => `<input id="${id}" type="${type}" placeholder="${ph}" ${extra} style="font:600 18px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;width:100%;margin-bottom:8px;text-align:center">`;
+  async function recoverStart(n, pin) {
+    const ph = await phoneHash(n);
+    openSheet(`<div class="grab"></div><h3>📧 New phone</h3><p id="rcMsg">Sending a code to your email…</p><div id="rcBox"></div><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+    try {
+      const [, j] = await post('/recover-start', { school: CODE, ph });
+      const m = $('#rcMsg'); if (!m) return;
+      const rb = $('#recbtn'); if (rb) rb.disabled = false;
+      if (!j.ok && j.error !== 'too-many') { m.textContent = j.error === 'no-email' ? 'No recovery email was added for this number. Ask the timetable office to remove the old sign-in.' : codeErr(j.error); return; }
+      m.innerHTML = j.ok ? `We sent a 6-number code to <b>${esc(j.to)}</b>. Type it here. Your number will be signed out of the old phone and signed in here.`
+        : 'No more code emails can be sent for this number this hour. If you got a code in the last 15 minutes, type the <b>newest</b> one here. Otherwise wait an hour and try again.';
+      $('#rcBox').innerHTML = inp('rcCode', '6-number code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') +
+        (pin && pin.length === 4 ? '' : inp('rcPin', 'New PIN (4 numbers)', 'password', 'inputmode="numeric" maxlength="4"')) +
+        `<p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Sign in on this phone</button>`;
+      $('#rcGo').addEventListener('click', async () => {
+        const er = $('#rcErr'), code = ($('#rcCode').value || '').replace(/\D/g, ''), p2 = pin && pin.length === 4 ? pin : (($('#rcPin') || {}).value || '').replace(/\D/g, '');
+        if (code.length !== 6) { er.textContent = 'Type the 6-number code from the email.'; return; }
+        if (p2.length !== 4) { er.textContent = 'Make a PIN of 4 numbers.'; return; }
+        er.textContent = 'Checking…';
+        try {
+          const [, g] = await post('/recover-go', { school: CODE, ph, code });
+          if (!g.ok) { er.textContent = codeErr(g.error); return; }
+          const [, j2] = await post('/join', { school: CODE, ph, pin: p2, did: DID, plat: PLAT });
+          if (j2.ok && j2.key) return joinDone(j2, n);
+          er.textContent = 'Could not sign in. Try again.';
+        } catch { er.textContent = 'You need the internet for this.'; }
+      });
+    } catch { const m = $('#rcMsg'); if (m) m.textContent = 'You need the internet for this.'; }
+  }
+  // add / change the recovery email (from the menu, on the teacher's own signed-in phone)
+  async function openEmailSheet() {
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    openSheet(`<div class="grab"></div><h3>📧 Recovery email</h3><p id="emMsg">Checking…</p><div id="emBox"></div><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    let st;
+    try { [, st] = await post('/email-status', { school: CODE, ph, did: DID }); } catch { $('#emMsg').textContent = 'You need the internet for this.'; return; }
+    const m = $('#emMsg'), box = $('#emBox'); if (!m) return;
+    if (!st.ok) { m.textContent = st.error === 'not-this-phone' ? 'This phone is no longer signed in with your number.' : 'Could not check. Try again.'; return; }
+    const ask = () => {
+      m.innerHTML = (st.email ? `Your recovery email: <b>${esc(st.email)}</b> ✓<br>` : '') + 'If you get a new phone (or lose this one), a code sent to this email lets you sign in there yourself - no need to go to the office. It is free.';
+      box.innerHTML = inp('emAddr', st.email ? 'New email address' : 'Your email address', 'email', 'autocomplete="email" inputmode="email"') +
+        `<p class="joinmsg" id="emErr"></p><button class="btn wide" id="emSend">Send me a code</button>` +
+        (st.email ? '<button class="btn ghost wide" id="emDel">Remove my recovery email</button>' : '') +
+        '<p class="muted small">🔒 Your email is used only to send you these codes. It is never shown in full or shared.</p>';
+      $('#emSend').addEventListener('click', async () => {
+        const er = $('#emErr'), email = ($('#emAddr').value || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { er.textContent = 'That is not an email address.'; return; }
+        er.textContent = 'Sending…';
+        try { const [, j] = await post('/email-start', { school: CODE, ph, did: DID, email }); if (!j.ok) { er.textContent = j.error === 'bad-email' ? 'That is not an email address.' : codeErr(j.error); return; } code(j.to); }
+        catch { er.textContent = 'You need the internet for this.'; }
+      });
+      const del = $('#emDel'); if (del) del.addEventListener('click', async () => { try { await post('/email-remove', { school: CODE, ph, did: DID }); st.email = ''; toast('Recovery email removed'); ask(); } catch { toast('You need the internet for this.'); } });
+    };
+    const code = to => {
+      m.innerHTML = `We sent a 6-number code to <b>${esc(to)}</b>. Type it here (check Spam too).`;
+      box.innerHTML = inp('emCode', '6-number code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') + `<p class="joinmsg" id="emErr"></p><button class="btn wide" id="emOk">Save my email</button>`;
+      $('#emOk').addEventListener('click', async () => {
+        const er = $('#emErr'), c = ($('#emCode').value || '').replace(/\D/g, '');
+        if (c.length !== 6) { er.textContent = 'Type the 6-number code from the email.'; return; }
+        try { const [, j] = await post('/email-verify', { school: CODE, ph, did: DID, code: c }); if (!j.ok) { er.textContent = codeErr(j.error); return; }
+          try { localStorage.setItem(`ireri:${CODE}:em`, j.email); } catch { } closeSheet(); toast('✓ Recovery email saved: ' + j.email, 4500); }
+        catch { er.textContent = 'You need the internet for this.'; }
+      });
+    };
+    ask();
+  }
+  const BASE = `/s/${encodeURIComponent(CODE)}/`;
+  // ---- DOWNLOAD PROGRESS: a timetable shows 0 → 100 % while it comes down, and says "works offline" only once it
+  // is really saved on the phone. Stopped half way? It says so, and the timetable is NOT marked offline.
+  const dl = {
+    show(name) {
+      let el = document.getElementById('dlbox');
+      if (!el) { el = document.createElement('div'); el.id = 'dlbox'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+      el.className = 'dlbox'; this.p = 0;
+      el.innerHTML = `<b class="dlt">⬇ Downloading${name ? ' · ' + esc(name) : ''}</b><div class="dlbar"><i style="width:0%"></i></div><p class="dlp"><span>0%</span> <small>Keep the internet on until it reaches 100%.</small></p>`;
+      clearTimeout(this.t);
+    },
+    set(p, msg) {
+      const el = document.getElementById('dlbox'); if (!el) return;
+      p = Math.max(this.p || 0, Math.min(100, Math.round(p))); this.p = p;
+      el.querySelector('.dlbar i').style.width = p + '%';
+      el.querySelector('.dlp span').textContent = p + '%';
+      if (msg) el.querySelector('.dlp small').textContent = msg;
+    },
+    done(name) {
+      const el = document.getElementById('dlbox'); if (!el) return;
+      this.set(100); el.className = 'dlbox ok';
+      el.innerHTML = `<b class="dlt">✓ 100% · Saved on this phone</b><p class="dlp"><small>${name ? esc(name) + ' now' : 'It now'} works offline — no internet needed to open it.</small></p>`;
+      clearTimeout(this.t); this.t = setTimeout(() => el.remove(), 4500);
+    },
+    fail() {
+      const el = document.getElementById('dlbox'); if (!el) return;
+      const at = this.p || 0; el.className = 'dlbox bad';
+      el.innerHTML = `<b class="dlt">✖ Download stopped at ${at}%</b><p class="dlp"><small>It is NOT saved for offline use yet. Connect to the internet, then tap the timetable again.</small></p><button class="dlx" type="button">OK</button>`;
+      el.querySelector('.dlx').onclick = () => el.remove();
+      clearTimeout(this.t);
+    }
+  };
+  async function getJsonProgress(name, bust, onp) {            // the same as getJson, counting the bytes as they arrive
+    const r = await fetch(`${BASE}${name}?v=${encodeURIComponent(bust)}`, { cache: 'no-store' });
+    if (r.status === 404) throw new NotFound(name);
+    if (!r.ok) throw new Error(`Server said ${r.status}`);
+    const len = +r.headers.get('content-length') || 0, zipped = !!r.headers.get('content-encoding');
+    if (!r.body || !r.body.getReader) { onp(0.95); return r.json(); }
+    const rd = r.body.getReader(), parts = []; let got = 0;
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      parts.push(value); got += value.length;
+      // exact when the size is known; a squeezed (gzip) download counts on a smooth curve that never claims 100%
+      onp(len && !zipped ? Math.min(0.99, got / len) : 1 - Math.exp(-got / Math.max(60000, (len || 40000) * 3)));
+    }
+    const all = new Uint8Array(got); let o = 0; parts.forEach(a => { all.set(a, o); o += a.length; });
+    return JSON.parse(new TextDecoder().decode(all));
+  }
+  // which published timetables are really saved on this phone (and are the latest version)
+  state.offl = {};
+  async function refreshOffl() {
+    const m = {};
+    for (const t of (state.tts || [])) { const c = await loadCached(t.id); m[t.id] = c && c.bundle ? (c.version === t.version ? 'ok' : 'old') : ''; }
+    state.offl = m;
+    document.querySelectorAll('.ttrow[data-tt]').forEach(b => { const e = b.querySelector('.ttoff'); if (e) e.outerHTML = offlBadge(b.dataset.tt); });
+  }
+  const offlBadge = id => { const v = state.offl[id];
+    return v === 'ok' ? '<em class="ttoff ok">✓ Offline</em>' : v === 'old' ? '<em class="ttoff old">⬇ Update · tap</em>' : '<em class="ttoff no">⬇ Not saved · tap</em>'; };
+
+  async function getJson(name, bust) {
+    const r = await fetch(`${BASE}${name}?v=${encodeURIComponent(bust)}`, { cache: 'no-store' });
+    if (r.status === 404) throw new NotFound(name);
+    if (!r.ok) throw new Error(`Server said ${r.status}`);
+    return r.json();
+  }
+  // SUSPENDED by Cyrus Ireri: no timetable is shown (not even the saved copy) until the school is restored
+  const SUSP_KEY = `ireri:${CODE}:suspended`;
+  async function lockOut(msg) {
+    state.error = 'locked'; state.lockMsg = msg || ''; state.data = null; B = null;
+    try { localStorage.setItem(SUSP_KEY, state.lockMsg || '1'); } catch { }
+    try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+    try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
+    render();
+  }
+  const PC_ONLY_MSG = 'This school uses PREPFIX on the school computer only. Timetables on phones are not switched on for this school - ask the school office.';
+  async function dirSuspended() {              // Cyrus Ireri's list of schools: suspended, or the mobile app not allowed
+    if (CFG.preview) return '';                // the preview / desktop version on the school's own computer
+    try { const r = await fetch(DIRECTORY + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return '';
+      const j = await r.json(); const me = (j.schools || []).find(x => x.code === CODE);
+      if (!me) return '';
+      try { if (me.until) localStorage.setItem(`ireri:${CODE}:until`, String(me.until).slice(0, 10)); if (me.registered) localStorage.setItem(`ireri:${CODE}:regd`, String(me.registered).slice(0, 10)); localStorage.setItem(`ireri:${CODE}:trial`, me.trial ? '1' : ''); } catch { }
+      if (me.suspended) return 'suspended';
+      if (me.until) { const t = new Date(), d = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+        if (d > String(me.until).slice(0, 10)) return me.trial ? "This school's free PREPFIX TRIAL has ended. To keep using the app, the school subscribes: contact Cyrus Ireri, 0720872582."
+          : "This school's PREPFIX subscription has ended. Please contact the school office or Cyrus Ireri, 0720872582.";
+        const left = Math.round((Date.parse(String(me.until).slice(0, 10) + 'T00:00:00') - Date.parse(d + 'T00:00:00')) / 864e5);
+        if (left <= 14 && localStorage.getItem(`ireri:${CODE}:subtold`) !== d) {   // in good time: once a day, the last 14 days
+          try { localStorage.setItem(`ireri:${CODE}:subtold`, d); } catch { }
+          setTimeout(() => toast(left === 0 ? "This school's PREPFIX subscription ends TODAY. Please remind the school office." :
+            me.trial ? `Free TRIAL: ${left + 1 === 1 ? 'last day' : (left + 1) + ' days left'}. To keep the app, the school subscribes (Cyrus Ireri, 0720872582).` :
+            `This school's PREPFIX subscription ends in ${left} day${left === 1 ? '' : 's'}. Please remind the school office.`, 9000), 2500);
+        } }
+      if (me.mobile === false) return PC_ONLY_MSG;
+      return ''; } catch { return ''; }
+  }
+  // The app can be installed only once the school's timetables are open on this phone: for a school locked to its
+  // teachers, that is after a registered number has signed in. (index.html carries the manifest switched off.)
+  function enableInstall() {
+    const l = document.querySelector('link[data-mf]');
+    if (!l || l.rel === 'manifest') return;
+    const m = document.createElement('link'); m.rel = 'manifest'; m.href = l.getAttribute('href'); document.head.appendChild(m); l.remove();
+  }
+  function setData(d, opt = {}) { enableInstall(); state.data = d; B = d.bundle;
+    try { const nm = (d.school && d.school.name) || (d.bundle && d.bundle.school) || ''; if (nm && CODE) { localStorage.setItem(`ireri:${CODE}:sname`, nm); if (self.__splashSchool) self.__splashSchool(); } } catch { } buildIndex(); buildColours(); if (!opt.peek && !state.peek && (remOn() || newsReady())) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
+    if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); if (!isStandalone()) setTimeout(openInstallStep, 1400); } }
+  // RIGHT AFTER SIGNING IN: install the app (before signing in there is no way to install it - the manifest is off)
+  function openInstallStep() {
+    if (isStandalone() || POSTER) return;
+    const me = platformName(), name = store.get('myname', '');
+    const steps = me === 'ios' ? ['Tap <b>Share ⬆</b> at the bottom of Safari.', 'Choose <b>Add to Home Screen</b>.', 'Tap <b>Add</b>.']
+      : state.installEvt ? ['Tap <b>Install the app</b> above, then <b>Install</b>.', 'The app appears on your home screen.']
+      : me === 'android' ? ['Tap the Chrome menu <b>⋮</b> (top right).', 'Choose <b>Install app</b> (or <b>Add to Home screen</b>).', 'Tap <b>Install</b>.']
+      : ['Click the <b>Install</b> icon at the right end of the address bar (Chrome or Edge),', 'or the browser menu → <b>Install</b>.'];
+    openSheet(`<div class="grab"></div><div class="inststep" id="instStep"><div class="instok">✔</div>
+      <h3>${name ? `Welcome, ${esc(name)}!` : 'You are signed in'}</h3>
+      <p><b>Next: install the app on this ${me === 'desktop' ? 'computer' : 'phone'}.</b> One tap opens your timetable — it works without internet and reminds you before lessons.</p>
+      ${state.installEvt ? `<button class="btn wide instbig" data-act="install">${icon('install')} Install the app</button>` : ''}
+      <ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+      <button class="btn ghost wide" data-act="closeSheet">Later</button>
+      <p class="muted small center-t">You can install it any time: menu ☰ → Get the app.</p></div>`);
+  }
+  // PREVIEW: the collisions found, with their colours - shown on this computer only; publishing is still allowed
+  function pvClashUI() {
+    const list = (B && B.pv_clashes) || [];
+    let btn = document.getElementById('pvcl'), box = document.getElementById('pvclbox');
+    if (!list.length) { if (btn) btn.remove(); if (box) box.remove(); return; }
+    const strip = document.getElementById('pvstrip');
+    if (!btn && strip) { btn = document.createElement('button'); btn.type = 'button'; btn.id = 'pvcl'; strip.insertBefore(btn, strip.querySelector('.pvnav')); }
+    const nS = list.filter(x => x.k).length, nC = list.length - nS;
+    const head = [nC ? `${nC} collision${nC === 1 ? '' : 's'}` : '', nS ? `${nS} subject error${nS === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+    if (btn) btn.textContent = `⚠ ${head}`;
+    if (!box) { box = document.createElement('div'); box.id = 'pvclbox'; document.body.appendChild(box); }
+    const subs = [...new Map(list.map(x => [x.g, x.s])).entries()];
+    const li = x => `<li><i style="background:${CLC[x.g % 8]}"></i>${esc(x.t)}</li>`;
+    box.innerHTML = `<div class="pvclhd"><b>⚠ ${head}</b>
+        <button type="button" class="pvclx" aria-label="Close">✕</button></div>
+      <p class="pvclkey">${subs.map(([g, s]) => `<span class="clkey"><i style="background:${CLC[g % 8]}"></i>${esc(s === 'MIXED' ? 'Different subjects' : s)}</span>`).join('')}</p>
+      ${nC ? `<h4 class="pvclh">Collisions — a teacher in two classes at the same time</h4><ol>${list.filter(x => !x.k).map(li).join('')}</ol>` : ''}
+      ${nS ? `<h4 class="pvclh">Subject errors — double + single of a subject on one day; a subject with more than 5 lessons a week must have 1 or 2 every day (never 3, never none)</h4><ol>${list.filter(x => x.k).map(li).join('')}</ol>` : ''}
+      <p class="pvclnote">The coloured <b>⚠</b> marks appear <b>only in this preview</b>. They are <b>not</b> on printed or saved copies, and <b>not</b> on the teachers' app.<br>
+      None of these stop you: you can still publish, or correct them in the timetable program and import again.</p>`;
+    box.querySelector('.pvclx').onclick = () => box.classList.remove('open');
+    btn.onclick = () => box.classList.toggle('open');
+    if (!state.pvclShown) { state.pvclShown = true; box.classList.add('open'); }
+  }
+  async function sync(reason = '') {
+    if (state.syncing || state.peek) return;                 // seeing another of MY timetables: the published one stays
+    state.syncing = true; renderStatus();
+    const had = !!state.data; let dlOn = false;
+    try {
+      const meta = await getJson('meta.json', Date.now());          // tiny file: has anything changed?
+      const dirSays = meta.suspended ? '' : await dirSuspended();
+      if (meta.suspended || dirSays) { await lockOut(meta.message || (dirSays === 'suspended' ? '' : dirSays)); return; }
+      try { localStorage.removeItem(SUSP_KEY); } catch { }
+      const list = Array.isArray(meta.timetables) ? meta.timetables : null;
+      state.tts = list || [];
+      try { localStorage.setItem(`ireri:${CODE}:tts`, JSON.stringify(state.tts)); } catch { }
+      if (list && !list.length) {                      // none published yet, or every one withdrawn: the app still opens
+        state.data = null; B = null; state.noneSchool = meta.name || '';
+        try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+        try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
+        throw new NotFound('none');
+      }
+      let tt = '', ver = meta.version, path = 'data.json';
+      if (list) {
+        const want = curTT();
+        const t = list.find(x => x.id === want) || list[0];
+        tt = t.id; ver = t.version; path = `t/${encodeURIComponent(t.id)}/data.json`;
+        if (want !== tt) store.set('tt', tt);
+      }
+      state.joinSchool = meta.name || ''; state.joinContact = String(meta.contact || '').replace(/[^\d+]/g, '');
+      if ((meta.locked || meta.benc) && !lockKey() && isOwner()) {          // owner mode: open with the owner's keys, no sign-in
+        const k = await ownerKeyFor(CODE);
+        if (k) { try { localStorage.setItem(LK_KEY, k); localStorage.setItem(`ireri:${CODE}:ownk`, '1'); } catch { } }
+        else state.joinMsg = 'Owner mode: to open every school without signing in, turn owner mode on again with your owner password (menu → tap App version 5 times).';
+      }
+      if (meta.locked && !lockKey() && !CFG.preview) throw new NeedJoin('no key');
+      if (!state.data || state.data.tt !== tt || state.data.version !== ver) {
+        const switching = state.data && state.data.tt !== tt;
+        const tname = (list && (list.find(x => x.id === tt) || {}).name) || '';
+        // a timetable already saved on this phone is refreshed QUIETLY in the background (no bar, no message);
+        // the 0-100 % bar shows only when a timetable is being saved on the phone for the first time
+        const quiet = had && !switching, D = quiet ? { show() { }, set() { }, done() { }, fail() { } } : dl;
+        D.show(tname); dlOn = !quiet;
+        const full = await getJsonProgress(path, ver, f => D.set(f * 85));   // the timetable itself: 0 → 85 %
+        if (full.benc) {                                             // a locked school: open it with this phone's key
+          if (!lockKey() && isOwner()) { const k = await ownerKeyFor(CODE); if (k) { try { localStorage.setItem(LK_KEY, k); localStorage.setItem(`ireri:${CODE}:ownk`, '1'); } catch { } } }
+          if (!lockKey()) throw new NeedJoin('no key');
+          try { full.bundle = await openBox(lockKey(), full.benc); }
+          catch (e) { try { localStorage.removeItem(LK_KEY); } catch { } throw new NeedJoin('key'); }
+        }
+        let ownk = false; try { ownk = localStorage.getItem(`ireri:${CODE}:ownk`) === '1'; } catch { }
+        if ((meta.locked || full.benc || onTrial()) && !ownk) seenPing();      // the owner's phone is not counted as a teacher's      // a TRIAL school is open to anyone: its phones report here so the toolkit can count them
+        D.set(90, 'Opening it…');
+        setData({ tt, ttName: (full.timetable || {}).name || '', version: full.version || ver, school: { ...(full.school || {}), ...meta, note: (full.school || {}).note || '' }, bundle: full.bundle, savedAt: Date.now() });
+        D.set(95, 'Saving it on this phone…');
+        await saveCached(state.data);
+        const back = await loadCached(tt);                           // read it back: only then is it truly offline
+        if (back && back.bundle && back.version === state.data.version) D.done(state.data.ttName || tname); else D.fail();
+        dlOn = false;
+        /* refreshed quietly: no message */
+        state.error = null; render();
+      } else { state.data.school = { ...state.data.school, ...meta, note: state.data.school.note }; state.data.savedAt = Date.now(); saveCached(state.data); if (onTrial()) seenPing(); }   // already up to date: still counts as a phone testing the trial
+      if (meta.locked && lockKey()) stillMine();          // signed out here if the number was used on another phone
+      state.online = true; state.lastSync = Date.now(); state.error = null;
+    } catch (e) {
+      if (dlOn) dl.fail();
+      state.online = navigator.onLine && !(e instanceof TypeError);
+      if (e instanceof NeedJoin) {                                   // not this phone's school (yet): ask for the number
+        state.error = 'join'; state.data = null; B = null;
+        try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+        try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
+        render(); return;
+      }
+      if (e instanceof NotFound) state.error = e.message === 'none' ? 'none' : 'notfound';
+      else if (!state.data && state.error !== 'locked') state.error = state.online ? 'failed' : 'offline';
+      if (!state.data) render();
+      if (reason === 'manual') toast(navigator.onLine ? 'Could not reach the server. Showing saved copy.' : 'You are offline. Showing saved copy.');
+    } finally { state.syncing = false; renderStatus(); if (state.data && route().name === 'home') renderBanners(); refreshOffl(); }
+  }
+
+  // ------------------------------------------------------------------ shell
+  const app = $('#app');
+  function route() {
+    const h = location.hash.replace(/^#\/?/, '');
+    if (!h) return { name: 'home' };
+    const parts = h.split('/').map(decodeURIComponent);
+    if (parts[0] === 'list') return { name: 'list', kind: parts[1] || 'teachers', pick: parts[2] === 'pick' };
+    if (parts[0] === 'view') return { name: 'view', id: parts[1] };
+    if (parts[0] === 'analysis') return { name: 'analysis', id: parts[1] };
+    if (parts[0] === 'meet') return { name: 'meet' };
+    if (parts[0] === 'schools') return { name: 'schools' };
+    if (parts[0] === 'pages') return { name: 'pages', kind: parts[1] || 'teachers' };
+    if (parts[0] === 'pair') return { name: 'pair', ids: String(parts[1] || '').split(','), d: +parts[2] || 0, j: +parts[3] || 0, one: parts[4] === '1' };
+    return { name: parts[0] };
+  }
+  // Navigation: every page knows how deep it is, so the dashboard is always "home"
+  let pushing = false;
+  let replacing = false;
+  const go = (h, rep) => {                            // Back (or the phone's Back) returns to where you were
+    if (/^view\//.test(h) && route().name !== 'view') state.vday = state.vfocus ? state.vfocus.d : null;   // a timetable opens on today
+    if (rep) { replacing = true; location.replace('#' + h); return; }
+    pushing = true; location.hash = h;
+  };
+  const depthNow = () => (history.state && history.state.d) || 0;
+  // Every time the app is opened (with or without internet) it starts on the Home dashboard
+  try { history.replaceState({ d: 0 }, '', location.pathname + location.search); } catch { }
+  state.lastDepth = depthNow();
+  // Left pop-out menu: tap the tab on the left edge (or swipe from the edge) to jump anywhere
+  function railItems() {
+    const me = meTeacher();
+    return [['home', 'grid', 'Dashboard', ''], ['me', 'star', 'My timetable', me ? `view/${me.id}` : ''], ['teachers', 'teacher', 'Teachers', 'list/teachers'],
+      ['classes', 'classes', 'Classes', 'list/classes'], ['master', 'grid', 'Master', 'master'], ['rooms', 'lab', 'Labs & Fields', 'list/rooms'],
+      ['free', 'free', 'Free teachers', 'free'], ['cover', 'cover', 'Find cover', 'cover'], ['where', 'pin', 'Where is…?', 'where'], ['board', 'tv', 'Live board', 'board'],
+      ['ask', 'search', 'Ask by voice', '@askOpen'], ['meet', 'classes', 'Meeting', 'meet'], ['analysis', 'chart', 'Analysis', 'analysis'], ['pages', 'print', 'As printed (A4)', 'pages/teachers'], ['printall', 'print', 'Print all', '@allSheet'], ['easy', 'info', 'Easy reading', '@easy'], ['schools', 'info', 'Schools', 'schools']];
+  }
+  function ensureRail() {
+    if (POSTER || !state.data || $('#railtab')) return;
+    const tab = document.createElement('button'); tab.id = 'railtab'; tab.type = 'button'; tab.setAttribute('data-act', 'rail'); tab.setAttribute('aria-label', 'Open menu'); tab.setAttribute('aria-expanded', 'false');
+    tab.innerHTML = '<span></span><span></span><span></span><em>MENU</em>';
+    const rail = document.createElement('nav'); rail.id = 'rail'; rail.setAttribute('aria-label', 'Go to');
+    document.body.append(tab, rail);
+  }
+  function toggleRail() {
+    const rail = $('#rail'); if (!rail) return;
+    if (rail.classList.contains('open')) return closeRail();
+    const here = route().name;
+    rail.innerHTML = railItems().map(([k, ic, label, href]) => `<button type="button" class="ri ${here === k || (k === 'home' && here === 'home') ? 'on' : ''}" ${k === 'home' ? 'data-act="home"' : href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>${icon(ic)}<span>${label}</span></button>`).join('');
+    rail.classList.add('open'); document.body.classList.add('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'true'); pushGuard();
+  }
+  function pushGuard() { try { if (!(history.state && history.state.sheet)) history.pushState({ ...(history.state || {}), sheet: 1 }, ''); } catch { } }
+  function closeRail() { const r = $('#rail'); if (r) r.classList.remove('open'); document.body.classList.remove('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'false'); }
+  document.addEventListener('click', e => { if (document.body.classList.contains('rail-open') && !e.target.closest('#rail,#railtab,#dkmenu')) closeRail(); }, true);
+  let edgeX = null;
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; edgeX = t.clientX < 18 ? t.clientX : null; }, { passive: true });
+  document.addEventListener('touchend', () => { edgeX = null; }, { passive: true });   // menu opens from the MENU button only
+  function goHome() {
+    closeSheet(); closeRail(); freshStart();            // Home: what was picked or looked at is put away
+    const d = depthNow();
+    if (d > 0) { state.homing = true; history.go(-d); } else if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); render(); window.scrollTo(0, 0); }
+  }
+  function render() { const r = render0(); try { peekBar(); } catch { } return r; }
+  function render0() {
+    if (POSTER) return renderPoster();
+    ensureRail(); ensureAsk();
+    document.documentElement.classList.toggle('on-pages', route().name === 'pages');
+    document.body.classList.toggle('at-home', route().name === 'home'); trialRibbon();
+    document.body.classList.toggle('on-view', gridRoute()); try { if (state.data) sealStyle(); } catch { }
+    requestAnimationFrame(() => { const v = document.querySelector('.vtop'); if (v) document.documentElement.style.setProperty('--vtoph', v.offsetHeight + 'px'); });
+    document.body.classList.toggle('desk', isDesk());
+    document.body.classList.toggle('fillv', fillOn() && gridRoute());
+    document.body.classList.toggle('frame', !fillOn() && gridRoute());
+    if ((state.full || state.force) && !['view', 'master'].includes(route().name)) releaseRotate();
+    if (state.error === 'join') return renderJoin();
+    if (state.error === 'none') return renderNone();
+    if (state.error === 'locked') return renderMsg('Timetables not available', state.lockMsg || 'This school\'s timetable service is suspended. Please contact the school office.', false);
+    if (!state.data) return renderEmpty();
+    if (!state.cvChecked) { state.cvChecked = true; setTimeout(() => { try { cvIncoming(); } catch { } }, 500); }
+    const r = route();
+    if (r.name === 'list') return renderList(r.kind, r.pick);
+    if (r.name === 'view' && IDX.byId[r.id]) return renderViewer(r.id);
+    if (r.name === 'analysis') { const k = r.id && IDX.byId[r.id] ? IDX.byId[r.id].kind : ''; return k === 'teachers' ? renderProfile(r.id) : k === 'classes' ? renderClassProfile(r.id) : renderAnalysis(); }
+    if (r.name === 'meet') return renderMeet();
+    if (r.name === 'schools') return renderSchools();
+    if (r.name === 'master') return renderMaster();
+    if (r.name === 'free') return renderFree();
+    if (r.name === 'cover') return renderCover();
+    if (r.name === 'swap') return renderSwap();
+    if (r.name === 'pair') return renderPair(r);
+    if (r.name === 'board') return renderBoard();
+    if (r.name === 'where') return renderWhere();
+    if (r.name === 'pages') return renderPages(r.kind);
+    return CFG.preview && !CFG.desktop ? renderPreviewHome() : renderHome();
+  }
+  // AS PRINTED: every A4 page exactly as it will print (the same drawing as Print / Save), big on the screen
+  let PAGES_OBS = null;
+  const PG_AT = {};
+  let PG_FIT = () => { };                              // the page each kind was on: Back and the tabs come back to it
+  function renderPages(kind) {
+    const kinds = [['teachers', 'Teachers', B.teachers.length], ['classes', 'Classes', B.classes.length],
+      ['rooms', 'Labs & Fields', (B.rooms || []).length], ['master', 'Master', IDX.D.length]].filter(k => k[2]);
+    if (!kinds.some(k => k[0] === kind)) kind = kinds[0] ? kinds[0][0] : 'teachers';
+    const bw = !!store.get('pgBW', false);
+    const T = kind === 'master' ? IDX.D.map((dd, d) => ({ t: { master: true, d, grade: 'all' }, lab: 'Master — ' + dd.label, no: dayShort(dd.label), nm: 'Master' }))
+      : (B[kind] || []).map(x => ({ t: { id: x.id }, lab: kind === 'teachers' ? `${x.code} · ${teacherLabel(x)}` : x.name, no: kind === 'teachers' ? String(x.code) : '', nm: kind === 'teachers' ? teacherLabel(x) : '' }));
+    const sch = state.data.school || {};
+    const bad = (B.teachers.concat(B.classes)).some(it => (it.grid || []).some(r => r.some(c => c && typeof c === 'object' && c.bad)));
+    document.title = (sch.name || 'School') + ' · As printed';
+    app.innerHTML = `
+      <header class="top pghead"><div class="brandrow">
+        <div class="titles"><h1>As printed · A4</h1><p class="sub">${esc(sch.name || '')}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''} — exactly what the printer gets</p></div></div>
+        <nav class="pgtabs">${kinds.map(([k, l, n]) => k === kind ? `<a class="on" href="#pages/${k}">${esc(l)}</a><button type="button" class="pgnum" data-act="pgpick" title="Choose one">☰ ${n}</button>` : `<a href="#pages/${k}">${esc(l)} <small>${n}</small></a>`).join('')}
+          ${kind === 'classes' && IDX.grades.length > 1 ? `<span class="pgjump">Go to:${IDX.grades.map(g => `<button type="button" data-pgjump="${B.classes.findIndex(c => gradeOf(c.name) === g)}">${esc(gradeName(g))}</button>`).join('')}</span>` : ''}
+          ${kind === 'master' ? `<span class="pgjump">Go to:${IDX.D.map((dd, d) => `<button type="button" data-pgjump="${d}">${esc(dayShort(dd.label))}</button>`).join('')}</span>` : ''}
+          <button type="button" class="pgfullb" data-act="pgfull">⛶ Full view</button>
+          <button type="button" class="pgbw ${bw ? 'on' : ''}" data-act="pgbw">${bw ? '⚫ Black & white' : '🎨 Colour'}</button>
+          <button type="button" class="pgprint" data-act="allSheet">${icon('print')} Print / save…</button></nav>
+        <div class="pgpick" id="pgpick" hidden><div class="pghd"><b>Choose ${kind === 'teachers' ? 'a teacher' : kind === 'classes' ? 'a class' : kind === 'rooms' ? 'a lab or field' : 'a day'} (${T.length})</b>${T.length > 12 ? '<input type="search" id="pgfind" placeholder="Type a name or number…" autocomplete="off">' : ''}<button type="button" class="pgx" data-act="pgpick">✕ Close</button></div><div class="pglist">${T.map((x, i) => `<button type="button" data-pgjump="${i}"><b>${esc(x.no || String(i + 1))}</b> ${esc(x.nm || x.lab)}</button>`).join('')}</div></div>
+      </header>
+      <button type="button" class="pgexit" data-act="pgfull">✕ Exit full view</button>
+      <button type="button" class="pgnav l" data-act="pgprev" aria-label="Previous page">‹</button>
+      <button type="button" class="pgnav r" data-act="pgnext" aria-label="Next page">›</button>
+      <div class="pgcount" id="pgcount">1 / ${T.length}</div>
+      <main class="pages h">${T.map((x, i) => `<figure class="pg" data-pg="${i}"><div class="pgsheet"><span class="pgwait">Page ${i + 1}…</span></div>
+        <figcaption>${esc(x.lab)} <span>· page ${i + 1} of ${T.length}</span> <button type="button" class="pgsave" data-pgsave="${i}">💾 Save this page</button></figcaption></figure>`).join('')}</main>`;
+    state.pgT = T; state.pgBW = bw;
+    if (PAGES_OBS) PAGES_OBS.disconnect();
+    const drawOne = async (fig) => {
+      if (fig.dataset.done) return; fig.dataset.done = '1';
+      try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
+      const logo = await loadLogo();
+      const cv = drawTimetablePage(bw, T[+fig.dataset.pg].t, logo, 1.3, !!CFG.preview);
+      try {                                       // Full view shows only the timetable part of the page (not the empty space under it)
+        const W2 = cv.width, H2 = cv.height, cx2 = cv.getContext('2d'), lim = Math.floor(H2 * 0.86);
+        const px = cx2.getImageData(0, 0, W2, lim).data; let last = 0;
+        for (let yy = lim - 1; yy > 0 && !last; yy -= 2) for (let xx = 0; xx < W2; xx += 6) { const o = (yy * W2 + xx) * 4; if (px[o] < 235 || px[o + 1] < 235 || px[o + 2] < 235) { last = yy; break; } }
+        if (last) fig.style.setProperty('--crop', String(W2 / Math.min(H2, last + Math.round(H2 * 0.03))));
+      } catch { }
+      const im = new Image(); im.alt = T[+fig.dataset.pg].lab; im.src = cv.toDataURL('image/jpeg', 0.9);
+      cv.width = cv.height = 1;
+      const sh = fig.querySelector(".pgsheet"); sh.innerHTML = ''; sh.appendChild(im);
+    };
+    const main = document.querySelector('.pages');
+    const fit = () => { const top = main.getBoundingClientRect().top; main.style.height = Math.max(240, innerHeight - top - 30) + 'px'; };
+    PG_FIT = () => { const k = PG_AT[kind] || 0; fit(); main.style.scrollBehavior = 'auto'; main.scrollLeft = k * main.clientWidth; main.style.scrollBehavior = ''; };
+    fit(); addEventListener('resize', fit, { once: true });
+    const count = () => { const k = Math.round(main.scrollLeft / Math.max(1, main.clientWidth)); PG_AT[kind] = k; const c = document.getElementById('pgcount'); if (c) c.textContent = `${k + 1} / ${T.length}`; if (T[k]) document.title = saveName(T[k].t, false).base; };
+    main.addEventListener('scroll', () => requestAnimationFrame(count), { passive: true });
+    if (PG_AT[kind] > 0) { main.style.scrollBehavior = 'auto'; main.scrollLeft = Math.min(PG_AT[kind], T.length - 1) * main.clientWidth; main.style.scrollBehavior = ''; count(); }
+    PAGES_OBS = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { PAGES_OBS.unobserve(e.target); drawOne(e.target); } }), { root: main, rootMargin: '0px 120%' }) : null;
+    document.querySelectorAll('.pages .pg').forEach((f, i) => { if (PAGES_OBS) PAGES_OBS.observe(f); else if (i < 3) drawOne(f); });
+  }
+  // the list of every teacher (class, lab…) opens over the page and closes again: ✕, Esc, a click outside, or a choice
+  function pgPick(open) {
+    const pk = document.getElementById('pgpick'); if (!pk) return;
+    pk.hidden = open === undefined ? !pk.hidden : !open;
+    const f = document.getElementById('pgfind');
+    if (!pk.hidden && f) { f.value = ''; pk.querySelectorAll('[data-pgjump]').forEach(b => b.hidden = false); setTimeout(() => f.focus(), 30); }
+  }
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'pgfind') return;
+    const w = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#pgpick [data-pgjump]').forEach(b => b.hidden = !!w && !b.textContent.toLowerCase().includes(w));
+  });
+  document.addEventListener('keydown', e => {
+    const pk = document.getElementById('pgpick'); if (!pk || pk.hidden) return;
+    if (e.key === 'Escape') { pgPick(false); e.stopPropagation(); }
+    if (e.key === 'Enter' && e.target.id === 'pgfind') { const b = [...pk.querySelectorAll('[data-pgjump]')].find(x => !x.hidden); if (b) b.click(); }
+  }, true);
+  document.addEventListener('click', e => {
+    const pk = document.getElementById('pgpick');
+    if (pk && !pk.hidden && !e.target.closest('#pgpick,.pgnum')) pgPick(false);
+  });
+  // FULL VIEW: only the timetable page, as big as the screen allows (✕, Esc or a double-click to come back)
+  function pgFull(on) {
+    const h = document.documentElement; on = on === undefined ? !h.classList.contains('pgfull') : on;
+    h.classList.toggle('pgfull', on); if (on) pgPick(false);
+    requestAnimationFrame(() => PG_FIT());
+  }
+  document.addEventListener('dblclick', e => { if (e.target.closest('.pages.h .pgsheet')) pgFull(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.documentElement.classList.contains('pgfull')) pgFull(false); });
+  addEventListener('hashchange', () => { if (route().name !== 'pages') document.documentElement.classList.remove('pgfull'); });
+  function pageStep(dir) {                       // one A4 page at a time, left and right
+    const m = document.querySelector('.pages.h'); if (!m) return false;
+    m.scrollBy({ left: dir * m.clientWidth, behavior: 'smooth' }); return true;
+  }
+
+  // PREVIEW on the PREPFIX computer: only what matters - teachers, classes, master (and print them all)
+  function renderPreviewHome() {
+    const sch = state.data.school || {};
+    document.title = (sch.name || 'School') + ' · Preview';
+    const tiles = [['pages', 'print', 'As printed (A4)', 'Every page exactly as it prints — big', 'pages/teachers'],
+      ['teachers', 'teacher', 'Teachers', `${B.teachers.length} timetables`, 'list/teachers'],
+      ['classes', 'classes', 'Classes', `${B.classes.length} timetables`, 'list/classes'],
+      ['master', 'grid', 'Master', 'Every class, day by day', 'master'],
+      ['printall', 'print', 'Print all timetables', 'Teachers, classes, master · colour or black & white', '']];
+    app.innerHTML = `
+      <header class="top"><div class="brandrow"><div class="logo" aria-hidden="true"></div>
+        <div class="titles"><h1>${esc(sch.name || 'School')}</h1><p class="sub">Preview · not published yet</p></div></div></header>
+      <main class="home pvhome">
+        <nav class="tiles pvtiles">${tiles.map(([k, ic, t, sub, href]) => `
+          <button class="tile t-${k}" ${k === 'printall' ? 'data-act="allSheet"' : `data-go="${href}"`}>
+            <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}
+        </nav>
+        <div class="instfoot">${instBlock()}</div>
+        <footer class="foot">${esc(BRAND_LINE)}</footer>
+      </main>`;
+  }
+  const ASK_TOP = () => `<button type="button" class="askt${ttsOn() ? ' on' : ''}" data-act="tapRead" aria-pressed="${ttsOn()}" aria-label="Tap to read aloud"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><em>TAP</em></button>`;
+  function syncTap() { $$('.askt, #dkask').forEach(x => { x.classList.toggle('on', ttsOn()); x.setAttribute('aria-pressed', ttsOn()); }); }
+  function toggleTap() {
+    const on = !ttsOn(); A11Y.set('tts', on ? '1' : '0'); applyA11y(); syncTap(); tick();
+    if (on) say('Tap to read is on. Touch anything and I will read it to you.', true); else { try { speechSynthesis.cancel(); } catch { } }
+    toast(on ? '🔊 Tap to read is ON. Touch anything to hear it.' : 'Tap to read is off.', 2600);
+  }
+  function topBar(title, sub = '', right = '', html = '') {
+    return `<header class="vtop">
+      <div class="vtitles"><h2${html ? ' class="big"' : ''}>${html || esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${right || ''}${ASK_TOP()}</header>`;
+  }
+  function renderStatus() {
+    const el = $('#status'); if (!el || !state.data) return;
+    let s = `${state.data.ttName ? esc(state.data.ttName) + ' · ' : ''}Updated ${esc(fmtDate(B?.published || state.data.school?.updated))}`;
+    if (state.syncing) s += ` · <span class="pill">checking…</span>`;
+    else if (!state.online) s += ` · <span class="pill off">offline · saved copy</span>`;
+    else s += ` · <span class="pill ok">✓ latest</span>`;
+    el.innerHTML = s;
+  }
+  function renderEmpty() {
+    const msgs = {
+      notfound: ['School not found', 'This link does not match any school, or the timetable has not been published yet. Ask your school office for the correct link.'],
+      offline: ['You are offline', 'Connect to the internet once to download the timetables. After that they work offline too.'],
+      failed: ['Could not load timetables', 'Please check your connection and try again.'],
+    };
+    const [t, m] = msgs[state.error] || ['Loading timetables…', 'Please wait a moment.'];
+    renderMsg(t, m, !!state.error);
+  }
+  // NO TIMETABLE on the website now (none published yet, or withdrawn): the app opens and says so, and checks again
+  function renderNone() {
+    const nm = state.noneSchool || state.joinSchool || '';
+    document.title = (nm || 'School') + ' · Timetables';
+    app.innerHTML = `<div class="splash nonebox"><div class="splash-logo"></div>${nm ? `<h2>${esc(nm)}</h2>` : ''}
+      <div class="none-ic" aria-hidden="true">📅</div>
+      <h3>No timetable published right now</h3>
+      <p>The school has not published a timetable yet, or the last one was withdrawn. When the school publishes one, it appears here by itself.</p>
+      <button class="btn" data-act="retry">Check again</button>
+      <p class="muted small">${esc(BRAND_LINE)}</p></div>`;
+    clearTimeout(state.noneTimer);
+    state.noneTimer = setTimeout(() => { if (state.error === 'none' && navigator.onLine) sync('none'); }, 120e3);
+  }
+  function renderMsg(t, m, retry) {
+    app.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>${esc(t)}</h2><p>${esc(m)}</p>${retry ? '<button class="btn" data-act="retry">Try again</button>' : ''}</div>`;
+  }
+
+  // ------------------------------------------------------------------ HOME dashboard
+  function meTeacher() { const code = store.get('me'); return code != null ? IDX.tByCode[code] || null : null; }
+  function nowCard() {
+    const n = nowSlot(), me = meTeacher();
+    let when;
+    if (n.status === 'noday') when = 'No lessons today';
+    else if (n.status === 'after') when = `${dayLabel(n.d)} · lessons are over for today`;
+    else if (n.status === 'before') when = `${dayLabel(n.d)} · first lesson at ${(IDX.P[n.j]?.time || '').split('-')[0]}`;
+    else if (n.status === 'break') when = `${dayLabel(n.d)} · ${IDX.P[n.j].label} (${IDX.P[n.j].time})`;
+    else if (n.status === 'between') when = `${dayLabel(n.d)} · next ${pLabel(n.j)}`;
+    else when = `${dayLabel(n.d)} · CURRENT: ${pLabel(n.j)}`;
+    let mine = '';
+    if (me && n.d >= 0) {
+      const cur = n.status === 'lesson' ? cellAt(me, n.d, n.j) : null;
+      const after = n.status === 'after' ? 999 : n.status === 'before' ? n.j - 1 : n.j;
+      const nexts = IDX.lessons.filter(j => j > after && isLesson(cellAt(me, n.d, j)) && !isCont(me, n.d, j)).slice(0, 2);
+      const L = cur && isLesson(cur) ? cellLines('teachers', cur) : null;
+      const curTxt = cur === null ? '' : L ? `<b>${esc(L[0])}</b> ${esc(L[1])}` : cur === 'X' ? 'Not available' : '<b class="ok">Free</b>';
+      const nextHTML = nexts.map((j, i) => { const N = cellLines('teachers', cellAt(me, n.d, j));
+        return `<span class="nx"><i>${i + 1}</i><b>${esc(N[0])}</b> ${esc(N[1])} <em>${esc(pLabel(j))}</em></span>`; }).join('');
+      mine = `<div class="now-me">
+        ${curTxt ? `<div class="nowcur"><small>● CURRENT LESSON</small><span>${curTxt}</span></div>` : ''}
+        <div><small>${nexts.length > 1 ? 'NEXT 2 LESSONS' : 'NEXT LESSON'}</small>${nextHTML || '<span>No more lessons today</span>'}</div></div>`;
+    } else if (!me) {
+      mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Open Teachers, tap your name, then tap ★ to see your lessons here</button>`;
+    }
+    const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${REMIND_MIN} minutes before each of your lessons</small></span><i class="sw"><em></em></i></button><button class="remtone" type="button" data-act="toneSheet">🔔 Sound: <b>${esc(TONES[toneNow()])}</b> · change</button>` : '';
+    void rem;                                          // Lesson reminder & its sound live in the ⋮ menu (not on Home)
+    return `<section class="now-card"><div class="now-when">${icon('clock', 'tiny')}<span>${esc(when)}</span></div>${mine}</section>`;
+  }
+
+  // ------------------------------------------------------------------ LESSON REMINDER (alarm 10 minutes before a lesson)
+  const REMIND_MIN = 10;
+  const remOn = () => !!store.get('remind', false);
+  const fired = new Set();
+  function myLessonsOn(me, d) {           // [{j, start, end, lines}]
+    return IDX.lessons.filter(j => isLesson(cellAt(me, d, j)) && !isCont(me, d, j) && IDX.P[j].start != null).map(j => {
+      let k = j; while ((me.grid[d] || [])[k + 1] === '^') k++;
+      return { j, start: IDX.P[j].start, end: IDX.P[k].end ?? IDX.P[j].end, lines: cellLines('teachers', cellAt(me, d, j)), cell: cellAt(me, d, j) };
+    });
+  }
+  const hm = m => `${Math.floor(m / 60) > 12 ? Math.floor(m / 60) - 12 : Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  function checkReminders() {
+    if (!remOn() || !state.data) return;
+    const me = meTeacher(), d = todayIndex(); if (!me || d < 0) return;
+    const now = nowMinutes(), day = new Date().toDateString();
+    for (const L of myLessonsOn(me, d)) {
+      const key = `${day}|${state.data.tt}|${L.j}`;
+      if (fired.has(key) || store.get('fired:' + key)) continue;
+      if (now >= L.start - REMIND_MIN && now < L.start) { fired.add(key); store.set('fired:' + key, 1); fireReminder(L, L.start - now); }
+    }
+  }
+  // REMINDER SOUND: the teacher chooses the tone (played by the app while it is open; free, works offline)
+  const TONES = { beep: 'Beep beep', bell: 'Bell', chime: 'Chime', school: 'School bell', soft: 'Soft', alarm: 'Alarm clock' };
+  const toneNow = () => { const t = A11Y.get('tone', 'beep'); return TONES[t] ? t : 'beep'; };
+  function playTone(name = toneNow(), times = A11Y.get('toneLong', '0') === '1' ? 3 : 1) {
+    try {
+      const A = new (window.AudioContext || window.webkitAudioContext)(); let t = A.currentTime + 0.05;
+      const note = (f, at, dur, vol = 0.35, type = 'sine', decay = true) => { const o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+        if (decay) g.gain.exponentialRampToValueAtTime(0.0001, at + dur); else { g.gain.setValueAtTime(vol, at + dur - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); }
+        o.connect(g); g.connect(A.destination); o.start(at); o.stop(at + dur + 0.02); };
+      for (let r = 0; r < times; r++) {
+        if (name === 'bell') { [0, 0.9, 1.8].forEach(k => { note(1046, t + k, 1.4, 0.32); note(2093, t + k, 0.9, 0.12); note(3136, t + k, 0.5, 0.06); }); t += 2.9; }
+        else if (name === 'chime') { [523, 659, 784, 1046].forEach((f, i) => note(f, t + i * 0.28, 1.1, 0.3, 'triangle')); t += 2.0; }
+        else if (name === 'school') { for (let i = 0; i < 26; i++) { note(i % 2 ? 1500 : 1900, t + i * 0.075, 0.07, 0.22, 'square', false); } t += 2.3; }
+        else if (name === 'soft') { note(587, t, 0.9, 0.18); note(784, t + 0.55, 1.1, 0.18); t += 1.9; }
+        else if (name === 'alarm') { for (let i = 0; i < 4; i++) { [0, 0.12, 0.24, 0.36].forEach(k => note(2000, t + i * 0.8 + k, 0.08, 0.3, 'square', false)); } t += 3.3; }
+        else { [880, 660, 880, 660, 988].forEach((f, i) => note(f, t + i * 0.38, 0.32)); t += 2.1; }
+      }
+      setTimeout(() => { try { A.close(); } catch { } }, (t - A.currentTime + 1) * 1000);
+    } catch { }
+  }
+  function beep() { playTone(); }
+  const vibOn = () => A11Y.get('toneVib', '1') === '1';
+  function openToneSheet() {
+    const cur = toneNow();
+    openSheet(`<div class="grab"></div><h3>🔔 Lesson reminder sound</h3>
+      <p class="muted small">Tap a sound to choose it (it plays once so you can hear it).</p>
+      <div class="tonelist">${Object.entries(TONES).map(([k, l]) => `<button type="button" class="tone ${k === cur ? 'on' : ''}" data-tone="${k}" aria-pressed="${k === cur}"><i>${k === cur ? '✓' : ''}</i><b>${l}</b><span>▶</span></button>`).join('')}</div>
+      <button type="button" class="remrow easysw ${A11Y.get('toneLong', '0') === '1' ? 'on' : ''}" data-tsw="toneLong" role="switch" aria-checked="${A11Y.get('toneLong', '0') === '1'}"><span><b>Ring longer</b><small>The sound plays 3 times</small></span><i class="sw"><em></em></i></button>
+      <button type="button" class="remrow easysw ${vibOn() ? 'on' : ''}" data-tsw="toneVib" role="switch" aria-checked="${vibOn()}"><span><b>Vibrate</b><small>The phone also vibrates</small></span><i class="sw"><em></em></i></button>
+      <div class="hint-box tonenote"><b>When the app is closed</b>, the reminder comes as a notification with your <b>phone's own notification sound</b>. To change it on Android: <b>Settings → Apps → Chrome</b> (or the timetable app) <b>→ Notifications</b> → choose the sound. On iPhone: Settings → Sounds &amp; Haptics.</div>
+      <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
+    const sh = $('.sheet'); if (!sh) return;
+    sh.addEventListener('click', e => {
+      const b = e.target.closest('[data-tone]'), w = e.target.closest('[data-tsw]');
+      if (b) { A11Y.set('tone', b.dataset.tone); $$('[data-tone]', sh).forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.querySelector('i').textContent = on ? '✓' : ''; });
+        playTone(b.dataset.tone, 1); }
+      else if (w) { const on = !w.classList.contains('on'); w.classList.toggle('on', on); w.setAttribute('aria-checked', on); A11Y.set(w.dataset.tsw, on ? '1' : '0');
+        if (w.dataset.tsw === 'toneVib' && on) try { navigator.vibrate && navigator.vibrate([300, 120, 300]); } catch { } }
+    });
+  }
+  function fireReminder(L, mins) {
+    const title = `⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${IDX.P[L.j].label} at ${hm(L.start)}`;
+    const body = `${L.lines[0]}${L.lines[1] ? ' · ' + L.lines[1] : ''}${L.cell.r ? ' · ' + L.cell.r : ''}`;
+    try { if (vibOn()) navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 800]); } catch { }
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+        navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: `lesson-${IDX.D[todayIndex()]?.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: vibOn() ? [400, 150, 400, 150, 800] : [], data: { url: location.href } })).catch(() => { });
+      }
+    } catch { }
+    if (document.visibilityState === 'visible') {
+      beep();
+      $$('.alarm-bg').forEach(n => n.remove());               // its own layer, above anything else on screen
+      const box = document.createElement('div'); box.className = 'alarm-bg';
+      box.innerHTML = `<div class="alarm" role="alertdialog"><div class="abell">⏰</div><h3>Lesson in ${mins} minute${mins === 1 ? '' : 's'}</h3>
+        <p class="alesson"><b>${esc(L.lines[0])}</b>${L.lines[1] ? `<span>${esc(L.lines[1])}</span>` : ''}</p>
+        <p class="awhen">${esc(IDX.P[L.j].label)} · ${esc(IDX.P[L.j].time)}${L.cell.r ? ' · ' + esc(L.cell.r) : ''}</p>
+        <button class="btn wide" type="button">OK</button></div>`;
+      box.querySelector('button').addEventListener('click', () => box.remove());
+      document.body.appendChild(box);
+    }
+  }
+  // ---- reminders that arrive when the app is CLOSED: the phone registers with the reminder service
+  const PUSH = (CFG.push || '').replace(/\/$/, '');
+  const pushPossible = () => !!(PUSH && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+  const b64ToBytes = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+  function myAlarmPlan() {
+    const me = meTeacher(); if (!me) return null;
+    const tz = new Date().getTimezoneOffset(), lessons = [], alarms = [];
+    IDX.D.forEach((dd, d) => { if (dd.wd < 0) return; myLessonsOn(me, d).forEach(L => {
+      const local = dd.wd * 1440 + L.start - REMIND_MIN;
+      alarms.push(((local + tz) % 10080 + 10080) % 10080);
+      lessons.push({ wd: dd.wd, start: L.start, label: IDX.P[L.j].label, time: IDX.P[L.j].time, title: L.lines[0], body: [L.lines[1], L.cell.r].filter(Boolean).join(' · ') });
+    }); });
+    return { me, alarms, lessons };
+  }
+  async function saveReminderCache(plan, off) {
+    try { const c = await caches.open('prepfix-rem'), mine = '/__reminders/' + encodeURIComponent(CODE || 'x');
+      const legacy = await c.match('/__reminders').then(r => r ? r.json() : null).catch(() => null);
+      if (off) { await c.delete(mine); if (!legacy || legacy.code === CODE) await c.delete('/__reminders'); return; }
+      const body = JSON.stringify({ min: REMIND_MIN, url: location.origin + location.pathname, push: PUSH, code: CODE, teacher: plan ? teacherLabel(plan.me) : '', school: state.data?.school?.name || '', lessons: plan && remOn() ? plan.lessons : [] });
+      await c.put(mine, new Response(body, { headers: { 'Content-Type': 'application/json' } }));                 // this school's own list
+      await c.put('/__reminders', new Response(body, { headers: { 'Content-Type': 'application/json' } }));      // for phones still on the older helper
+    } catch { }
+  }
+  function newsOn() { return store.get('ttNews', true) !== false; }   // alerts for NEW TIMETABLES (on unless the teacher switched them off)
+  async function pushSubscribe(force, perm) {
+    const plan = myAlarmPlan(), rem = !!(plan && remOn()), news = newsOn();
+    if (!rem && !news) return 'none';
+    await saveReminderCache(plan);
+    if (!pushPossible()) return 'unsupported';
+    if (isIOS() && !isStandalone()) return 'ios-install';
+    if ((perm || Notification.permission) !== 'granted') return 'blocked';
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      // checked again every day, and whenever the phone's push address changes: a lost registration mends itself
+      const sig = `${state.data.tt}|${state.data.version}|${plan ? plan.me.code : ''}|${rem ? plan.alarms.join(',') : ''}|${news ? 'N' : ''}|${sub ? sub.endpoint.slice(-24) : '-'}|${new Date().toDateString()}`;
+      if (!force && sub && store.get('pushSig') === sig) return 'ok';
+      if (!sub) { const k = await (await fetch(PUSH + '/vapid')).json(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k.key) }); }
+      const r = await fetch(PUSH + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: rem ? plan.alarms : [], school: CODE, teacher: plan ? plan.me.code : '', news }) });
+      if (!r.ok) throw new Error('service');
+      store.set('pushSig', sig.replace(/\|[^|]*\|[^|]*$/, '') + '|' + sub.endpoint.slice(-24) + '|' + new Date().toDateString()); return 'ok';
+    } catch { return 'error'; }
+  }
+  async function pushUnsubscribe() {
+    store.del('pushSig'); await saveReminderCache(null, true);
+    try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (sub) { fetch(PUSH + '/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, school: CODE }) }).catch(() => { });
+        const left = await caches.open('prepfix-rem').then(c => c.keys()).then(k => k.filter(q => /\/__reminders\/./.test(q.url)).length).catch(() => 0);
+        if (!left) await sub.unsubscribe(); } } catch { }   // another school on this phone still uses the alerts: keep them
+  }
+  async function newsToggle() {
+    if (newsOn() && store.get('ttNewsAsked', false) && pushPossible() && Notification.permission === 'granted') {
+      store.set('ttNews', false); if (remOn()) pushSubscribe(true); else pushUnsubscribe(); toast('New timetable alerts OFF'); render(); return; }
+    store.set('ttNews', true); store.set('ttNewsAsked', true);
+    let perm = 'default';
+    try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch { }
+    const ps = !pushPossible() ? 'unsupported' : perm === 'granted' ? await pushSubscribe(true, perm) : 'blocked';
+    render();
+    toast({ ok: '🔔 You will be told when a new timetable is published', 'ios-install': 'On iPhone: add this app to your Home Screen first, open it from there, then turn alerts on.',
+      blocked: 'Notifications are blocked: allow them for this app in your phone settings, then try again.', unsupported: 'This browser cannot show alerts. Use Chrome or the installed app.',
+      error: 'Could not reach the alert service now (check internet). It will try again next time.' }[ps] || '', 5000);
+  }
+  function newsReady() { return pushPossible() && 'Notification' in window && Notification.permission === 'granted' && newsOn() && store.get('ttNewsAsked', false); }
+  async function remToggle() {
+    if (remOn()) { store.set('remind', false); if (newsOn()) pushSubscribe(true); else pushUnsubscribe(); toast('Lesson reminder OFF'); render(); return; }
+    store.set('remind', true);
+    let perm = 'default';
+    try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch { }
+    render();
+    const ps = perm === 'granted' ? await pushSubscribe(true, perm) : 'blocked';
+    const msg = {
+      ok: '<p class="okline">✓ Alerts will come even when the app is CLOSED.</p>',
+      'ios-install': '<p class="warnline">On iPhone: first add this app to your Home Screen (Share ⬆ → Add to Home Screen), open it from there and switch the reminder on again — then alerts come even when it is closed.</p>',
+      blocked: '<p class="warnline">Notifications are blocked — allow notifications for this app in your phone settings, then switch the reminder on again.</p>',
+      unsupported: '<p class="muted small">Alerts come while the app is open or was used recently. For alerts at any time, add your lessons to your calendar below.</p>',
+      error: '<p class="warnline">Could not reach the reminder service now (check internet). It will try again next time you open the app.</p>',
+    }[ps] || '';
+    openSheet(`<div class="grab"></div><h3>⏰ Lesson reminder is ON</h3>
+      <p>You will get an alert <b>${REMIND_MIN} minutes before each of your lessons</b> (${esc(teacherLabel(meTeacher()))}), with sound and vibration.</p>
+      ${msg}
+      ${ps === 'ok' ? `<p class="muted small">Extra safety (works even with no internet or data off): put your lessons in your phone calendar too.</p><button class="btn ghost wide" data-act="remCal">📅 Also add my lessons to my phone calendar</button>` : `<button class="btn wide" data-act="remCal">📅 Add my lessons to my phone calendar</button>`}
+      <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
+    checkReminders();
+  }
+  function remCalendar() {
+    const me = meTeacher(); if (!me) return;
+    const pad = n => String(n).padStart(2, '0'), stamp = new Date();
+    const dt = (date, m) => `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}T${pad(Math.floor(m / 60))}${pad(m % 60)}00`;
+    const escI = t => String(t || '').replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\n/g, ' ');
+    const ev = [];
+    IDX.D.forEach((dd, d) => {
+      if (dd.wd < 0) return;
+      const date = new Date(); date.setHours(0, 0, 0, 0);
+      while (date.getDay() !== dd.wd) date.setDate(date.getDate() + 1);
+      myLessonsOn(me, d).forEach(L => {
+        ev.push(['BEGIN:VEVENT', `UID:prepfix-${state.data.tt}-${me.code}-${d}-${L.j}@prepfix`, `DTSTAMP:${dt(stamp, stamp.getHours() * 60 + stamp.getMinutes())}`,
+          `DTSTART:${dt(date, L.start)}`, `DTEND:${dt(date, L.end || L.start + 40)}`, 'RRULE:FREQ=WEEKLY;COUNT=14',
+          `SUMMARY:${escI(`${IDX.P[L.j].label} · ${L.lines[0]}${L.lines[1] ? ' ' + L.lines[1] : ''}`)}`,
+          L.cell.r ? `LOCATION:${escI(L.cell.r)}` : '', `DESCRIPTION:${escI(`${state.data.school?.name || ''} · ${state.data.ttName || ''} · PREPFIX`)}`,
+          'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escI('Lesson in ' + REMIND_MIN + ' minutes: ' + L.lines[0])}`, `TRIGGER:-PT${REMIND_MIN}M`, 'END:VALARM', 'END:VEVENT'].filter(Boolean).join('\r\n'));
+      });
+    });
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PREPFIX//Timetables//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:PREPFIX · ${escI(teacherLabel(me))}`, ...ev, 'END:VCALENDAR'].join('\r\n');
+    const blob = new Blob([ics], { type: 'text/calendar' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `PREPFIX reminders - ${teacherLabel(me).replace(/[\\/:*?"<>|]+/g, ' ').replace(/[.\s]+$/, '')} - ${stampNow()}.ics`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`Calendar file saved — open it to add ${ev.length} weekly lessons with a ${REMIND_MIN}-minute alarm`, 5000);
+  }
+  function schoolsCount() {
+    try { const j = JSON.parse(localStorage.getItem('ireri:schools') || 'null'); const n = j && j.schools ? j.schools.length : 0; if (n) return `${n} school${n === 1 ? '' : 's'}`; } catch { }
+    fetchSchools().then(j => { const el = document.querySelector('.t-schools small'); if (el && j && j.schools) el.textContent = `${j.schools.length} school${j.schools.length === 1 ? '' : 's'}`; });
+    return 'See all schools';
+  }
+  // QUOTE OF THE DAY: a new word of encouragement for teachers every day (same for everyone on that day; works offline)
+  const QUOTES = [
+    'Every lesson you teach today plants a seed someone will harvest for a lifetime.',
+    'You do not need a perfect day to make a difference. Show up, teach, and the difference follows.',
+    'A learner who leaves your class a little braver is a lesson well taught.',
+    'Small steps in class add up to big journeys in life.',
+    'Your patience today is the confidence your learners will carry tomorrow.',
+    'Teach with heart; the timetable only tells you where, you decide how well.',
+    'The best lessons are not only in the notes; they are in how you make learners feel.',
+    'One kind word from a teacher can outlast a whole term of marks.',
+    'Prepared teachers make calm classrooms. Prepare, perfect, present.',
+    'Some days you teach a subject; every day you teach a person.',
+    'Progress, not perfection: celebrate every learner who improved today.',
+    'Your voice in the classroom may be the encouragement a learner did not get at home.',
+    'Great teaching is quiet work with loud results.',
+    'When the day feels long, remember the learner who finally understood.',
+    'Curiosity is contagious. Bring yours to every lesson.',
+    'Rest is part of the work. A refreshed teacher teaches better.',
+    'Be the teacher you would have wanted to sit in front of.',
+    'Plan the lesson, but teach the learners in front of you.',
+    'Every question a learner asks is a door you get to open.',
+    'Consistency beats intensity: the same care, every lesson, every day.',
+    'You are building more than results; you are building futures.',
+    'Mistakes are where learning lives. Make your classroom a safe place to make them.',
+    'A smile at the door sets the tone for the whole lesson.',
+    'What you do on an ordinary Tuesday shapes an extraordinary future.',
+    'Teamwork among teachers makes the whole school stronger. Lend a hand today.',
+    'The chalk dust settles, but the lessons stay.',
+    'Encourage effort, and achievement will follow.',
+    'Listen as much as you speak; learners teach us too.',
+    'Today is a fresh page. Write a good lesson on it.',
+    'Your dedication is noticed, even on days no one says it.',
+    'Clear goals, kind words, firm steps: that is how a class moves forward.',
+    'Believe in every learner, especially the one who has stopped believing in themselves.',
+    'A well-kept timetable is respect for everyone\'s time. Thank you for keeping yours.',
+    'Teach today as if one of your learners will change the world, because one might.',
+    'Strong foundations are built one lesson at a time.',
+    'Energy is borrowed by the class from the teacher. Bring a little extra today.',
+    'The difference between trying and triumph is a little more effort.',
+    'Feedback is a gift. Give it kindly and receive it gladly.',
+    'A calm teacher is a learner\'s safe place.',
+    'Hard work in the classroom is never wasted; it simply waits to bloom.',
+    'Make it simple, make it clear, make it stick.',
+    'You may not see the fruit today, but you are planting the orchard.',
+    'Every learner has a gift. Your job is to help them find it.',
+    'Arrive prepared, leave proud.',
+    'A good teacher explains; a great teacher inspires.',
+    'Start strong, finish strong, and be kind in between.',
+    'The future sits in your classroom every day.',
+    'Turn "I can\'t" into "I can\'t yet" for at least one learner today.',
+    'Your example teaches louder than your words.',
+    'Thank you for showing up. Schools run on people like you.',
+  ];
+  function quoteCard() {
+    const d = new Date(), day = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);
+    const q = QUOTES[(day + d.getFullYear()) % QUOTES.length];
+    return `<figure class="qotd" aria-label="Quote of the day"><span class="qmark" aria-hidden="true">“</span><figcaption>✦ Quote of the day</figcaption><blockquote>${esc(q)}</blockquote></figure>`;
+  }
+  function renderHome() {
+    const sch = state.data.school || {};
+    const name = sch.name || B.school || 'School';
+    const me = meTeacher();
+    document.title = name + ' · Timetables';
+    const groups = [
+      ['Timetables', [
+        ['me', 'star', 'My timetable', me ? teacherLabel(me) : 'Tap to set up', me ? `view/${me.id}` : ''],
+        ['teachers', 'teacher', 'Teachers', `${B.teachers.length}`, 'list/teachers'],
+        ['classes', 'classes', 'Classes', `${B.classes.length}`, 'list/classes'],
+        ['master', 'grid', 'Master', 'Day by day', 'master'],
+        ['rooms', 'lab', 'Labs & Fields', `${B.rooms.length}`, 'list/rooms'],
+      ]],
+      ['Find', [
+        ['free', 'free', 'Free teachers', 'Now & afternoon', 'free'],
+        ['cover', 'cover', 'Find cover', 'Who can stand in', 'cover'],
+        ['swap', 'swap', 'Swap', 'Move a lesson', 'swap'],
+        ['where', 'pin', 'Where is…?', 'Find a teacher', 'where'],
+        ['board', 'tv', 'Live board', 'All classes now', 'board'],
+        ['meet', 'classes', 'Meeting', 'All free together', 'meet'],
+        ['analysis', 'chart', 'Staff analysis', 'Load & subjects', 'analysis'],
+        ['ask', 'search', 'Ask', 'By voice', '@askOpen'],
+      ]],
+      ['More', [
+        ...(isOwner() ? [['schools', 'grid', 'My schools', 'All links', 'schools']] : []),
+        ['easy', 'info', 'Easy reading', 'Size & colours', '@easy'],
+        ['pages', 'print', 'As printed', 'A4 pages', 'pages/teachers'],
+        ['printall', 'print', 'Print all', 'Colour or B&W', '@allSheet'],
+      ]],
+    ];
+    const lastTile = store.get('lastTile', '');
+    const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
+    const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    app.innerHTML = `
+      <header class="top htop"><div class="brandrow">
+        ${homeTop(name)}</div>
+      </header>
+      <main class="home">
+        <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
+        ${quoteCard()}
+        ${ttSwitcher()}
+        ${myRows()}
+        <div id="banners"></div>
+        ${nowCard()}
+        <nav class="tiles apps all15" aria-label="Timetables and tools">${groups.flatMap(([, list]) => list).map(([k, ic, t, sub, href]) => `
+          <button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>
+            <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}</nav>
+        <footer class="foot">${esc(BRAND_LINE)}</footer>
+      </main>`;
+    renderStatus(); renderBanners();
+    const on = $('.ttchip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+  // The school's name and term exactly as in FET, e.g. ST. BARBARA KIANDERI SEN. SCHOOL / TERM 1 2027 TIMETABLE
+  function instLines() {
+    if (B && Array.isArray(B.institution_lines) && B.institution_lines.length > 1) return B.institution_lines;
+    const whole = String((B && B.institution) || state.data?.school?.institution || '').replace(/\bSCH\b\.?/g, 'SCHOOL').toUpperCase();
+    if (!whole) return [];
+    const m = whole.match(/\s(TERM\b.*|END\b.*|\d{4}\b.*TIMETABLE.*)$/);
+    return m ? [whole.slice(0, m.index).trim(), m[1].trim()] : [whole];
+  }
+  // Home top: the school, the timetable ON THE SCREEN (changes when another one is picked) and how it was made. No logo here — the logo shows when the app opens.
+  function homeTop(name) {
+    const L = instLines(), school = L[0] || String(name || '').toUpperCase();
+    const tn = (state.data && state.data.ttName) || L[1] || '';
+    const og = B && B.origin && B.origin.text ? B.origin.text : '';
+    return `<div class="logo" aria-hidden="true"></div>
+      <div class="titles hmain"><h1>${esc(school)}</h1>
+        <div class="hsub"><div class="htxt">${tn ? `<span class="htt">${esc(tn)}</span>` : ''}${og ? `<em class="hog">${esc(og)}</em>` : ''}<p class="sub" id="status" hidden></p></div>
+          <div class="hbtns">${ASK_TOP()}${daysPill('dp-h')}<button class="icon-btn hdots" data-act="menu" aria-label="Menu">${icon('more')}</button></div></div></div>`;
+  }
+  function instBlock(extra = '', owner = null) {
+    const L = instLines();
+    if (!L.length) return '';
+    const og = B && B.origin && B.origin.text ? `<p class="origin o-${esc(B.origin.path || 'A')}">${esc(B.origin.text)}</p>` : '';
+    return `<div class="inst ${extra}${owner ? ' has-owner' : ''}"><img class="inst-logo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit"><b>${esc(L[0])}</b>${L.slice(1).map(x => `<span>${esc(x)}</span>`).join('')}${owner ? `<div class="owner"><i>${esc(owner.tag)}</i><strong>${esc(owner.name)}</strong></div>` : ''}${og}</div>`;
+  }
+  // ALL published timetables stay listed on Home (Got it only clears the NEW mark). The one on the screen is unmistakable.
+  function ttSwitcher() {
+    const list = (state.tts && state.tts.length) ? state.tts : (state.data && state.data.tt ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable', updated: B && B.published, version: state.data.version }] : []);
+    if (!list.length) return '';
+    const one = list.length === 1;
+    return `<div class="ttlist tl2" role="list" aria-label="Timetables published"><h3 class="ttl-h">Timetables published (${list.length})${one ? '' : ' · tap to open'}</h3>${list.map((t, k) => { const on = t.id === state.data.tt;
+      return `<button class="ttrow ${on ? 'on' : 'off'}" data-tt="${esc(t.id)}" role="listitem" aria-current="${on}"><span class="ttno">${k + 1}.</span><span class="ttn"><b>${esc(t.name || 'Timetable')}</b>${t.updated ? `<small>${esc(String(fmtDate(t.updated)).replace(/^[A-Za-z]{3}, /, '').replace(/ \d{4},/, ','))}</small>` : ''}</span>${isNewTT(t) ? '<em class="ttnew">NEW</em>' : ''}${on ? '<em class="ttshow">ON SCREEN</em>' : ''}${offlBadge(t.id)}</button>`; }).join('')}</div>`;
+  }
+  const seenMap = () => store.get('seenTT', {}) || {};
+  const isNewTT = t => seenMap()[t.id] !== t.version;
+  async function switchTT(id) {
+    if (state.peek) { if (state.data && state.data.tt === id) { state.peek = null; store.set('tt', id); render(); return; } peekEnd(); }
+    if (!id || (state.data && state.data.tt === id)) return;
+    store.set('tt', id);
+    const cached = await loadCached(id);
+    if (cached && cached.bundle && cached.bundle.format === 2 && cached.tt === id) { setData(cached); render(); if (state.offl[id] === 'ok') toast('✓ Saved on this phone · works offline', 1800); }
+    await sync('switch');
+    render();
+  }
+  // ---- PREPFIX app updates: teachers get every improvement without reinstalling
+  async function remoteBuild() {
+    try { const t = await (await fetch('/config.js?v=' + Date.now(), { cache: 'no-store' })).text(); const m = t.match(/"build"\s*:\s*"([^"]+)"/); return m ? m[1] : ''; } catch { return ''; }
+  }
+  // Has the website got newer app files than this phone is running? (cheap header check, nothing is downloaded)
+  async function shellChanged() {
+    try {
+      if (!self.caches) return false;
+      const tag = r => r ? (r.headers.get('etag') || r.headers.get('last-modified') || '').replace(/^W\//, '') : '';
+      for (const f of ['/app.js', '/app.css']) {
+        const hit = await caches.match(f); if (!hit) continue;
+        const net = await fetch(f + '?u=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+        const a = tag(hit), b = tag(net);
+        if (net.ok && a && b && a !== b) return true;
+      }
+    } catch { }
+    return false;
+  }
+  async function updateReady() {
+    const rb = await remoteBuild();
+    if (rb && CFG.build && rb !== CFG.build) return true;
+    return shellChanged();
+  }
+  // SAFE UPDATE: the new app files are downloaded FIRST. Only when every one has arrived are the saved copies
+  // replaced. No internet, or a file fails? Nothing is touched — the app stays exactly as it was and works offline.
+  async function applyAppUpdate() {
+    if (!navigator.onLine) return false;                       // all quietly in the background: no pop-up, no message
+    const fail = () => false;                                  // stays exactly as it was; tries again later
+    try {
+      const files = ['/app.js', '/app.css', '/config.js', '/qrcode.js'];
+      const get = async u => {
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+        try { const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'u=' + Date.now(), { cache: 'reload', signal: ctl.signal }); if (!r.ok) throw 0; return r; }
+        finally { clearTimeout(t); }
+      };
+      const got = await Promise.all(files.map(get));
+      const page = await get(location.pathname + location.search);
+      if (self.caches) {                                    // swap the saved copies in one go
+        const keys = await caches.keys(); const name = keys.find(k => k.startsWith('ireri-shell')) || 'ireri-shell-v45';
+        const c = await caches.open(name);
+        await Promise.all(files.map((f, k) => c.put(f, got[k])));
+        await c.put('/__page', page.clone()); await c.put(location.pathname, page);
+      }
+      if (navigator.serviceWorker) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update().catch(() => { });
+          const w = reg.waiting || reg.installing;
+          if (w) {
+            const swap = new Promise(res => { navigator.serviceWorker.addEventListener('controllerchange', res, { once: true }); setTimeout(res, 2500); });
+            if (w.state === 'installed') w.postMessage('SKIP_WAITING');
+            else w.addEventListener('statechange', () => { if (w.state === 'installed') w.postMessage('SKIP_WAITING'); });
+            await swap;
+          }
+        }
+      }
+      try { sessionStorage.setItem('prepfix:updated', CFG.build || '1'); } catch { }
+    } catch { return fail(); }
+    try { history.replaceState({ d: 0 }, '', location.pathname + location.search); } catch { }
+    location.reload();
+    return true;
+  }
+  async function checkUpdates() {
+    if (!state.online) { toast('No internet — try again when you are online'); return; }
+    toast('Checking for updates…', 1500);
+    if (await updateReady()) {
+      openSheet(`<div class="grab"></div><h3>⬆ PREPFIX has been improved</h3><p>A newer version of the app is ready with the latest improvements. Nothing changes until you tap <b>Update now</b>.</p>
+        <button class="btn wide" data-act="appUpdate">Update now</button><button class="btn ghost wide" data-act="closeSheet">Later</button>`);
+      return;
+    }
+    await sync('manual');
+    if (state.online) toast('✓ You have the newest PREPFIX and the latest timetables');
+  }
+  // The app UPDATES ITSELF: when it opens (and when the teacher comes back to it) it checks the website; if PREPFIX
+  // has been improved it fetches the new version and restarts in a second — nobody has to tap "Check for updates".
+  // It never restarts while a pop-up, the menu, the voice or typing is in use; then it waits for the next time.
+  let upBusy = false;
+  async function autoCheckApp(force) {
+    if (upBusy || !state.online || CFG.preview) return;
+    const last = +(store.get('appChk') || 0); if (!force && Date.now() - last < 10 * 60000) return;
+    upBusy = true; store.set('appChk', Date.now());
+    try {
+      state.appNew = await updateReady();
+      if (!state.appNew) return;
+      const busy = $('.sheet-bg') || $('.alarm-bg') || document.body.classList.contains('rail-open') || (window.speechSynthesis && speechSynthesis.speaking)
+        || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || document.visibilityState !== 'visible';
+      const lastAuto = +(store.get('appAuto') || 0), looped = Date.now() - lastAuto < 10 * 60000;   // never restart over and over
+      if (!busy && !looped) { store.set('appAuto', Date.now()); await applyAppUpdate(); return; }
+      if (busy && !state.appRetry) { state.appRetry = setTimeout(() => { state.appRetry = null; autoCheckApp(true); }, 60000); }   // in use: try again in a minute
+      // (no banner: the update simply happens a minute later, in the background)
+    } finally { upBusy = false; }
+  }
+  function renderBanners() {
+    const box = $('#banners'); if (!box || !state.data) return;
+    const out = [];
+    if (false && state.appNew) out.push(`<div class="banner new"><div><strong>⬆ PREPFIX has been improved</strong><span>Tap Update to get the newest version — your timetables stay as they are.</span></div><div class="banner-actions"><button class="btn small" data-act="appUpdate">Update</button></div></div>`);
+    const fresh = (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version, name: state.data.ttName, updated: B.published, note: state.data.school?.note }]).filter(isNewTT);
+    if (fresh.length) {
+      const items = fresh.map(t => `<b>${esc(t.name || 'Timetable')}</b> · ${esc(fmtDate(t.updated))}${t.note ? ' — ' + esc(t.note) : ''}`).join('<br>');
+      out.push(`<div class="banner new"><div><strong>🆕 ${fresh.length > 1 ? 'New timetables published' : 'New timetable published'}</strong><span>${items}</span></div><button class="txt-btn" data-act="seen">Got it</button></div>`);
+    }
+    if (pushPossible() && !newsReady() && 'Notification' in window && Notification.permission !== 'denied' && !(isIOS() && !isStandalone())
+      && Date.now() - +(store.get('ttNewsLater', 0) || 0) > 7 * 864e5)
+      out.push(`<div class="banner tip"><div><span><strong>🔔 Get told when a new timetable is published</strong> — an alert on this phone, even when the app is closed.</span></div><div class="banner-actions"><button class="btn small" data-act="newsToggle">Turn on</button><button class="txt-btn" data-act="newsLater">Later</button></div></div>`);
+    if (!isStandalone() && !store.get('hideInstallTip')) {
+      if (state.installEvt) out.push(`<div class="banner tip"><div>${icon('install')}<span><strong>Install this app</strong> for one-tap access, even offline.</span></div><div class="banner-actions"><button class="btn small" data-act="install">Install</button><button class="txt-btn" data-act="getapp">Other devices</button><button class="txt-btn" data-act="hideInstall">Later</button></div></div>`);
+      else out.push(`<div class="banner tip"><div>${icon('install')}<span><strong>Get the app</strong> on your Android, iPhone or computer — one tap, works offline.</span></div><div class="banner-actions"><button class="btn small" data-act="getapp">Get the app</button><button class="txt-btn" data-act="hideInstall">Later</button></div></div>`);
+    }
+    box.innerHTML = out.join('');
+  }
+
+  // ------------------------------------------------------------------ LISTS with filters
+  const KIND = {
+    teachers: { title: 'Teachers', ph: 'Search by number or name…' },
+    classes: { title: 'Classes', ph: 'Search a class…', one: 'Class' },
+    rooms: { title: 'Labs & Fields', ph: 'Search a lab or field…' },
+  };
+  function listItems(kind) {
+    const q = (state.query[kind] || '').trim().toLowerCase();
+    let list = B[kind] || [];
+    if (kind === 'classes' && state.grade !== 'all') list = list.filter(c => gradeOf(c.name) === state.grade);
+    if (q) list = list.filter(x => (kind === 'teachers' ? `${x.code} ${x.name}` : x.name).toLowerCase().includes(q));
+    return list;
+  }
+  function gradeChips() {
+    return IDX.grades.length > 1 ? `<div class="chips" id="chips">${['all', ...IDX.grades].map(g => `<button class="chip ${state.grade === g ? 'on' : ''}" data-grade="${esc(g)}">${g === 'all' ? 'All' : esc(gradeName(g))}</button>`).join('')}</div>` : '';
+  }
+  function renderList(kind, pick) {
+    const k = KIND[kind] || KIND.teachers;
+    app.innerHTML = `${topBar(pick ? 'Choose your timetable' : k.title, `${(B[kind] || []).length} timetables`)}
+      <main class="page">
+        ${pick ? '<p class="hint-box">Tap <b>your name</b>. It becomes your timetable and shows the lesson going on now and the rest of your day.</p>' : ''}
+        <div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="${esc(k.ph)}" value="${esc(state.query[kind] || '')}"></div>
+        ${kind === 'classes' ? gradeChips() : ''}
+        <ul class="list" id="list"></ul>
+      </main>`;
+    const last = store.get('last:' + kind, '');
+    const draw = () => {
+      const me = String(store.get('me'));
+      let rows = listItems(kind);
+      if (kind === 'teachers') {                       // ★ My timetable always comes first
+        const mine = rows.find(x => String(x.code) === me);
+        if (mine) rows = [mine, ...rows.filter(x => x !== mine)];
+      }
+      const tiles = kind === 'classes' && state.grade !== 'all';
+      $('#list').classList.toggle('ctiles', tiles);
+      if (tiles) { $('#list').innerHTML = rows.map(x => `<li class="${x.id === last ? 'lastseen' : ''}"><button class="ctile" data-go="view/${esc(x.id)}"><b>${esc(x.name)}</b></button></li>`).join('') || `<li class="empty">Nothing matches.</li>`; return; }
+      $('#list').innerHTML = rows.length ? rows.map(x => `
+        <li class="${kind === 'teachers' && String(x.code) === me ? 'mine' : ''}${x.id === last ? ' lastseen' : ''}"><button class="row" data-go="view/${esc(x.id)}"${pick ? ` data-pickme="${esc(x.code)}"` : ''}>
+          <span class="av av-${kind}">${kind === 'teachers' ? esc(String(x.code).slice(0, 4)) : kind === 'rooms' ? icon('lab') : esc(classAv(x.name))}</span>
+          <span class="nm">${esc(kind === 'teachers' ? teacherLabel(x) : x.name)}${kind === 'teachers' ? `<small>${x.name ? 'No. ' + esc(x.code) + ' · ' : ''}${plural(x.load || 0, 'lesson')} a week</small>` : ''}</span>
+          ${x.id === last ? '<span class="last-tag">Opened last</span>' : ''}${kind === 'teachers' && String(x.code) === me ? '<span class="me-tag">★ Me</span>' : ''}
+          ${icon('chev', 'chev')}</button></li>`).join('') : `<li class="empty">Nothing matches.</li>`;
+    };
+    draw();
+    const ls = $('#list li.lastseen'); if (ls) requestAnimationFrame(() => { try { ls.scrollIntoView({ block: 'center' }); } catch { } });
+    $('#q').addEventListener('input', e => { state.query[kind] = e.target.value; draw(); });
+    $$('#chips .chip').forEach(b => b.addEventListener('click', () => { state.grade = b.dataset.grade; $$('#chips .chip').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
+  }
+
+  // ------------------------------------------------------------------ CURRENT LESSON — focus it once when a timetable opens
+  // Scrolls to the lesson in progress (or the next one) a single time per opening; after that the person scrolls freely.
+  function focusCurrent(key, layout) {
+    if (state.focusKey === key) return;                 // already focused for this opening: never snap back
+    state.focusKey = key;
+    if (!state.data || !IDX || !IDX.P) return;
+    const n = nowSlot();
+    const looking = layout === 'day' ? n.d === state.vday : true;
+    setTimeout(() => {
+      if (state.focusKey !== key) return;
+      let msg = '';
+      if (n.status === 'noday') msg = 'No lessons today — showing the timetable from the start';
+      else if (n.status === 'after') msg = 'Lessons are over for today';
+      else if (n.status === 'before') msg = 'School has not started — showing the first lesson';
+      else if (n.status === 'between') msg = 'No lesson in progress — showing the next lesson';
+      if (!looking) { if (n.status === 'noday') toast(msg, 2600); return; }
+      let el = null;
+      if (layout === 'day') el = document.querySelector('.dayview li.now') || document.querySelector('.dayview li.next');
+      else el = document.querySelector('#wk td.now') || document.querySelector('#wk th.nowcol');
+      const gw = layout === 'day' ? null : document.getElementById('gridwrap');
+      if (el && gw) {                                    // week / master: slide ONLY the table, never the page, and keep every direction free afterwards
+        try {
+          const wr = gw.getBoundingClientRect(), er = el.getBoundingClientRect();
+          const rh = gw.querySelector('tbody th'), hh = gw.querySelector('thead th');
+          const sx = rh ? rh.getBoundingClientRect().width : 0, sy = hh ? hh.getBoundingClientRect().height : 0;
+          gw.scrollLeft += (er.left + er.width / 2) - (wr.left + sx + (wr.width - sx) / 2);
+          gw.scrollTop += (er.top + er.height / 2) - (wr.top + sy + (wr.height - sy) / 2);
+        } catch (e) { }
+      } else if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: layout === 'day' ? 'center' : 'nearest', inline: 'center', behavior: 'auto' }); } catch (e) { el.scrollIntoView(); } }
+      if (msg) toast(msg, 2600);
+    }, 120);
+  }
+
+  // ------------------------------------------------------------------ VIEWER — one timetable at a time
+  function siblings(item) {
+    const list = ['classes', 'teachers', 'rooms'].includes(item.kind) ? listItems(item.kind) : B[item.kind];
+    return list.some(x => x.id === item.id) ? list : B[item.kind];
+  }
+  const isDesk = () => matchMedia('(pointer: fine)').matches && innerWidth >= 1000;
+  const fillOn = () => state.full || isDesk();
+  const effectiveLayout = () => state.layout === 'auto' ? (isDesk() ? 'week' : 'day') : state.layout;
+  function renderViewer(id) {
+    const item0 = IDX.byId[id], kind = item0.kind;
+    const covE = kind === 'teachers' ? covEntries(item0.code) : [], item = covE.length ? withCover(item0, covE) : item0;   // cover lessons kept on this phone, until their date
+    const sib = siblings(item), idx = sib.findIndex(x => x.id === id);
+    const isMe = kind === 'teachers' && String(store.get('me')) === String(item.code);
+    const title = kind === 'teachers' ? teacherLabel(item) : item.name;
+    const sub = `${KIND[kind]?.title || 'Master'} · ${idx + 1} of ${sib.length}${kind === 'teachers' && item.name ? ' · No. ' + esc(item.code) : ''}`;
+    const titleHTML = kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>${esc(title)}` : '';
+    if (state.vday == null) state.vday = Math.max(0, todayIndex());
+    const layout = effectiveLayout();
+    document.title = saveName({ id }, false).base;
+    const tcls = kind === 'teachers' ? analyse(item).classes : [];
+    store.set('last:' + kind, id);                                      // the list outlines it next time
+    app.innerHTML = `
+      <div class="vbar vtopbar">
+        <button class="icon-btn fv-only fv-nav" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
+        <span class="fv-only fv-title">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1}/${sib.length}</small></span>
+        <button class="icon-btn fv-only fv-nav" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
+        <div class="seg"><button class="${layout === 'day' ? 'on' : ''}" data-layout="day">Day</button><button class="${layout === 'week' ? 'on' : ''}" data-layout="week">Week</button></div>
+        <div class="vtrio"><button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit full screen' : 'Rotate'}</span></button><button class="btn small ghost" data-act="save" aria-label="Save">${icon('save')} <span class="lbl">Save</span></button>${bwBtn()}</div>
+        <i class="vbreak"></i>${kind === 'teachers' ? `<button class="btn small ghost myprof" data-go="analysis/${esc(item.id)}">${icon('chart')} <span class="lbl">My Profile</span></button>` : ''}${zoomCtl('ztool')}${ASK_TOP()}
+      </div>
+      <div class="vhead2">
+        <div class="vname${isMe ? ' mine' : ''}">
+          <button class="vnv fvn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
+          <button class="vnm" ${isMe ? 'data-act="myDay"' : 'data-act="noop"'}><h2>${kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>` : ''}<span class="vnt">${esc(title)}</span></h2><p>${sub}${isMe ? ' · <b>tap for your day</b>' : ''}</p></button>
+          <button class="vnv fvn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
+          ${kind === 'teachers' ? daysPill('dp-v') : ''}${kind === 'teachers' ? `<button class="vnv star ${isMe ? 'on' : ''}${!isMe && !store.get('starTouched') ? ' pulse' : ''}" data-act="me" aria-label="My timetable">${icon(isMe ? 'star' : 'starO')}</button>` : ''}
+        </div>
+        ${layout === 'day' ? dayTabs(state.vday) : ''}
+      </div>
+      ${covE.length ? `<div class="covbanner">★ Cover / swap lessons shown in gold · ${esc(untilTxt(covFor(item0.code).filter(x => x.on !== false).map(x => x.u).sort().pop()))}<button class="btn small ghost" data-covall="${esc(item0.code)}|0">It is over · normal timetable</button></div>`
+        : kind === 'teachers' && covFor(item0.code).length ? `<div class="covbanner off">Normal timetable (cover / swap not in use)<button class="btn small ghost" data-covall="${esc(item0.code)}|1">Use cover / swap</button></div>` : ''}
+      <main class="tt" id="tt">${layout === 'day' ? dayView(item) : weekGrid(item)}${tcls.length ? lessonSummary(item) : ''}${notesHTML(item)}<div class="instfoot">${instBlock('small slimv', ownerLine(kind, item))}</div></main>
+      <div class="vtools">
+        <button class="icon-btn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
+        <span class="vcur">${kind === 'teachers' ? `<i class="sc">${esc(item.code)}</i>` : ''}<b>${esc(kind === 'teachers' ? teacherLabel(item) : item.name)}</b><small>${idx + 1} of ${sib.length}</small></span>
+        <button class="icon-btn" data-act="next" ${idx >= sib.length - 1 ? 'disabled' : ''} aria-label="Next">${icon('next')}</button>
+      </div>${zoomCtl('zfloat')}`;
+    if (layout === 'week') { fitGrid(); requestAnimationFrame(() => fitGrid()); }
+    if (state.vfocus) {                                  // opened from Find cover / Where is: show that exact day and lesson
+      const f = state.vfocus; state.vfocus = null; state.focusKey = 'view:' + id + ':' + layout + ':' + state.vday + ':' + (state.full ? 'f' : 'n');
+      setTimeout(() => { let el = null; for (let k = f.j; k >= 0 && !el; k--) el = document.querySelector(`[data-dj="${f.d}|${k}"]`); if (!el) return; el.classList.add('vfocus');
+        try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch { } }, 140);
+    } else focusCurrent('view:' + id + ':' + layout + ':' + state.vday + ':' + (state.full ? 'f' : 'n'), layout);
+    if (state.myDay && isMe) { state.myDay = false; setTimeout(() => openMyDay(item), 250); }
+  }
+  // MY DAY: the lesson going on now, then the rest of today, with what to do
+  function openMyDay(item) {
+    const n = nowSlot(), d = n.d, LS = IDX.lessons;
+    if (d < 0) { openSheet(`<div class="grab"></div><h3>★ ${esc(teacherLabel(item))}</h3><p class="hint-box">No lessons today. Your timetable opens from <b>My timetable</b> on Home.</p>${myTips()}<button class="btn wide" data-act="closeSheet">Open my timetable</button>`); return; }
+    const row = j => { const c = cellAt(item, d, j), L = cellLines('teachers', c);
+      return `<li class="${L ? 'has' : ''}"${hlStyle(c, 'teachers')}><div class="pt${ptw(IDX.P[j]) ? ' ptw' : ''}"><b>${esc(IDX.P[j].label)}</b>${ptw(IDX.P[j]) ? ptw(IDX.P[j]).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(IDX.P[j].time)}</em>`}</div><div class="pc">${L ? `<strong>${esc(L[0])}</strong>${L[1] ? `<small class="sj">${esc(L[1])}</small>` : ''}` : cellAt(item, d, j) === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`; };
+    const cur = n.status === 'lesson' ? n.j : -1;
+    const after = LS.filter(j => n.status === 'after' ? false : n.status === 'before' ? true : j > (n.j < 0 ? -1 : n.j) && !isCont(item, d, j));
+    const curHTML = cur >= 0 ? `<h4 class="cvh">● Now</h4><ul class="dayview myday now1">${row(cur)}</ul>`
+      : `<p class="hint-box">${n.status === 'after' ? 'Lessons are over for today.' : n.status === 'before' ? 'School has not started yet.' : n.status === 'break' ? `Now: <b>${esc(IDX.P[n.j].label)}</b> (${esc(IDX.P[n.j].time)})` : 'No lesson is going on right now.'}</p>`;
+    openSheet(`<div class="grab"></div><h3>★ ${esc(teacherLabel(item))} · ${esc(dayLabel(d))}</h3>
+      ${curHTML}
+      ${after.length ? `<h4 class="cvh">Still to come today · ${after.filter(j => isLesson(cellAt(item, d, j))).length} lesson${after.filter(j => isLesson(cellAt(item, d, j))).length === 1 ? '' : 's'}</h4><ul class="dayview myday">${after.map(row).join('')}</ul>` : ''}
+      ${myTips()}
+      <button class="btn wide" data-act="closeSheet">Open my timetable</button>`);
+  }
+  const myTips = () => `<div class="mytips"><b>How to use it</b><ol>
+      <li>This is now <b>your</b> timetable: tap <b>My timetable</b> on Home to come straight here.</li>
+      <li>Tap your name at the top any time to see this again.</li>
+      <li>Tap a lesson to see who can cover it or swap with you.</li>
+      <li>Turn on <b>Lesson reminder</b> on Home to be told 10 minutes before each lesson.</li>
+      <li>Press <b>Rotate</b> to see the whole week on the full screen.</li></ol></div>`;
+  // ROTATE = full-screen landscape, whatever the phone's auto-rotate setting. The whole week fits on the screen.
+  function applyForce() {
+    if (!state.full) return;
+    const portrait = innerHeight > innerWidth;
+    state.force = portrait; document.body.classList.toggle('force-land', portrait);
+  }
+  function releaseRotate() {
+    try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch { }
+    try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { }); } catch { }
+    state.full = false; state.force = false; document.body.classList.remove('force-land', 'fullv');
+  }
+  async function toggleRotate() {
+    if (state.full) { releaseRotate(); render(); return; }
+    state.full = true; document.body.classList.add('fullv');          // same arrangement — only the viewing angle changes
+    // no browser full-screen request (it shows the browser's own "to exit full screen..." notice): the app turns the
+    // page on its side itself and fills the whole screen, whatever the phone's auto-rotate setting
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => { }); } catch { }
+    applyForce(); render();
+    setTimeout(() => { applyForce(); fitGrid(); }, 350);
+  }
+  const sibName = x => x.kind === 'teachers' ? `<i class="sc">${esc(x.code)}</i><span>${esc(teacherLabel(x))}</span>` : `<span>${esc(x.name)}</span>`;
+  const nameOf = x => x.kind === 'teachers' ? tLabel(x) : x.name;
+  function dayTabs(sel, attr = 'day') {
+    const today = todayIndex();
+    return `<div class="daytabs">${IDX.D.map((d, i) => `<button class="dc${i % 5} ${i === sel ? 'on' : ''}" data-${attr}="${i}">${esc(d.label.slice(0, 3))}${i === today ? '<i></i>' : ''}</button>`).join('')}</div>`;
+  }
+  function dayView(item) {
+    const d = state.vday, n = nowSlot();
+    const rows = IDX.P.map((p, j) => {
+      if (isCont(item, d, j)) return '';                // the 2nd half of a double is part of the box above
+      let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
+      const inS = k => k >= j && k < j + span;
+      const isNow = n.d === d && inS(n.j) && (n.status === 'lesson' || n.status === 'break');
+      const isNext = n.d === d && inS(n.j) && (n.status === 'before' || n.status === 'between');
+      if (span > 1) { const q = IDX.P[j + span - 1], t0 = String(p.time || '').split(/\s*[-–]\s*/)[0], t1 = String(q.time || '').split(/\s*[-–]\s*/).pop();
+        p = { ...p, label: `${p.label}–${q.label}`, time: t0 && t1 ? `${t0}-${t1}` : p.time }; }
+      const tag = isNow ? '<span class="curtag">● CURRENT</span>' : isNext ? '<span class="nexttag">NEXT</span>' : '';
+      if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${ptw(p) ? ptw(p).map(x => (x.w ? esc(x.w) + ' ' : '') + esc(x.t)).join(' · ') : esc(p.time)}</em></li>`;
+      const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
+      const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
+      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}${L && c.cov ? ' covc' : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L && !c.cov ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt${span === 1 && ptw(p) ? ' ptw' : ''}"><b>${esc(p.label)}</b>${span === 1 && ptw(p) ? ptw(p).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(p.time)}</em>`}</div>
+        <div class="pc">${tag}${L && c.cov ? `<span class="covtag">${c.sw ? 'SWAPPED' : 'COVER' + (c.cf ? ' · for ' + esc(forTxt(c.cf)) : '')}</span>` : ''}${span > 1 && !hasDbl(L) ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${item.kind === 'teachers' ? nbc(L[0]) : wb(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${item.kind === 'teachers' ? wb(L[1]) : nbc(L[1])}</small>` : ''}${L[2] ? `<span class="tn${allThree(c) ? ' tk' : ''}">${esc(L[2])}</span>` : ''}` : c === 'X' ? '<span class="muted">Not available</span>' : '<span class="freec">Free</span>'}</div></li>`;
+    }).join('');
+    return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
+  }
+  function headCells(d, n) {
+    return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b>${ptw(p) ? ptw(p).map(x => `<small class="twl">${x.w ? `<i>${esc(x.w)}</i>` : ''}<span class="tm">${esc(x.t)}</span></small>`).join('') : `<small class="tm">${esc(p.time)}</small>`}`}</th>`).join('');
+  }
+  // Breaks: name written downwards, one letter per line, sized to fit the column height
+  function stackText(label, nrows, rowH) {
+    const words = String(label || 'BREAK').toUpperCase().split(/\s+/).filter(Boolean);
+    const units = words.reduce((t, w) => t + w.length, 0) + (words.length - 1) * 0.6;
+    const px = Math.max(7, Math.min(13, Math.floor((nrows * rowH - 8) / (units * 1.12))));
+    return `<div class="stk" style="font-size:${px}px">${words.map(w => [...w].map(ch => `<i>${esc(ch)}</i>`).join('')).join('<i class="sp"></i>')}</div>`;
+  }
+  const brkTimes = p => { const t = String(p.time || '').split('-'); return t.length === 2 ? `<span class="bt"><b class="tm">${esc(t[0])}-${esc(t[1])}</b></span>` : ''; };
+  // Every time the school wrote for this column, with who it is for (e.g. UPPER SENIOR 8:00-8:40 · CAMBRIDGE 8:00-9:00)
+  const ptw = p => (p && p.tw && (p.tw.length > 1 || (p.tw[0] && p.tw[0].w))) ? p.tw : null;
+  function brkHead(p) {
+    const tw = ptw(p);
+    if (tw) return tw.map(x => { const t = String(x.t).split('-'); return `<span class="bt btw">${x.w ? `<em>${esc(x.w)}</em>` : ''}<b class="tm">${esc(x.t)}</b></span>`; }).join('');
+    return brkTimes(p) || `<span class="bt"><b>—</b></span>`;
+  }
+  const wb = t => esc(t).replace(/\//g, '/<wbr>');          // a long name may break only after a "/", never inside a word
+  const nbc = t => String(t || '').split(' · ').map(part => part.split(/,\s*/).map(x => esc(x).replace(/ /g, '&nbsp;')).join(', ')).join(' · ');   // "11 K" stays together
+  function rowCells(item, kind, d, n, ri = 0, nrows = 1, rowH = 46) {
+    let tds = '';
+    for (let j = 0; j < IDX.P.length; j++) {
+      if (IDX.P[j].brk) {
+        if (ri === 0) { const bn = n.status === 'break' && n.j === j && n.d >= 0;   // break time NOW: the whole break column is ringed
+          tds += `<td class="b bl${bn ? ' now brknow' : ''}" rowspan="${nrows}">${bn ? '<span class="curtag sm">● NOW</span>' : ''}${stackText(IDX.P[j].label, nrows, rowH)}</td>`; }
+        continue; }
+      if (isCont(item, d, j)) continue;
+      let span = 1; while ((item.grid[d] || [])[j + span] === '^') span++;
+      const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
+      const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
+      tds += `<td data-dj="${d}|${j}"${span > 1 ? ` colspan="${span}"` : ''}${L && !c.cov ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : c === 'X' ? 'x' : 'f'}${L && c.cov ? ' covc' : ''}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L && c.cov ? `<span class="covtag">${c.sw ? 'SWAPPED' : 'COVER'}</span>` : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${kind === 'teachers' ? nbc(L[0]) : wb(L[0])}</b>${span > 1 && !hasDbl(L) ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}${zc(L[1])}">${kind === 'teachers' ? wb(L[1]) : nbc(L[1])}</small>` : ''}${L[2] ? `<small class="tn${zc(L[2])}${allThree(c) ? ' tk' : ''}">${wb(L[2])}</small>` : ''}` : ''}</td>`;
+    }
+    return tds;
+  }
+  function weekGrid(item) {
+    const n = nowSlot();
+    const body = IDX.D.map((dd, d) => `<tr class="dc${d % 5} ${n.d === d ? 'today' : ''}"><th>${esc(dayShort(dd.label))}${n.d === d ? '<small>today</small>' : ''}</th>${rowCells(item, item.kind, d, n, d, IDX.D.length, 46)}</tr>`).join('');
+    return `<div class="gridwrap" id="gridwrap"><table class="wk" id="wk"><thead><tr><th></th>${headCells(-9, { d: -1 })}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  // ZOOM: pinch with two fingers, or use the + / - / Fit buttons. Week and Master tables zoom the whole table (slide to look
+  // around); the Day list zooms its text. The size is remembered on this phone.
+  const zmGet = k => { const v = state['zm' + k]; return v == null ? (state['zm' + k] = Number(store.get('zm' + k, 1)) || 1) : v; };
+  const zKind = () => (route().name === 'master' || effectiveLayout() === 'week') ? 'Week' : 'Day';
+  function zoomCtl(extra = '') { return `<div class="zoomctl ${extra}" role="group" aria-label="Zoom"><button data-act="zoomOut" aria-label="Zoom out">−</button><button class="fit" data-act="zoomFit" aria-label="Fit to screen">Fit</button><button data-act="zoomIn" aria-label="Zoom in">+</button></div>`; }
+  function setZoom(v, noSave) {
+    const k = zKind(), lim = k === 'Week' ? [fillOn() ? 1 : 0.5, 3.5] : [0.85, 2.2];
+    v = Math.round(Math.max(lim[0], Math.min(lim[1], v)) * 100) / 100;
+    state['zm' + k] = v; if (!noSave) store.set('zm' + k, v);
+    if (k === 'Day') { const u = $('.dayview'); if (u) u.style.zoom = v; return; }
+    const wrap = $('#gridwrap'); if (!wrap) return;
+    const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / (wrap.scrollWidth || 1), cy = (wrap.scrollTop + wrap.clientHeight / 2) / (wrap.scrollHeight || 1);
+    fitGrid();
+    wrap.scrollLeft = cx * wrap.scrollWidth - wrap.clientWidth / 2; wrap.scrollTop = cy * wrap.scrollHeight - wrap.clientHeight / 2;
+  }
+  function applyUserZoom() {
+    // Large / Extra large text: the week stays big (slide it sideways) instead of being shrunk to the screen's width
+    const fsx = fillOn() ? 1 : ({ l: 1.2, xl: 1.42 })[A11Y.get('fs', 'n')] || 1;
+    const wrap = $('#gridwrap'), tb = $('#wk'); const m = zmGet('Week') * fsx; if (!wrap || !tb || Math.abs(m - 1) < 0.01) return;
+    const W = wrap.clientWidth - 2, z0 = parseFloat(tb.style.zoom) || 1, z = z0 * m;
+    $$('tbody tr', tb).forEach(r => { r.style.height = ''; });
+    tb.style.zoom = z; tb.style.width = ''; tb.style.minWidth = (W / z) + 'px'; wrap.classList.add('scroll2');
+  }
+  // Lesson boxes with free room: make the writing bigger so it fills the box (never taller than the row, never wider than the column)
+  function growCellText() {
+    const tb = $('#wk'); if (!tb || tb.classList.contains('master')) return;
+    const tds = $$('td.l', tb);
+    tds.forEach(td => $$('b,small', td).forEach(e => { if (e.dataset.gz) { e.style.zoom = ''; delete e.dataset.gz; } }));
+    tds.forEach(td => {
+      const r = td.parentElement, h0 = r.offsetHeight, els = $$('b,small', td); if (!els.length) return;
+      const base = els.map(e => parseFloat(getComputedStyle(e).zoom) || 1);
+      const fitsW = () => td.scrollWidth <= td.clientWidth + 1 && els.every(e => e.scrollWidth <= e.clientWidth + 1);   // the word fits inside its own box too
+      let best = 1;
+      // the writing may grow a little, but never beyond the size of the day names
+      const dth = $('tbody>tr>th', tb), dayPx = dth ? parseFloat(getComputedStyle(dth).fontSize) || 15 : 15;
+      const maxK = Math.min(1.3, ...els.map((e, i) => dayPx * 0.92 / ((parseFloat(getComputedStyle(e).fontSize) || 12) * base[i])));
+      for (const k of [1.3, 1.2, 1.12, 1.06].filter(k => k <= maxK)) {
+        els.forEach((e, i) => { e.style.zoom = base[i] * k; });
+        if (r.offsetHeight <= h0 + 0.5 && td.scrollHeight <= td.clientHeight + 1 && fitsW()) { best = k; break; }
+      }
+      if (best === 1) {
+        for (const k of [0.92, 0.84, 0.76, 0.68, 0.6]) {
+          if (fitsW()) break;
+          els.forEach((e, i) => { e.style.zoom = base[i] * k; }); best = k;
+        }
+      }
+      els.forEach((e, i) => { if (best !== 1) { e.style.zoom = base[i] * best; e.dataset.gz = '1'; } else e.style.zoom = ''; });
+    });
+  }
+  function fitGrid() {
+    // re-fitting must never throw the person back to the start: remember where they were sliding and put them back there
+    const wrap = $('#gridwrap'); let sl = 0, st = 0, sw = 1, sh = 1;
+    if (wrap) { sl = wrap.scrollLeft; st = wrap.scrollTop; sw = wrap.scrollWidth || 1; sh = wrap.scrollHeight || 1; }
+    fitGridBase(); applyUserZoom(); growCellText();
+    if (wrap && (sl || st)) { wrap.scrollLeft = sl * (wrap.scrollWidth || 1) / sw; wrap.scrollTop = st * (wrap.scrollHeight || 1) / sh; }
+  }
+  function fitGridBase() {
+    const wrap = $('#gridwrap'), tb = $('#wk'); if (!wrap || !tb) return;
+    tb.style.minWidth = ''; wrap.classList.remove('scroll2');
+    tb.style.zoom = 1; tb.style.width = '';
+    if (fillOn()) {                                     // whole week on one screen: fill the width, fit the height
+      const W = wrap.clientWidth - 2, H = wrap.clientHeight - 18, rows = $$('tbody tr', tb);   // a little room so nothing is cut off
+      rows.forEach(r => { r.style.height = ''; });
+      const at = z => { tb.style.zoom = z; tb.style.width = (W / z) + 'px'; return tb.offsetHeight * z; };
+      let lo = 0.2, hi = 1.5;                            // largest size at which the whole week still fits
+      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (at(mid) <= H) lo = mid; else hi = mid; }
+      const MIN = state.full ? 0.6 : 0.85;                                  // never too small to read: below this, scroll instead
+      const scrollMode = () => { rows.forEach(r => { r.style.height = ''; }); tb.style.zoom = MIN; tb.style.width = ''; tb.style.minWidth = (W / MIN) + 'px'; wrap.classList.add('scroll2');
+        const hh = tb.offsetHeight * MIN; if (rows.length && hh < H - 4) { const ex = (H - hh) / MIN / rows.length; rows.forEach(r => { r.style.height = (r.offsetHeight + ex) + 'px'; }); } };
+      if (lo < MIN) { scrollMode(); return; }
+      wrap.classList.remove('scroll2'); tb.style.minWidth = '';
+      const z = lo, h = at(z);
+      if (h < H - 4 && rows.length) {                   // spread the rows to use the whole height
+        const extra = (H - h) / z / rows.length;
+        rows.forEach(r => { r.style.height = (r.offsetHeight + extra) + 'px'; });
+      }
+      // Safety check on what is really on screen: if any day or period is still cut off, switch to scrolling (both directions)
+      if (wrap.scrollHeight > wrap.clientHeight + 2 || wrap.scrollWidth > wrap.clientWidth + 2) scrollMode();
+      return;
+    }
+    const z = Math.min(1, (wrap.clientWidth - 2) / tb.scrollWidth);
+    if (z < 1) tb.style.zoom = Math.max(isLandscape() ? 0.55 : 0.62, z);
+    if (document.body.classList.contains('frame')) {         // phone: spread the days over the whole height (no empty space below)
+      const zz = parseFloat(tb.style.zoom) || 1, rows = $$('tbody tr', tb), H = wrap.clientHeight - 14, h = tb.offsetHeight * zz;
+      if (rows.length && h < H - 4) { const extra = (H - h) / zz / rows.length; rows.forEach(r => { r.style.height = (r.offsetHeight + extra) + 'px'; }); }
+    }
+  }
+
+  // ------------------------------------------------------------------ MASTER — day by day
+  const masterDay = () => store.get('mView', 'table') === 'day';
+  const gridRoute = () => route().name === 'view' || (route().name === 'master' && !masterDay());
+  function renderMaster() {
+    if (state.day == null) state.day = Math.max(0, todayIndex());
+    const d = state.day, n = nowSlot();
+    const list = B.master.filter(m => state.grade === 'all' || gradeOf(m.name) === state.grade);
+    const body = list.map((m, i) => `<tr class="${i > 0 && gradeOf(list[i - 1].name) !== gradeOf(m.name) ? 'gstart' : ''}"><th>${esc(m.name)}</th>${rowCells(m, 'master', d, n, i, list.length, 34)}</tr>`).join('');
+    document.title = saveName({ master: true, d, grade: state.grade }, false).base;
+    const mseg = `<div class="seg mseg"><button class="${masterDay() ? 'on' : ''}" data-mview="day">Day</button><button class="${masterDay() ? '' : 'on'}" data-mview="table">Week</button></div>`;
+    if (masterDay()) {                                  // DAY VIEW: the day from top to bottom, lesson by lesson, every class in boxes
+      const clsOf = nm => B.classes.find(x => x.name === nm);
+      const secs = IDX.P.map((p, j) => {
+        if (p.brk) return `<div class="mdbrk">${esc(p.label || 'Break')} <small>${esc(p.time || '')}</small></div>`;
+        const isNow = n.d === d && n.j === j && n.status === 'lesson';
+        const cards = list.map(m => {
+          const row = m.grid[d] || []; let k = j; while (k > 0 && row[k] === '^') k--;
+          const c = row[k], cl = clsOf(m.name);
+          if (!isLesson(c)) return `<div class="mdc off"><b>${esc(m.name)}</b><span>${c === 'X' ? 'Not available' : 'No lesson'}</span></div>`;
+          let e = k; while (row[e + 1] === '^') e++;
+          const dbl = e > k ? `<i>DBL${j > k ? ' 2nd' : ''}</i>` : '';
+          return `<button class="mdc"${cl ? ` data-go="view/${esc(cl.id)}" data-vfocus="${d}|${k}"` : ''}${hlStyle(c, 'classes', m.name)}><b>${esc(m.name)}${dbl}</b><span>${esc(c.s || 'Lesson')}</span>${c.t ? `<small>${esc(teachersText(c.t))}</small>` : ''}${c.r ? `<small>${esc(c.r)}</small>` : ''}</button>`;
+        }).join('');
+        return `<section class="mdsec${isNow ? ' now' : ''}" id="md${j}"><h4><b>${esc(p.label)}</b><small>${esc(p.time || '')}</small>${isNow ? '<span class="curtag sm">● CURRENT</span>' : ''}</h4><div class="mdgrid">${cards}</div></section>`;
+      }).join('');
+      app.innerHTML = `<div class="mdhead">${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>`)}
+        <div class="mbar">${dayTabs(d)}${mseg}${gradeChips()}</div></div>
+        <main class="page wide mdpage">${secs}<p class="swipe-hint"><b>Tap a class</b> to open its timetable · <b>Week</b> shows the table</p></main>`;
+      const hd = $('.mdhead'); if (hd) document.documentElement.style.setProperty('--mdh', hd.offsetHeight + 'px');   // days + Day/Week stay on top
+      const goTo = n.d === d && n.status === 'lesson' ? document.getElementById('md' + n.j) : null;
+      if (goTo && state.mdFocus !== d + ':' + n.j) { state.mdFocus = d + ':' + n.j; setTimeout(() => goTo.scrollIntoView({ block: 'start' }), 60); }
+      return;
+    }
+    app.innerHTML = `${topBar('Master timetable', esc(dayLabel(d)) + ' · all classes', `<button class="btn small rot" data-act="rotate" aria-label="Rotate">${icon('rotate')} <span>${state.full ? 'Exit' : 'Rotate'}</span></button><button class="icon-btn" data-act="save" aria-label="Save">${icon('save')}</button>${bwBtn('icon-btn')}`)}
+      <div class="mbar">${dayTabs(d)}${mseg}${gradeChips()}${zoomCtl()}</div>
+      <main class="tt"><div class="gridwrap" id="gridwrap"><table class="wk master dc${d % 5}" id="wk"><thead><tr><th>Class</th>${headCells(d, n)}</tr></thead><tbody>${body}</tbody></table></div>
+      <p class="swipe-hint"><b>Tap a lesson</b> to see the teacher · slide the table sideways · press Rotate for the whole day on one screen</p></main>${zoomCtl('zfloat')}`;
+    if (fillOn() || Math.abs(zmGet('Week') - 1) > 0.01) { fitGrid(); requestAnimationFrame(() => fitGrid()); }
+    focusCurrent('master:' + state.grade + ':' + d + ':' + (state.full ? 'f' : 'n'), 'week');
+  }
+
+  // ------------------------------------------------------------------ FREE TEACHERS + FREE AFTERNOON
+  function slotPicker(sel) {
+    const n = nowSlot(), sd = (state.slot || {}).d;
+    const curJ = n.status === 'lesson' && n.d === sd ? n.j : -1;
+    return `<div class="chips periods">${IDX.lessons.map(j => `<button class="chip ${sel === j ? 'on' : ''}${curJ === j ? ' cur' : ''}" data-slot="${j}">${curJ === j ? '<em>CURRENT</em>' : ''}${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time)}</small></button>`).join('')}</div>`;
+  }
+  function renderFree() {
+    if (!state.slot) state.slot = defaultSlot();
+    const { d, j } = state.slot;
+    const tab = store.get('freeTab', 'now');
+    let inner;
+    if (tab === 'now') {
+      const free = freeAt(d, j).sort((a, b) => lessonsOnDay(a, d) - lessonsOnDay(b, d) || natural(a.code, b.code));
+      inner = `${dayTabs(d, 'sday')}${slotPicker(j)}
+        <h3 class="sect">${free.length} free · ${esc(dayLabel(d))} · ${esc(pLabel(j))}</h3>
+        <ul class="list">${free.map(t => `<li><button class="row" data-go="view/${t.id}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span>
+          <span class="nm">${esc(teacherLabel(t))}<small>${plural(lessonsOnDay(t, d), 'lesson')} on ${esc(dayLabel(d))}</small></span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher is free at this lesson.</li>'}</ul>`;
+    } else {
+      const me = meTeacher();
+      const byDay = IDX.D.map((_, dd) => B.teachers.map(t => ({ t, r: afternoonFree(t, dd) })).filter(x => x.r)
+        .sort((x, y) => (y.r.full - x.r.full) || (y.r.n - x.r.n) || natural(x.t.code, y.t.code)));
+      const none = B.teachers.filter(t => !IDX.D.some((_, dd) => afternoonFree(t, dd)));
+      const myFA = me ? IDX.D.map((_, dd) => dd).filter(dd => afternoonFree(me, dd)) : null;
+      const nm = t => esc(t.name || 'Tr ' + t.code);
+      // one day at a time: tap MON, TUE … and that afternoon's free teachers are all there (no scrolling past other days)
+      if (state.pmday == null || state.pmday >= IDX.D.length) state.pmday = Math.max(0, todayIndex());
+      const pd = state.pmday, ti = todayIndex();
+      inner = `${myFA ? `<div class="hint-box">Your free afternoons: <b>${myFA.length ? myFA.map(dayLabel).join(', ') : 'none this week'}</b></div>` : ''}
+        <div class="daytabs pmtabs">${IDX.D.map((dd, i) => `<button class="dc${i % 5} ${i === pd ? 'on' : ''}" data-pmday="${i}">${esc(dayShort(dd.label))}${i === ti ? '<i></i>' : ''}<small>${byDay[i].length} free</small></button>`).join('')}</div>
+        <h3 class="sect dsect dc${pd % 5}">${esc(IDX.D[pd].label)} afternoon · ${byDay[pd].length} free</h3>
+        <div class="namegrid">${byDay[pd].map(x => `<button data-go="view/${x.t.id}" class="${x.r.full ? 'full' : ''} ${me && me.id === x.t.id ? 'me' : ''}"><b>${nm(x.t)}</b><small>${esc(runLabel(x.r))}</small></button>`).join('') || '<span class="muted">Nobody has a free afternoon on this day</span>'}</div>
+        ${none.length ? `<h3 class="sect warn">No free afternoon this week · ${none.length}</h3><div class="namegrid">${none.map(t => `<button data-go="view/${t.id}"><b>${nm(t)}</b></button>`).join('')}</div>` : ''}
+        <p class="muted small">A free afternoon = no class at all from after lunch to the end of the day (${IDX.lessons.filter(j => IDX.P[j].pm).map(j => esc(IDX.P[j].label)).join(', ')}).</p>`;
+    }
+    app.innerHTML = `${topBar('Free teachers', 'At any lesson, and free afternoons')}
+      <button class="btn wide freeprint" data-act="freePrint">${icon('print')} Print / save: free teachers at every lesson${hasPM() ? ' + free afternoons' : ''}</button>
+      <div class="seg wide-seg"><button class="${tab === 'now' ? 'on' : ''}" data-freetab="now">Free at a lesson</button><button class="${tab === 'pm' ? 'on' : ''}" data-freetab="pm">Free afternoon</button></div>
+      <main class="page">${inner}</main>`;
+  }
+
+  // ------------------------------------------------------------------ FIND COVER
+  // By day & time: one grid, days against Lesson 1 … last lesson. Tap a box = that day and lesson.
+  // Days run across and lessons down; if there are too many lessons to fit the screen that way, the grid is laid
+  // out the other way round (lessons across, days down) and can be slid sideways.
+  function renderCoverByTime() {
+    if (state.cday == null) state.cday = Math.max(0, todayIndex());
+    const d = state.cday, n = nowSlot(), LS = IDX.lessons, ND = IDX.D.length;
+    let j = state.coverTime != null && LS.includes(state.coverTime) ? state.coverTime : (n.d === d && LS.includes(n.j) ? n.j : LS[0]);
+    const free = coverFree(d, j).map(t => ({ t, same: false, knows: false, load: lessonsOnDay(t, d), pmfree: null }))
+      .sort((a, b) => a.load - b.load || natural(a.t.code, b.t.code));
+    const horiz = LS.length > 8 && LS.length > ND;
+    const lh = (k, jj) => `<div class="hd"><b>L${k + 1}</b><small>${esc(IDX.P[jj].time || '')}</small></div>`;
+    const dh = (i) => `<div class="hd dh stick ${i === todayIndex() ? 'today' : ''}"><b>${esc(IDX.D[i].label.slice(0, 3))}</b></div>`;
+    const cell = (i, jj) => { const c = coverFree(i, jj).length;
+      return `<button class="cvcell ${i === d && jj === j ? 'on' : ''} ${n.d === i && n.j === jj ? 'cur' : ''} ${c ? '' : 'zero'}" data-covercell="${i}|${jj}" aria-label="${esc(dayLabel(i))} lesson ${LS.indexOf(jj) + 1}: ${c} free">${c}</button>`; };
+    let grid;
+    if (!horiz) {
+      grid = `<div class="cvgrid" style="grid-template-columns:minmax(58px,auto) repeat(${ND},minmax(0,1fr))"><div></div>${IDX.D.map((_, i) => dh(i)).join('')}
+        ${LS.map((jj, k) => lh(k, jj) + IDX.D.map((_, i) => cell(i, jj)).join('')).join('')}</div>`;
+    } else {
+      grid = `<div class="cvscroll"><div class="cvgrid cvh" style="grid-template-columns:minmax(52px,auto) repeat(${LS.length},minmax(48px,1fr))"><div class="hd corner"></div>${LS.map((jj, k) => lh(k, jj)).join('')}
+        ${IDX.D.map((_, i) => dh(i) + LS.map(jj => cell(i, jj)).join('')).join('')}</div></div>`;
+    }
+    app.innerHTML = `${topBar('Find cover', 'By day and lesson')}
+      <div class="seg wide-seg cvmodes"><button data-covermode="teacher">By teacher</button><button class="on" data-covermode="time">By day &amp; time</button><button data-covermode="plan">Absent teachers</button></div>
+      <main class="page">
+        <h3 class="sect">Tap a day and lesson <small class="muted">· the number is how many teachers are free</small></h3>${grid}
+        <h3 class="sect">${free.length} teacher${free.length === 1 ? ' is' : 's are'} free · ${esc(dayLabel(d))} · ${esc(pLabel(j))}</h3>
+        <ul class="list cvlist">${coverRows(free, d, j, null, IDX.P[j].label)}</ul>
+      </main>`;
+  }
+  // ---------------- COVER PLAN: one or more teachers are away. Every lesson they have that day, who is free for it,
+  // a suggested teacher for each (nobody is given two lessons at the same time), and what cannot be covered.
+  function cpPlan(d, absIn, prior = {}) {
+    // absIn: [{id, slots:Set of lessons away}] (plain ids = away the whole day)
+    const abs = absIn.map(a => typeof a === 'string' ? { id: a, slots: new Set(IDX.lessons) } : a).filter(a => IDX.byId[a.id]);
+    const absIds = abs.map(a => a.id), away = {}; abs.forEach(a => { away[a.id] = a.slots; });
+    const awayAt = (tid, ks) => !!away[tid] && ks.some(k => away[tid].has(k));
+    const absent = { has: tid => !!away[tid] }, items = {}, P = IDX.P;
+    abs.map(a => IDX.byId[a.id]).forEach(t => IDX.lessons.forEach(j => {
+      const c = cellAt(t, d, j); if (!isLesson(c) || isCont(t, d, j) || isXL(c)) return;
+      let span = 1; while ((t.grid[d] || [])[j + span] === '^') span++;
+      if (!Array.from({ length: span }, (_, k) => j + k).some(k => away[t.id].has(k))) return;     // not away at this lesson
+      const key = [d, j, c.s || '', c.c || ''].join('|');
+      const it = items[key] || (items[key] = { key, d, j, span, slots: Array.from({ length: span }, (_, k) => j + k), c, abs: [] });
+      if (!it.abs.includes(t)) it.abs.push(t);
+    }));
+    const order = absIds.filter(id => IDX.byId[id]);
+    Object.values(items).forEach(it => { it.own = Math.min(...it.abs.map(t => order.indexOf(t.id))); });   // the first of them who is away
+    const list = Object.values(items).sort((a, b) => a.own - b.own || a.j - b.j || natural(a.c.c || '', b.c.c || ''));
+    list.forEach(it => {
+      const subj = baseSubj(it.c.s || ''), cls = tokS(it.c.c);
+      it.subj = subj; it.cls = cls;
+      it.co = tokS(it.c.t).map(cd => IDX.tByCode[cd]).filter(t => t && !awayAt(t.id, it.slots));   // a teacher of this lesson who is here
+      it.shared = tokS(it.c.t).length > 1;                       // taught by several teachers together: no cover, no swap
+      const freeAt = ks => B.teachers.filter(t => !awayAt(t.id, ks) && !isAdminCode(t) && ks.every(k => cellAt(t, d, k) === '')).map(t => coverTag(t, d, cls, subj));
+      const all = freeAt(it.slots);
+      it.good = all.filter(x => x.tier <= 2).sort(byTier);            // the class's own teachers first, then the subject's
+      it.avoid = [];                                                   // with the class twice today on their own: never given it
+      it.other = all.filter(x => x.tier === 4).sort(byTier);
+      it.halves = it.span > 1 && !it.good.length ? it.slots.map(k => { const f = freeAt([k]); return { k, good: f.filter(x => x.tier <= 2).sort(byTier), avoid: [], other: f.filter(x => x.tier === 4) }; }) : null;
+    });
+    // the jobs to fill: a whole lesson, or each lesson of a double that nobody can take whole
+    const jobs = [];
+    list.forEach(it => { if (it.co.length || it.shared) return;
+      if (it.halves) it.halves.forEach(h => jobs.push({ id: it.key + '#' + h.k, it, slots: [h.k], good: h.good, avoid: h.avoid, other: h.other }));
+      else jobs.push({ id: it.key, it, slots: it.slots, good: it.good, avoid: it.avoid, other: it.other }); });
+    const busy = {}, count = {}, pick = state.cpPick || {};
+    const isBusy = (tid, ks) => ks.some(k => busy[k] && busy[k].has(tid));
+    const take = (job, x) => { job.got = x; job.slots.forEach(k => (busy[k] || (busy[k] = new Set())).add(x.t.id)); count[x.t.id] = (count[x.t.id] || 0) + 1; };
+    jobs.filter(j => pick[j.id]).forEach(job => { const x = job.good.concat(job.avoid, job.other).find(y => y.t.id === pick[job.id]); if (x && !isBusy(x.t.id, job.slots)) { take(job, x); job.manual = true; } });
+    // teacher by teacher: the FIRST teacher away gets all their lessons filled first, then the next teacher, and so on
+    // ONE cover lesson per teacher, so nobody feels overloaded: first pass gives each teacher at most one.
+    const MAXCOV = 2, room = x => (prior[x.t.id] || 0) + (count[x.t.id] || 0) < MAXCOV;   // never more than 2 cover lessons in all
+    const order1 = jobs.filter(j => !j.got).sort((a, b) => a.it.own - b.it.own || a.good.length - b.good.length || a.slots[0] - b.slots[0]);
+    order1.forEach(job => {
+      // with equal suitability, a teacher with no cover yet on the other days chosen comes first (shared out fairly)
+      const ok = job.good.filter(x => !isBusy(x.t.id, job.slots) && !count[x.t.id] && room(x))
+        .sort((a, b) => ((a.load >= HEAVY) - (b.load >= HEAVY)) || (grpOf(a) - grpOf(b)) || ((prior[a.t.id] || 0) - (prior[b.t.id] || 0)) || byTier(a, b));
+      if (ok.length) take(job, ok[0]);
+    });
+    // still nobody? any other free teacher who has no cover lesson yet (fewest lessons first) before anyone gets a 2nd
+    order1.filter(j => !j.got).forEach(job => {
+      const ok = (job.other || []).filter(x => !isBusy(x.t.id, job.slots) && !count[x.t.id] && x.load < HEAVY && room(x)).sort((a, b) => ((prior[a.t.id] || 0) - (prior[b.t.id] || 0)) || byTier(a, b));
+      if (ok.length) take(job, ok[0]);
+    });
+    // only a lesson that would otherwise have NOBODY goes to a teacher who already has one - the least loaded, marked
+    order1.filter(j => !j.got).forEach(job => {
+      const ok = job.good.concat(job.other || []).filter(x => !isBusy(x.t.id, job.slots) && x.load < HEAVY && room(x)).sort((a, b) => (((prior[a.t.id] || 0) + (count[a.t.id] || 0)) - ((prior[b.t.id] || 0) + (count[b.t.id] || 0))) || byTier(a, b));
+      if (ok.length) { take(job, ok[0]); job.second = true; }
+    });
+    const who = {}; jobs.forEach(j => { if (j.got) j.slots.forEach(k => { (who[j.got.t.id] || (who[j.got.t.id] = {}))[k] = j; }); });
+    const has = {}; jobs.forEach(j => { if (j.got) (has[j.got.t.id] || (has[j.got.t.id] = [])).push(j); });
+    // other choices: free, no clash, and not already covering another lesson that day (one each) - best first
+    const okList = job => job.good.filter(x => !(has[x.t.id] || []).some(o => o !== job));
+    const canTake = job => okList(job).length;
+    return { list, jobs, canTake, okList, order, has, busyWith: (tid, k) => who[tid] && who[tid][k], n: { lessons: list.length, need: jobs.length, done: jobs.filter(j => j.got).length } };
+  }
+  const cpWhen = it => `${IDX.P[it.j].label}${it.span > 1 ? '–' + IDX.P[it.j + it.span - 1].label : ''} · ${bTime(it.j, it.j + it.span - 1)}`;
+  // ---------- WHO IS AWAY, WHEN: days (one or many) and, for each teacher, the whole day, morning, afternoon or chosen lessons
+  const cpNorm = a => (Array.isArray(a) ? a : []).map(x => typeof x === 'string' ? { id: x, days: null, les: 'all' } : x).filter(x => x && IDX.byId[x.id]);
+  const cpAbsGet = () => cpNorm(store.get('cpAbs', []));
+  const cpAbsSet = a => { store.set('cpAbs', a); state.cpPick = {}; };
+  function cpDaysG() {
+    let v = store.get('cpDays', null);
+    if (!Array.isArray(v) || !v.length) v = [state.cday != null ? state.cday : Math.max(0, todayIndex())];
+    return [...new Set(v.map(Number))].filter(d => d >= 0 && d < IDX.D.length).sort((a, b) => a - b);
+  }
+  const cpSlots = les => les === 'am' ? IDX.lessons.filter(j => !IDX.P[j].pm) : les === 'pm' ? IDX.lessons.filter(j => IDX.P[j].pm) : Array.isArray(les) && les.length ? les.filter(j => IDX.lessons.includes(j)) : IDX.lessons;
+  const cpLesTxt = les => les === 'am' ? 'morning' : les === 'pm' ? 'afternoon' : Array.isArray(les) && les.length ? les.map(j => IDX.P[j] ? IDX.P[j].label : '').filter(Boolean).join(', ') : 'whole day';
+  const cpTeachDays = a => (a.days && a.days.length ? a.days : cpDaysG()).filter(d => d < IDX.D.length).sort((x, y) => x - y);
+  const cpDaysTxt = ds => ds.map(d => dayShort(IDX.D[d].label)).join(', ');
+  // the cover lasts until this date; after it, every teacher's timetable is back to normal
+  const isoDay = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  function cpUntilDefault() {
+    const lastWd = Math.max(...IDX.D.map(x => x.wd).filter(w => w != null), 5), dt = new Date();
+    let wd = dt.getDay(); if (wd === 0 || wd > lastWd) { dt.setDate(dt.getDate() + ((8 - wd) % 7 || 1)); wd = dt.getDay(); }
+    dt.setDate(dt.getDate() + Math.max(0, lastWd - wd)); return isoDay(dt);
+  }
+  const cpUntil = () => { const v = store.get('cpUntil', ''); return v && v >= isoDay(new Date()) ? v : cpUntilDefault(); };
+  const niceDate = iso => { try { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); } catch { return iso; } };
+  // every chosen day, one plan each; a teacher who already covers on an earlier day comes after others of equal suitability
+  function cpBuild() {
+    const A = cpAbsGet(), all = new Set(cpDaysG()); A.forEach(a => cpTeachDays(a).forEach(d => all.add(d)));
+    const days = [...all].sort((a, b) => a - b), prior = {}, out = [];
+    days.forEach(d => {
+      const abs = A.filter(a => cpTeachDays(a).includes(d)).map(a => ({ id: a.id, slots: new Set(cpSlots(a.les)) }));
+      const R = abs.length ? cpPlan(d, abs, prior) : null;
+      if (R) R.jobs.forEach(j => { if (j.got) prior[j.got.t.id] = (prior[j.got.t.id] || 0) + 1; });
+      out.push({ d, R });
+    });
+    return { A, days, out, cnt: prior };
+  }
+  // the cover lessons each teacher would take: [{d, j, span, s, c, r, f (teachers away)}]
+  function cpCoverMap(P) {
+    const m = {};
+    P.out.forEach(({ d, R }) => R && R.jobs.forEach(j => { if (!j.got) return;
+      (m[j.got.t.id] || (m[j.got.t.id] = [])).push({ d, j: j.slots[0], span: j.slots.length, s: j.it.c.s || '', c: j.it.c.c || '', r: j.it.c.r || '', f: j.it.abs.map(t => t.code).join(', ') }); }));
+    Object.values(m).forEach(a => a.sort((x, y) => x.d - y.d || x.j - y.j));
+    return m;
+  }
+  // a teacher's timetable WITH the cover lessons in it (nothing is changed in the real timetable)
+  function withCover(item, entries) {
+    if (!item || !entries || !entries.length) return item;
+    const grid = IDX.D.map((_, d) => (item.grid[d] || []).slice());
+    entries.filter(e => e.del).forEach(e => { const row = grid[e.d]; if (!row) return;      // a swap: the lesson that leaves
+      for (let k = 0; k < (e.span || 1); k++) row[e.j + k] = ''; });
+    entries.filter(e => !e.del).forEach(e => { const row = grid[e.d]; if (!row) return;
+      if (isLesson(row[e.j]) || row[e.j] === '^') return;                        // never on top of a lesson they already have
+      row[e.j] = { s: e.s, c: e.c, r: e.r, t: item.code, cov: 1, sw: e.sw ? 1 : 0, cf: e.f };
+      for (let k = 1; k < (e.span || 1); k++) if (!isLesson(row[e.j + k])) row[e.j + k] = '^'; });
+    return { ...item, grid, covN: entries.length };
+  }
+  // CHANGED TIMETABLES kept on THIS phone: cover lessons (until their end date) and swaps (until removed). Each belongs to
+  // one published timetable (tt) and can be switched on (in use) or off (the normal timetable) - or removed.
+  const NEVER = '9999-12-31';
+  function covAll() {
+    let a = (store.get('covTT', []) || []).filter(x => x && x.k != null), ch = false;
+    a.forEach(x => { if (!x.id) { x.id = Math.random().toString(36).slice(2, 10); ch = true; } if (!x.kind) { x.kind = 'cover'; ch = true; } });
+    if (ch) store.set('covTT', a);
+    return a.filter(x => x.u >= isoDay(new Date()));
+  }
+  const curBaseTT = () => state.peek ? state.peek.prev.tt : (state.data && state.data.tt);
+  const covHere = x => !x.tt || x.tt === (state.data && state.data.tt);                 // for the timetable on the screen
+  const covFor = code => covAll().filter(x => String(x.k) === String(code) && covHere(x));
+  const covEntries = code => covFor(code).filter(x => x.on !== false).flatMap(x => x.e || []);
+  const covSet = (pred, f) => { const a = (store.get('covTT', []) || []).filter(Boolean); a.forEach(x => { if (pred(x)) f(x); }); store.set('covTT', a.filter(x => !x.drop).map(x => { delete x.drop; return x; })); };
+  const untilTxt = u => u === NEVER ? 'until you remove it' : 'until ' + niceDate(u);
+  const covWhat = x => x.kind === 'swap' ? `swap · ${plural((x.e || []).filter(e => !e.del).length, 'lesson')} moved` : plural((x.e || []).length, 'cover lesson');
+  function covRow(x, withName) {
+    const t = IDX.tByCode[x.k], on = x.on !== false, nm = t ? `${t.code} · ${teacherLabel(t)}` : String(x.k);
+    const days = cpDaysTxt([...new Set((x.e || []).filter(e => !e.del).map(e => e.d))].sort());
+    return `<div class="covrow sub ${on ? 'on' : 'off'}" role="listitem"><button class="covck" data-covtog="${esc(x.id)}" aria-pressed="${on}" aria-label="Use it">${on ? '✓' : ''}</button>
+      <button class="covnm" data-covopen="${esc(x.id)}"><b>${withName ? '★ ' + esc(nm) + ' · ' : '↳ '}${x.kind === 'swap' ? 'with my swap' : 'with cover lessons'}</b><small>${esc(covWhat(x))}${days ? ' · ' + esc(days) : ''} · ${esc(untilTxt(x.u))} · ${on ? '<b>IN USE</b>' : 'not in use (normal timetable)'}</small></button>
+      <button class="covdel" data-covdel="${esc(x.id)}" aria-label="Remove">✕</button></div>`;
+  }
+  // HOME: "My timetables" - the teacher's own timetable in EVERY published timetable (normal, remedial, Saturday,
+  // exam…), opened without changing the published timetable; under each, the cover/swap versions to switch on or off.
+  function myRows() {
+    const code = store.get('me'), list = (state.tts && state.tts.length) ? state.tts : (state.data ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable' }] : []);
+    const all = covAll(), base = curBaseTT(), isMine = x => code != null && String(x.k) === String(code);
+    let h = '';
+    if (code != null && list.length) {
+      const t0 = IDX.tByCode[code];
+      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables${t0 ? ' · ' + esc(teacherLabel(t0)) : ''} <small>· tap one to see it — the published timetable stays as it is</small></h3>${list.map(t => {
+        const showing = state.data && t.id === state.data.tt, subs = all.filter(x => isMine(x) && (x.tt || base) === t.id);
+        return `<div class="myrow${showing ? ' on' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ My ${esc(t.name || 'timetable')}</b><small>${t.id === base ? 'the published timetable in use' : 'tap to see yours'}${showing && state.peek ? ' · on the screen now' : ''}</small></button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}</div>`;
+    }
+    const others = all.filter(x => !isMine(x));
+    if (others.length) h += `<div class="ttlist covlist" role="list"><h3 class="ttl-h">Other teachers' cover / swap timetables on this phone · tick = in use</h3>${others.map(x => covRow(x, true)).join('')}</div>`;
+    return h;
+  }
+  // SEE ANOTHER OF MY TIMETABLES (e.g. SATURDAY) WITHOUT CHANGING THE PUBLISHED ONE: it opens on the screen with every
+  // feature; "Back to …" returns to the timetable that was there. Nothing is saved as the published timetable.
+  async function peekTT(id) {
+    if (!state.data) return false;
+    const base = state.peek ? state.peek.prev : state.data;
+    if (base.tt === id) { if (state.peek) peekEnd(); return true; }
+    if (state.data.tt === id) return true;
+    let d = await loadCached(id);
+    if (!(d && d.bundle && d.bundle.format === 2 && d.tt === id)) {          // not on this phone yet: fetch it once
+      if (!navigator.onLine) { toast('That timetable is not on this phone yet — open it once with internet'); return false; }
+      const keep = store.get('tt'); state.peek = null;
+      store.set('tt', id); try { await sync('switch'); } catch { } store.set('tt', keep);
+      d = state.data && state.data.tt === id ? state.data : await loadCached(id);
+      if (!d || d.tt !== id) { setData(base); toast('Could not open that timetable now'); return false; }
+    }
+    state.peek = { prev: base }; setData(d, { peek: true });
+    return true;
+  }
+  function peekEnd(openMine) {
+    if (!state.peek) return; const p = state.peek.prev; state.peek = null; setData(p);
+    const me = meTeacher(); if (openMine && me) go('view/' + me.id); else render();
+  }
+  function peekBar() {
+    let b = document.getElementById('peekbar');
+    if (!state.peek || !state.data) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'peekbar'; document.body.appendChild(b); }
+    b.innerHTML = `<span>📅 Seeing <b>${esc(state.data.ttName || 'timetable')}</b></span><button type="button" data-act="peekBack">← Back to ${esc(state.peek.prev.ttName || 'normal')}</button>`;
+  }
+  const cpWhoName = t => `${t.code} · ${teacherLabel(t)}`;
+  const forTxt = f => String(f || '').split(/,\s*/).filter(Boolean).map(cd => { const t = IDX.tByCode[cd]; return t ? cpWhoName(t) : cd; }).join(', ');
+  function cvTable(item, entries, mark) {
+    const it = withCover(item, entries), cd = new Set((entries || []).map(e => e.d));
+    const head = IDX.P.map((p, j) => p.brk ? '' : `<th>${esc(p.label)}<small>${esc(p.time || '')}</small></th>`).join('');
+    const rows = IDX.D.map((dd, d) => { let tds = '';
+      for (let j = 0; j < IDX.P.length; j++) { if (IDX.P[j].brk || isCont(it, d, j)) continue;
+        let span = 1; while ((it.grid[d] || [])[j + span] === '^') span++;
+        const sp = span > 1 ? ` colspan="${span - IDX.P.slice(j, j + span).filter(p => p.brk).length}"` : '';
+        const c = cellAt(it, d, j);
+        if (!isLesson(c)) { tds += `<td${sp} class="${c === 'X' ? 'x' : ''}"></td>`; continue; }
+        tds += `<td${sp} class="${c.cov ? 'cv' : ''}">${c.cov ? `<i>${c.sw ? 'SWAP' : 'COVER'}</i>` : ''}<b>${esc(classesText(c.c) || '')}</b><small>${esc(c.s || '')}</small>${c.cov && c.cf ? `<small>for Tr ${esc(c.cf)}</small>` : ''}</td>`; }
+      return `<tr class="${cd.has(d) ? 'cday' : ''}"><th>${esc(dayShort(dd.label))}</th>${tds}</tr>`; }).join('');
+    return `<table class="cvtt"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  const cvLine = e => `${dayShort(IDX.D[e.d].label)} ${IDX.P[e.j].label}${e.span > 1 ? '–' + IDX.P[e.j + e.span - 1].label : ''} (${bTime(e.j, e.j + (e.span || 1) - 1)}) — ${classesText(e.c) || ''} ${e.s}${e.f ? ' · for ' + forTxt(e.f) : ''}`;
+  // a link that adds these cover lessons to the teacher's own timetable (until the end date), then they go away
+  function cvLink(t, entries, until) {
+    const data = { k: t.code, u: until, t: state.data.tt, e: entries.map(e => [e.d, e.j, e.span || 1, e.s, e.c, e.r || '', e.f || '']) };
+    const b = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return location.origin + location.pathname + '?cv=' + b;
+  }
+  function cvMsg(t, entries, until) {
+    const sch = (state.data.school || {}).name || '';
+    return [`*COVER LESSONS — ${cpWhoName(t)}*`, `${sch}${sch ? ' · ' : ''}until ${niceDate(until)}`, '', ...entries.map(cvLine), '',
+      'Open this link to see them in your timetable (they go away by themselves after the date):', cvLink(t, entries, until)].join('\n');
+  }
+  function cvSheet(tid) {
+    const P = state.cpLast && state.cpLast.P; if (!P) return;
+    const t = IDX.byId[tid], m = cpCoverMap(P), e = m[tid] || [], until = cpUntil(), me = meTeacher();
+    openSheet(`<div class="grab"></div><h3>${esc(cpWhoName(t))} · timetable with cover</h3>
+      <p class="hint-box"><b>${plural(e.length, 'cover lesson')}</b> until <b>${esc(niceDate(until))}</b> · gold boxes. After that date the timetable is back to normal.</p>
+      <div class="cvwrap">${cvTable(t, e)}</div>
+      <ul class="cvlines">${e.map(x => `<li>${esc(cvLine(x))}</li>`).join('')}</ul>
+      <div class="btnrow cpbtns"><button class="btn" data-act="cvSend" data-tid="${esc(tid)}">Send to the teacher (WhatsApp)</button>
+      ${me && me.id === tid ? `<button class="btn ghost" data-act="cvMine" data-tid="${esc(tid)}">Add to my timetable</button>` : `<button class="btn ghost" data-act="cvKeep" data-tid="${esc(tid)}">Show it in ${esc(teacherLabel(t))}'s timetable on this phone</button>`}
+      <button class="btn ghost" data-act="cvPrintOne" data-tid="${esc(tid)}">${icon('print')} Print / save</button></div>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function cvKeep(tid) {
+    const P = state.cpLast && state.cpLast.P; if (!P) return; const t = IDX.byId[tid], e = cpCoverMap(P)[tid] || []; if (!e.length) return;
+    const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind !== 'swap' && (!x.tt || x.tt === tt)));
+    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt, k: t.code, u: cpUntil(), e, on: true }); store.set('covTT', keep);
+    toast(`✓ Added under My timetables on Home · until ${niceDate(cpUntil())}`, 3500);
+  }
+  // opened from a cover message: offer to add the lessons to that teacher's timetable on this phone
+  function cvIncoming() {
+    let raw = null; try { raw = new URLSearchParams(location.search).get('cv'); } catch { }
+    if (!raw) return;
+    try { history.replaceState(history.state, '', location.pathname + location.hash); } catch { }
+    let data; try { data = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))))); } catch { toast('This cover link is not complete'); return; }
+    const t = IDX.tByCode[data.k]; if (!t || !data.u || !Array.isArray(data.e)) { toast('This cover link is not for this timetable'); return; }
+    if (data.u < isoDay(new Date())) { toast('That cover is over — your normal timetable is in use'); return; }
+    const e = data.e.map(a => ({ d: +a[0], j: +a[1], span: +a[2] || 1, s: a[3] || '', c: a[4] || '', r: a[5] || '', f: a[6] || '' })).filter(x => IDX.D[x.d] && IDX.P[x.j]);
+    state.cvIn = { id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt: data.t || state.data.tt, k: t.code, u: data.u, e, on: true };
+    openSheet(`<div class="grab"></div><h3>Cover lessons · ${esc(cpWhoName(t))}</h3>
+      <p class="hint-box">Until <b>${esc(niceDate(data.u))}</b>. They show in gold in the timetable; after that date it goes back to normal by itself.</p>
+      <div class="cvwrap">${cvTable(t, e)}</div>
+      <button class="btn wide" data-act="cvInAdd">Add to ${esc(teacherLabel(t))}'s timetable</button><button class="btn ghost wide" data-act="closeSheet">Not now</button>`);
+  }
+  function cpWhenSheet(id) {
+    const A = cpAbsGet(), a = A.find(x => x.id === id); if (!a) return;
+    const t = IDX.byId[id], ds = cpTeachDays(a), les = a.les || 'all', pick = Array.isArray(les), pm = hasPM();
+    openSheet(`<div class="grab"></div><h3>When is ${esc(cpWhoName(t))} away?</h3>
+      <h4 class="cvh">Days</h4><div class="cpdays">${IDX.D.map((dd, d) => `<button class="${ds.includes(d) ? 'on' : ''}" data-cpwd="${esc(id)}|${d}">${esc(dayShort(dd.label))}<small> ${lessonsOnDay(t, d)}</small></button>`).join('')}</div>
+      <h4 class="cvh">Lessons</h4><div class="cples"><button class="${les === 'all' ? 'on' : ''}" data-cples="${esc(id)}|all">Whole day</button>${pm ? `<button class="${les === 'am' ? 'on' : ''}" data-cples="${esc(id)}|am">Morning</button><button class="${les === 'pm' ? 'on' : ''}" data-cples="${esc(id)}|pm">Afternoon</button>` : ''}<button class="${pick ? 'on' : ''}" data-cples="${esc(id)}|pick">Choose lessons</button></div>
+      ${pick ? `<div class="cpjs">${IDX.lessons.map(j => `<button class="${les.includes(j) ? 'on' : ''}" data-cpwj="${esc(id)}|${j}">${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time || '')}</small></button>`).join('')}</div>` : ''}
+      <button class="btn wide" data-act="cpWhenDone">Done</button>`);
+  }
+  function renderCoverPlan() {
+    const P = cpBuild(), abs = P.A, gd = cpDaysG(), until = cpUntil();
+    const html = P.out.filter(o => o.R).map(({ d, R }) => {
+    const chip = (job, x, k) => { const tid = x.t.id, mine = job.got && job.got.t.id === tid, bw = !mine ? job.slots.map(q => R.busyWith(tid, q)).find(Boolean) : null;
+      const other = !mine && !bw ? (R.has[tid] || []).find(o => o !== job) : null;          // already has a cover lesson this day
+      const full = !mine && !bw && (P.cnt[tid] || 0) >= 2;                                   // already 2 cover lessons in all
+      return `<button class="cpc${mine ? ' on' : ''}${bw || full ? ' busy' : ''}${other ? ' has1' : ''}" data-cppick="${esc(job.id)}|${esc(tid)}"${bw || full ? ' disabled' : ''}><b>${esc(x.t.code)}</b> ${esc(teacherLabel(x.t))}${x.knows ? '<i class="bd b">Teaches class</i>' : ''}${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? tierBadge(x, job.it.cls.join(', ')) : ''}${bw ? `<small>covering ${esc(classesText(bw.it.c.c) || '')} ${esc(IDX.P[bw.slots[0]].label)}</small>` : full ? '<small>already has 2 cover lessons</small>' : other ? `<small>already covering ${esc(classesText(other.it.c.c) || '')} ${esc(IDX.P[other.slots[0]].label)} · ${plural(x.load, 'lesson')} today</small>` : `<small>${plural(x.load, 'lesson')} today${x.load >= HEAVY ? ' · heavy day' : ''}</small>`}</button>`; };
+    const jobBox = (job, label) => { const tot = job.got ? (P.cnt[job.got.t.id] || 0) : 0, alt = job.good.concat(job.other);
+      return `<div class="cpjob">${label ? `<h5>${label}</h5>` : ''}
+      ${job.got ? `<div class="cpok">✓ <b class="cpcode">${esc(job.got.t.code)}</b> ${esc(teacherLabel(job.got.t))}<small>${job.got.knows ? (job.got.tier === 0 ? 'teaches this class · not with it that day' : 'teaches this class') : job.got.same ? 'same subject' : 'free teacher'} · ${plural(job.got.load, 'lesson')} that day${tot > 1 ? ' · has 2 cover lessons in all (the most)' : ''}${job.manual ? ' · your choice' : ''}</small></div>`
+        : `<div class="cpno">⚠ Cannot be covered — ${alt.length ? 'everyone free already has 2 cover lessons or is covering at that time' : 'no teacher is free'}</div>`}
+      ${alt.length > (job.got ? 1 : 0) ? `<details class="cpmore"><summary>Change teacher</summary><div class="cpchips">${alt.map(x => chip(job, x)).join('')}</div></details>` : ''}</div>`; };
+    const card = it => {
+      const jobs = R.jobs.filter(j => j.it === it), st = it.shared ? 'sh' : it.co.length ? 'co' : jobs.every(j => j.got) ? 'ok' : jobs.some(j => j.got) ? 'part' : 'no';
+      return `<section class="cpi ${st}"><header${hlStyle(it.c, 'classes', it.cls[0] || '')}><b>${esc(dayShort(dayLabel(d)))} · ${esc(cpWhen(it))}${it.span > 1 ? ' · DOUBLE' : ''}</b><strong>${esc(classesText(it.c.c) || '')} · ${esc(it.c.s || '')}</strong><span>Away: ${it.abs.map(t => esc(teacherLabel(t))).join(', ')}</span></header>
+        ${it.shared ? sharedNote(tokS(it.c.t)) + (it.co.length ? `<div class="cpok co">Here: ${it.co.map(t => esc(teacherLabel(t))).join(', ')}</div>` : '')
+          : it.co.length ? `<div class="cpok co">✓ ${it.co.map(t => esc(teacherLabel(t))).join(', ')} also teach${it.co.length === 1 ? 'es' : ''} this lesson and ${it.co.length === 1 ? 'is' : 'are'} here.</div>`
+          : it.halves ? `<div class="cpneed2">Nobody is free for both lessons — ${it.span} teachers needed, one for each lesson.</div>${jobs.map((j, i) => jobBox(j, `${i === 0 ? '1st' : '2nd'} lesson · ${esc(IDX.P[j.slots[0]].label)} · ${esc(IDX.P[j.slots[0]].time || '')}`)).join('')}`
+          : jobs.map(j => jobBox(j)).join('')}</section>`;
+    };
+    const cards = R.order.map((id, n) => {                       // teacher by teacher, each with all their lessons
+      const t = IDX.byId[id], mine = R.list.filter(it => it.own === n), a = abs.find(x => x.id === id);
+      const jobs = R.jobs.filter(j => j.it.own === n), done = mine.filter(it => it.co.length && !it.shared).length + jobs.filter(j => j.got).length;
+      return `<h4 class="cpteach"><span>${n + 1}</span><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b><small>${a && a.les !== 'all' ? esc(cpLesTxt(a.les)) + ' · ' : ''}${mine.length ? `${plural(mine.length, 'lesson')} · ${done} covered` : 'no lessons then'}</small></h4>${mine.map(card).join('')}`;
+    }).join('');
+    const cov = R.n.done + R.list.filter(i => i.co.length && !i.shared).length;
+    return `<h3 class="cpday dc${d % 5}">${esc(dayLabel(d))}<small>${plural(R.n.lessons, 'lesson')} · ${cov} covered${R.n.need - R.n.done ? ` · ${R.n.need - R.n.done} not` : ''}</small></h3>${cards}`;
+    }).join('');
+    const T = P.out.reduce((s, o) => { if (!o.R) return s; s.l += o.R.n.lessons; s.c += o.R.n.done + o.R.list.filter(i => i.co.length && !i.shared).length; s.x += o.R.n.need - o.R.n.done; s.sh += o.R.list.filter(i => i.shared).length; return s; }, { l: 0, c: 0, x: 0, sh: 0 });
+    const sum = abs.length ? `<div class="cpsum"><span><b>${T.l}</b> lesson${T.l === 1 ? '' : 's'}</span><span class="g"><b>${T.c}</b> covered</span><span class="r"><b>${T.x}</b> cannot be covered</span>${T.sh ? `<span><b>${T.sh}</b> shared · no cover</span>` : ''}</div>` : '';
+    const CM = cpCoverMap(P), covT = Object.keys(CM).map(id => IDX.byId[id]).filter(Boolean).sort((a, b) => natural(a.code, b.code));
+    const ttList = covT.length ? `<h3 class="sect">4. Their timetables with the cover lessons</h3>
+      <p class="muted small">Tap a teacher to see their timetable with the cover lessons in gold, then send it to them. After <b>${esc(niceDate(until))}</b> it goes back to normal.</p>
+      <div class="cvtlist">${covT.map(t => { const kept = covFor(t.code).some(x => x.kind === 'cover');
+        return `<div class="cvtc"><button data-cptt="${esc(t.id)}"><b>${esc(cpWhoName(t))}</b><small>${plural(CM[t.id].length, 'cover lesson')} · ${esc(cpDaysTxt([...new Set(CM[t.id].map(e => e.d))]))}</small></button><button class="cvhome${kept ? ' on' : ''}" data-cvhome="${esc(t.id)}">${kept ? '✓ Under My timetables' : '＋ Add under My timetables'}</button></div>`; }).join('')}</div>
+      <div class="btnrow cpbtns"><button class="btn" data-act="cvPrintAll">${icon('print')} Print / save all their timetables</button></div>` : '';
+    app.innerHTML = `${topBar('Find cover', 'Teachers who are away')}
+      <div class="seg wide-seg cvmodes"><button data-covermode="teacher">By teacher</button><button data-covermode="time">By day &amp; time</button><button class="on" data-covermode="plan">Absent teachers</button></div>
+      <main class="page cppage">
+        <h3 class="sect">1. Which days? <small class="muted">· tap one or more</small></h3>
+        <div class="cpstep"><div class="cpdays">${IDX.D.map((dd, d) => `<button class="${gd.includes(d) ? 'on' : ''}" data-cpday="${d}">${esc(dayShort(dd.label))}</button>`).join('')}</div>
+          <label class="cpuntil">Cover lasts until <input type="date" id="cpuntil" value="${esc(until)}" min="${esc(isoDay(new Date()))}"></label></div>
+        <h3 class="sect">2. Who is away?</h3>
+        <div class="cpabs">${abs.map(a => { const t = IDX.byId[a.id]; return `<span class="cpa"><b>${esc(t.code)}</b> ${esc(teacherLabel(t))} <span class="cpw">${esc(cpDaysTxt(cpTeachDays(a)))} · ${esc(cpLesTxt(a.les))}</span><button class="cped" data-cpedit="${esc(a.id)}" aria-label="Change days and lessons">✎ When</button><button data-cpdel="${esc(a.id)}" aria-label="Remove">✕</button></span>`; }).join('')}<button class="btn small" data-act="cpAdd">＋ Add a teacher who is away</button></div>
+        ${abs.length ? `<p class="muted small">Tap <b>✎ When</b> to choose a teacher's own days, or only the morning, the afternoon or certain lessons.</p>
+          <h3 class="sect">3. Their lessons and who can be there</h3>${sum}
+          <div class="btnrow cpbtns"><button class="btn" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
+          ${ttList}
+          ${html || `<p class="hint-box">They have no lessons at those times.</p>`}
+          <p class="muted small">One teacher for every lesson — the most suitable. Nobody gets two lessons at the same time, and nobody gets more than 2 cover lessons in all, so the many teachers share them.</p>`
+        : '<p class="hint-box">Choose the day(s), then add the teacher (or teachers) who are away. Every lesson they have is listed with who is free, and the most suitable teacher is suggested for each one.</p>'}
+      </main>`;
+    state.cpLast = { P };
+    const ui = $('#cpuntil'); if (ui) ui.addEventListener('change', () => { if (ui.value) { store.set('cpUntil', ui.value); render(); } });
+  }
+  function cpAddSheet() {
+    const ds = cpDaysG(), cur = new Set(cpAbsGet().map(a => a.id));
+    openSheet(`<div class="grab"></div><h3>Who is away on ${esc(cpDaysTxt(ds))}?</h3><div class="searchbox">${icon('search')}<input id="cpq" type="search" placeholder="Search by number or name…"></div><ul class="wlist" id="cpl"></ul>
+      <button class="btn wide" data-act="cpDone">Done</button>`);
+    const draw = () => { const q = ($('#cpq').value || '').toLowerCase();
+      $('#cpl').innerHTML = B.teachers.filter(t => `${t.code} ${t.name} ${teacherLabel(t)}`.toLowerCase().includes(q)).sort((a, b) => natural(a.code, b.code)).map(t => { const n = ds.reduce((s, d) => s + lessonsOnDay(t, d), 0);
+        return `<li><button type="button" data-cpt="${esc(t.id)}"><span class="cpck${cur.has(t.id) ? ' on' : ''}">${cur.has(t.id) ? '✓' : ''}</span><span class="nm"><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b><small>${n ? plural(n, 'lesson') + ' on ' + esc(cpDaysTxt(ds)) : 'no lessons on ' + esc(cpDaysTxt(ds))}</small></span></button></li>`; }).join(''); };
+    $('#cpl').addEventListener('click', e => { const b = e.target.closest('[data-cpt]'); if (!b) return; const id = b.dataset.cpt; cur.has(id) ? cur.delete(id) : cur.add(id); draw(); });
+    $('#cpq').addEventListener('input', draw); draw();
+    state.cpSheetSet = cur;
+  }
+  function cpText() {
+    const L = state.cpLast; if (!L) return '';
+    const sch = (state.data.school || {}).name || '', P = L.P, nm = t => `${t.code} · ${teacherLabel(t)}`;
+    const lines = [`*COVER — ${cpDaysTxt(P.days)}*${sch ? ' · ' + sch : ''}`, `Until ${niceDate(cpUntil())}`];
+    P.out.forEach(({ d, R }) => { if (!R) return; lines.push('', `*━━ ${dayLabel(d).toUpperCase()} ━━*`); let own = -1;
+      R.list.forEach(it => { const jobs = R.jobs.filter(j => j.it === it);
+        if (it.own !== own) { own = it.own; const t = IDX.byId[R.order[own]]; lines.push(`*${own + 1}. ${t ? teacherLabel(t) : ''}*`); }
+        const who = it.shared ? 'SHARED LESSON (several teachers) - no cover. Kindly liaise with the subject teachers' : it.co.length ? `${it.co.map(nm).join(', ')} (teaches this lesson too)` : jobs.map(j => (jobs.length > 1 ? IDX.P[j.slots[0]].label + ': ' : '') + (j.got ? nm(j.got.t) : 'NOT COVERED')).join(' · ');
+        lines.push(`${cpWhen(it)} — ${classesText(it.c.c) || ''} ${it.c.s || ''} (away: ${it.abs.map(nm).join(', ')}) → ${who}`);
+        }); });
+    return lines.join('\n');
+  }
+  function cvPrint(ids) {
+    const L = state.cpLast; if (!L) return; const sch = state.data.school || {}, CM = cpCoverMap(L.P), until = cpUntil();
+    const blocks = ids.filter(id => CM[id]).map(id => { const t = IDX.byId[id];
+      return `<div class="cvblk"><h3>${esc(cpWhoName(t))} · ${plural(CM[id].length, 'cover lesson')} until ${esc(niceDate(until))}</h3>${cvTable(t, CM[id])}<ul>${CM[id].map(e => `<li>${esc(cvLine(e))}</li>`).join('')}</ul></div>`; }).join('');
+    printReport(`<header class="prh"><h1>${esc(sch.name || 'School')}</h1><h2>Timetables with cover lessons — ${esc(cpDaysTxt(L.P.days))}</h2>
+      <p class="prm">Cover lessons are in gold · until ${esc(niceDate(until))}, then the normal timetable${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''}</p></header>${blocks}<footer class="prf">${esc(BRAND_LINE)}</footer>`);
+  }
+  function cpPrint() {
+    const L = state.cpLast; if (!L) return; const sch = state.data.school || {}, P = L.P;
+    const T = { l: 0, c: 0, x: 0 };
+    const rows = P.out.map(({ d, R }) => { if (!R) return ''; let own = -1;
+      T.l += R.n.lessons; T.c += R.n.done + R.list.filter(i => i.co.length && !i.shared).length; T.x += R.n.need - R.n.done;
+      return `<tr class="grp"><td colspan="4"><b>${esc(dayLabel(d).toUpperCase())}</b></td></tr>` + R.list.map(it => { const jobs = R.jobs.filter(j => j.it === it);
+      const grp = it.own !== own ? (own = it.own, `<tr class="grp2"><td colspan="4"><b>${own + 1}. ${esc(teacherLabel(IDX.byId[R.order[own]]))}</b></td></tr>`) : '';
+      const cl = classesText(it.c.c) || 'the class';
+      const why = x => x.tier === 0 ? `not with ${cl} that day` : x.tier === 1 ? `with ${cl} that day (${x.seenAt.join(', ')})` : x.tier === 2 ? 'same subject' : '';
+      const who = (x, n) => `<span class="pc">${n ? `<i>${n}.</i> ` : ''}<b>${esc(x.t.code)}</b> · ${esc(teacherLabel(x.t))} <small>— ${esc([why(x), plural(x.load, 'lesson') + ' that day'].filter(Boolean).join(', '))}</small></span>`;
+      const cov = it.shared ? '<b>Shared lesson</b> <small>(several teachers) — no cover. Kindly liaise with the subject teachers.</small>' : it.co.length ? `${it.co.map(t => `<b>${esc(t.code)}</b> · ${esc(teacherLabel(t))}`).join(', ')} <small>(teaches this lesson too)</small>`
+        : jobs.map(j => `${jobs.length > 1 ? '<b>' + esc(IDX.P[j.slots[0]].label) + ':</b> ' : ''}${j.got ? who(j.got, 0) + (j.second ? ' <small><b>(2nd cover lesson — nobody else free)</b></small>' : '') : '<b class="nc">NOT COVERED</b>'}`).join('<br>');
+      return `${grp}<tr><td class="n">${esc(cpWhen(it))}${it.span > 1 ? '<br><small>double</small>' : ''}</td><td><b>${esc(classesText(it.c.c) || '')}</b><br><small>${esc(it.c.s || '')}</small></td><td>${it.abs.map(t => `<b>${esc(t.code)}</b> · ${esc(teacherLabel(t))}`).join('<br>')}</td><td>${cov}</td></tr>`; }).join(''); }).join('');
+    const html = `<header class="prh"><h1>${esc(sch.name || 'School')}</h1><h2>Cover — ${esc(cpDaysTxt(P.days))}</h2>
+      <p class="prm">Report date: ${esc(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))} · until ${esc(niceDate(cpUntil()))}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''}</p>
+      <div class="prs"><span><b>${T.l}</b> lessons</span><span><b>${T.c}</b> covered</span><span><b>${T.x}</b> not covered</span></div></header>
+      <table class="prt cvp"><colgroup><col style="width:14%"><col style="width:22%"><col style="width:24%"><col></colgroup><thead><tr><th>Lesson</th><th>Class · subject</th><th>Teacher away</th><th>Cover by (most suitable)</th></tr></thead><tbody>${rows}</tbody></table>
+      <footer class="prf">${esc(BRAND_LINE)} · Nobody is given two lessons at the same time, and nobody more than 2 cover lessons.</footer>`;
+    printReport(html);
+  }
+  function printReport(html) {
+    let host = document.getElementById('printreport'); if (host) host.remove();
+    host = document.createElement('div'); host.id = 'printreport'; host.innerHTML = html; document.body.appendChild(host);
+    document.body.classList.add('print-report');
+    const done = () => { document.body.classList.remove('print-report'); const h = document.getElementById('printreport'); if (h) h.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { try { window.print(); } catch (e) { done(); toast('Printing is not available here. Use your browser menu → Print.'); } }, 80);
+    setTimeout(() => { if (document.body.classList.contains('print-report')) done(); }, 60000);
+  }
+  function renderCover() {
+    if (store.get('coverMode', 'teacher') === 'plan') return renderCoverPlan();
+    if (store.get('coverMode', 'teacher') === 'time') return renderCoverByTime();
+    const me = meTeacher();
+    const who = state.coverPick ? null : (state.coverTeacher ? IDX.byId[state.coverTeacher] : me);
+    if (state.cday == null) state.cday = Math.max(0, todayIndex());
+    const d = state.cday;
+    if (!who) {
+      app.innerHTML = `${topBar('Find cover', 'Who can stand in for a lesson')}
+        <div class="seg wide-seg cvmodes"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day &amp; time</button><button data-covermode="plan">Absent teachers</button></div>
+        <main class="page"><p class="hint-box">Who needs someone to stand in? Choose the teacher.</p>
+        <div class="searchbox">${icon('search')}<input id="q" type="search" placeholder="Search by number or name…"></div>
+        <ul class="list" id="list"></ul></main>`;
+      const draw = () => { const q = ($('#q').value || '').toLowerCase(); $('#list').innerHTML = B.teachers.filter(t => `${t.code} ${t.name}`.toLowerCase().includes(q)).map(t => `<li><button class="row" data-covert="${t.id}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(t))}</span>${icon('chev', 'chev')}</button></li>`).join(''); };
+      draw(); $('#q').addEventListener('input', draw); return;
+    }
+    const mine = IDX.lessons.filter(j => isLesson(cellAt(who, d, j)) && !isCont(who, d, j));
+    const sel = state.coverSlot != null && mine.includes(state.coverSlot) ? state.coverSlot : mine.length === 1 ? mine[0] : null;
+    let cands = '';
+    if (sel != null) {
+      const c = cellAt(who, d, sel), r = candidates(who, d, sel, c), L0 = cellLines('teachers', c) || ['', ''];
+      const A = swapModel().find(l => l.d === d && l.p === sel && l.t.includes(who.code));
+      const sh = A && A.t.length > 1 ? A.t : null;
+      cands = `<div class="cvsel"${hlStyle(c, 'teachers')}><small>Lesson that needs someone</small><b>${esc(dayLabel(d))} · ${esc(IDX.P[sel].label)} · ${esc(IDX.P[sel].time)}${r.span > 1 ? ' · double' : ''}</b><strong>${esc(L0[0])}</strong>${L0[1] ? `<span>${esc(L0[1])}</span>` : ''}</div>` +
+        (sh ? sharedNote(sh) : '') +
+        `<h3 class="sect">2. Who can be there</h3>${coverSplit(r.free, d, r.cls, sel, [who.id], r)}`;
+    }
+    app.innerHTML = `${topBar('Find cover', esc(tLabel(who)), `<button class="txt-btn light" data-act="coverWho">Change</button>`)}
+      <div class="seg wide-seg cvmodes"><button class="on" data-covermode="teacher">By teacher</button><button data-covermode="time">By day &amp; time</button><button data-covermode="plan">Absent teachers</button></div>
+      <main class="page">
+        <div class="stickdays">${dayTabs(d)}</div>
+        <h3 class="sect">1. Tap the lesson that needs someone</h3>
+        <div class="lessonpick">${mine.map(j => { const L = cellLines('teachers', cellAt(who, d, j)); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
+          return `<button class="${sel === j ? 'on' : ''}" data-coverslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time)}</small><span>${esc(L[0])}</span><em>${esc(L[1])}</em></button>`; }).join('') || `<p class="muted">No lessons on ${esc(dayLabel(d))}.</p>`}</div>
+        ${cands}
+      </main>`;
+  }
+
+  // ------------------------------------------------------------------ SWAP (its own tile): pick your lesson, see where it can go
+  function renderSwap() {
+    const me = meTeacher();
+    if (state.swWho == null && !state.swPick && state.swday == null) { const last = store.get('swLast', null); if (last && IDX.byId[last.who]) { state.swWho = last.who; state.swday = last.d; state.swSlot = last.slot; } }
+    const who = state.swPick ? null : (state.swWho ? IDX.byId[state.swWho] : me);
+    if (state.swday == null) state.swday = Math.max(0, todayIndex());
+    const d = state.swday;
+    if (!who) {
+      app.innerHTML = `${topBar('Swap a lesson', 'Whose lesson?')}
+        <main class="page"><p class="hint-box">Whose lesson do you want to swap? Choose the teacher.</p>
+        <div class="searchbox">${icon('search')}<input id="q" type="search" placeholder="Search by number or name…"></div>
+        <ul class="list" id="list"></ul></main>`;
+      const draw = () => { const q = ($('#q').value || '').toLowerCase(); $('#list').innerHTML = B.teachers.filter(t => `${t.code} ${t.name}`.toLowerCase().includes(q)).map(t => `<li><button class="row" data-swwho="${t.id}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b></span>${icon('chev', 'chev')}</button></li>`).join(''); };
+      draw(); $('#q').addEventListener('input', draw); return;
+    }
+    const mine = IDX.lessons.filter(j => isLesson(cellAt(who, d, j)) && !isCont(who, d, j));
+    const sel = state.swSlot != null && mine.includes(state.swSlot) ? state.swSlot : null;
+    store.set('swLast', { who: who.id, d, slot: sel });
+    const body = sel != null ? swapBody(who.id, d, sel) : '';
+    app.innerHTML = `${topBar('Swap a lesson', esc(tLabel(who)), `<button class="txt-btn light" data-act="swWho">Change</button>`)}
+      <main class="page swpage">
+        <div class="stickdays">${dayTabs(d)}</div>
+        <h3 class="sect">1. Tap the lesson to swap</h3>
+        <div class="lessonpick">${mine.map(j => { const c = cellAt(who, d, j); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
+          const t0 = sp > 1 ? String(IDX.P[j].time).split(/\s*[-–]\s*/)[0] + '-' + String(q.time).split(/\s*[-–]\s*/).pop() : IDX.P[j].time;
+          const cl = classesText(c.c) || '', sb = c.s ? [c.s, c.g].filter(Boolean).join(' ') : '';
+          return `<button class="${sel === j ? 'on' : ''}" data-swslot="${j}"><b>${esc(IDX.P[j].label)}${sp > 1 ? '–' + esc(q.label) + '<span class="dbltag">DBL</span>' : ''}</b><small>${esc(t0)}</small><span>${esc(sb || cl)}</span><em>${esc(sb ? cl : '')}</em></button>`; }).join('') || '<p class="muted">No lessons on this day.</p>'}</div>
+        ${sel != null ? `<h3 class="sect">2. Where it can go</h3>${body}` : '<p class="hint-box">Tap one of the lessons above.</p>'}
+      </main>`;
+    if (sel != null) reapplySwapSel();
+  }
+
+  // ------------------------------------------------------------------ LIVE BOARD: every class at once, now and next
+  // For a phone, a computer or a TV in the office: one tile per class with the lesson going on now and, beneath it,
+  // the next lesson. Portrait or landscape, it refreshes itself. Tap a class to open its full timetable (day or week).
+  function boardLesson(cls, d, j) {                     // the lesson a class has at day d, lesson j (start, end, cell)
+    const row = cls.grid[d] || []; let k = j; while (k > 0 && row[k] === '^') k--;
+    const c = row[k]; if (!isLesson(c)) return null;
+    let e = k; while (row[e + 1] === '^') e++;
+    return { c, k, e };
+  }
+  function boardNext(cls, d, after) {
+    const row = cls.grid[d] || [];
+    for (const p of IDX.lessons) { if (p <= after) continue; const c = row[p]; if (isLesson(c)) { let e = p; while (row[e + 1] === '^') e++; return { c, k: p, e }; } }
+    return null;
+  }
+  const bTime = (k, e) => { const a = String(IDX.P[k].time || '').split(/\s*[-–]\s*/)[0], b = String(IDX.P[e].time || '').split(/\s*[-–]\s*/).pop(); return a && b ? a + '–' + b : (IDX.P[k].time || ''); };
+  const bWho = c => teacherList(c.t).map(x => x.name).join(', ');
+  function whereLine(t, d, cur, after) {               // { st: 'in'|'fr'|'off', now: '…', next: '…' }
+    if (d < 0) return { st: 'off', now: 'No lessons today', next: '' };
+    const L = cur >= 0 ? boardLesson(t, d, cur) : null;
+    const N = boardNext(t, d, L ? L.e : after);
+    const nx = N ? `Next: ${IDX.P[N.k].label}${N.e > N.k ? '–' + IDX.P[N.e].label : ''} · ${bTime(N.k, N.e)} · ${[classesText(N.c.c), N.c.s].filter(Boolean).join(' ')}${N.c.r ? ' · ' + N.c.r : ''}` : 'No more lessons today';
+    if (L) return { st: 'in', now: `In ${classesText(L.c.c) || 'a lesson'} · ${L.c.s || ''}${L.c.r ? ' · ' + L.c.r : ''} · ${bTime(L.k, L.e)}${L.e > L.k ? ` · double (${cur > L.k ? '2nd' : '1st'} lesson)` : ''}`, short: `${classesText(L.c.c) || 'Lesson'} · ${L.c.s || ''}`, next: nx };
+    if (cur >= 0) return { st: 'fr', now: 'Free now', short: 'Free', next: nx };
+    return { st: 'off', now: 'No lesson going on now', short: '—', next: nx };
+  }
+  function boardFind() {                                // all teachers, each with where they are; tap one for the details
+    const n = nowSlot(), d = n.d, cur = n.status === 'lesson' ? n.j : -1;
+    const after = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.status === 'after' ? IDX.P.length : (n.j - 1);
+    openSheet(`<div class="grab"></div><h3>${icon('search')} Find a teacher</h3>
+      <div class="searchbox">${icon('search')}<input id="bdq" type="search" autocomplete="off" placeholder="Type a number or name…"></div>
+      <div id="bdone"></div><ul class="wlist" id="bdlist"></ul>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const list = $('#bdlist'), one = $('#bdone'), q = $('#bdq');
+    const draw = () => { const v = (q.value || '').trim().toLowerCase();
+      list.innerHTML = B.teachers.filter(t => `${t.code} ${t.name} ${teacherLabel(t)}`.toLowerCase().includes(v)).sort((a, b) => natural(a.code, b.code)).map(t => { const w = whereLine(t, d, cur, after);
+        return `<li><button type="button" data-bdwho="${esc(t.code)}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>${esc(w.st === 'in' ? w.short : w.next)}</small></span><i class="wst ${w.st}">${w.st === 'in' ? 'IN CLASS' : w.st === 'fr' ? 'FREE' : '—'}</i></button></li>`; }).join('') || '<li class="empty">No teacher matches.</li>'; };
+    const show = code => { const t = IDX.tByCode[code]; if (!t) return; const w = whereLine(t, d, cur, after);
+      one.innerHTML = `<div class="wbig"><h4>${esc(teacherLabel(t))}</h4><div class="wnow ${w.st}">${esc(w.now)}</div><p class="muted">${esc(w.next)}</p>
+        <div class="btnrow">${w.st === 'in' ? `<button class="btn" data-act="bdHiOn" data-code="${esc(t.code)}">★ Show on the board</button>` : ''}<button class="btn ghost" data-act="bdOpenT" data-id="${esc(t.id)}">Open timetable</button></div></div>`;
+      one.scrollIntoView({ block: 'nearest' }); };
+    list.addEventListener('click', e => { const b = e.target.closest('[data-bdwho]'); if (b) show(b.dataset.bdwho); });
+    one.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; e.stopPropagation();
+      if (b.dataset.act === 'bdHiOn') { state.bdHi = { code: b.dataset.code, until: Date.now() + 60000, jump: true }; state.bdTurn = Date.now() + 50000; closeSheet(); render(); }
+      if (b.dataset.act === 'bdOpenT') { closeSheet(); go('view/' + b.dataset.id); } });
+    q.addEventListener('input', draw); draw();
+  }
+  function renderBoard() {
+    const n = nowSlot(), d = n.d;
+    const clock = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const short = innerHeight < 520;                     // a phone held sideways: little height, so less on each tile
+    const head = (sub) => `<header class="vtop bdtop${short ? ' bdshort' : ''}"><div class="vtitles"><h2>Live board</h2><p>${sub}</p></div><b class="bdclock">${esc(clock)}</b>
+      <button class="btn small ghost" data-act="boardFull">${icon('rotate')} <span>${document.fullscreenElement ? 'Exit full screen' : 'Full screen'}</span></button></header>`;
+    if (d < 0) { app.innerHTML = `${head('No lessons today')}<main class="page"><p class="hint-box">There are no lessons today. The board fills in by itself on a school day.</p></main>`; return; }
+    const cur = n.status === 'lesson' ? n.j : -1;
+    const after = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.status === 'after' ? IDX.P.length : (n.j - 1);
+    const nowTxt = n.status === 'lesson' ? `${esc(IDX.P[n.j].label)} · ${esc(IDX.P[n.j].time || '')}`
+      : n.status === 'break' ? `${esc(IDX.P[n.j].label || 'Break')} · until ${esc(String(IDX.P[n.j].time || '').split(/\s*[-–]\s*/).pop())}`
+      : n.status === 'before' ? 'Before the first lesson' : n.status === 'after' ? 'Lessons are over for today' : 'Between lessons';
+    let busy = 0;
+    const HI = state.bdHi && Date.now() < state.bdHi.until ? IDX.tByCode[state.bdHi.code] || null : null;
+    if (!HI) state.bdHi = null;
+    const tile = cls => {
+      const L = cur >= 0 ? boardLesson(cls, d, cur) : null;
+      const hi = L && HI && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code));
+      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}>${hi ? `<span class="bdhitag">★ ${esc(teacherLabel(HI))}</span>` : ''}<small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson')}</b><span>${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
+        : `<div class="bdnow bdfree"><small>NOW</small><b>${n.status === 'break' ? 'Break' : n.status === 'lesson' ? 'No lesson' : n.status === 'after' ? 'Done for today' : '—'}</b></div>`;
+      const dbl = L && L.e > L.k ? `<i class="bddbl">DOUBLE${cur > L.k ? ' · 2nd' : ' · 1st'}</i>` : '';      // a double shows it on both of its lessons
+      return `<button class="bdtile${hi ? ' bdhi' : ''}" data-go="view/${esc(cls.id)}"${cur >= 0 ? ` data-vfocus="${d}|${cur}"` : ''}><h4><span>${esc(cls.name)}</span>${dbl}</h4>${nowH}</button>`;
+    };
+    // 15 tiles a page: 5 across x 3 down (landscape), 3 across x 5 down (portrait). More classes: the pages turn by themselves.
+    const order = (IDX.grades && IDX.grades.length > 1) ? IDX.grades.flatMap(g => B.classes.filter(c => gradeOf(c.name) === g)).concat(B.classes.filter(c => !IDX.grades.includes(gradeOf(c.name)))) : B.classes.slice();
+    const PER = 15, pages = Math.max(1, Math.ceil(order.length / PER));
+    if (state.bdPage == null || state.bdPage >= pages) state.bdPage = 0;
+    if (HI && state.bdHi.jump) {                         // a teacher was picked: go to the page with the class they are in
+      state.bdHi.jump = false; const at = order.findIndex(c => { const L = cur >= 0 ? boardLesson(c, d, cur) : null; return L && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code)); });
+      if (at >= 0) state.bdPage = Math.floor(at / PER);
+    }
+    const pg = state.bdPage, list = order.slice(pg * PER, pg * PER + PER);
+    order.forEach(c => { if (cur >= 0 && boardLesson(c, d, cur)) busy++; });
+    const land = innerWidth >= innerHeight, cols = land ? 5 : 3, rows = Math.max(1, Math.min(land ? 3 : 5, Math.ceil(list.length / cols)));
+    const secs = store.get('bdSecs', 10);
+    const pager = pages > 1 ? `<div class="bdpager"><button class="btn small ghost" data-bdpage="${(pg - 1 + pages) % pages}" aria-label="Previous page">‹</button>
+      ${Array.from({ length: pages }, (_, i) => `<button class="bddot ${i === pg ? 'on' : ''}" data-bdpage="${i}" aria-label="Page ${i + 1}">${i + 1}</button>`).join('')}
+      <button class="btn small ghost" data-bdpage="${(pg + 1) % pages}" aria-label="Next page">›</button>
+      <button class="btn small ghost bdsecs" data-act="bdSecs">⏱ ${secs} s a page</button></div>` : '';
+    const count = cur >= 0 ? ` · ${busy} of ${B.classes.length} classes in a lesson` : '';
+    app.innerHTML = `${head(`${esc(dayLabel(d))} · ${nowTxt}${count}${pages > 1 ? ` · page ${pg + 1} of ${pages}` : ''}`)}
+      <main class="page wide bdpage${short ? ' bdshort' : ''}"><div class="bdfind"><button class="btn small" data-act="bdFind">${icon('search')} Find a teacher</button>${HI ? `<div class="bdhibar"><b>★ ${esc(teacherLabel(HI))}</b><span>${esc(whereLine(HI, d, cur, after).now)}</span><button class="btn small ghost" data-act="bdHiOff" aria-label="Stop showing">✕</button></div>` : ''}</div>${pager}<div class="bdgrid bdfit" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${list.map(c => { const t = tile(c); return t; }).join('')}</div></main>`;
+    const g = $('.bdfit');
+    if (g) {                                            // the page fills the screen: no scrolling, letters sized to fit
+      const bar = document.getElementById('brandbar'), bottom = bar ? bar.getBoundingClientRect().height : 0;
+      const h = Math.max(rows * (short ? 48 : 70), innerHeight - g.getBoundingClientRect().top - bottom - 6);
+      g.style.height = h + 'px';
+      const tw = g.clientWidth / cols, th = h / rows;
+      g.style.fontSize = Math.max(8, Math.min(th / (short ? 4.2 : 6.4), tw / 10, 26)).toFixed(1) + 'px';
+    }
+    state.bdShown = Date.now(); if (!state.bdTurn) state.bdTurn = Date.now();
+    boardAwake(true);
+  }
+  let BOARD_LOCK = null;                                 // keep the screen on while the board is showing (TV, office PC)
+  async function boardAwake(on) {
+    try {
+      if (on && !BOARD_LOCK && navigator.wakeLock && document.visibilityState === 'visible') { BOARD_LOCK = await navigator.wakeLock.request('screen'); BOARD_LOCK.addEventListener('release', () => { BOARD_LOCK = null; }); }
+      if (!on && BOARD_LOCK) { const l = BOARD_LOCK; BOARD_LOCK = null; await l.release(); }
+    } catch { BOARD_LOCK = null; }
+  }
+
+  // ------------------------------------------------------------------ WHERE IS… : all teachers first, pick one, see where they are
+  function renderWhere() {
+    if (!state.slot) state.slot = defaultSlot();
+    const { d, j } = state.slot, n = nowSlot();
+    const W = (state.whereSet || []).map(id => IDX.byId[id]).filter(Boolean);
+    const t = W[0] || null;
+    if (!t || state.wherePick) {
+      app.innerHTML = `${topBar('Where is…?', W.length ? 'Add another teacher' : 'Pick a teacher', W.length ? `<button class="txt-btn light" data-act="wBack">Done</button>` : '')}
+        <main class="page">
+          <div class="wstick"><div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="Type a teacher's number or name…" value="${esc(state.query.where || '')}"></div></div>
+          <ul class="list wpick" id="list"></ul>
+        </main>`;
+      const draw = () => {
+        const q = (state.query.where || '').trim().toLowerCase();
+        $('#list').innerHTML = B.teachers.filter(x => `${x.code} ${x.name}`.toLowerCase().includes(q)).sort((a, b) => natural(a.code, b.code))
+          .map(x => `<li><button class="row" data-wwho="${esc(x.id)}"><span class="av av-teachers">${esc(String(x.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(x))}</b>${W.some(y => y.id === x.id) ? '<small class="wadded">✓ already in your list</small>' : ''}</span>${icon('chev', 'chev')}</button></li>`).join('') || '<li class="empty">No teacher matches.</li>';
+      };
+      draw();
+      $('#q').addEventListener('input', e => { state.query.where = e.target.value; draw(); });
+      return;
+    }
+    const one = tt => { let jj = j; while (jj > 0 && cellAt(tt, d, jj) === '^') jj--; const c = cellAt(tt, d, jj);
+      const cls = isLesson(c) ? classesText(c.c) : '', subj = isLesson(c) ? [c.s, c.g].filter(Boolean).join(' ') : '';
+      return `<li class="wli"><button class="row wrow" data-go="view/${esc(tt.id)}" data-vfocus="${d}|${j}"><span class="av av-teachers">${esc(String(tt.code).slice(0, 4))}</span>
+          <span class="nm"><b class="wname">${esc(teacherLabel(tt))}</b>
+          ${isLesson(c) ? `<span class="wh"><i class="wcls">${icon('classes')}${nbc(cls || '—')}</i><i class="wsub"${hlStyle(c, 'teachers')}>${esc(subj || 'Lesson')}</i>${c.r ? `<i class="wroom">${esc(c.r)}</i>` : ''}</span>`
+            : c === 'X' ? '<span class="wh"><i class="wx">Not available</i></span>' : '<span class="wh"><i class="wfree">Free</i></span>'}
+          <small class="wno">Tap to see the full timetable</small></span>${icon('chev', 'chev')}</button>${W.length > 1 ? `<button class="wdel" data-wdel="${esc(tt.id)}" aria-label="Remove">✕</button>` : ''}</li>`; };
+    app.innerHTML = `${topBar('Where is…?', W.length > 1 ? W.length + ' teachers' : esc(tLabel(t)), `<button class="txt-btn light" data-act="wAll">Clear</button>`)}
+      <main class="page">
+        <h3 class="sect">${esc(dayLabel(d))} · ${esc(pLabel(j))}${n.d === d && n.j === j && n.status === 'lesson' ? ' <span class="curtag">● CURRENT LESSON</span>' : ''}</h3>
+        <ul class="list wmulti">${W.map(one).join('')}</ul>
+        <button class="btn wide ghost" data-act="wAdd">＋ Add another teacher</button>
+        <h3 class="sect">Another day or lesson</h3>
+        ${dayTabs(d, 'sday')}${slotPicker(j)}
+      </main>`;
+  }
+
+
+  // ------------------------------------------------------------------ STAFF ANALYSIS (principal's view)
+  const baseSubj0 = x => { let v = String(x || '').trim(); for (let i = 0; i < 2; i++) v = v.replace(/\s*\d+$/, '').replace(/(?:\s+|\s*[-(]\s*)(?:D\s*\/\s*D(?:BL|OUBLE)|DBL|DOUBLE|D)\s*\)?\.?$/i, '').trim(); return v || String(x || '').trim() || 'Unnamed'; };
+  // A double written stuck to the name (GHCD, TECHD, PHD, ...THRDOUBLE) is the SAME subject as the single the same teacher
+  // teaches the same class(es) (GHC, TECH, PH, ...THR): worked out once per timetable from the teachers' own lessons.
+  let SUBJ_CANON = {};
+  function buildCanon() {
+    const m = {}, grp = {};
+    (B && B.teachers || []).forEach(t => (t.grid || []).forEach(row => (row || []).forEach(c => { if (!c || typeof c !== 'object' || !c.s) return;
+      const k = t.code + '|' + String(c.c || '').split(',').map(x => x.trim()).sort().join(','); (grp[k] || (grp[k] = new Set())).add(baseSubj0(c.s)); })));
+    Object.values(grp).forEach(set => { const L = [...set];
+      L.forEach(x => { const mm = x.match(/^(.*?[A-Z.)])(?:DOUBLE|DBL|D)$/i); if (!mm) return; const stem = mm[1].trim();
+        const y = L.find(z => z !== x && (z.toUpperCase() === stem.toUpperCase() || (z.toUpperCase().startsWith(stem.toUpperCase()) && z.length - stem.length <= 2 && !/(?:DOUBLE|DBL|D)$/i.test(z))));
+        if (y) m[x] = y; }); });
+    return m;
+  }
+  const baseSubj = x => { const v = baseSubj0(x); return SUBJ_CANON[v] || v; };
+  const classOrder = () => { const m = {}; B.classes.forEach((c, i) => { m[c.name] = i; }); return m; };
+  function analyse(t) {
+    if (t._an) return t._an;
+    const subj = {}, cls = {}, perDay = IDX.D.map(() => 0), grp = {}; let total = 0, doubles = 0;
+    const ord0 = classOrder(), rank0 = n => ord0[n] ?? 99999;
+    IDX.D.forEach((_, d) => IDX.lessons.forEach(j => {
+      const c = cellAt(t, d, j); if (!isLesson(c) || isXL(c)) return;
+      total++; perDay[d]++;
+      const sn = baseSubj(c.s);
+      // one GROUP = one subject taught to one class or one set of classes together (CHEM 4L1-4L5 = ONE class, not five)
+      const gcl = String(c.c || '').split(',').map(x => x.trim()).filter(Boolean).sort((a, b) => rank0(a) - rank0(b));
+      const gk = sn + '|' + gcl.join(','); const G = grp[gk] || (grp[gk] = { s: sn, cl: gcl, n: 0, dbl: 0, dp: 0 }); G.n++;
+      const S = subj[sn] || (subj[sn] = { name: sn, periods: 0, doubles: 0, classes: {}, g: {} });
+      S.periods++; S.g[gk] = G;
+      if (!isCont(t, d, j) && isDoubleStart(t, d, j)) { S.doubles++; doubles++; let sp = 1; while ((t.grid[d] || [])[j + sp] === '^') sp++; G.dbl++; G.dp += sp; S.dp = (S.dp || 0) + sp; }
+      String(c.c || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => {
+        S.classes[x] = (S.classes[x] || 0) + 1;
+        const C = cls[x] || (cls[x] = { name: x, periods: 0, subjects: {} });
+        C.periods++; C.subjects[sn] = (C.subjects[sn] || 0) + 1;
+      });
+    }));
+    const ord = classOrder(), rank = n => ord[n] ?? 99999;
+    const subjects = Object.values(subj).sort((a, b) => b.periods - a.periods || natural(a.name, b.name));
+    subjects.forEach(S => { S.list = Object.entries(S.classes).sort((a, b) => rank(a[0]) - rank(b[0])); S.groups = Object.values(S.g).sort((a, b) => rank(a.cl[0]) - rank(b.cl[0])); });
+    const classes = Object.values(cls).sort((a, b) => rank(a.name) - rank(b.name));
+    const groups = Object.values(grp).sort((a, b) => rank(a.cl[0]) - rank(b.cl[0]) || natural(a.s, b.s));
+    return (t._an = { total, doubles, perDay, subjects, classes, groups });
+  }
+  // TEACHER'S LESSONS, to confirm: "1. CHEM 3V - 5 lessons" … "Total - 13 lessons" (a combined lesson is one line, counted once)
+  function lessonSummary(t) {
+    const m = {}, ord = classOrder(), rank = n => ord[n] ?? 99999; let total = 0;
+    IDX.D.forEach((_, d) => IDX.lessons.forEach(j => {
+      const c = cellAt(t, d, j); if (!isLesson(c)) return; total++;
+      const cl = String(c.c || '').split(',').map(x => x.trim()).filter(Boolean).sort((a, b) => rank(a) - rank(b));
+      const sn = baseSubj(c.s), k = sn + '|' + cl.join(',');
+      (m[k] || (m[k] = { s: sn, cl, n: 0 })).n++;
+    }));
+    const rows = Object.values(m).sort((a, b) => rank(a.cl[0]) - rank(b.cl[0]) || natural(a.s, b.s));
+    const ls = n => `${n} lesson${n === 1 ? '' : 's'}`;
+    return `<div class="tclasses lsum"><b>Lessons taught</b><ol>${rows.map(r => `<li><span class="lsj">${esc(String(r.s || '').toUpperCase())}</span> <span class="lcl">${esc(r.cl.map(classShort).join(', ') || '—')}</span> – <b>${ls(r.n)}</b></li>`).join('')}</ol><p class="ltot">Total – <b>${ls(total)}</b></p></div>`;
+  }
+  const hueStyle = n => ` style="--hl:${subjHue(n)}"`;
+  const clsText = list => list.map(([n, k]) => `${esc(n)} <i>(${k})</i>`).join(', ') || '<span class="muted">—</span>';
+  const brk = G => G.dbl ? ` = ${G.n - G.dp} single + ${G.dbl} double${G.dbl > 1 ? 's' : ''} (${G.dp})` : '';
+  const grpText = groups => (groups || []).map(G => `<span class="gtx"><b>${nbc(G.cl.join(', ') || '—')}</b> <i>(${G.n})</i></span>`).join('') || '<span class="muted">—</span>';
+  function subjectIndex() {
+    const m = {};
+    B.teachers.forEach(t => analyse(t).subjects.forEach(S => {
+      const e = m[S.name] || (m[S.name] = { name: S.name, periods: 0, teachers: [], classes: new Set() });
+      e.periods += S.periods; e.teachers.push({ t, S }); S.list.forEach(([n]) => e.classes.add(n));
+    }));
+    return Object.values(m).sort((a, b) => natural(a.name, b.name));
+  }
+  function renderAnalysis() {
+    const A = state.an, rows = B.teachers.map(t => ({ t, a: analyse(t) }));
+    const loads = rows.map(r => r.a.total), max = Math.max(1, ...loads), sum = loads.reduce((x, y) => x + y, 0);
+    const avg = rows.length ? Math.round(sum / rows.length * 10) / 10 : 0;
+    const subs = subjectIndex();
+    document.title = 'Staff analysis';
+    app.innerHTML = `${topBar('Staff analysis', 'Subjects, classes and teaching load', `<button class="icon-btn" data-act="csv" aria-label="Download Excel">${icon('save')}</button>`)}
+      <main class="page wide">
+        <div class="stats"><div><b>${rows.length}</b><small>teachers</small></div><div><b>${sum}</b><small>lessons / week</small></div><div><b>${avg}</b><small>average load</small></div><div><b>${max}</b><small>highest load</small></div></div>
+        <div class="seg wide-seg four"><button class="${A.tab === 'teachers' ? 'on' : ''}" data-antab="teachers">Teachers</button><button class="${A.tab === 'subjects' ? 'on' : ''}" data-antab="subjects">Subject analysis</button><button class="${A.tab === 'classes' ? 'on' : ''}" data-antab="classes">Classes</button></div>
+        <div class="anbtns"><button class="btn small" data-act="csv">${icon('save')} Teachers (CSV)</button><button class="btn small" data-act="printReport">${icon('print')} Print staff report</button><button class="btn small ghost" data-act="print">${icon('print')} Print this view</button></div>
+        <div id="anbody"></div>
+      </main>`;
+    const draw = () => {
+      const box = $('#anbody'); if (!box) return;
+      if (A.tab === 'sessions') A.tab = 'teachers';
+      if (A.tab === 'classes') return drawClassList(box);
+      if (A.tab === 'subjects') {
+        const CM = classModel();
+        const sumOf = x => { const cl = CM.classes.filter(c => c.subj[x.name]); return { cl, les: cl.reduce((a, c) => a + c.subj[x.name].periods, 0) }; };
+        box.innerHTML = `<div class="sachips">${subs.map(x => `<button class="${A.q && A.q.toLowerCase() === x.name.toLowerCase() ? 'on' : ''}" data-sapick="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>
+          <div class="searchbox">${icon('search')}<input id="aq" type="search" placeholder="Search a subject… or tap one above" value="${esc(A.q)}"></div><div id="alist"></div>`;
+        const dr = () => {
+          const q = (A.q || '').toLowerCase();
+          $('#alist').innerHTML = subs.filter(x => !q || x.name.toLowerCase().includes(q)).map(x => { const Z = sumOf(x); return `<section class="subcard"${hueStyle(x.name)}>
+            <h3>${esc(x.name)}<span>${x.teachers.length} teacher${x.teachers.length === 1 ? '' : 's'} · ${Z.cl.length} class${Z.cl.length === 1 ? '' : 'es'} · ${Z.les} class lessons / week</span></h3>
+            <h4 class="sah">Who teaches ${esc(x.name)}</h4>
+            <table class="atable"><thead><tr><th>Teacher</th><th>Classes (lessons each)</th><th>Singles</th><th>Doubles</th><th>Total</th></tr></thead><tbody>${x.teachers.sort((a, b) => b.S.periods - a.S.periods).map(({ t, S }) => `<tr data-go="analysis/${esc(t.id)}"><td><b>${esc(teacherLabel(t))}</b></td><td>${grpText(S.groups)}</td><td class="n">${S.periods - (S.dp || 0)}</td><td class="n">${S.doubles || '–'}</td><td class="n"><b>${S.periods}</b></td></tr>`).join('')}</tbody></table>
+            <details class="sacls"><summary>Classes taking ${esc(x.name)} · ${Z.cl.length}</summary><table class="atable"><thead><tr><th>Class</th><th>Lessons / week</th><th>Teacher(s)</th></tr></thead><tbody>${Z.cl.map(c => `<tr data-go="view/${esc(c.id)}"><td><b>${esc(c.name)}</b></td><td class="n">${c.subj[x.name].periods}</td><td>${teachersOf(c, x.name, true)}</td></tr>`).join('')}</tbody></table></details></section>`; }).join('') || '<p class="muted">Nothing matches.</p>';
+        };
+        dr(); $('#aq').addEventListener('input', e => { A.q = e.target.value; dr(); });
+        $$('[data-sapick]').forEach(b => b.addEventListener('click', () => { A.q = A.q === b.dataset.sapick ? '' : b.dataset.sapick; draw(); }));
+        return;
+      }
+      box.innerHTML = `<div class="searchbox">${icon('search')}<input id="aq" type="search" placeholder="Search teacher or subject…" value="${esc(A.q)}"></div>
+        ${A.subj === 'all' ? `<h3 class="sect">All subjects · ${subs.length} <small class="muted">· tap one to see who teaches it</small></h3>
+          <ol class="svlist" id="schips">${subs.map(x => `<li><button data-s="${esc(x.name)}"><span class="svn">${esc(x.name)}</span><small>${x.teachers.length} teacher${x.teachers.length === 1 ? '' : 's'} · ${x.periods} lessons</small><i class="svgo">Show teachers ›</i></button></li>`).join('')}</ol>`
+        : (() => { const x = subs.find(y => y.name === A.subj); return `<div class="svpick"><button class="btn small ghost" data-s="all" id="svback">‹ All subjects</button><div><b>${esc(A.subj)}</b><small>${x ? `${x.teachers.length} teacher${x.teachers.length === 1 ? '' : 's'} · ${x.periods} lessons a week` : ''}</small></div></div>`; })()}
+        <div class="sortrow">Sort by <select id="asort"><option value="name">Teacher number / name</option><option value="high">Load: highest first</option><option value="low">Load: lowest first</option><option value="subj">Main subject</option></select></div>
+        <div id="alist"></div>`;
+      $('#asort').value = A.sort;
+      const dr = () => {
+        const q = (A.q || '').toLowerCase();
+        let list = rows.filter(r => (A.subj === 'all' || r.a.subjects.some(S => S.name === A.subj)) &&
+          (!q || `${r.t.code} ${r.t.name} ${r.a.subjects.map(S => S.name).join(' ')}`.toLowerCase().includes(q)));
+        list = list.slice().sort((x, y) => A.sort === 'high' ? y.a.total - x.a.total : A.sort === 'low' ? x.a.total - y.a.total :
+          A.sort === 'subj' ? natural(x.a.subjects[0]?.name || 'zzz', y.a.subjects[0]?.name || 'zzz') || natural(x.t.code, y.t.code) : natural(x.t.code, y.t.code));
+        $('#alist').innerHTML = list.map(({ t, a }) => `<button class="acard" data-go="analysis/${esc(t.id)}">
+          <div class="ahead"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>${t.name ? 'No. ' + esc(t.code) + ' · ' : ''}${a.subjects.length} subject${a.subjects.length === 1 ? '' : 's'} · ${a.groups.length} class${a.groups.length === 1 ? '' : 'es'}</small></span>
+          <span class="load"><b>${a.total}</b><small>lessons/wk</small></span></div>
+          <div class="bar"><i style="width:${Math.round(a.total / max * 100)}%"></i></div>
+          <div class="asubj">${a.subjects.map(S => `<em${hueStyle(S.name)}>${esc(S.name)} <b>${S.periods}</b></em>`).join('') || '<span class="muted">No lessons</span>'}</div>
+          <div class="acls"><b>Classes:</b> ${a.classes.map(C => esc(C.name)).join(', ') || '—'}</div></button>`).join('') || '<p class="muted">No teacher matches.</p>';
+      };
+      dr();
+      $('#aq').addEventListener('input', e => { A.q = e.target.value; dr(); });
+      $('#asort').addEventListener('change', e => { A.sort = e.target.value; dr(); });
+      $$('#schips [data-s], #svback').forEach(b => b.addEventListener('click', () => { A.subj = b.dataset.s; A.q = ''; draw(); window.scrollTo(0, 0); }));
+    };
+    draw();
+    $$('[data-antab]').forEach(b => b.addEventListener('click', () => { A.tab = b.dataset.antab; A.q = ''; renderAnalysis(); }));
+  }
+
+  // ------------------------------------------------------------------ SESSIONS per subject, FORM-wise and CLASS-wise + CLASS profiles
+  const tShort = cd => { const t = IDX.tByCode[cd]; return t ? (t.name || (/^\d+$/.test(cd) ? 'Tr ' + cd : cd)) : cd; };
+  function classModel() {
+    if (IDX.cm) return IDX.cm;
+    const subjSet = new Set();
+    const classes = B.classes.map(c => {
+      const subj = {}; let total = 0;
+      IDX.D.forEach((_, d) => IDX.lessons.forEach(j => {
+        const c0 = cellAt(c, d, j); if (!isLesson(c0) || isXL(c0)) return;
+        total++; const sn = baseSubj(c0.s); subjSet.add(sn);
+        const S = subj[sn] || (subj[sn] = { name: sn, periods: 0, teachers: {} }); S.periods++;
+        String(c0.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(cd => { S.teachers[cd] = (S.teachers[cd] || 0) + 1; });
+      }));
+      return { item: c, id: c.id, name: c.name, grade: gradeOf(c.name), subj, total };
+    });
+    const grades = [...IDX.grades]; if (classes.some(c => !c.grade)) grades.push('');
+    const groups = grades.map(g => ({ g, label: gradeName(g), cls: classes.filter(c => c.grade === g) })).filter(x => x.cls.length);
+    return (IDX.cm = { classes, groups, subjects: [...subjSet].sort(natural) });
+  }
+  const sess = (c, sn) => c.subj[sn] ? c.subj[sn].periods : 0;
+  const teachersOf = (c, sn, withN) => { const S = c.subj[sn]; if (!S) return '<span class="muted">—</span>'; const e = Object.entries(S.teachers).sort((a, b) => b[1] - a[1]);
+    return e.map(([cd, n]) => `<b>${esc(tShort(cd))}</b>${withN && e.length > 1 ? ` <i>(${n})</i>` : ''}`).join(', ') || '<span class="muted">not assigned</span>'; };
+  function drawSessions(box) {
+    const A = state.an, M = classModel();
+    if (A.sub !== 'all' && !M.subjects.includes(A.sub)) A.sub = 'all';
+    box.innerHTML = `<div class="seg wide-seg"><button class="${A.sm === 'form' ? 'on' : ''}" data-sm="form">Form-wise</button><button class="${A.sm === 'class' ? 'on' : ''}" data-sm="class">Class-wise</button></div>
+      <div class="chips" id="schips">${['all', ...M.subjects].map(n => `<button class="chip ${A.sub === n ? 'on' : ''}" data-sub="${esc(n)}">${n === 'all' ? 'All subjects' : esc(n)}</button>`).join('')}</div>
+      <div class="anbtns"><button class="btn small" data-act="csv2">${icon('save')} Sessions per class (CSV)</button></div>
+      <div id="sbody" class="gridwrap2"></div>`;
+    const body = $('#sbody'), sn = A.sub;
+    const head = '<p class="muted small keyline"><b class="redkey">Red</b> = some classes in that form have fewer sessions than the others · numbers are lessons per week (a double counts as 2)</p>';
+    if (sn === 'all' && A.sm === 'form') {
+      body.innerHTML = `<table class="atable mx"><thead><tr><th>Subject</th>${M.groups.map(x => `<th class="c">${esc(x.label)}<small>${x.cls.length} class${x.cls.length > 1 ? 'es' : ''}</small></th>`).join('')}</tr></thead><tbody>
+        ${M.subjects.map(n => `<tr><th class="sj"${hueStyle(n)}>${esc(n)}</th>${M.groups.map(({ cls }) => {
+          const v = cls.map(c => sess(c, n)), mx = Math.max(...v), mn = Math.min(...v);
+          if (!mx) return '<td class="z">–</td>';
+          return `<td class="c ${mn < mx ? 'warn' : ''}" data-asub="${esc(n)}"><b>${mn < mx ? mn + '–' + mx : mx}</b></td>`; }).join('')}</tr>`).join('')}
+        <tr class="tot"><td>All lessons / week</td>${M.groups.map(({ cls }) => { const v = cls.map(c => c.total); const mn = Math.min(...v), mx = Math.max(...v); return `<td class="c">${mn < mx ? mn + '–' + mx : mx}</td>`; }).join('')}</tr></tbody></table>${head}<p class="muted small">Tap a number to see that subject class by class.</p>`;
+    } else if (sn === 'all') {
+      body.innerHTML = `<table class="atable mx"><thead><tr><th rowspan="2">Subject</th>${M.groups.map((x, gi) => `<th class="c gs g${gi % 2}" colspan="${x.cls.length}">${esc(x.label)}</th>`).join('')}<th rowspan="2" class="c">Total</th></tr>
+        <tr>${M.groups.map((x, gi) => x.cls.map((c, k) => `<th class="c ${k === 0 ? 'gs' : ''} g${gi % 2}">${esc(c.name)}</th>`).join('')).join('')}</tr></thead><tbody>
+        ${M.subjects.map(n => `<tr><th class="sj"${hueStyle(n)}>${esc(n)}</th>${M.groups.map((x, gi) => { const mx = Math.max(...x.cls.map(c => sess(c, n)));
+          return x.cls.map((c, k) => { const v = sess(c, n); const w = mx > 0 && v < mx; return `<td class="c ${k === 0 ? 'gs' : ''} g${gi % 2} ${w ? 'warn' : ''}" data-asub="${esc(n)}">${v ? `<b>${v}</b>` : w ? '<b>0</b>' : '–'}</td>`; }).join(''); }).join('')}
+          <td class="c tot2"><b>${M.classes.reduce((a, c) => a + sess(c, n), 0)}</b></td></tr>`).join('')}
+        <tr class="tot"><td>All lessons</td>${M.groups.map(x => x.cls.map((c, k) => `<td class="c ${k === 0 ? 'gs' : ''}">${c.total}</td>`).join('')).join('')}<td class="c">${M.classes.reduce((a, c) => a + c.total, 0)}</td></tr></tbody></table>${head}`;
+    } else if (A.sm === 'form') {
+      body.innerHTML = `<h3 class="sect">${esc(sn)} · form by form</h3><table class="atable"><thead><tr><th>Form</th><th>Classes</th><th>Sessions per class</th><th>Total sessions</th><th>Teachers (classes)</th></tr></thead><tbody>
+        ${M.groups.map(({ label, cls }) => { const v = cls.map(c => sess(c, sn)), mx = Math.max(...v), mn = Math.min(...v);
+          const tm = {}; cls.forEach(c => Object.keys((c.subj[sn] || { teachers: {} }).teachers).forEach(cd => (tm[cd] = tm[cd] || []).push(c.name)));
+          const less = cls.filter((c, i) => v[i] < mx).map(c => `${esc(c.name)} (${sess(c, sn)})`);
+          return `<tr class="${mn < mx ? 'warnrow' : ''}"><th class="gh">${esc(label)}</th><td>${cls.map(c => esc(c.name)).join(', ')}</td>
+          <td class="c"><b>${mx ? (mn < mx ? mn + '–' + mx : mx) : '–'}</b>${less.length && mx ? `<small class="redt">Less: ${less.join(', ')}</small>` : ''}</td><td class="c"><b>${v.reduce((a, b) => a + b, 0)}</b></td>
+          <td>${Object.entries(tm).map(([cd, cn]) => `<b>${esc(tShort(cd))}</b> <i>(${cn.map(esc).join(', ')})</i>`).join('<br>') || '<span class="muted">—</span>'}</td></tr>`; }).join('')}</tbody></table>${head}`;
+    } else {
+      body.innerHTML = `<h3 class="sect">${esc(sn)} · teachers class by class</h3><table class="atable"><thead><tr><th>Form</th><th>Class</th><th>Sessions</th><th>Teacher(s)</th><th>Status</th></tr></thead><tbody>
+        ${M.groups.map(({ label, cls }) => { const mx = Math.max(...cls.map(c => sess(c, sn)));
+          return cls.map((c, k) => { const v = sess(c, sn), w = mx > 0 && v < mx;
+            return `<tr class="${k === 0 ? 'gs' : ''} ${w ? 'warnrow' : ''}">${k === 0 ? `<th class="gh" rowspan="${cls.length}">${esc(label)}</th>` : ''}<td><b>${esc(c.name)}</b></td><td class="c"><b>${v || '–'}</b></td><td>${teachersOf(c, sn, true)}</td>
+            <td>${!mx ? '<span class="muted">not taught</span>' : v === mx ? '<span class="okt">✓ full</span>' : `<span class="redt">⚠ ${v ? (mx - v) + ' less than rest of form' : 'not on timetable'}</span>`}</td></tr>`; }).join(''); }).join('')}
+        <tr class="tot"><td colspan="2">Total sessions</td><td class="c">${M.classes.reduce((a, c) => a + sess(c, sn), 0)}</td><td colspan="2"></td></tr></tbody></table>${head}`;
+    }
+    $$('[data-sm]', box).forEach(b => b.addEventListener('click', () => { A.sm = b.dataset.sm; drawSessions(box); }));
+    $$('[data-sub]', box).forEach(b => b.addEventListener('click', () => { A.sub = b.dataset.sub; drawSessions(box); }));
+    $$('[data-asub]', box).forEach(b => b.addEventListener('click', () => { A.sub = b.dataset.asub; drawSessions(box); window.scrollTo(0, 0); }));
+  }
+  function drawClassList(box) {
+    const A = state.an, M = classModel();
+    box.innerHTML = `<div class="chips" id="gchips">${['all', ...IDX.grades].map(g => `<button class="chip ${A.gr === g ? 'on' : ''}" data-g="${esc(g)}">${g === 'all' ? 'All' : esc(gradeName(g))}</button>`).join('')}</div><div id="alist"></div>`;
+    const dr = () => {
+      const list = M.classes.filter(c => A.gr === 'all' || c.grade === A.gr);
+      $('#alist').innerHTML = list.map(c => { const subs = Object.values(c.subj).sort((a, b) => b.periods - a.periods);
+        const tset = new Set(); subs.forEach(S => Object.keys(S.teachers).forEach(x => tset.add(x)));
+        return `<button class="acard" data-go="analysis/${esc(c.id)}"><div class="ahead"><span class="av av-classes">${esc(String(c.name).replace(/\s+/g, '').slice(0, 4))}</span>
+          <span class="nm"><b>Class ${esc(c.name)}</b><small>${subs.length} subjects · ${tset.size} teachers</small></span><span class="load"><b>${c.total}</b><small>lessons/wk</small></span></div>
+          <div class="asubj">${subs.map(S => `<em${hueStyle(S.name)}>${esc(S.name)} <b>${S.periods}</b></em>`).join('')}</div></button>`; }).join('') || '<p class="muted">No classes.</p>';
+    };
+    dr(); $$('#gchips .chip').forEach(b => b.addEventListener('click', () => { A.gr = b.dataset.g; $$('#gchips .chip').forEach(x => x.classList.toggle('on', x === b)); dr(); }));
+  }
+  function renderClassProfile(id) {
+    const M = classModel(), c = M.classes.find(x => x.id === id), grp = M.classes.filter(x => x.grade === c.grade);
+    document.title = 'Class ' + c.name;
+    const names = [...new Set([...Object.keys(c.subj), ...grp.flatMap(x => Object.keys(x.subj))])];
+    const rows = names.map(n => { const v = sess(c, n), mx = Math.max(...grp.map(x => sess(x, n))); return { n, v, mx }; }).sort((a, b) => (b.v - a.v) || natural(a.n, b.n));
+    const tm = {}; Object.values(c.subj).forEach(S => Object.entries(S.teachers).forEach(([cd, k]) => { const e = tm[cd] || (tm[cd] = { subs: {}, total: 0 }); e.subs[S.name] = k; e.total += k; }));
+    const trs = Object.entries(tm).sort((a, b) => b[1].total - a[1].total);
+    const flags = rows.filter(r => r.v < r.mx).length;
+    app.innerHTML = `${topBar('Class ' + c.name, 'Teachers and subjects' + (c.grade ? ' · Grade ' + esc(c.grade) : ''), `<button class="icon-btn" data-act="print" aria-label="Print">${icon('print')}</button>`)}
+      <main class="page wide">
+        <div class="stats big"><div class="hi"><b>${c.total}</b><small>lessons / week</small></div><div><b>${Object.keys(c.subj).length}</b><small>subjects</small></div><div><b>${trs.length}</b><small>teachers</small></div><div class="${flags ? 'bad' : ''}"><b>${flags}</b><small>fewer than form</small></div></div>
+        <h3 class="sect">Subjects, teachers and sessions</h3>
+        <div class="gridwrap2"><table class="atable"><thead><tr><th>Subject</th><th>Teacher(s)</th><th>Sessions</th><th>Other classes in form</th></tr></thead><tbody>
+          ${rows.map(r => `<tr${hueStyle(r.n)} class="sr ${r.v < r.mx ? 'warnrow' : ''}"><td><b>${esc(r.n)}</b></td><td>${teachersOf(c, r.n, true)}</td><td class="n">${r.v}</td>
+            <td>${r.v < r.mx ? `<span class="redt">⚠ ${r.v ? (r.mx - r.v) + ' fewer than' : 'missing, others have'} ${r.mx}</span>` : '<span class="okt">✓</span>'}</td></tr>`).join('')}
+          <tr class="tot"><td colspan="2">TOTAL</td><td class="n">${c.total}</td><td></td></tr></tbody></table></div>
+        <h3 class="sect">All teachers of this class</h3>
+        <div class="gridwrap2"><table class="atable"><thead><tr><th>Teacher</th><th>Subjects taught (sessions)</th><th>Sessions</th></tr></thead><tbody>
+          ${trs.map(([cd, e]) => { const t = IDX.tByCode[cd]; return `<tr ${t ? `data-go="analysis/${esc(t.id)}"` : ''}><td><b>${esc(tShort(cd))}</b></td><td>${Object.entries(e.subs).map(([n, k]) => `<em class="sx"${hueStyle(n)}>${esc(n)} <b>${k}</b></em>`).join(' ')}</td><td class="n">${e.total}</td></tr>`; }).join('') || '<tr><td colspan="3" class="muted">No teachers found</td></tr>'}</tbody></table></div>
+        <div class="anbtns"><button class="btn" data-go="view/${esc(c.id)}">Open class timetable</button><button class="btn ghost" data-go="analysis">Back to analysis</button></div>
+      </main>`;
+  }
+  function downloadSessionsCsv() {
+    const M = classModel(), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const out = [['Subject', 'Grade', 'Class', 'Sessions per week', 'Most sessions in this grade', 'Teachers'].map(q).join(',')];
+    M.subjects.forEach(n => M.groups.forEach(({ g, cls }) => { const mx = Math.max(...cls.map(c => sess(c, n))); if (!mx) return;
+      cls.forEach(c => out.push([n, g, c.name, sess(c, n), mx, Object.keys((c.subj[n] || { teachers: {} }).teachers).map(tShort).join(' / ')].map(q).join(','))); }));
+    const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${(state.data.school?.name || 'School').replace(/[^\w\- ]+/g, '').trim()}-sessions-per-class - ${stampNow()}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Saved to your Downloads ✓');
+  }
+
+  function renderProfile(id) {
+    const t = IDX.byId[id], a = analyse(t), max = Math.max(1, ...a.perDay);
+    document.title = teacherLabel(t) + ' · Profile';
+    const busy = a.perDay.indexOf(Math.max(...a.perDay));
+    app.innerHTML = `${topBar(teacherLabel(t), 'Teaching profile' + (t.name ? ' · No. ' + esc(t.code) : ''), `<button class="icon-btn" data-act="print" aria-label="Print">${icon('print')}</button>`)}
+      <main class="page wide">
+        <div class="stats big"><div class="hi"><b>${a.total}</b><small>total lessons / week</small></div><div><b>${a.subjects.length}</b><small>subjects</small></div><div><b>${a.groups.length}</b><small>classes</small></div><div><b>${a.doubles}</b><small>double lessons</small></div></div>
+        <h3 class="sect">Subjects taught · lessons per subject</h3>
+        <div class="gridwrap2"><table class="atable"><thead><tr><th>Subject</th><th>Classes (lessons each)</th><th>Singles</th><th>Doubles</th><th>Total lessons</th></tr></thead><tbody>
+          ${a.subjects.map(S => `<tr${hueStyle(S.name)} class="sr"><td><b>${esc(S.name).replace(/\//g, '/<wbr>')}</b></td><td>${grpText(S.groups)}</td><td class="n">${S.periods - (S.dp || 0)}</td><td class="n">${S.doubles || '–'}</td><td class="n"><b>${S.periods}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No lessons</td></tr>'}
+          <tr class="tot"><td colspan="2">TOTAL LOAD</td><td class="n">${a.subjects.reduce((n, S) => n + S.periods - (S.dp || 0), 0)}</td><td class="n">${a.doubles || '–'}</td><td class="n">${a.total}</td></tr></tbody></table></div>
+        <h3 class="sect">Classes taught</h3>
+        <div class="gridwrap2"><table class="atable"><thead><tr><th>Class</th><th>Subject</th><th>Lessons</th></tr></thead><tbody>
+          ${a.groups.map(G => `<tr><td><b>${esc(G.cl.map(classShort).join(', ') || '—')}</b></td><td><em class="sx"${hueStyle(G.s)}>${esc(G.s).replace(/\//g, '/<wbr>')}</em></td><td class="n">${G.n}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No classes</td></tr>'}</tbody></table></div>
+        <h3 class="sect">Load per day</h3>
+        <div class="daybars">${IDX.D.map((dd, i) => `<div class="dc${i % 5}"><span>${esc(dd.label.slice(0, 3))}</span><i style="height:${Math.round(a.perDay[i] / max * 80) + 4}px"></i><b>${a.perDay[i]}</b></div>`).join('')}</div>
+        <p class="muted small">Busiest day: <b>${esc(dayLabel(busy))}</b> (${a.perDay[busy]} lessons). Double lessons count as 2 lessons.</p>
+        <div class="anbtns"><button class="btn" data-go="view/${esc(t.id)}">Open timetable</button><button class="btn ghost" data-go="analysis">All teachers</button></div>
+      </main>`;
+  }
+  // ------------------------------------------------------------------ PRINT: staff analysis report (A4, all teachers in one table)
+  function printStaffReport() {
+    if (!state.data || !B) return;
+    const A = state.an || {};
+    const q = (A.q || '').toLowerCase();
+    let rows = B.teachers.map(t => ({ t, a: analyse(t) })).filter(r => r.a.total > 0 || true);
+    const tab = A.tab === 'teachers' || !A.tab;
+    if (tab) {
+      if (A.subj && A.subj !== 'all') rows = rows.filter(r => r.a.subjects.some(S => S.name === A.subj));
+      if (q) rows = rows.filter(r => `${r.t.code} ${r.t.name} ${r.a.subjects.map(S => S.name).join(' ')}`.toLowerCase().includes(q));
+    }
+    rows.sort((x, y) => A.sort === 'high' ? y.a.total - x.a.total : A.sort === 'low' ? x.a.total - y.a.total :
+      A.sort === 'subj' ? natural(x.a.subjects[0]?.name || 'zzz', y.a.subjects[0]?.name || 'zzz') || natural(x.t.code, y.t.code) : natural(x.t.code, y.t.code));
+    const loads = rows.map(r => r.a.total), sum = loads.reduce((s, v) => s + v, 0);
+    const avg = rows.length ? Math.round(sum / rows.length * 10) / 10 : 0, max = loads.length ? Math.max(...loads) : 0;
+    const sch = state.data.school || {};
+    const filt = tab && ((A.subj && A.subj !== 'all') || q) ? `Filter: ${[(A.subj && A.subj !== 'all') ? A.subj : '', q ? '“' + A.q + '”' : ''].filter(Boolean).join(' · ')}` : 'All teachers';
+    const dayHead = IDX.D.map(d => `<th class="n">${esc(String(d.label).slice(0, 3))}</th>`).join('');
+    const body = rows.map(({ t, a }) => `<tr>
+      <td class="n">${esc(t.code)}</td><td><b>${esc(t.name || ('Teacher ' + t.code))}</b></td>
+      <td>${a.subjects.map(S => `${esc(S.name)} (${S.periods})`).join(', ') || '—'}</td>
+      <td>${a.classes.map(C => esc(C.name)).join(', ') || '—'}</td>
+      ${a.perDay.map(v => `<td class="n">${v || ''}</td>`).join('')}
+      <td class="n tot">${a.total}</td><td class="n">${a.doubles || ''}</td></tr>`).join('');
+    const html = `<header class="prh"><h1>${esc(sch.name || 'School')}</h1>
+      <h2>Staff analysis — teaching load</h2>
+      <p>${esc(B.institution || sch.institution || '')}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''}</p>
+      <p class="prm">Report date: ${esc(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))} · Timetable updated: ${esc(fmtDate(B.published || sch.updated))} · ${esc(filt)}</p></header>
+      <div class="prs"><span><b>${rows.length}</b> teachers</span><span><b>${sum}</b> lessons / week</span><span><b>${avg}</b> average load</span><span><b>${max}</b> highest load</span></div>
+      <table class="prt"><thead><tr><th class="n">No.</th><th>Teacher</th><th>Subjects (lessons / week)</th><th>Classes</th>${dayHead}<th class="n">Total</th><th class="n">Dbl</th></tr></thead><tbody>${body}</tbody></table>
+      <footer class="prf">${esc(BRAND_LINE)} · Lessons per day columns show how many lessons each teacher has on that day. “Dbl” = double lessons.</footer>`;
+    let host = document.getElementById('printreport');
+    if (host) host.remove();
+    host = document.createElement('div'); host.id = 'printreport'; host.innerHTML = html;
+    document.body.appendChild(host);
+    document.body.classList.add('print-report');
+    const done = () => { document.body.classList.remove('print-report'); const h = document.getElementById('printreport'); if (h) h.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { try { window.print(); } catch (e) { done(); toast('Printing is not available here. Use your browser menu → Print.'); } }, 80);
+    setTimeout(() => { if (document.body.classList.contains('print-report')) done(); }, 60000);
+  }
+
+  function downloadCsv() {
+    const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const out = [['Teacher No', 'Teacher Name', 'Subject', 'Class', 'Lessons per week (subject+class)', 'Subject total', 'Teacher total load'].map(q).join(',')];
+    B.teachers.forEach(t => { const a = analyse(t);
+      if (!a.subjects.length) out.push([t.code, t.name, '', '', 0, 0, 0].map(q).join(','));
+      a.subjects.forEach(S => { if (!S.list.length) out.push([t.code, t.name, S.name, '', S.periods, S.periods, a.total].map(q).join(','));
+        S.list.forEach(([c, k]) => out.push([t.code, t.name, S.name, c, k, S.periods, a.total].map(q).join(','))); }); });
+    const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const nm = `${(state.data.school?.name || 'School').replace(/[^\w\- ]+/g, '').trim()}-teacher-analysis - ${stampNow()}.csv`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Saved to your Downloads ✓');
+  }
+
+
+  // ------------------------------------------------------------------ SCHOOLS using the app
+  async function renderSchools() {
+    if (!isOwner()) {                              // teachers: the schools using FET (the owner keeps his school list)
+      document.title = 'Schools using FET';
+      app.innerHTML = `${topBar('Schools using FET', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading…</p></main>`;
+      const F = await fetPageHTML();
+      if (route().name !== 'schools') return;
+      app.innerHTML = `${topBar('Schools using FET', `${F.n} school${F.n === 1 ? '' : 's'}`)}<main class="page wide">${F.html}</main>`;
+      F.wire(); return;
+    }
+    // OWNER: one numbered list - school, teachers and classes, phones and laptops, Open. Totals on top.
+    document.title = 'My schools';
+    app.innerHTML = `${topBar('My schools', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading schools…</p></main>`;
+    const j = await fetchSchools();
+    if (route().name !== 'schools') return;
+    const list = ((j && j.schools) || []).slice().sort((a, b) => String(a.registered || '').localeCompare(String(b.registered || '')) || natural(a.name, b.name));
+    const sum = k => list.reduce((a, x) => a + (Number.isFinite(x[k]) ? x[k] : 0), 0);
+    const draw = (C, done) => {
+      const no = done ? '–' : '…';
+      const q = (($('#sq') || {}).value || '').toLowerCase();
+      const dev = x => { const c = C && C[x.code]; return c ? { ph: c.phones || 0, pc: c.laptops || 0 } : null; };
+      const tot = C ? list.reduce((a, x) => { const d = dev(x); return d ? [a[0] + d.ph, a[1] + d.pc] : a; }, [0, 0]) : null;
+      $('#ototals').innerHTML = `<div><b>${list.length}</b><small>schools</small></div><div><b>${sum('teachers')}</b><small>teachers</small></div><div><b>${sum('classes')}</b><small>classes</small></div>
+        <div><b>${tot ? tot[0] : no}</b><small>phones</small></div><div><b>${tot ? tot[1] : no}</b><small>laptops</small></div>`;
+      $('#olist').innerHTML = list.map((x, i) => ({ x, i })).filter(({ x }) => !q || String(x.name).toLowerCase().includes(q)).map(({ x, i }) => {
+        const d = dev(x), href = schoolHref(x), same = !x.site || x.site.replace(/\/$/, '') === location.origin;
+        return `<li class="orow${x.code === CODE ? ' mine' : ''}"><span class="ono">${i + 1}.</span>
+          <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? ' <i class="me-tag">Trial</i>' : ''}
+          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes</small></span>
+          <span class="odev" title="Phones and laptops">📱 ${d ? d.ph : (C ? 0 : no)} <span>💻 ${d ? d.pc : (C ? 0 : no)}</span></span>
+          <a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a></li>`; }).join('') || '<li class="empty">No school matches.</li>';
+    };
+    app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
+      <main class="page wide">
+        <div class="stats otot" id="ototals"></div>
+        ${list.length > 8 ? `<div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>` : ''}
+        <ol class="olist" id="olist"></ol>
+        <p class="muted small">📱 phones and 💻 laptops signed in (for a trial school: every one that opened its app). New schools appear here by themselves.</p>
+      </main>`;
+    draw(null);
+    if ($('#sq')) $('#sq').addEventListener('input', () => draw(state.oCounts || null, true));
+    state.oCounts = await ownerCounts();
+    if (route().name === 'schools') draw(state.oCounts || null, true);
+  }
+  // phones / laptops per school from the reminder service, with the pass inside owner-keys.json (owner password only)
+  async function ownerCounts() {
+    let ok = ''; try { ok = localStorage.getItem('ireri:okey') || ''; } catch { }
+    if (!ok || !CFG.push) return null;
+    try {
+      const r = await fetch('/owner-keys.json?u=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null;
+      const o = await openBox(ok, (await r.json()).box); if (!o || !o.ct) return null;
+      const c = await (await fetch(CFG.push + '/counts', { method: 'POST', body: JSON.stringify({ t: o.ct }) })).json();
+      return c && c.ok ? c.schools : null;
+    } catch { return null; }
+  }
+
+  // ------------------------------------------------------------------ EASY READING sheet
+  function openEasy() {
+    const fs = A11Y.get('fs', 'n'), th = getTheme();
+    const seg = (name, cur, opts) => `<div class="seg easyseg" data-easy="${name}">${opts.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
+    const sw = (name, on, title, sub) => `<button type="button" class="remrow easysw ${on ? 'on' : ''}" data-easy="${name}" role="switch" aria-checked="${on}"><span><b>${title}</b><small>${sub}</small></span><i class="sw"><em></em></i></button>`;
+    openSheet(`<div class="grab"></div><h3>Easy reading &amp; voice</h3>
+      <p class="easylab">Text size</p>${seg('fs', fs, [['n', 'Normal'], ['l', 'Large']])}
+      <p class="easylab">Colours</p>${seg('theme', th, [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Like my phone']])}
+      ${sw('hc', A11Y.get('hc', '0') === '1', 'Strong contrast', 'Darker text and thicker lines')}
+      ${sw('tts', ttsOn(), '🔊 Read aloud when I touch', 'The phone says what you touch, with a soft click')}
+      ${sw('sayTyped', A11Y.get('sayTyped', '0') === '1', '🔊 Read typed answers aloud', 'When you type a question in Ask, the answer is also spoken')}
+      <p class="easylab">Voice</p>
+      <div class="voicerow"><select id="easyvoice" aria-label="Voice"><option value="">Most natural voice on this device (recommended)</option>${enVoices().map(v => `<option value="${esc(v.name)}" ${A11Y.get('voice', '') === v.name ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft |^Google /, ''))}${/natural|neural|online/i.test(v.name) ? ' ★ natural' : ''}</option>`).join('')}</select>
+        <button type="button" class="btn small" id="easyvtest">▶ Test</button></div>
+      <p class="muted small">For the clearest voice: on a computer use Microsoft Edge (its "Natural" voices); on Android install "Speech Services by Google" and download a high-quality English voice.</p>
+      <button class="btn wide askbig" data-act="askOpen">${MIC} Ask the timetable by voice</button>
+      <p class="muted small center-t">These settings are kept on this phone only.</p>
+      <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
+    const sh = $('.sheet'); if (!sh) return;
+    const vsel = $('#easyvoice'); if (vsel) vsel.addEventListener('change', () => { A11Y.set('voice', vsel.value); pickVoice(); say('This is the voice I will use.', true); });
+    const vt = $('#easyvtest'); if (vt) vt.addEventListener('click', e => { e.stopPropagation(); const me = meTeacher();
+      say(`Good morning${me ? ', ' + teacherLabel(me) : ''}. Lesson 3, 9:30 to 10:10. You have CHEM D in FORM 3 EAST, with MRS. WANJIKU.`, true); });
+    sh.addEventListener('click', e => {
+      const b = e.target.closest('[data-easy] button[data-v]'), s = e.target.closest('button.easysw');
+      if (b) {
+        const name = b.parentElement.dataset.easy, v = b.dataset.v;
+        $$('button', b.parentElement).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+        if (name === 'theme') { try { localStorage.setItem('ireri:theme', v); } catch { } applyTheme(); }
+        else { A11Y.set(name, v); applyA11y(); }
+      } else if (s) {
+        const name = s.dataset.easy, on = !s.classList.contains('on');
+        s.classList.toggle('on', on); s.setAttribute('aria-checked', on);
+        A11Y.set(name, on ? '1' : '0'); applyA11y(); syncTap();
+        if (name === 'tts') { if (on) { tick(); say('Read aloud is on. Touch anything and I will read it to you.', true); } else { try { speechSynthesis.cancel(); } catch { } } }
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ READ ALOUD (speech on the phone, works offline)
+  const SUBJ_WORDS = { ENG: 'English', KIS: 'Kiswahili', KISW: 'Kiswahili', KSW: 'Kiswahili', MAT: 'Mathematics', MATH: 'Mathematics', MATHS: 'Mathematics',
+    BIO: 'Biology', CHE: 'Chemistry', CHEM: 'Chemistry', PHY: 'Physics', PHYS: 'Physics', GEO: 'Geography', HIS: 'History', HIST: 'History',
+    CRE: 'C R E', IRE: 'I R E', HRE: 'H R E', BST: 'Business Studies', BS: 'Business Studies', BUS: 'Business Studies', AGR: 'Agriculture', AGRI: 'Agriculture',
+    AGRIC: 'Agriculture', COMP: 'Computer Studies', CS: 'Computer Science', ICT: 'I C T', HSC: 'Home Science', MUS: 'Music', FRE: 'French', FRN: 'French',
+    GER: 'German', ARB: 'Arabic', PE: 'P E', PPI: 'P P I', LIB: 'Library', SST: 'Social Studies', ISC: 'Integrated Science', PTS: 'Pre-Technical Studies',
+    CSL: 'Community Service Learning', LS: 'Life Skills', CA: 'Creative Arts', CAS: 'Creative Arts and Sports', ADS: 'Art and Design', TR: 'Teacher',
+    KISWA: 'Kiswahili', CO: 'Computer Studies', COM: 'Computer Studies', BSTD: 'Business Studies', HSCI: 'Home Science', DBL: 'double' };
+  const h12 = t => { const m = String(t).match(/^(\d{1,2})[:.](\d{2})$/); if (!m) return t; let h = +m[1]; if (h > 12) h -= 12; if (h === 0) h = 12; return `${h}:${m[2]}`; };
+  function spoken(t) {
+    return String(t || '').replace(/[\r\n]+/g, ', ').replace(/\s+/g, ' ')
+      .replace(/\b(L\d{1,2}|Lesson \d{1,2})\s+(?=\d{1,2}[:.]\d{2})/gi, '$1, ')                    // "L9 15:00" → "L9, 15:00"
+      .replace(/\bB\s*\/\s*STD\b/g, 'Business Studies')                                       // B/STD
+      .replace(/\b(MATHS?|ENG|KISW?A?|CHEM?|PHYS?|BIO|HIST?|GEO|AGRI?|COMP?|CO|BST|BS|HSC)\s*[- ]?\s*(D|DBL)\b/g, '$1 double')   // CHEM D, PHY DBL → … double
+      .replace(/(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/g, (m, a, b) => `${h12(a)} to ${h12(b)}`)
+      .replace(/\b(\d{1,2}[:.]\d{2})\b/g, (m, a) => h12(a))
+      .replace(/\bL(\d{1,2})\b/g, 'Lesson $1').replace(/\blesson (\d)/g, 'Lesson $1')
+      .replace(/\b(MONDAY|MON|Mon|MO|TUESDAY|TUES|Tues|TUE|Tue|TU|WEDNESDAY|WED|Wed|WE|THURSDAY|THURS|Thurs|THUR|Thur|THU|Thu|TH|FRIDAY|FRI|Fri|FR|SATURDAY|SAT|Sat|SA|SUNDAY|SUN|Sun|SU)\b/g,
+        w => ({ MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' })[w.slice(0, 2).toUpperCase()])   // MON / MO = Monday ...
+      .replace(/\b(MRS|MR|MS|DR|MISS)\b\.?/g, w => ({ MRS: 'Mrs', MR: 'Mr', MS: 'Ms', DR: 'Doctor', MISS: 'Miss' })[w.replace('.', '')])
+      .replace(/\b([A-Z]{2,6})\b/g, (m, w) => SUBJ_WORDS[w] || m)
+      .replace(/\b([A-Z][A-Z']{3,})\b/g, w => w[0] + w.slice(1).toLowerCase())     // CURRENT LESSON → Current lesson (read, not spelt)
+      .replace(/\s*[·|]\s*/g, ', ').replace(/\s*\/\s*/g, ' and ').replace(/[●✓⚠✕✔›‹⇄🔊📞💬📧★☆]/gu, '')
+      .replace(/\s*,\s*(,\s*)+/g, ', ').replace(/\s+([,.:])/g, '$1').replace(/^[,.\s]+/, '').trim();
+  }
+  let VOICE = null, SAY_LAST = { t: '', at: 0 };
+  // The most natural English voice this device has (AI / "Natural" / "Neural" / Google voices first), or the one chosen in Easy reading
+  const voiceScore = v => (/natural|neural|online|premium|enhanced/i.test(v.name) ? 8 : 0) + (/google/i.test(v.name) ? 4 : 0) + (/en[-_]KE/i.test(v.lang) ? 3 : /en[-_](GB|ZA|NG|IN)/i.test(v.lang) ? 2 : 1) + (v.localService ? 0 : 1);
+  const enVoices = () => { try { return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a)); } catch { return []; } };
+  function pickVoice() {
+    try { const vs = enVoices(), want = A11Y.get('voice', '');
+      VOICE = (want && vs.find(v => v.name === want)) || vs[0] || null; } catch { }
+  }
+  try { pickVoice(); speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch { }
+  function say(text, force) {
+    if (!('speechSynthesis' in window) || (!force && !ttsOn())) return;
+    const t = spoken(text).slice(0, 600); if (!t) return;
+    try { const busy = speechSynthesis.speaking || speechSynthesis.pending; speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t); if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-GB';
+      u.rate = 0.95; SAY_LAST = { t, at: Date.now() };
+      if (busy) setTimeout(() => { try { speechSynthesis.speak(u); } catch { } }, 80); else speechSynthesis.speak(u); } catch { }
+  }
+  let ACX = null;
+  function tick() {                                     // the soft click when a teacher touches something
+    try { ACX = ACX || new (window.AudioContext || window.webkitAudioContext)(); if (ACX.state === 'suspended') ACX.resume();
+      const o = ACX.createOscillator(), g = ACX.createGain(), t0 = ACX.currentTime;
+      o.type = 'sine'; o.frequency.setValueAtTime(880, t0); o.frequency.exponentialRampToValueAtTime(520, t0 + 0.07);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+      o.connect(g); g.connect(ACX.destination); o.start(t0); o.stop(t0 + 0.1);
+      if (navigator.vibrate) navigator.vibrate(12);
+    } catch { }
+  }
+  // "Tuesday, Lesson 9, 3:00 to 3:40. You are free." / "... You have History in 10X." (own timetable)
+  function slotSpeech(d, j, withDay = true) { const P = IDX.P[j] || {}; return `${withDay ? dayLabel(d) + ', ' : ''}${P.label || ''}${P.time ? ', ' + P.time : ''}.`; }
+  function lessonSpeech(id, d, j) {
+    const item = IDX.byId[id]; if (!item) return '';
+    const c = cellAt(item, d, j), mine = item.kind === 'teachers' && meTeacher() === item, when = slotSpeech(d, j);
+    if (!isLesson(c)) return `${when} ${c === 'X' ? (mine ? 'You are not available.' : 'Not available.') : (mine ? 'You are free.' : 'Free.')}`;
+    const subj = c.s || 'a lesson', room = c.r ? `, room ${c.r}` : '', cl = c.cl != null ? ' Collision.' : '';
+    if (item.kind === 'teachers') return `${when} ${mine ? 'You have ' : ''}${subj} in ${classesText(c.c) || 'a class'}${room}.${cl}`;
+    return `${when} ${subj}${c.c && item.kind !== 'classes' ? ', ' + classesText(c.c) : ''}${c.t ? ', with ' + teachersText(c.t) : ''}${room}.${cl}`;
+  }
+  // Touching "My timetable": your current lesson and what follows
+  function mySpeech() {
+    const me = meTeacher(); if (!me) return 'My timetable. Choose your name first.';
+    const n = nowSlot(), out = ['My timetable.'];
+    const cur = j => { const c = cellAt(me, n.d, j); return isLesson(c) ? `You have ${c.s || 'a lesson'} in ${classesText(c.c) || 'a class'}${c.r ? ', room ' + c.r : ''}.` : c === 'X' ? 'You are not available.' : 'You are free.'; };
+    if (n.status === 'noday') out.push('There are no lessons today.');
+    else if (n.status === 'after') out.push('Lessons are over for today.');
+    else if (n.status === 'lesson') out.push(`Current lesson: ${slotSpeech(n.d, n.j, false)} ${cur(n.j)}`);
+    else if (n.status === 'break') out.push(`It is ${IDX.P[n.j].label} now, ${IDX.P[n.j].time || ''}.`);
+    else if (n.status === 'before') out.push('Lessons have not started yet.');
+    if (n.d >= 0 && n.status !== 'after') {
+      const from = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.j - 1;
+      const after = IDX.lessons.find(j => j > from && !isCont(me, n.d, j));
+      if (after != null) { out.push(`Next: ${slotSpeech(n.d, after, false)} ${cur(after)}`);
+        if (!isLesson(cellAt(me, n.d, after))) { const N = nextLesson(me, n.d, after); if (N) out.push(`Your next class: ${N.d === n.d ? '' : dayLabel(N.d) + ', '}${slotSpeech(N.d, N.j, false)} ${N.c.s || ''} in ${classesText(N.c.c) || 'a class'}.`); } }
+      else { out.push('No more lessons today.'); const N = nextLesson(me, n.d, 999); if (N) out.push(`Your next class: ${dayLabel(N.d)}, ${slotSpeech(N.d, N.j, false)} ${N.c.s || ''} in ${classesText(N.c.c) || 'a class'}.`); }
+    } else { const N = nextLesson(me, Math.max(0, n.d), 999); if (N) out.push(`Your next class: ${dayLabel(N.d)}, ${slotSpeech(N.d, N.j, false)} ${N.c.s || ''} in ${classesText(N.c.c) || 'a class'}.`); }
+    return out.join(' ');
+  }
+  // Touching a class (or a teacher / lab) in a list: its name, then what it has NOW and what follows
+  function itemNowSpeech(item) {
+    const n = nowSlot(), nm = item.kind === 'teachers' ? teacherLabel(item) : item.name, out = [nm + '.'];
+    const what = j => { const c = cellAt(item, n.d, j); if (!isLesson(c)) return c === 'X' ? 'Not available.' : item.kind === 'teachers' ? 'Free.' : 'No lesson.';
+      return item.kind === 'teachers' ? `${c.s || 'A lesson'} in ${classesText(c.c) || 'a class'}${c.r ? ', room ' + c.r : ''}.` : `${c.s || 'A lesson'}${c.t ? ', with ' + teachersText(c.t) : ''}${c.r ? ', room ' + c.r : ''}.`; };
+    if (n.status === 'noday') return out.concat('There are no lessons today.').join(' ');
+    if (n.status === 'after') return out.concat('Lessons are over for today.').join(' ');
+    if (n.status === 'lesson') out.push(`Current lesson: ${slotSpeech(n.d, n.j, false)} ${what(n.j)}`);
+    else if (n.status === 'break') out.push(`It is ${IDX.P[n.j].label} now.`);
+    else if (n.status === 'before') out.push('Lessons have not started yet.');
+    const from = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.j - 1;
+    const nx = IDX.lessons.find(j => j > from && !isCont(item, n.d, j));
+    out.push(nx != null ? `Next: ${slotSpeech(n.d, nx, false)} ${what(nx)}` : 'No more lessons today.');
+    return out.join(' ');
+  }
+  // What a touch reads: the WHOLE thing touched (a card, a row, a button) - never just one word of it, never twice
+  function speakTarget(el) {
+    if (!el || !el.closest) return '';
+    if (el.closest('.tile.t-me, .ri[data-tile="me"]')) return mySpeech();
+    const cv = el.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); return lessonSpeech(id, +d, +j); }
+    const gv = el.closest('[data-go^="view/"]:not([data-vfocus])'); if (gv) { const it = IDX.byId[decodeURIComponent(gv.dataset.go.slice(5))]; if (it) return itemNowSpeech(it); }
+    const dj = el.closest('.dayview li[data-dj]'); if (dj && route().name === 'view') { const r = route(), [d, j] = dj.dataset.dj.split('|').map(Number); if (IDX.byId[r.id] && !IDX.P[j].brk) return lessonSpeech(r.id, d, j); }
+    const td = el.closest('table td'); if (td && !td.innerText.trim()) return td.classList.contains('x') ? 'Not available' : 'Free';
+    const n = el.closest('button,a,[role="button"],[role="switch"],.now-me>div,.nowcur,.now-when,.row,.tile,.ttrow,.banner,.cvsel,.mal,.sharedbox,.subrow,li,td,th,h1,h2,h3,h4,p,label,.lsum')
+      || el.closest('small,b,span,strong,em,i')
+      || (el.children.length === 0 ? el : null);                   // any other plain piece of text
+    if (!n || n === document.body) return '';
+    const al = (n.getAttribute('aria-label') || '').trim();
+    let t = al || (n.innerText || n.textContent || '');
+    if (n.getAttribute('role') === 'switch') t += n.getAttribute('aria-checked') === 'true' ? ', on' : ', off';
+    t = t.replace(/[ \t]+/g, ' ').replace(/\s*\n+\s*/g, ', ').trim();
+    t = t.replace(/\b(\w[\w .'-]{0,30}?)(?:,? \1\b)+/gi, '$1');                 // "Home, HOME" → "Home"
+    return t.slice(0, 400);
+  }
+  document.addEventListener('click', e => {
+    if (!ttsOn() || e.target.closest('button.easysw[data-easy="tts"], [data-act="tapRead"]')) return;
+    const t = speakTarget(e.target); tick();
+    if (t && !(spoken(t) === SAY_LAST.t && Date.now() - SAY_LAST.at < 700)) say(t);   // one touch = said once
+  }, true);
+
+  // ------------------------------------------------------------------ ASK THE TIMETABLE (by voice or typing)
+  const MIC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5h-1.8a4.2 4.2 0 0 1-8.4 0H6a6 6 0 0 0 5 5.9V21h2v-3.6a6 6 0 0 0 5-5.9Z"/></svg>';
+  const SRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function ensureAsk() {                                // MENU and ASK live in the bottom bar: nothing floats over the timetable
+    const on = !POSTER && !!state.data;
+    document.body.classList.toggle('dock', on);
+    const f = $('#askfab'); if (f) f.remove();
+    syncTap();
+  }
+  function askExamples() {
+    const me = meTeacher(), t1 = B.teachers.find(t => t !== me) || B.teachers[0], t2 = B.teachers.find(t => t !== me && t !== t1), c1 = B.classes[0];
+    const nm = t => t ? teacherLabel(t).replace(/\.$/, '') : '';
+    return [t1 && `Where is ${nm(t1)} now?`, 'What is my next class?', c1 && `What is ${c1.name} having now?`,
+      t1 && t2 && `When can ${nm(t1)} and ${nm(t2)} meet for 2 lessons?`, 'What do I have tomorrow?', 'Who is free now?'].filter(Boolean);
+  }
+  function openAsk() {
+    openSheet(`<div class="grab"></div><h3>${MIC} Ask the timetable</h3>
+      <div id="askans" class="askans" aria-live="polite"></div>
+      <p class="muted small askhelp">Tap the microphone and speak, or type your question. Speaking needs the internet; the answer comes from the school's timetable on this phone.</p>
+      <div class="askrow"><input id="askq" type="search" autocomplete="off" enterkeyhint="go" placeholder="Where is …? My next class? …">
+        <button type="button" class="askmic" id="askmic" aria-label="Speak your question">${MIC}</button></div>
+      <p class="askhear" id="askhear" hidden></p>
+      <button type="button" class="btn wide" id="askgo">Ask</button>
+      <button type="button" class="remrow easysw ${A11Y.get('sayTyped', '0') === '1' ? 'on' : ''}" id="asksaytyped" role="switch" aria-checked="${A11Y.get('sayTyped', '0') === '1'}"><span><b>🔊 Read typed answers aloud</b><small>Spoken questions are always answered aloud</small></span><i class="sw"><em></em></i></button>
+      <p class="easylab">Try asking</p><div class="askex">${askExamples().map(x => `<button type="button" class="chip" data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const q = $('#askq'), mic = $('#askmic'), hear = $('#askhear');
+    let voiced = false, rec = null;
+    const run = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } showAnswer(askAnswer(v), voiced); voiced = false; };
+    $('#askgo').addEventListener('click', run);
+    $('#asksaytyped').addEventListener('click', e => { const b = e.currentTarget, on = !b.classList.contains('on');
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', on); A11Y.set('sayTyped', on ? '1' : '0'); });
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+    $$('[data-ex]').forEach(b => b.addEventListener('click', () => { q.value = b.dataset.ex; run(); }));
+    if (!SRec) { mic.classList.add('off'); }
+    mic.addEventListener('click', () => {
+      if (!SRec) { toast('This phone cannot listen here. Use the microphone on your keyboard, or type.', 5000); q.focus(); return; }
+      if (!navigator.onLine) { toast('Speaking needs the internet. You can type your question.', 5000); q.focus(); return; }
+      if (rec) { try { rec.stop(); } catch { } return; }
+      try { speechSynthesis.cancel(); } catch { }
+      const start = lang => {
+        rec = new SRec(); rec.lang = lang; rec.interimResults = true; rec.maxAlternatives = 1;
+        mic.classList.add('on'); hear.hidden = false; hear.textContent = '🎤 Listening… speak now';
+        rec.onresult = e => { let txt = ''; for (const r of e.results) txt += r[0].transcript; q.value = txt; hear.textContent = '“' + txt + '”';
+          if (e.results[e.results.length - 1].isFinal) { voiced = true; } };
+        rec.onerror = e => { if (e.error === 'language-not-supported' && lang !== 'en-GB') { rec = null; start('en-GB'); return; }
+          hear.textContent = e.error === 'not-allowed' ? 'Allow the microphone for this app, then try again.' : e.error === 'no-speech' ? 'I did not hear anything. Tap the microphone and speak.' : 'Could not listen (' + e.error + '). Check the internet, or type.'; };
+        rec.onend = () => { mic.classList.remove('on'); rec = null; if (voiced && q.value.trim()) { hear.hidden = true; run(); } };
+        try { rec.start(); } catch { mic.classList.remove('on'); rec = null; }
+      };
+      start('en-KE');
+    });
+  }
+  let ASK_ITEMS = [];                                    // the teachers / classes the last answer was about
+  function showAnswer(lines, speak) {
+    const box = $('#askans'); if (!box) return;
+    const q = $('#askq'); if (q) q.blur();                 // the keyboard goes away so the answer is seen
+    const open = ASK_ITEMS.slice(0, 3).map(it => `<button type="button" class="btn askopen" data-askopen="${esc(it.id)}">${icon(it.kind === 'teachers' ? 'teacher' : 'classes')} Open ${esc(it.kind === 'teachers' ? teacherLabel(it) : it.name)}’s timetable</button>`).join('');
+    box.innerHTML = `<div class="askcard"><p class="asktag">ANSWER</p>${lines.map((l, i) => i === 0 ? `<p class="askhd">${esc(l)}</p>` : `<p>${esc(l)}</p>`).join('')}
+      <div class="askbtns"><button type="button" class="btn ghost" id="asksay">🔊 Read aloud</button>${open}</div></div>`;
+    $('#asksay').addEventListener('click', e => { e.stopPropagation(); say(lines.join('. '), true); });
+    $$('[data-askopen]', box).forEach(b => b.addEventListener('click', () => { closeSheet(); go('view/' + b.dataset.askopen); }));
+    const up = () => { box.scrollIntoView({ block: 'start' }); const sh = box.closest('.sheet'); if (sh) sh.scrollTop = 0; const bg = box.closest('.sheet-bg'); if (bg) bg.scrollTop = 0; };
+    up(); setTimeout(up, 120); setTimeout(up, 450);       // again after the phone's keyboard has closed
+    box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+    if (speak || ttsOn() || A11Y.get('sayTyped', '0') === '1') say(lines.join('. '), true);
+  }
+  // --- understanding the question (no outside service: names, classes, days and times from this school's timetable)
+  const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+    first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, single: 1, double: 2, triple: 3,
+    '1st': 1, '2nd': 2, '3rd': 3, '4th': 4, '5th': 5, '6th': 6, '7th': 7, '8th': 8, '9th': 9, '10th': 10 };
+  const normQ = s => String(s || '').toLowerCase().replace(/double\s*-?\s*u\b/g, 'w').replace(/[^a-z0-9:\s]/g, ' ')
+    .split(/\s+/).filter(Boolean).map(w => NUMW[w] != null ? String(NUMW[w]) : w).join(' ');
+  const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'madam', 'madame', 'mdm', 'mwalimu', 'tr', 'teacher', 'sir', 'prof', 'rev', 'fr', 'sr', 'pst', 'pastor', 'the', 'of', 'and']);
+  const QSTOP = new Set(['where', 'is', 'what', 'when', 'who', 'my', 'next', 'class', 'lesson', 'lessons', 'now', 'today', 'tomorrow', 'having', 'have', 'has', 'does',
+    'do', 'i', 'me', 'we', 'can', 'meet', 'meeting', 'for', 'at', 'on', 'in', 'free', 'a', 'an', 'teach', 'teaching', 'period', 'periods', 'with', 'are', 'all', 'and',
+    'current', 'currently', 'time', 'times', 'which', 'will', 'be', 'going', 'after', 'before', 'there', 'the', 'this', 'that', 'week', 'am', 'pm', 'clock', 'should',
+    'attend', 'tell', 'please', 'show', 'about', 'timetable', 'subject', 'subjects', 'teaches', 'taught', 'did', 'room', 'many', 'how', 'any', 'still', 'right',
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'morning', 'afternoon', 'evening', 'lunch', 'break', 'his', 'her', 'their', 'our',
+    'take', 'takes', 'taking', 'learn', 'learning', 'learns', 'go', 'class', 'classes', 'teacher', 'teachers', 'mine', 'us', 'he', 'she', 'they', 'it', 'not', 'no', 'yes']);
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return 9; const m = []; for (let i = 0; i <= a.length; i++) m[i] = [i];
+    for (let j = 1; j <= b.length; j++) m[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return m[a.length][b.length];
+  }
+  function findTeachers(qn, classWords) {
+    const words = qn.split(' ').filter(w => !QSTOP.has(w) && !(classWords && classWords.has(w) && w.length < 3)), found = [];
+    const codeM = qn.match(/\b(?:teacher|tr|number|no|code)\s+(\w+)/);
+    if (codeM && IDX.tByCode[codeM[1].toUpperCase()] ) found.push({ t: IDX.tByCode[codeM[1].toUpperCase()], hit: [codeM[1]], n: 9 });
+    else if (codeM && IDX.tByCode[codeM[1]]) found.push({ t: IDX.tByCode[codeM[1]], hit: [codeM[1]], n: 9 });
+    B.teachers.forEach(t => {
+      const all = normQ(teacherLabel(t)).split(' ').filter(w => w && !TITLES.has(w) && !/^\d+$/.test(w)); if (!all.length) return;
+      const toks = all.filter(w => w.length > 1).length ? all.filter(w => w.length > 1) : all;          // initials alone ("B.") are not enough
+      const hit = toks.filter(tk => words.some(w => w === tk || (tk.length >= 5 && w.length >= 4 && lev(w, tk) <= 1)));
+      if (hit.length && !found.some(f => f.t === t)) found.push({ t, hit, n: hit.length / toks.length + hit.length });
+    });
+    found.sort((a, b) => b.n - a.n);
+    const used = new Set(), out = [];
+    found.forEach(f => { if (f.n === 9 || f.hit.some(h => !used.has(h))) { out.push(f); f.hit.forEach(h => used.add(h)); } });
+    const pos = f => Math.min(...f.hit.map(h => { const i = words.findIndex(w => w === h || (h.length >= 5 && lev(w, h) <= 1)); return i < 0 ? 99 : i; }));
+    return out.sort((a, b) => pos(a) - pos(b)).map(f => f.t);
+  }
+  function classKeys(c) {
+    const comp = normQ(c.name).replace(/\s+/g, ''), keys = new Set([comp]);
+    const m = comp.match(/^(?:form|grade|f|g|class|std|standard)(\d.*)$/); if (m) keys.add(m[1]);
+    if (/^\d/.test(comp)) { keys.add('form' + comp); keys.add('grade' + comp); }
+    return [...keys].filter(k => !/^\d+$/.test(k));
+  }
+  function findClasses(qn) {
+    const w = qn.split(' '), out = [];
+    const K = B.classes.map(c => ({ c, keys: classKeys(c) }));
+    for (let len = 4; len >= 1; len--) for (let i = 0; i + len <= w.length; i++) {
+      const comp = w.slice(i, i + len).join('');
+      K.forEach(({ c, keys }) => { if (!out.includes(c) && keys.includes(comp)) out.push(c); });
+      if (!out.length) {                               // "form 4 west" for FORM 4 W
+        const m = comp.match(/^(?:form|grade)?(\d+)([a-z]{3,})$/);
+        if (m) K.forEach(({ c, keys }) => { if (!out.includes(c) && keys.some(k => k === m[1] + m[2][0] || k === 'form' + m[1] + m[2][0])) out.push(c); });
+      }
+    }
+    return out;
+  }
+  // SUBJECTS named in a question: the code as written in the timetable (CHEM, ENG …) or its full name (chemistry, english …)
+  const SUBJ_ALIAS = { maths: 'MATHS', math: 'MATHS', mathematics: 'MATHS', english: 'ENG', kiswahili: 'KIS', swahili: 'KIS', chemistry: 'CHEM', biology: 'BIO',
+    physics: 'PHY', geography: 'GEO', history: 'HIST', business: 'BST', agriculture: 'AGR', computer: 'COMP', computers: 'COMP', french: 'FRE', german: 'GER',
+    music: 'MUS', arabic: 'ARB', cre: 'CRE', ire: 'IRE', hre: 'HRE', ict: 'ICT', homescience: 'HSC', science: 'ISC', pe: 'PE', pp1: 'PPI', ppi: 'PPI', library: 'LIB' };
+  function findSubjects(qn) {
+    const all = new Set(); B.teachers.forEach(t => analyse(t).subjects.forEach(S => all.add(S.name)));
+    const words = qn.split(' '), comp = words.join(''), out = [];
+    const canon = x => String(x).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    for (const S of all) {
+      const code = canon(S), low = S.toLowerCase(), full = String(SUBJ_WORDS[code] || '').toLowerCase();
+      const hit = words.includes(low.replace(/[^a-z0-9]/g, '')) && !QSTOP.has(low)
+        || (full && (` ${qn} `).includes(` ${full} `))
+        || words.some(w => SUBJ_ALIAS[w] && (canon(SUBJ_ALIAS[w]) === code || String(SUBJ_WORDS[code] || '').toLowerCase() === String(SUBJ_WORDS[SUBJ_ALIAS[w]] || '').toLowerCase()))
+        || (low.length > 6 && comp.includes(low.replace(/[^a-z0-9]/g, '')));
+      if (hit) out.push(S);
+    }
+    return out;
+  }
+  const DAYN = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  function findDay(qn) {
+    const wd = new Date().getDay();
+    if (/\btomorrow\b/.test(qn)) return { wd: (wd + 1) % 7, word: 'Tomorrow' };
+    if (/\btoday\b|\btonight\b/.test(qn)) return { wd, word: 'Today' };
+    for (let i = 0; i < 7; i++) if (new RegExp(`\\b(${DAYN[i]}|${DAYN[i].slice(0, 3)}|${DAYN[i].slice(0, 4)})\\b`).test(qn)) return { wd: i, word: DAYN[i][0].toUpperCase() + DAYN[i].slice(1) };
+    return null;
+  }
+  function findPeriod(qn) {
+    let m = qn.match(/\b(?:l|lesson|period)\s*(\d{1,2})\b/) || qn.match(/\b(\d{1,2})\s*(?:lesson|period)\b(?!s)/);
+    if (m && !/\b(?:for|meet)\b/.test(qn.slice(Math.max(0, m.index - 6), m.index))) {
+      const n = +m[1]; const byLab = IDX.P.findIndex(p => !p.brk && new RegExp(`^(l|lesson|p|period)?\\s*${n}$`, 'i').test(String(p.label).trim()));
+      if (byLab >= 0) return byLab; if (IDX.lessons[n - 1] != null) return IDX.lessons[n - 1];
+    }
+    m = qn.match(/\b(?:at|by|around)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a m|p m|o clock)?\b/) || qn.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a m|p m)\b/) || qn.match(/\b(\d{1,2}):(\d{2})\b()/);
+    if (m) {
+      let h = +m[1]; const mi = +(m[2] || 0), ap = (m[3] || '').replace(/\s/g, '');
+      if (ap === 'pm' && h < 12) h += 12; else if (ap === 'am' && h === 12) h = 0; else if (!ap.endsWith('m') && h >= 1 && h <= 5) h += 12;
+      const t = h * 60 + mi, j = IDX.P.findIndex(p => p.start != null && t >= p.start && t < p.end);
+      if (j >= 0) return j;
+      return { outside: true };
+    }
+    return null;
+  }
+  const dayName = d => { const w = IDX.D[d] && IDX.D[d].wd; return w != null && w >= 0 && w < 7 ? DAYN[w][0].toUpperCase() + DAYN[w].slice(1) : dayLabel(d); };
+  function dayIndexFor(wd) { return IDX.D.findIndex(d => d.wd === wd); }
+  const tr = j => { const p = IDX.P[j]; if (!p) return ''; const lab = String(p.label || '').replace(/^L\s*(\d+)$/i, 'Lesson $1'); return `${lab}${p.time ? ', ' + p.time : ''}`; };
+  const nmT = t => teacherLabel(t);
+  function teacherSays(t, c) {
+    if (!isLesson(c)) return c === 'X' ? `${nmT(t)} is not available` : `${nmT(t)} is free`;
+    return `${nmT(t)} is with ${classesText(c.c) || 'a class'}, ${c.s || ''}${c.r ? ', in ' + c.r : ''}`;
+  }
+  function classSays(cl, c) {
+    if (!isLesson(c)) return `${cl.name} has no lesson`;
+    return `${cl.name} has ${c.s || 'a lesson'}${c.t ? ' with ' + teachersText(c.t) : ''}${c.r ? ', in ' + c.r : ''}`;
+  }
+  function nextLesson(item, d, after) {                  // the next lesson of a teacher or class after period 'after' of day d
+    for (let k = 0; k < IDX.D.length + 1; k++) {
+      const dd = (d + k) % IDX.D.length;
+      for (const j of IDX.lessons) { if (k === 0 && j <= after) continue; const c = cellAt(item, dd, j); if (isLesson(c) && !isCont(item, dd, j)) return { d: dd, j, c, k, from: d }; }
+    }
+    return null;
+  }
+  const whenWord = N => N.from === todayIndex() && N.k === 0 ? 'today' : N.from === todayIndex() && N.k === 1 && dayIndexFor((new Date().getDay() + 1) % 7) === N.d ? 'tomorrow' : 'on ' + dayName(N.d);
+  function nextText(item, d, after, who) {
+    const N = nextLesson(item, d, after);
+    if (!N) return `${who} has no lessons this week.`;
+    const what = item.kind === 'teachers' ? `${classesText(N.c.c)}, ${N.c.s || ''}${N.c.r ? ', in ' + N.c.r : ''}` : `${N.c.s || ''}${N.c.t ? ' with ' + teachersText(N.c.t) : ''}`;
+    return `${who === 'You' ? 'Your' : who + '’s'} next lesson: ${whenWord(N)} at ${tr(N.j)}: ${what}.`;
+  }
+  function dayList(item, d, label) {
+    const L = IDX.lessons.filter(j => isLesson(cellAt(item, d, j)) && !isCont(item, d, j));
+    const name = item.kind === 'teachers' ? nmT(item) : item.name;
+    if (!L.length) return [`${label}: ${name} has no lessons.`];
+    return [`${label}: ${name} has ${L.length} lesson${L.length > 1 ? 's' : ''}.`,
+      ...L.map(j => { const c = cellAt(item, d, j); return `${tr(j)}: ${item.kind === 'teachers' ? `${classesText(c.c)}, ${c.s || ''}` : `${c.s || ''}${c.t ? ' with ' + teachersText(c.t) : ''}`}${c.r ? ', ' + c.r : ''}`; })];
+  }
+  // which lesson a question is about: {d, j, word} or {msg}
+  function whenOf(qn) {
+    const day = findDay(qn), per = findPeriod(qn), n = nowSlot();
+    if (per && per.outside) return { msg: 'There are no lessons at that time.' };
+    if (day) {
+      const d = dayIndexFor(day.wd);
+      if (d < 0) return { msg: `${day.word} is not a school day.` };
+      if (per != null) return { d, j: per, word: `${day.word === 'Today' || day.word === 'Tomorrow' ? day.word : 'On ' + day.word}, ${tr(per)}` };
+      return { d, whole: true, word: day.word === 'Today' || day.word === 'Tomorrow' ? day.word : dayName(d) };
+    }
+    if (per != null) { const d = n.d >= 0 ? n.d : 0; return { d, j: per, word: `${n.d >= 0 ? 'Today' : dayName(d)}, ${tr(per)}` }; }
+    if (n.status === 'noday') return { now: true, msg: 'There are no lessons today.' };
+    if (n.status === 'after') return { now: true, d: n.d, after: true, msg: 'Lessons are over for today.' };
+    if (n.status === 'lesson') return { now: true, d: n.d, j: n.j, word: `Now, ${tr(n.j)}` };
+    const nj = IDX.lessons.find(j => j >= Math.max(0, n.j)) ?? IDX.lessons[0];
+    return { now: true, d: n.d, j: nj, word: `${n.status === 'break' ? `It is ${IDX.P[n.j].label} now. ` : n.status === 'before' ? 'Lessons have not started. ' : ''}At ${tr(nj)}` };
+  }
+  function askAnswer(raw) {
+    if (!B || !IDX) return ['The timetable is not loaded yet.'];
+    const qn = normQ(raw), me = meTeacher();
+    const meWord = /\b(my|i|me|mine|us|we)\b/.test(qn);
+    const C = findClasses(qn);
+    const cw = new Set(); { const w = qn.split(' '); for (let len = 4; len >= 1; len--) for (let i = 0; i + len <= w.length; i++) {
+      const comp = w.slice(i, i + len).join(''); if (C.some(c => classKeys(c).includes(comp))) w.slice(i, i + len).forEach(x => cw.add(x)); } }
+    const T = findTeachers(qn, cw);
+    const rawL = String(raw || '').toLowerCase();
+    ASK_ITEMS = [];
+    const n = nowSlot();
+    const afterNow = n.status === 'after' ? 999 : n.status === 'before' ? -1 : n.status === 'noday' ? 999 : n.j;
+    // 1. a meeting: when are these teachers all free?
+    if (/\b(meet|meeting|meetings|together|common)\b/.test(qn) || (/\ball\b|\bboth\b/.test(qn) && /\bfree\b/.test(qn) && T.length > 1)) {
+      const sel = [...T]; if (meWord && me && !sel.includes(me)) sel.unshift(me);
+      ASK_ITEMS = sel.slice();
+      if (!sel.length) return ['Which teachers should meet?', 'Say their names, for example: “When can Mrs Jane and Mr Kamau meet for 2 lessons?”'];
+      const km = qn.match(/\b(\d)\s*(?:lesson|lessons|period|periods)\b/); const k = Math.max(1, Math.min(4, km ? +km[1] : 1));
+      const day = findDay(qn), days = [];
+      if (day) { const d = dayIndexFor(day.wd); if (d < 0) return [`${day.word} is not a school day.`]; days.push(d); }
+      else for (let i = 0; i < IDX.D.length; i++) days.push(((n.d >= 0 ? n.d : 0) + i) % IDX.D.length);
+      const res = [];
+      days.forEach((d, i) => meetBlocks(d, sel, k, false).forEach(w => {
+        if (!day && i === 0 && n.d === d && w[0] <= afterNow) return;
+        res.push(`${!day && i === 0 && n.d === d ? 'Today' : dayName(d)}, ${IDX.P[w[0]].label}${w.length > 1 ? ' to ' + IDX.P[w[w.length - 1]].label : ''}${timeRange(w[0], w[w.length - 1]) ? ' (' + timeRange(w[0], w[w.length - 1]) + ')' : ''}`);
+      }));
+      const who = sel.map(nmT).join(sel.length > 2 ? ', ' : ' and ').replace(/, ([^,]*)$/, ' and $1');
+      if (!res.length) return [`There is no time when ${who} ${sel.length > 2 ? 'are all' : sel.length > 1 ? 'are both' : 'is'} free for ${k} lesson${k > 1 ? 's' : ''}${day ? ' on ' + dayName(dayIndexFor(day.wd)) : ' this week'}.`, 'Try a shorter meeting, or another day.'];
+      return [`${who} ${sel.length > 2 ? 'are all' : sel.length > 1 ? 'are both' : 'is'} free for ${k} lesson${k > 1 ? 's' : ''} at ${res.length} time${res.length > 1 ? 's' : ''}${res.length > 6 ? '. The first 6:' : ':'}`, ...res.slice(0, 6)];
+    }
+    // 2. who is free?
+    if (/\bwho\b/.test(qn) && /\bfree\b/.test(qn) && !T.length) {
+      const W = whenOf(qn); if (W.msg) return [W.msg];
+      if (W.whole) return ['Ask for one lesson, for example: “Who is free on Monday lesson 3?”'];
+      const free = B.teachers.filter(t => cellAt(t, W.d, W.j) === '');
+      return [`${W.word}: ${free.length} teacher${free.length === 1 ? ' is' : 's are'} free.`, free.slice(0, 25).map(nmT).join(', ') + (free.length > 25 ? ` and ${free.length - 25} more` : '')];
+    }
+    // 3. a SUBJECT, or a teacher together with a class: list exactly those lessons (nothing else)
+    const SB = findSubjects(qn);
+    const subjWords = new Set(); SB.forEach(S => { subjWords.add(S.toLowerCase().replace(/[^a-z0-9]/g, '')); Object.entries(SUBJ_ALIAS).forEach(([w, c]) => { if (c === S.toUpperCase().replace(/[^A-Z0-9]/g, '')) subjWords.add(w); }); });
+    const rw = rawL.replace(/[^a-z0-9/]/g, ' ').split(/\s+/).filter(Boolean);
+    const wantDouble = /\bdoubles?\b|\bd\s*\/\s*doubles?\b|\bdbl\b/.test(rawL) || rw.some((w, i) => (w === 'd' || w === 'd/d') && i > 0 && subjWords.has(rw[i - 1]));
+    if (SB.length || ((T.length || meWord) && C.length)) {
+      const who1 = T[0] || (meWord ? me : null);
+      if (!who1 && !C.length && /\bwho\b/.test(qn)) {                 // who teaches chemistry?
+        const ix = subjectIndex().filter(x => SB.includes(x.name));
+        return ix.map(x => `${x.name}: ${x.teachers.map(({ t, S }) => `${nmT(t)} (${S.list.map(([c]) => c).join(', ')})`).join('; ')}.`);
+      }
+      if (!who1 && C.length && /\bwho\b/.test(qn)) {                   // who teaches chemistry in 3V?
+        ASK_ITEMS = C.slice(0, 3);
+        return C.slice(0, 3).map(cl => { const tt = new Set(); IDX.D.forEach((_, d) => IDX.lessons.forEach(j => { const c = cellAt(cl, d, j); if (isLesson(c) && (!SB.length || SB.includes(baseSubj(c.s)))) String(c.t || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => tt.add(x)); }));
+          return `${SB.join(' and ') || 'Lessons'} in ${cl.name}: ${tt.size ? [...tt].map(cd => IDX.tByCode[cd] ? nmT(IDX.tByCode[cd]) : cd).join(', ') : 'nobody'}.`; });
+      }
+      if (!who1 && meWord && !me) return ['First open Teachers, tap your name and tap the ★ next to the days. Then ask again.'];
+      const item = who1 || C[0];
+      if (!item) {                                                     // a subject, but no class or teacher found
+        const cm = qn.match(/\b(?:form|grade|class)?\s*(\d{1,2})\s*([a-z]{1,2})\b/), ex = B.classes[0] ? B.classes[0].name : '4B';
+        if (cm && !C.length) return [`I could not find class ${(cm[1] + ' ' + cm[2]).toUpperCase()} in this timetable.`, `Classes here: ${B.classes.slice(0, 20).map(c => c.name).join(', ')}${B.classes.length > 20 ? ' …' : ''}`];
+        return [`Which class or teacher?`, `For example: “When is ${SB[0] || 'CHEM'} double for ${ex}?”`];
+      }
+      ASK_ITEMS = [item];
+      const day = findDay(qn), dd = day ? dayIndexFor(day.wd) : -1;
+      if (day && dd < 0) return [`${day.word} is not a school day.`];
+      const isMe = item === me && !T.length, name = item.kind === 'teachers' ? (isMe ? 'You' : nmT(item)) : item.name;
+      const rows = [];
+      IDX.D.forEach((_, d) => { if (dd >= 0 && d !== dd) return; IDX.lessons.forEach(j => {
+        const c = cellAt(item, d, j); if (!isLesson(c) || isCont(item, d, j)) return;
+        if (SB.length && !SB.includes(baseSubj(c.s))) return;
+        if (item.kind === 'teachers' && C.length && !C.some(cl => String(c.c || '').split(',').map(x => x.trim()).includes(cl.name))) return;
+        let sp = 1; while ((item.grid[d] || [])[j + sp] === '^') sp++;
+        if (wantDouble && sp < 2) return;
+        const la = String(IDX.P[j].label), lb = String(IDX.P[j + sp - 1]?.label || ''), na = la.match(/^L\s*(\d+)$/i), nb = lb.match(/^L\s*(\d+)$/i);
+        const at = sp > 1 ? `${na && nb ? `Lessons ${na[1]}–${nb[1]}` : `${la} to ${lb}`}${timeRange(j, j + sp - 1) ? ' (' + timeRange(j, j + sp - 1) + ')' : ''}, ${sp === 2 ? 'double' : sp + ' lessons'}` : tr(j);
+        rows.push(`${dayName(d)}, ${at}: ${c.s || ''}${item.kind === 'teachers' ? ' in ' + (classesText(c.c) || 'a class') : c.t ? ' with ' + teachersText(c.t) : ''}${c.r ? ', room ' + c.r : ''}.`); }); });
+      const what = [SB.join(' and ') + (wantDouble ? ' double' : ''), item.kind === 'teachers' && C.length ? 'in ' + C.map(x => x.name).join(' and ') : ''].filter(Boolean).join(' ');
+      const when = day ? ` on ${dayName(dd)}` : ' a week';
+      if (!rows.length) return [`${name} ${isMe ? 'have' : 'has'} no ${what || 'lessons'}${day ? ' on ' + dayName(dd) : ''}.`];
+      const verb = !SB.length && item.kind === 'teachers' ? (isMe ? 'teach' : 'teaches') + ' ' + C.map(x => x.name).join(' and ') : (isMe ? 'have' : 'has') + ' ' + what;
+      return [`${name} ${verb} ${rows.length} time${rows.length > 1 ? 's' : ''}${when}:`, ...rows.map(r => r.replace(/\.\.$/, '.'))];
+    }
+    // 4. the people / classes the question is about
+    let items = T.length ? T : C.length ? C : [];
+    if (!items.length && meWord) {
+      if (!me) return ['First open Teachers, tap your name and tap the ★ next to the days. Then ask again.'];
+      items = [me];
+    }
+    if (!items.length) return ['Sorry, I did not catch a teacher or class name.', 'Try: “Where is Mrs Jane?”, “What is my next class?”, “What is 10U having now?” or “When can Mrs Jane and Mr Kamau meet for 2 lessons?”'];
+    if (items.length > 4) items = items.slice(0, 4);
+    ASK_ITEMS = items.slice();
+    const out = [];
+    const nextAsked = /\bnext\b/.test(qn);
+    items.forEach(it => {
+      const isT = it.kind === 'teachers', who = isT ? (it === me && meWord && !T.length ? 'You' : nmT(it)) : it.name;
+      if (nextAsked) {
+        const d = n.d >= 0 ? n.d : 0;
+        const N = nextLesson(it, d, n.d >= 0 ? (n.status === 'lesson' ? n.j : afterNow) : 999);
+        if (!N) { out.push(`${who} has no lessons this week.`); return; }
+        const what = isT ? `${classesText(N.c.c)}, ${N.c.s || ''}${N.c.r ? ', in ' + N.c.r : ''}` : `${N.c.s || ''}${N.c.t ? ' with ' + teachersText(N.c.t) : ''}`;
+        out.push(`${who === 'You' ? 'Your' : who + '’s'} next lesson is ${whenWord(N)} at ${tr(N.j)}: ${what}.`);
+        return;
+      }
+      const W = whenOf(qn);
+      if (W.whole) { out.push(...dayList(it, W.d, W.word)); return; }
+      if (W.msg) { out.push(W.msg + ' ' + nextText(it, n.d >= 0 ? n.d : 0, 999, who)); return; }
+      const c = cellAt(it, W.d, W.j);
+      let line = isT ? teacherSays(it, c) : classSays(it, c);
+      if (who === 'You') line = line.replace(nmT(it) + ' is', 'You are').replace(nmT(it) + ' has', 'You have');
+      out.push(`${W.word}: ${line}.`);
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------ MEETING FINDER
+  function meetBlocks(d, sel, k, part) {
+    // windows of k adjacent lessons (not split by lunch) in which every chosen teacher is free
+    const L = IDX.lessons.filter(j => part === 'pm' ? IDX.P[j].pm : part === 'am' ? !IDX.P[j].pm : true), out = [];
+    const lunchBetween = (a, b) => { for (let x = a + 1; x < b; x++) if (IDX.P[x].brk && /lunch/i.test(IDX.P[x].label || '')) return true; return false; };
+    for (let i = 0; i + k <= L.length; i++) {
+      const w = L.slice(i, i + k); let ok = true;
+      for (let q = 1; q < w.length; q++) if (lunchBetween(w[q - 1], w[q])) ok = false;
+      if (ok && w.every(j => sel.every(t => cellAt(t, d, j) === ''))) out.push(w);
+    }
+    return out;
+  }
+  // ALMOST: for a 2- or 3-lesson meeting, times when everyone is free except a teacher or two who can attend only part of it
+  // (e.g. 3 lessons: free for 2 of them). Names who, and which lessons they can be there for.
+  function meetAlmost(T, k, part) {
+    if (k < 2) return '';
+    const L = IDX.lessons.filter(j => part === 'pm' ? IDX.P[j].pm : part === 'am' ? !IDX.P[j].pm : true), out = [];
+    const lunchBetween = (a, b) => { for (let x = a + 1; x < b; x++) if (IDX.P[x].brk && /lunch/i.test(IDX.P[x].label || '')) return true; return false; };
+    IDX.D.forEach((_, d) => {
+      for (let i = 0; i + k <= L.length; i++) {
+        const w = L.slice(i, i + k); let ok = true;
+        for (let q = 1; q < w.length; q++) if (lunchBetween(w[q - 1], w[q])) ok = false;
+        if (!ok) continue;
+        const part1 = []; let bad = false;
+        for (const t of T) { const fr = w.filter(j => cellAt(t, d, j) === '');
+          if (fr.length === w.length) continue;
+          if (fr.length >= k - 1 && fr.length >= 1) part1.push({ t, fr }); else { bad = true; break; } }
+        if (!bad && part1.length) out.push({ d, w, part1 });
+      }
+    });
+    if (!out.length) return '';
+    out.sort((a, b) => a.part1.length - b.part1.length || a.d - b.d || a.w[0] - b.w[0]);
+    const lab = js => js.map(j => IDX.P[j].label).join(', ');
+    return `<h3 class="sect">Almost: ${k} lessons with ${k === 2 ? 'a teacher free for 1' : 'a teacher free for ' + (k - 1)} of them</h3>
+      <div class="malmost">${out.slice(0, 12).map(x => `<div class="mal dc${x.d % 5}"><b>${esc(dayShort(IDX.D[x.d].label))} · ${esc(IDX.P[x.w[0]].label)}–${esc(IDX.P[x.w[x.w.length - 1]].label)}</b><small>${esc(timeRange(x.w[0], x.w[x.w.length - 1]))}</small>
+        <ul>${x.part1.map(p => `<li><span>${esc(teacherLabel(p.t))}</span> can be there <b>${esc(lab(p.fr))}</b> only</li>`).join('')}</ul></div>`).join('')}</div>
+      ${out.length > 12 ? `<p class="muted small">${out.length - 12} more like these.</p>` : ''}`;
+  }
+  const timeRange = (j0, j1) => { const a = String(IDX.P[j0].time || '').split(/\s*[-–]\s*/)[0], b = String(IDX.P[j1].time || '').split(/\s*[-–]\s*/).pop(); return a && b ? `${a}–${b}` : ''; };
+  function renderMeet() {
+    const M = state.meet;
+    document.title = 'Meeting finder';
+    app.innerHTML = `${topBar('Meeting finder', 'Find a time when everyone is free')}
+      <main class="page wide">
+        <h3 class="sect">1. Meeting length</h3>
+        <div class="optrow"><div class="seg" id="mk">${[1, 2, 3, 4].map(k => `<button class="${M.k === k ? 'on' : ''}" data-k="${k}">${k} lesson${k > 1 ? 's' : ''}</button>`).join('')}</div></div>
+        <div class="optrow"><div class="seg" id="mpart">${[['all', 'Any time'], ['am', 'Before lunch'], ['pm', 'After lunch']].map(([v, t]) => `<button class="${M.part === v ? 'on' : ''}" data-part="${v}">${t}</button>`).join('')}</div></div>
+        <h3 class="sect">2. Who must attend?</h3>
+        <div id="mchosen" class="chosen"></div>
+        <div class="searchbox">${icon('search')}<input id="mq" type="search" autocomplete="off" placeholder="Search teacher to add…" value="${esc(M.q)}"></div>
+        <ul class="list mlist" id="mlist"></ul>
+        <h3 class="sect" id="mresh">3. Times when all are free</h3>
+        <div id="mres" style="scroll-margin-top:70px"></div>
+      </main>`;
+    const sel = () => M.ids.map(id => IDX.byId[id]).filter(Boolean);
+    const drawChosen = () => {
+      const me = meTeacher();
+      $('#mchosen').innerHTML = (sel().map(t => `<button class="chosenchip" data-del="${esc(t.id)}">${esc(nameOf(t))} <b>✕</b></button>`).join('') || '<span class="muted">Nobody chosen yet. Search below and tap a name.</span>') +
+        (me && !M.ids.includes(me.id) ? `<button class="chip" data-addme="1">+ Add me</button>` : '') + (M.ids.length ? '<button class="txt-btn" data-clear="1">Clear all</button>' : '') +
+        (M.ids.length >= 2 ? '<button class="mjump" data-jump="1">↓ See the times when all are free</button>' : '');
+    };
+    const drawList = () => {
+      const q = (M.q || '').toLowerCase();
+      const rows = B.teachers.filter(t => !q || `${t.code} ${t.name}`.toLowerCase().includes(q));
+      $('#mlist').innerHTML = rows.map(t => { const on = M.ids.includes(t.id);
+        return `<li><button class="row" data-mt="${esc(t.id)}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(t))}</span><span class="tick ${on ? 'on' : ''}">${on ? '✓' : '+'}</span></button></li>`; }).join('') +
+        (rows.length ? '' : '<li class="empty">No teacher matches.</li>');
+    };
+    const drawRes = () => {
+      const T = sel(), box = $('#mres');
+      if (T.length < 2) { box.innerHTML = '<p class="hint-box">Choose at least two teachers to see when they are all free.</p>'; return; }
+      const days = IDX.D.map((dd, d) => ({ d, dd, blocks: meetBlocks(d, T, M.k, M.part) }));
+      const total = days.reduce((a, x) => a + x.blocks.length, 0);
+      const ps = M.part === 'pm' ? IDX.lessons.filter(j => IDX.P[j].pm) : M.part === 'am' ? IDX.lessons.filter(j => !IDX.P[j].pm) : IDX.lessons;
+      const head = `<div class="bestbox ${total ? 'good' : 'none'}"><b>${total ? `${total} time${total === 1 ? '' : 's'} found` : 'No common time found'}</b><span>${T.length} teachers · ${M.k} lesson${M.k > 1 ? 's' : ''} in a row${M.part === 'pm' ? ' · after lunch' : M.part === 'am' ? ' · before lunch' : ''}</span></div>`;
+      const found = days.filter(x => x.blocks.length).map(x => `<div class="mday dc${x.d % 5}"><h4>${esc(x.dd.label)}</h4><div>${x.blocks.map(w => `<span class="slotchip"><b>${esc(IDX.P[w[0]].label)}${w.length > 1 ? '–' + esc(IDX.P[w[w.length - 1]].label) : ''}</b><small>${esc(timeRange(w[0], w[w.length - 1]))}</small></span>`).join('')}</div></div>`).join('');
+      const grid = `<div class="gridwrap2 meetwk"><table class="atable mx"><thead><tr><th></th>${ps.map(j => `<th class="c">${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time)}</small></th>`).join('')}</tr></thead><tbody>
+        ${IDX.D.map((dd, d) => `<tr class="dc${d % 5}"><th class="dh">${esc(dayShort(dd.label))}</th>${ps.map(j => { const busy = T.filter(t => cellAt(t, d, j) !== ''); const all = !busy.length;
+          const what = t => { const c = cellAt(t, d, j); if (c === 'X') return `<span class="mb"><i>${esc(String(t.code))}</i> not available</span>`;
+            return `<span class="mb"><i>${esc(String(t.code))}</i> <b>${esc(classesText(c.c) || '')}</b> ${esc(c.s || '')}${c.g ? ' ' + esc(c.g) : ''}</span>`; };
+          return `<td class="c ${all ? 'allfree' : busy.length === 1 ? 'one' : 'busy'}${busy.length === 1 ? ' bz' : ''}" data-mb="${d}|${j}">${all ? '✓' : `<b>${busy.length}</b><small>busy</small>`}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+        <p class="muted small"><b class="okt">✓ green</b> = every chosen teacher is free · 1, 2, 3… = how many are busy · tap any box to see who, open their lesson, and find cover or a swap.</p>`;
+      const noneMsg = total ? '' : '<p class="hint-box">Nobody can meet at one time with everyone free. Use the week below: green ✓ = all free, a number = how many are busy, and tap a box to see who.</p>';
+      box.innerHTML = head + found + noneMsg + '<h3 class="sect">Week at a glance</h3>' + grid;
+      $$('[data-mb]', box).forEach(td => td.addEventListener('click', () => { const [d, j] = td.dataset.mb.split('|').map(Number);
+        const rows = T.map(t => { let js = j; const row = t.grid[d] || []; while (js > 0 && row[js] === '^') js--;
+          const c = cellAt(t, d, js), L = cellLines('teachers', c);
+          const st = `<span class="where ${L ? 'in' : c === 'X' ? 'x' : 'fr'}">${L ? `<b>${esc(L[0])}</b><small>${esc(L[1])}</small>` : c === 'X' ? 'Not available' : 'Free'}</span>`;
+          const av = `<span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(t))}</span>`;
+          return L ? `<li><button class="row" data-cv="${esc(t.id)}|${d}|${js}">${av}${st}${icon('chev', 'chev')}</button></li>`
+                   : `<li><div class="row nolink">${av}${st}</div></li>`; }).join('');
+        openSheet(`<div class="grab"></div><h3>${esc(dayLabel(d))} · ${esc(pLabel(j))}</h3><ul class="list">${rows}</ul><p class="muted small">Tap a busy teacher to open their lesson: who can cover, or who they can swap with.</p><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }));
+    };
+    const all = () => { drawChosen(); drawList(); drawRes(); };
+    all();
+    $('#mq').addEventListener('input', e => { M.q = e.target.value; drawList(); });
+    $$('#mpart button').forEach(b => b.addEventListener('click', () => { M.part = b.dataset.part; $$('#mpart button').forEach(x => x.classList.toggle('on', x === b)); drawRes(); }));
+    $$('#mk button').forEach(b => b.addEventListener('click', () => { M.k = +b.dataset.k; $$('#mk button').forEach(x => x.classList.toggle('on', x === b)); drawRes(); }));
+    $('#mlist').addEventListener('click', e => { const b = e.target.closest('[data-mt]'); if (!b) return; const id = b.dataset.mt;
+      M.ids = M.ids.includes(id) ? M.ids.filter(x => x !== id) : [...M.ids, id]; all(); });
+    $('#mchosen').addEventListener('click', e => {
+      const del = e.target.closest('[data-del]'), me = e.target.closest('[data-addme]'), clr = e.target.closest('[data-clear]');
+      if (del) M.ids = M.ids.filter(x => x !== del.dataset.del);
+      else if (me) { const m = meTeacher(); if (m && !M.ids.includes(m.id)) M.ids.push(m.id); }
+      else if (clr) M.ids = [];
+      else if (e.target.closest('[data-jump]')) { const r = $('#mres'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      else return; all(); });
+  }
+
+  // ------------------------------------------------------------------ SAVE as picture
+  function wrapText(ctx, text, maxW) {
+    // break at spaces; a word still too wide (e.g. T.FILM/F.ART/GEO) may also break after a "/"
+    const toks = [];
+    String(text).split(/\s+/).filter(Boolean).forEach(w => {
+      if (ctx.measureText(w).width <= maxW || !w.includes('/')) { toks.push([w, ' ']); return; }
+      const parts = w.match(/[^\/]*\/|[^\/]+$/g) || [w];   // split after each "/" (no look-behind: older iPhones can't read it) parts.forEach((x, i) => toks.push([x, i === 0 ? ' ' : '']));
+    });
+    const lines = []; let cur = '';
+    for (const [w, glue] of toks) { const t = cur ? cur + glue + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur); return lines;
+  }
+  // ------------------------------------------------------------------ SAVE: picture (PNG) or PDF · coloured or black & white · fills an A4 page
+  function openSaveSheet() {
+    const fmt = store.get('saveFmt', 'image'), col = store.get('saveCol', 'colour');
+    openSheet(`<div class="grab"></div><h3>Save this timetable</h3>
+      <p class="muted small">${esc(saveName().base)}</p>
+      <h4 class="svh">Save as</h4>
+      <div class="seg wide-seg sv"><button class="${fmt === 'image' ? 'on' : ''}" data-savefmt="image">🖼 Picture (PNG)</button><button class="${fmt === 'pdf' ? 'on' : ''}" data-savefmt="pdf">📄 PDF</button><button class="${fmt === 'print' ? 'on' : ''}" data-savefmt="print">🖨 Print now</button></div>
+      <h4 class="svh">Colour</h4>
+      <div class="seg wide-seg sv"><button class="${col === 'colour' ? 'on' : ''}" data-savecol="colour">🎨 Coloured</button><button class="${col === 'bw' ? 'on' : ''}" data-savecol="bw">⚫ Black & white</button></div>
+      <p class="muted small">A4 size, sharp HD quality, ready to print.</p>
+      <button class="btn wide" data-act="doSave">${icon(fmt === 'print' ? 'print' : 'save')} ${fmt === 'print' ? 'Print' : 'Save'}</button>
+      <button class="btn ghost wide" data-act="allSheet">${icon('print')} Print / save ALL timetables</button>
+      <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  // every saved file says what it is and WHEN it was saved, so nothing is overwritten and nothing needs renaming
+  const stampNow = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${d.getFullYear()} ${p(d.getHours())}.${p(d.getMinutes())}`; };
+  // the REAL name of what is saved: the teacher, class, lab or Master day (and the timetable, and when)
+  function saveName(tgt = currentTarget(), stamp = true) {
+    let base;
+    if (tgt.master) base = `Master - ${dayLabel(tgt.d != null ? tgt.d : state.day)}${tgt.grade && tgt.grade !== 'all' ? ' - ' + gradeName(tgt.grade) : ''}`;
+    else { const it = IDX.byId[tgt.id]; base = !it ? 'Timetable' : it.kind === 'teachers' ? `${it.code}. ${teacherLabel(it)}` : it.kind === 'rooms' ? it.name : it.name; }
+    const ttn = state.data?.ttName || '';
+    const clean = t => t.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
+    return { base: clean([base, ttn, stamp ? stampNow() : ''].filter(Boolean).join(' - ')).slice(0, 130) };
+  }
+  // PREPFIX logo for printed pages (loaded once)
+  let LOGO = null;
+  function loadLogo() {
+    if (LOGO) return LOGO;
+    LOGO = new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = '/brand/prepfix-logo.png'; });
+    return LOGO;
+  }
+  const currentTarget = () => { const r = route(); return r.name === 'master' ? { master: true, d: state.day, grade: state.grade } : { id: r.id }; };
+  // who/what the page is for, written big at the top — exactly as in the FET timetables
+  function ownerLine(kind, item, d) {
+    if (kind === 'master') return { tag: 'MASTER TIMETABLE', name: dayShort(dayLabel(d)) };
+    if (kind === 'teachers') return { tag: 'TEACHER', name: `${item.code}${item.name ? '  ·  ' + item.name : ''}` };
+    if (kind === 'classes') return { tag: 'CLASS', name: item.name };
+    return { tag: 'LAB / FIELD', name: item.name };
+  }
+  // Printed pages: a teacher's lesson shows the class(es) big and the SUBJECT in its own white box, like the teacher
+  // numbers on class timetables, so class and subject never share one text colour.
+  function pageLines(kind, c, own) {
+    const L = cellLines(kind, c, own);
+    if (!L || kind !== 'teachers' || !c.c) return L;
+    const o = oneDbl([L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')]);
+    return [o[0], o[1], o[2], L[2] || ''];       // classes · room · subject (own box) · teachers (own box)
+  }
+  // shorten a heading to fit its column (… at the end), never past the border
+  function fitText(ctx, t, maxW) { t = String(t || ''); if (ctx.measureText(t).width <= maxW) return t;
+    while (t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t + '…'; }
+  // the height of a lesson box's words: subject lines, then each white box (with its own room inside and a gap above)
+  function cellBoxH(T, S, kind) {
+    const box = (n, fs, lh) => n ? 5 * S + 8 * S + fs * 0.95 + (n - 1) * lh : 0;
+    const fa = 15 * S * T.k;
+    let h = T.a.length ? fa * 0.85 + (T.a.length - 1) * 18 * S * T.k + fa * 0.22 : 0;
+    h += kind !== 'teachers' && T.b.length ? box(T.b.length, 12.5 * S * T.kb, 15 * S * T.kb) : T.b.length ? 2 * S + 12.5 * S * T.kb * 1.07 + (T.b.length - 1) * 15 * S * T.kb : 0;
+    h += box(T.t.length, 12 * S * T.kt, 14 * S * T.kt) + box(T.u.length, 11.5 * S * T.ku, 13 * S * T.ku);
+    return h;
+  }
+  function drawTimetablePage(bw, tgt = currentTarget(), logoImg = null, SCALE = 2.2, marks = false) {
+    let title, rows, kind, own;
+    if (tgt.master) {
+      const d = tgt.d; kind = 'master'; title = `Master timetable — ${dayLabel(d)}`;
+      rows = B.master.filter(m => !tgt.grade || tgt.grade === 'all' || gradeOf(m.name) === tgt.grade).map(m => ({ head: m.name, item: m, d }));
+      own = ownerLine('master', null, d);
+    } else {
+      const item = IDX.byId[tgt.id]; kind = item.kind;
+      title = kind === 'teachers' ? `${item.code}. ${teacherLabel(item)}` : item.name;
+      rows = IDX.D.map((dd, d) => ({ head: dayShort(dd.label), item, d }));
+      own = ownerLine(kind, item);
+    }
+    const P = IDX.P;
+    const PW = 1600, PH = Math.round(1600 / Math.SQRT2);        // A4 landscape proportions
+    const mctx = document.createElement('canvas').getContext('2d');
+    const nL = P.filter(p => !p.brk).length, nB = P.length - nL;
+    // heading height: every time the school wrote (e.g. UPPER SENIOR and CAMBRIDGE) gets its own line
+    const HH = Math.max(52, ...P.map(p => { const tw = ptw(p); if (!tw) return 52;
+      return p.brk ? 8 + tw.reduce((h, x) => h + (x.w ? 11 : 0) + 39, 0) : 34 + tw.length * 27; }));
+    // fit everything onto one page: shrink the drawing (f) only if the content is taller than the page
+    let f = 1, lay;
+    for (let it = 0; it < 8; it++) {
+      const W = PW / f, H = PH / f, pad = 28, top = 156, foot = (B && B.origin && B.origin.text) ? 66 : 46, headW = kind === 'master' ? 96 : 84, brkW = 40;
+      const colW = (W - pad * 2 - headW - nB * brkW) / nL;
+      const colWs = P.map(p => p.brk ? brkW : colW);
+      let S = 1;                                       // text size multiplier: as big as still fits on the page
+      const cellText = (row, j) => {
+        let span = 1; while ((row.item.grid[row.d] || [])[j + span] === '^') span++;
+        let cw = 0; for (let k = j; k < j + span; k++) cw += colWs[k];
+        const c = cellAt(row.item, row.d, j), L = pageLines(kind, c, row.item.name);
+        if (!L) return { cw, L, a: [], b: [], t: [], u: [], k: 1, kb: 1, kt: 1, ku: 1 };
+        // the subject gets smaller in its own box until it fits (at most 3 lines, nothing past the border)
+        let k = 1, a;
+        for (; ; k *= 0.9) {
+          mctx.font = `800 ${15 * S * k}px Poppins, Arial`; a = wrapText(mctx, L[0], cw - 14);
+          if ((a.length <= 3 && a.every(x => mctx.measureText(x).width <= cw - 10)) || k < 0.5) break;
+        }
+        // (never cut: if it still needs more than 3 lines at the smallest size, every line is kept and the row grows)
+        // many classes / many teachers: the text gets smaller (down to about half) so it stays within 2 and 3 lines instead of stretching the row
+        let kb = 1, b = [], kt = 1, t = [];
+        if (L[1]) for (; ; kb *= 0.92) { mctx.font = `600 ${12.5 * S * kb}px Poppins, Arial`; b = wrapText(mctx, L[1], kind !== 'teachers' ? cw - 8 - 18 * S : cw - 14); if (b.length <= 2 || kb < 0.5) break; }
+        if (L[2]) for (; ; kt *= 0.92) { mctx.font = `700 ${12 * S * kt}px Poppins, Arial`; t = wrapText(mctx, L[2], cw - 8 - 18 * S); if (t.length <= 3 || kt < 0.5) break; }
+        let ku = 1, u = [];                           // teachers of a teacher's lesson: their own box
+        if (kind === 'teachers' && L[3]) for (; ; ku *= 0.92) { mctx.font = `700 ${11.5 * S * ku}px Poppins, Arial`; u = wrapText(mctx, L[3], cw - 8 - 18 * S); if (u.length <= 3 || ku < 0.5) break; }
+        return { cw, L, a, b, t, u, k, kb, kt, ku };
+      };
+      const calcNeed = () => rows.map(row => { mctx.font = `800 ${16 * Math.min(S, 1.35)}px Poppins, Arial`;
+        let h = Math.max(56, wrapText(mctx, row.head, headW - 10).length * 18 * Math.min(S, 1.35) + 16);   // the day / class name fits too
+        for (let j = 0; j < P.length; j++) { if (P[j].brk || isCont(row.item, row.d, j)) continue;
+        const t = cellText(row, j); h = Math.max(h, cellBoxH(t, S, kind) + 16); } return h; });
+      const bodyAvail = H - top - HH - foot;
+      let need, sum;
+      for (const cand of [1.75, 1.6, 1.45, 1.32, 1.2, 1.1, 1]) { S = cand; need = calcNeed(); sum = need.reduce((a, b) => a + b, 0); if (sum <= bodyAvail * 1.001) break; }
+      // only the master fills the A4 page; teachers', classes' and labs' timetables use 3/4 of it
+      const capBody = kind === 'master' ? bodyAvail : Math.min(bodyAvail, H * 0.75 - top - HH);
+      if (sum > capBody * 1.001 && f > 0.42) { f = Math.max(0.42, f * Math.sqrt(capBody / sum) * 0.98); continue; }
+      const extra = Math.max(0, capBody - sum), RH = need.map(h => h + extra / rows.length);
+      lay = { W, H, pad, top, foot, headW, brkW, colWs, cellText, RH, S }; break;
+    }
+    const { W, H, pad, top, foot, headW, colWs, cellText, RH, S } = lay;
+    const Y = []; RH.reduce((acc, h, i) => { Y[i] = acc; return acc + h; }, 0);
+    const bodyH = RH.reduce((a, b) => a + b, 0), y0 = top;
+    const cv = document.createElement('canvas'); cv.width = Math.round(PW * SCALE); cv.height = Math.round(PH * SCALE);
+    const ctx = cv.getContext('2d'); ctx.scale(SCALE * f, SCALE * f); ctx.textBaseline = 'alphabetic';
+    const INK = '#000000', NAVY = bw ? '#000000' : '#12284C', GOLD = bw ? '#000000' : '#C9A227';
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    // header: school + term on the left, PREPFIX logo top-right, then the owner in big letters
+    const IL = instLines();
+    const lh = 82, lw = logoImg ? lh * logoImg.width / logoImg.height : 0;
+    if (logoImg) { ctx.save(); if (bw) ctx.filter = 'grayscale(1) contrast(1.15)'; ctx.drawImage(logoImg, W - pad - lw, 8, lw, lh); ctx.restore(); }
+    const textW = W - pad * 2 - lw - 20;
+    const sname = (state.data.school?.name || IL[0] || '').toUpperCase();          // the school's name, once
+    const ttn = (state.data.ttName || '').toUpperCase();                           // the timetable's name
+    const extraT = IL.slice(1).map(x => String(x).toUpperCase()).filter(x => x && x !== ttn && !sname.includes(x) && !(ttn && ttn.includes(x))).join(' ');
+    ctx.fillStyle = NAVY; ctx.font = '800 34px Poppins, Arial';
+    let sfs = 34; while (ctx.measureText(sname).width > textW && sfs > 18) { sfs -= 1; ctx.font = `800 ${sfs}px Poppins, Arial`; }
+    ctx.fillText(sname, pad, 42);
+    ctx.fillStyle = bw ? INK : '#1E7F5C';
+    let tfs = 26; ctx.font = `800 ${tfs}px Poppins, Arial`;
+    const line2 = ttn || extraT;
+    while (ctx.measureText(line2).width > textW && tfs > 15) { tfs -= 1; ctx.font = `800 ${tfs}px Poppins, Arial`; }
+    ctx.fillText(line2, pad, 78);
+    if (ttn && extraT) { const ox = pad + ctx.measureText(ttn).width + 18; ctx.font = '700 16px Poppins, Arial'; ctx.fillStyle = bw ? INK : NAVY;
+      if (ox + ctx.measureText(extraT).width < pad + textW) ctx.fillText('·  ' + extraT, ox, 78); }
+    ctx.fillStyle = GOLD; ctx.fillRect(pad, 94, W - pad * 2, 4);
+    ctx.fillStyle = bw ? '#000' : NAVY; ctx.fillRect(pad, 104, W - pad * 2, 42);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.font = '700 15px Poppins, Arial'; const tagW = ctx.measureText(own.tag + '   ').width;
+    ctx.font = '800 26px Poppins, Arial'; const nmW = ctx.measureText(own.name).width;
+    const sx = W / 2 - (tagW + nmW) / 2;
+    ctx.textAlign = 'left'; ctx.font = '700 15px Poppins, Arial'; ctx.fillStyle = bw ? '#fff' : '#E8D48A'; ctx.fillText(own.tag, sx, 131);
+    ctx.font = '800 26px Poppins, Arial'; ctx.fillStyle = '#fff'; ctx.fillText(own.name, sx + tagW, 134);
+    // column headings
+    const colX = []; let x = pad + headW;
+    P.forEach((p, j) => {
+      const w = colWs[j]; colX[j] = [x, w];
+      ctx.fillStyle = bw ? '#fff' : (p.brk ? '#E4DCC2' : '#F3EEDF'); ctx.fillRect(x, y0, w, HH);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, y0, w, HH);
+      ctx.textAlign = 'center'; ctx.fillStyle = INK;
+      const tw = ptw(p);
+      if (p.brk && tw) { let yy = y0 + 4;                 // each stream's break time, one under the other
+        tw.forEach((x2, k) => { const t = String(x2.t).split('-');
+          if (k) { ctx.strokeStyle = '#B9AE8C'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 4, yy + 1); ctx.lineTo(x + w - 4, yy + 1); ctx.stroke(); }
+          if (x2.w) { let fs = 8; ctx.font = `700 ${fs}px Poppins, Arial`; while (fs > 5 && ctx.measureText(x2.w).width > w - 4) { fs -= 0.5; ctx.font = `700 ${fs}px Poppins, Arial`; }
+            ctx.fillStyle = bw ? INK : '#7A5A00'; ctx.fillText(x2.w, x + w / 2, yy + 10, w - 3); yy += 11; }
+          ctx.fillStyle = INK; ctx.font = '700 10.5px Poppins, Arial';
+          ctx.fillText(t[0], x + w / 2, yy + 11, w - 3); ctx.fillText('–', x + w / 2, yy + 23); ctx.fillText(t[1] || '', x + w / 2, yy + 35, w - 3); yy += 39; }); }
+      else if (p.brk) { const t = String(p.time || '').split('-'); ctx.font = '700 10.5px Poppins, Arial';
+        if (t.length === 2) { ctx.fillText(t[0], x + w / 2, y0 + 15, w - 3); ctx.fillText('–', x + w / 2, y0 + 28); ctx.fillText(t[1], x + w / 2, y0 + 41, w - 3); } }
+      else if (tw) { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y0 + 21, w - 6);
+        tw.forEach((x2, k) => { const yy = y0 + 30 + k * 27;
+          if (x2.w) { ctx.font = '700 9.5px Poppins, Arial'; ctx.fillStyle = bw ? INK : '#7A5A00'; ctx.fillText(x2.w, x + w / 2, yy + 9, w - 6); }
+          ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(x2.t, x + w / 2, yy + (x2.w ? 23 : 16), w - 6); }); }
+      else { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y0 + 22, w - 6); ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(p.time, x + w / 2, y0 + 42, w - 6); }
+      ctx.textAlign = 'left'; x += w;
+    });
+    // rows
+    rows.forEach((row, ri) => {
+      const y = y0 + HH + Y[ri], rowH = RH[ri];
+      ctx.fillStyle = bw ? '#fff' : NAVY; ctx.fillRect(pad, y, headW, rowH); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(pad, y, headW, rowH);
+      const HK = Math.min(S, 1.35); ctx.fillStyle = bw ? INK : '#fff'; ctx.textAlign = 'center';
+      let hfs = 24 * HK; ctx.font = `900 ${hfs}px Poppins, Arial`;               // bigger and bolder, but always inside the tile
+      const hwords = String(row.head || '').split(/\s+/).filter(Boolean), hmax = Math.max(1, ...hwords.map(w => ctx.measureText(w).width));
+      if (hmax > headW - 14) { hfs *= (headW - 14) / hmax; ctx.font = `900 ${hfs}px Poppins, Arial`; }
+      const hlh = Math.max(18 * HK, hfs * 1.12);
+      const hl = wrapText(ctx, row.head, headW - 10); hl.forEach((ln, k) => ctx.fillText(ln, pad + headW / 2, y + rowH / 2 - (hl.length - 1) * hlh / 2 + k * hlh + hfs * 0.35, headW - 8));
+      ctx.textAlign = 'left';
+      for (let j = 0; j < P.length; j++) {
+        const [cx, w] = colX[j];
+        if (P[j].brk) {
+          if (ri === 0) {
+            const Hh = bodyH; ctx.fillStyle = bw ? '#fff' : '#E4DCC2'; ctx.fillRect(cx, y, w, Hh); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, w, Hh);
+            const words = String(P[j].label || 'BREAK').toUpperCase().split(/\s+/).filter(Boolean);
+            const units = words.reduce((t, wd) => t + wd.length, 0) + (words.length - 1) * 0.6;
+            const lh = (Hh - 20) / units, fs = Math.max(9, Math.min(26, Math.floor(Math.min(lh * 0.86, w * 0.62))));
+            let ty = y + 10 + lh / 2 + fs * 0.36; ctx.font = `800 ${fs}px Poppins, Arial`; ctx.fillStyle = bw ? INK : '#3A3218'; ctx.textAlign = 'center';
+            words.forEach((wd, wi) => { [...wd].forEach(ch => { ctx.fillText(ch, cx + w / 2, ty); ty += lh; }); if (wi < words.length - 1) ty += lh * 0.6; });
+            ctx.textAlign = 'left';
+          }
+          continue;
+        }
+        if (isCont(row.item, row.d, j)) continue;
+        const c = cellAt(row.item, row.d, j), T = cellText(row, j), L = T.L, cw = T.cw;
+        const fc = !bw && L ? colourFor(kind, c, row.item.name) : null;
+        ctx.fillStyle = fc ? fc[0] : '#ffffff'; ctx.fillRect(cx, y, cw, rowH);
+        ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH);
+        if (marks && L && c && typeof c === 'object' && c.cl != null && !c.bad) {   // preview only: a collision
+          const col = CLC[c.cl % 8];
+          ctx.save(); ctx.beginPath(); ctx.rect(cx, y, cw, rowH); ctx.clip();          // stripes in the subject's colour
+          ctx.globalAlpha = 0.38; ctx.strokeStyle = col; ctx.lineWidth = 7;
+          for (let k = -rowH; k < cw + rowH; k += 16) { ctx.beginPath(); ctx.moveTo(cx + k, y + rowH); ctx.lineTo(cx + k + rowH, y); ctx.stroke(); }
+          ctx.restore();
+          ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(cx + 9, y + 9, cw - 18, rowH - 18);
+          ctx.strokeStyle = col; ctx.lineWidth = 8; ctx.strokeRect(cx + 4, y + 4, cw - 8, rowH - 8); ctx.restore();
+          if (rowH >= 84) {                                   // the label only where it cannot touch the lesson's words
+          ctx.font = '900 15px Poppins, Arial'; const lab = '⚠ ' + (c.clk || 'COLLISION'), tw = Math.min(cw - 12, ctx.measureText(lab).width + 14);
+          const lx = cx + (cw - tw) / 2;
+          ctx.fillStyle = '#fff'; ctx.fillRect(lx - 2, y + 5, tw + 4, 26); ctx.fillStyle = col; ctx.fillRect(lx, y + 7, tw, 22);
+          ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(lab, lx + 7, y + 24, tw - 10);
+          }
+        }
+        if (marks && L && c && typeof c === 'object' && (c.bad || c.mv)) {      // preview only: moved / breaks a rule
+          ctx.save(); ctx.strokeStyle = '#D11F1F'; ctx.lineWidth = c.bad ? 5 : 3; if (!c.bad) ctx.setLineDash([9, 6]);
+          ctx.strokeRect(cx + 3.5, y + 3.5, cw - 7, rowH - 7); ctx.restore();
+          const tg = c.bad ? String(c.bad).split(' — ')[0].toUpperCase() : 'MOVED';     // the rule it still breaks
+          ctx.font = '800 10px Poppins, Arial'; const tl = wrapText(ctx, tg, cw - 22).slice(0, 2);
+          const tw = Math.min(cw - 10, Math.max(...tl.map(l => ctx.measureText(l).width)) + 10);
+          ctx.fillStyle = '#D11F1F'; ctx.fillRect(cx + 5, y + 5, tw, tl.length * 12 + 4); ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
+          tl.forEach((l, i) => ctx.fillText(l, cx + 10, y + 15 + i * 12, tw - 8));
+        }
+        if (L) {
+          ctx.save(); ctx.beginPath(); ctx.rect(cx + 1, y + 1, cw - 2, rowH - 2); ctx.clip();     // nothing ever crosses the border
+          const boxB = kind !== 'teachers' && T.b.length > 0;      // classes, teachers' codes: each in its own box
+          const bH = cellBoxH(T, S, kind);
+          let yTop = y + (rowH - bH) / 2, ty, boxEnd = null; ctx.textAlign = 'center';
+          // every word has an outline in the opposite colour (white words: black edge; dark words: white edge), so it reads on any colour
+          const ink = fc ? '#000000' : INK, edge = fc ? '#FFFFFF' : null;     // black words, thin white edge
+          const word = (ln, x, yy, lw) => { if (edge) { ctx.save(); ctx.lineJoin = 'miter'; ctx.miterLimit = 2; ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.strokeText(ln, x, yy, cw - 8); ctx.restore(); } ctx.fillStyle = ink; ctx.fillText(ln, x, yy, cw - 8); };
+          // a white box with room all round its words: the border never touches a letter or a number
+          const pill = (lines, fs, lh, weight, col) => {
+            ctx.font = `${weight} ${fs}px Poppins, Arial`;
+            const padX = 9 * S, padY = 4 * S, w = Math.min(cw - 8, Math.max(...lines.map(l => ctx.measureText(l).width)) + 2 * padX);
+            const top = yTop + 5 * S, h = 2 * padY + fs * 0.95 + (lines.length - 1) * lh, x0 = cx + (cw - w) / 2;
+            ctx.fillStyle = '#ffffff'; ctx.strokeStyle = bw ? '#000' : '#0B3D91'; ctx.lineWidth = 1.2;
+            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, top, w, h, 7); else ctx.rect(x0, top, w, h); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = col; lines.forEach((ln, i) => ctx.fillText(ln, cx + cw / 2, top + padY + fs * 0.78 + i * lh, w - 2 * padX + 4));
+            yTop = top + h; return yTop;
+          };
+          const fa = 15 * S * T.k;
+          ctx.font = `800 ${fa}px Poppins, Arial`; ty = yTop + fa * 0.85; T.a.forEach(ln => { word(ln, cx + cw / 2, ty, 1.1 * S * T.k); ty += 18 * S * T.k; });
+          yTop = ty - 18 * S * T.k + fa * 0.22;
+          if (boxB) pill(T.b, 12.5 * S * T.kb, 15 * S * T.kb, 700, '#000');   // the classes in their own white box
+          else if (T.b.length) { const fb = 12.5 * S * T.kb; ctx.font = `600 ${fb}px Poppins, Arial`; ty = yTop + 2 * S + fb * 0.85;
+            T.b.forEach(ln => { word(ln, cx + cw / 2, ty, 0.9 * S * T.kb); ty += 15 * S * T.kb; }); yTop = ty - 15 * S * T.kb + fb * 0.22; }
+          if (T.t.length) boxEnd = pill(T.t, 12 * S * T.kt, 14 * S * T.kt, 700, (bw || (kind !== 'teachers' && allThree(c))) ? '#000' : '#0B3D91');
+          if (T.u.length) pill(T.u, 11.5 * S * T.ku, 13 * S * T.ku, 700, (bw || allThree(c)) ? '#000' : '#0B3D91');
+          ctx.textAlign = 'left'; ctx.restore();
+        }
+      }
+    });
+    // teachers: the week's total lessons, bold, under the timetable on the right (a double counts as 2 lessons)
+    let totH = 0, noteSide = null;                       // teachers: total + lessons on the left, the notes on the right
+    if (kind === 'teachers' && !tgt.master) {
+      let n = 0, one = 0, two = 0, more = 0;
+      IDX.byId[tgt.id].grid.forEach(row => row.forEach((c, j) => { if (!isLesson(c)) return;
+        let sp = 1; while (row[j + sp] === '^') sp++; n += sp; if (sp === 1) one++; else if (sp === 2) two++; else more++; }));
+      const big = `TOTAL LESSONS: ${n}`, small = '';   // just the total: the list beside it shows how it is made up
+      ctx.font = '800 24px Poppins, Arial'; const w1 = ctx.measureText(big).width;
+      ctx.font = '700 13.5px Poppins, Arial'; const w2 = small ? ctx.measureText(small).width : 0;
+      const tw = Math.max(w1, w2) + 32, th = small ? 62 : 42, tx = pad, ty = y0 + HH + bodyH + 10;
+      ctx.fillStyle = bw ? '#ffffff' : NAVY; ctx.fillRect(tx, ty, tw, th);
+      ctx.lineWidth = 2; ctx.strokeStyle = bw ? '#000' : GOLD; ctx.strokeRect(tx, ty, tw, th);
+      ctx.textAlign = 'center'; ctx.fillStyle = bw ? '#000' : '#ffffff'; ctx.font = '800 24px Poppins, Arial'; ctx.fillText(big, tx + tw / 2, ty + 31);
+      if (small) { ctx.font = '700 13.5px Poppins, Arial'; ctx.fillStyle = bw ? '#000' : '#E8D48A'; ctx.fillText(small, tx + tw / 2, ty + 52); }
+      ctx.textAlign = 'left'; totH = th + 8;
+      const hasNotes = notesFor(IDX.byId[tgt.id]).length > 0, fullW = W - pad * 2, leftW = hasNotes ? Math.round(fullW * 0.56) : fullW;
+      if (hasNotes) noteSide = { x: pad + leftW + 24, w: fullW - leftW - 24, y: ty };
+      // how the total is made up: each subject + class(es), numbered, in class order, beside the total box
+      const grp = {};
+      IDX.byId[tgt.id].grid.forEach(row => row.forEach((c, j) => { if (!isLesson(c)) return;
+        let sp = 1; while (row[j + sp] === '^') sp++;
+        const lab = [colSubj(c.s) || 'Lesson', classesText(c.c)].filter(Boolean).join('  ');
+        const g = grp[lab] || (grp[lab] = { lab, n: 0, dbl: 0, cl: String(c.c || '') }); g.n += sp; if (sp > 1) g.dbl++; }));
+      // in the order of the classes: 10 / G10, 11 / G11, 12 / G12, then F3 / 3, F4 / 4 ... and a school of 1-9 simply 1, 2, 3 ... 9
+      const clKey = nm => { const q = lvlParts(nm); const n = q ? +q.n : 9999; return [n >= 10 && n < 9999 ? 0 : 1, n, String(nm).trim().toUpperCase()]; };
+      const grpKey = g => { const ks = String(g.cl).split(',').map(x => x.trim()).filter(Boolean).map(clKey).sort((a, b) => a[0] - b[0] || a[1] - b[1] || natural(a[2], b[2])); return ks[0] || [2, 9999, '']; };
+      const items = Object.values(grp).sort((p, q) => { const a = grpKey(p), b = grpKey(q); return a[0] - b[0] || a[1] - b[1] || natural(a[2], b[2]) || p.lab.localeCompare(q.lab); });
+      items.forEach((g, i) => { g.lab = `${i + 1}. ${g.lab}`; });
+      if (items.length) {
+        // a long subject (BST/CRE/AGRI/LIT/…) or many classes is split and carries on downwards: never one very wide line
+        const fs = 15, lh = 21, gap = 7, sx = pad, availW = leftW, listTop = th + 14;
+        const cols = items.length >= 3 && availW > 560 ? 2 : 1, colW = Math.min(availW / cols, 440);
+        const blocks = items.map(g => {
+          ctx.font = `800 ${fs}px Poppins, Arial`;
+          const a = wrapText(ctx, g.lab, colW - 24), tail = `– ${g.n} lesson${g.n === 1 ? '' : 's'}`;
+          const last = a[a.length - 1] || '', lw = ctx.measureText(last + ' ').width;
+          ctx.font = `600 ${fs}px Poppins, Arial`;
+          const own = lw + ctx.measureText(tail).width > colW - 24;      // the "– 9 lessons" goes under, not off the edge
+          return { a, tail, own, h: (a.length + (own ? 1 : 0)) * lh + gap };
+        });
+        const total = blocks.reduce((t, b) => t + b.h, 0), perCol = Math.max(total / cols, Math.max(...blocks.map(b => b.h)));
+        let col = 0, cy = 0, tallest = 0;
+        const perColN = Math.ceil(blocks.length / cols);          // balanced by count, the first column the fuller one: 3 and 2, never 2 and 3
+        blocks.forEach((b, bi) => {
+          const wantCol = Math.min(cols - 1, Math.floor(bi / perColN)); if (wantCol !== col) { col = wantCol; cy = 0; }
+          const x0 = sx + col * colW; let yy = ty + listTop + cy + fs;
+          ctx.font = `800 ${fs}px Poppins, Arial`; ctx.fillStyle = bw ? '#000' : NAVY;
+          b.a.forEach((ln, k) => { ctx.fillText(ln, x0, yy); if (k < b.a.length - 1) yy += lh; });
+          let tx2 = x0 + ctx.measureText((b.a[b.a.length - 1] || '') + ' ').width;
+          if (b.own) { yy += lh; tx2 = x0 + 14; }
+          ctx.font = `600 ${fs}px Poppins, Arial`; ctx.fillStyle = bw ? '#000' : '#1E7F5C'; ctx.fillText(b.tail, tx2, yy);
+          cy += b.h; tallest = Math.max(tallest, cy);
+        });
+        totH = Math.max(totH, listTop + tallest + 12);
+      }
+    }
+    // notes for this class / teacher, in the space under the timetable
+    const fy = H - 46 + 8;
+    const nItem = tgt.master ? null : IDX.byId[tgt.id], notes = notesFor(nItem);
+    if (notes.length) {
+      const nx = noteSide ? noteSide.x : pad, nw = noteSide ? noteSide.w : W - pad * 2, ny = noteSide ? noteSide.y : y0 + HH + bodyH + 14 + totH, nh = fy - (B && B.origin && B.origin.text ? 24 : 10) - ny;
+      if (nh > 40) {
+        let fs = 30, lines = [];
+        const lay = () => { ctx.font = `800 ${fs}px Poppins, Arial`; lines = [];
+          notes.forEach((n, i) => { String(n.text).toUpperCase().split(/\r?\n/).forEach(par => { lines.push(...(par.trim() ? wrapText(ctx, par, nw - 28) : [''])); }); if (i < notes.length - 1) lines.push(''); }); };
+        const hdrH = () => Math.round(fs * 1.4) + 18;          // the NOTE: label is bigger than the note itself
+        lay();
+        while (lines.length * fs * 1.35 + hdrH() + 12 > nh && fs > 9) { fs -= 1; lay(); }
+        const maxL = Math.max(1, Math.floor((nh - hdrH() - 12) / (fs * 1.35)));
+        if (lines.length > maxL) { lines = lines.slice(0, maxL); lines[maxL - 1] += ' …'; }
+        const boxH = Math.min(nh, lines.length * fs * 1.35 + hdrH() + 12);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(nx, ny, nw, boxH);
+        ctx.lineWidth = 2; ctx.strokeStyle = bw ? '#000' : GOLD; ctx.strokeRect(nx, ny, nw, boxH);
+        const lf = Math.round(fs * 1.4);
+        ctx.textAlign = 'left'; ctx.font = `900 ${lf}px Poppins, Arial`;
+        const tw = ctx.measureText('NOTE:').width;
+        ctx.fillStyle = bw ? '#D0D0D0' : '#FFE14D'; ctx.fillRect(nx + 8, ny + 7, tw + 16, lf + 6);   // highlighted
+        ctx.fillStyle = '#000'; ctx.fillText('NOTE:', nx + 16, ny + 7 + lf * 0.92);
+        ctx.fillStyle = INK; ctx.font = `800 ${fs}px Poppins, Arial`;
+        lines.forEach((ln, i) => ctx.fillText(ln, nx + 14, ny + hdrH() + (i + 1) * fs * 1.35 - fs * 0.3));
+      }
+    }
+    // footer (always) — no diagonal watermark on saved or printed pages
+    if (B && B.origin && B.origin.text) {
+      ctx.textAlign = 'left'; ctx.font = 'italic 600 12px Poppins, Arial';
+      ctx.fillStyle = bw ? '#000' : (B.origin.path === 'B' ? '#1E7F5C' : '#B5463A');
+      let t = B.origin.text; while (ctx.measureText(t).width > W - pad * 2 && t.length > 20) t = t.slice(0, -2);
+      ctx.fillText(t, pad, fy - 7);
+    }
+    ctx.fillStyle = bw ? '#000' : NAVY; ctx.fillRect(pad, fy, W - pad * 2, 30);
+    ctx.fillStyle = '#fff'; ctx.font = '800 14px Poppins, Arial'; ctx.textAlign = 'center';
+    ctx.fillText(`${LOCKED_BRAND} ${LOCKED_CONTACT}  ·  ${WATERMARK}`, W / 2, fy + 20);
+    ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
+    ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
+    { const gx = pad + headW, gy = y0 + HH, gw = W - pad - gx, gh = bodyH;      // centred on the grid, as big as it fits
+      drawSeal(ctx, gx + gw / 2, gy + gh / 2, Math.min(gw, gh) / 2 * 0.94, bw ? '#000000' : '#12284C', bw ? 0.065 : 0.055); }
+    trialMark(ctx, W, H);
+    return cv;
+  }
+  // Minimal PDF writer: one A4 landscape page per picture
+  function pdfFromPages(pages, titleText) {
+    const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+    const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offs[n] = len; add(`${n} 0 obj\n`); body(); add('\nendobj\n'); };
+    const pw = 841.89, ph = 595.28, N = pages.length;
+    const pdfStr = t => '(' + String(t).replace(/[^\x20-\x7E]/g, '').replace(/([()\\])/g, '\\$1') + ')';
+    add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+    obj(2, () => add(`<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${N} >>`));
+    pages.forEach((pg, i) => {
+      const P = 3 + i * 3, I = P + 1, C = P + 2;
+      const sc = Math.min(pw / pg.w, ph / pg.h), iw = pg.w * sc, ih = pg.h * sc, ix = (pw - iw) / 2, iy = (ph - ih) / 2;
+      const content = `q ${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${ix.toFixed(2)} ${iy.toFixed(2)} cm /Im0 Do Q`;
+      obj(P, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${I} 0 R >> >> /Contents ${C} 0 R >>`));
+      obj(I, () => { add(`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.jpeg.length} >>\nstream\n`); add(pg.jpeg); add('\nendstream'); });
+      obj(C, () => add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+    });
+    const INFO = 3 + N * 3;
+    obj(INFO, () => add(`<< /Title ${pdfStr(titleText)} /Author (DEVELOPED BY CYRUS IRERI 0720872582) /Creator (PREPFIX Timetables) /Producer (PREPFIX) >>`));
+    const xref = len, total = INFO + 1;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let n = 1; n < total; n++) x += String(offs[n]).padStart(10, '0') + ' 00000 n \n';
+    add(x + `trailer\n<< /Size ${total} /Root 1 0 R /Info ${INFO} 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  const pdfFromJpeg = (jpeg, w, h, t) => pdfFromPages([{ jpeg, w, h }], t);
+  async function canvasJpeg(cv, q = 0.92) { const b = await new Promise(res => cv.toBlob(res, 'image/jpeg', q)); return new Uint8Array(await b.arrayBuffer()); }
+  function deliverFile(blob, full, label) {
+    const file = new File([blob], full, { type: blob.type });
+    if (isIOS() && navigator.canShare && navigator.canShare({ files: [file] })) {
+      return navigator.share({ files: [file], title: label }).then(() => toast('Tap “Save to Files” or “Print”')).catch(() => { });
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = full;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    toast(`Saved: ${full} ✓`, 3500);
+  }
+  // Print straight away (opens the phone's / computer's print screen)
+  function printPictures(urls, title) {
+    const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(fr);
+    const d = fr.contentDocument;
+    d.open(); d.write(`<!doctype html><html><head><title>${esc(title)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}img{display:block;width:100%;height:auto;page-break-after:always;break-after:page}img:last-child{page-break-after:auto;break-after:auto}</style></head><body>${urls.map(u => `<img src="${u}">`).join('')}</body></html>`); d.close();
+    const imgs = [...d.images]; let left = imgs.length;
+    const go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { } setTimeout(() => fr.remove(), 60000); };
+    if (!left) return go();
+    imgs.forEach(im => { if (im.complete) { if (--left === 0) go(); } else im.onload = im.onerror = () => { if (--left === 0) go(); }; });
+  }
+  // ---- ALL timetables at once: one PDF (or straight to the printer), coloured or black & white
+  // FREE TEACHERS on A4: every lesson of every day (all the teachers free at it) and the free afternoons
+  const hasPM = () => IDX.lessons.some(j => IDX.P[j].pm);
+  function drawFreePage(bw, which, logoImg = null, SCALE = 1.6) {
+    const W = 1600, H = Math.round(1600 / Math.SQRT2), pad = 28, top = 156, foot = 46;
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+    const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE); ctx.textBaseline = 'alphabetic';
+    const INK = '#000000', NAVY = bw ? '#000000' : '#12284C', GOLD = bw ? '#000000' : '#C9A227', GREEN = bw ? '#000' : '#1E7F5C';
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const lh = 82, lw = logoImg ? lh * logoImg.width / logoImg.height : 0;
+    if (logoImg) { ctx.save(); if (bw) ctx.filter = 'grayscale(1) contrast(1.15)'; ctx.drawImage(logoImg, W - pad - lw, 8, lw, lh); ctx.restore(); }
+    const textW = W - pad * 2 - lw - 20, sname = (state.data.school?.name || '').toUpperCase(), ttn = (state.data.ttName || '').toUpperCase();
+    let fs = 34; ctx.fillStyle = NAVY; ctx.font = `800 ${fs}px Poppins, Arial`;
+    while (ctx.measureText(sname).width > textW && fs > 18) { fs--; ctx.font = `800 ${fs}px Poppins, Arial`; }
+    ctx.fillText(sname, pad, 42);
+    ctx.fillStyle = GREEN; ctx.font = '800 26px Poppins, Arial'; ctx.fillText(ttn, pad, 78);
+    ctx.fillStyle = GOLD; ctx.fillRect(pad, 94, W - pad * 2, 4);
+    const band = (tag, name) => {
+      ctx.fillStyle = NAVY; ctx.fillRect(pad, 104, W - pad * 2, 42);
+      ctx.font = '700 15px Poppins, Arial'; const tw = ctx.measureText(tag + '   ').width; ctx.font = '800 26px Poppins, Arial'; const nw = ctx.measureText(name).width;
+      const sx = W / 2 - (tw + nw) / 2; ctx.textAlign = 'left';
+      ctx.font = '700 15px Poppins, Arial'; ctx.fillStyle = bw ? '#fff' : '#E8D48A'; ctx.fillText(tag, sx, 131);
+      ctx.font = '800 26px Poppins, Arial'; ctx.fillStyle = '#fff'; ctx.fillText(name, sx + tw, 134);
+    };
+    const nm = t => t.name ? String(t.name) : 'Tr ' + t.code;
+    const box = (x, y, w, h, fill) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, y, w, h); };
+    const bodyB = H - foot - 14;
+    if (which === 'lessons') {
+      band('FREE TEACHERS', 'AT EVERY LESSON · ' + IDX.D.map(d => dayShort(d.label)).filter((x, i, a) => i === 0 || i === a.length - 1).join(' TO '));
+      const L = IDX.lessons, ND = IDX.D.length, headW = 84, hh = 52, colW = (W - pad * 2 - headW) / L.length, rowH = (bodyB - top - hh) / ND;
+      const cells = IDX.D.map((_, d) => L.map(j => B.teachers.filter(t => cellAt(t, d, j) === '').map(nm).sort(natural)));
+      let f = 16;
+      const fits = s => cells.every(row => row.every(names => { ctx.font = `600 ${s}px Poppins, Arial`;
+        return wrapText(ctx, names.join(', '), colW - 12).length * s * 1.22 + 28 <= rowH; }));
+      while (f > 7 && !fits(f)) f -= 0.5;
+      L.forEach((j, k) => { const x = pad + headW + k * colW; box(x, top, colW, hh, bw ? '#fff' : '#F3EEDF'); ctx.textAlign = 'center';
+        ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(IDX.P[j].label, x + colW / 2, top + 22, colW - 6);
+        ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(IDX.P[j].time || '', x + colW / 2, top + 42, colW - 6); });
+      IDX.D.forEach((dd, d) => {
+        const y = top + hh + d * rowH;
+        box(pad, y, headW, rowH, bw ? '#fff' : NAVY); ctx.textAlign = 'center'; ctx.fillStyle = bw ? INK : '#fff'; ctx.font = '800 17px Poppins, Arial';
+        ctx.fillText(dayShort(dd.label), pad + headW / 2, y + rowH / 2 + 6, headW - 8);
+        L.forEach((j, k) => {
+          const x = pad + headW + k * colW, names = cells[d][k];
+          box(x, y, colW, rowH, '#fff');
+          ctx.textAlign = 'left'; ctx.fillStyle = names.length ? GREEN : '#B5463A'; ctx.font = '800 12.5px Poppins, Arial';
+          ctx.fillText(names.length ? `${names.length} FREE` : 'NONE FREE', x + 6, y + 17, colW - 12);
+          ctx.save(); ctx.beginPath(); ctx.rect(x, y, colW, rowH); ctx.clip();          // never past the box
+          ctx.fillStyle = INK; ctx.font = `600 ${f}px Poppins, Arial`;
+          wrapText(ctx, names.join(', '), colW - 12).forEach((ln, i) => ctx.fillText(ln, x + 6, y + 26 + (i + 1) * f * 1.22 - f * 0.22, colW - 12));
+          ctx.restore();
+        });
+      });
+    } else {
+      const pm = IDX.lessons.filter(j => IDX.P[j].pm);
+      const t0 = String(IDX.P[pm[0]].time || '').split('-')[0], t1 = String(IDX.P[pm[pm.length - 1]].time || '').split('-').pop();
+      band('FREE AFTERNOONS', `NO LESSON FROM ${IDX.P[pm[0]].label} TO ${IDX.P[pm[pm.length - 1]].label}${t0 && t1 ? ` (${t0}–${t1})` : ''}`);
+      const ND = IDX.D.length, hh = 46, colW = (W - pad * 2) / ND, colH = bodyB - top - hh - 24;
+      const lists = IDX.D.map((_, d) => B.teachers.filter(t => afternoonFree(t, d)).map(nm).sort(natural));
+      let f = 20;
+      const fits = s => lists.every(l => { ctx.font = `600 ${s}px Poppins, Arial`; return l.reduce((a, n) => a + wrapText(ctx, n, colW - 20).length, 0) * s * 1.3 <= colH - 10; });
+      while (f > 7 && !fits(f)) f -= 0.5;
+      IDX.D.forEach((dd, d) => {
+        const x = pad + d * colW; box(x, top, colW, hh, bw ? '#fff' : NAVY);
+        ctx.textAlign = 'center'; ctx.fillStyle = bw ? INK : '#fff'; ctx.font = '800 18px Poppins, Arial';
+        ctx.fillText(`${dayShort(dd.label)} · ${lists[d].length} FREE`, x + colW / 2, top + 30, colW - 10);
+        box(x, top + hh, colW, colH, '#fff');
+        ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.font = `600 ${f}px Poppins, Arial`; let yy = top + hh + 6;
+        if (!lists[d].length) { ctx.fillStyle = '#B5463A'; ctx.fillText('Nobody', x + 10, yy + f * 1.3); }
+        lists[d].forEach(n => wrapText(ctx, n, colW - 20).forEach((ln, i) => { yy += f * 1.3; ctx.fillText((i ? '   ' : '• ') + ln, x + 10, yy - f * 0.25, colW - 20); }));
+      });
+      ctx.fillStyle = INK; ctx.font = 'italic 600 13px Poppins, Arial'; ctx.textAlign = 'left';
+      ctx.fillText('A free afternoon = no class at all from after lunch to the end of the day.', pad, top + hh + colH + 18);
+    }
+    const fy = H - 46 + 8;
+    ctx.fillStyle = NAVY; ctx.fillRect(pad, fy, W - pad * 2, 30);
+    ctx.fillStyle = '#fff'; ctx.font = '800 14px Poppins, Arial'; ctx.textAlign = 'center';
+    ctx.fillText(`${LOCKED_BRAND} ${LOCKED_CONTACT}  ·  ${WATERMARK}`, W / 2, fy + 20);
+    ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
+    ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
+    drawSeal(ctx, W / 2, (top + bodyB) / 2, (bodyB - top) / 2 * 0.94, bw ? '#000000' : '#12284C', bw ? 0.065 : 0.055);
+    trialMark(ctx, W, H);
+    return cv;
+  }
+  function openAllSheet(only) {
+    if (only) store.set('allSel', only);
+    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), col = store.get('saveCol', 'colour'), out = store.get('allOut', 'files');
+    const n = { teachers: B.teachers.length, classes: B.classes.length, rooms: (B.rooms || []).length, master: IDX.D.length, free: hasPM() ? 2 : 1 };
+    const lab = { teachers: 'Teachers', classes: 'Classes', rooms: 'Labs & Fields', master: 'Master (one page per day)', free: hasPM() ? 'Free teachers: every lesson + free afternoons' : 'Free teachers at every lesson' };
+    const total = Object.keys(n).reduce((a, k) => a + (sel[k] ? n[k] : 0), 0);
+    openSheet(`<div class="grab"></div><h3>🖨 Print / save ALL timetables</h3>
+      <p class="muted small">${esc(state.data?.school?.name || '')} · ${esc(state.data?.ttName || '')}</p>
+      <h4 class="svh">Which timetables</h4>
+      <div class="allpick">${Object.keys(n).filter(k => n[k]).map(k => `<button class="ap ${sel[k] ? 'on' : ''}" data-allsel="${k}"><i>${sel[k] ? '✓' : ''}</i><b>${lab[k]}</b><small>${n[k]} page${n[k] === 1 ? '' : 's'}</small></button>`).join('')}</div>
+      <h4 class="svh">Colour</h4>
+      <div class="seg wide-seg sv"><button class="${col === 'colour' ? 'on' : ''}" data-allcol="colour">🎨 Coloured</button><button class="${col === 'bw' ? 'on' : ''}" data-allcol="bw">⚫ Black & white</button></div>
+      <h4 class="svh">Get them as</h4>
+      <div class="seg wide-seg sv four"><button class="${out === 'files' ? 'on' : ''}" data-allout="files">📄 Separate PDFs</button><button class="${out === 'imgs' ? 'on' : ''}" data-allout="imgs">🖼 Separate pictures</button><button class="${out === 'pdf' ? 'on' : ''}" data-allout="pdf">📚 One PDF</button><button class="${out === 'print' ? 'on' : ''}" data-allout="print">🖨 Print now</button></div>
+      <p class="muted small">${out === 'files' || out === 'imgs' ? `${total} separate ${out === 'imgs' ? 'pictures (PNG)' : 'PDF files'}, one per timetable, each named after its teacher, class or day (e.g. “07. MR. KAMAU J”, “4 B”, “01. Master - MON”), in folders (Teachers, Classes, Labs, Master), packed in one ZIP download.` : `${total} A4 pages, each with its name at the top, your school and the PREPFIX logo.`}</p>
+      <button class="btn wide" data-act="doAll" ${total ? '' : 'disabled'}>${icon('print')} Make ${total} ${out === 'files' ? 'PDF file' : out === 'imgs' ? 'picture' : 'page'}${total === 1 ? '' : 's'}</button>
+      <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  async function makeAll() {
+    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), bw = store.get('saveCol', 'colour') === 'bw', out = store.get('allOut', 'files');
+    const T = [];
+    if (sel.teachers) B.teachers.forEach(t => T.push({ id: t.id }));
+    if (sel.classes) B.classes.forEach(c => T.push({ id: c.id }));
+    if (sel.rooms) (B.rooms || []).forEach(r => T.push({ id: r.id }));
+    if (sel.master) IDX.D.forEach((_, d) => T.push({ master: true, d, grade: 'all' }));
+    if (sel.free) { T.push({ free: 'lessons' }); if (hasPM()) T.push({ free: 'pm' }); }
+    if (!T.length) return;
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
+    const logo = await loadLogo(), pages = [], urls = [];
+    const box = document.createElement('div'); box.className = 'alarm-bg'; box.innerHTML = `<div class="alarm"><div class="abell">🖨</div><h3>Preparing your pages…</h3><p class="awhen" id="allprog">0 of ${T.length}</p></div>`;
+    document.body.appendChild(box);
+    try {
+      for (let i = 0; i < T.length; i++) {
+        const cv = T[i].free ? drawFreePage(bw, T[i].free, logo, 1.6) : drawTimetablePage(bw, T[i], logo, 1.6);
+        if (out === 'print') urls.push(URL.createObjectURL(await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9))));
+        else if (out === 'imgs') pages.push({ png: new Uint8Array(await (await new Promise(res => cv.toBlob(res, 'image/png'))).arrayBuffer()), t: T[i] });
+        else pages.push({ jpeg: await canvasJpeg(cv, 0.86), w: cv.width, h: cv.height, t: T[i] });
+        cv.width = cv.height = 1;
+        const pe = document.getElementById('allprog'); if (pe) pe.textContent = `${i + 1} of ${T.length}`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    } finally { box.remove(); }
+    const what = ['teachers', 'classes', 'rooms', 'master'].every(k => sel[k]) && !sel.free ? 'ALL TIMETABLES' : Object.keys(sel).filter(k => sel[k]).map(k => ({ teachers: 'TEACHERS', classes: 'CLASSES', rooms: 'LABS', master: 'MASTER', free: 'FREE TEACHERS' })[k]).join(' + ');
+    const name = `${state.data?.school?.name || 'School'} - ${state.data?.ttName || ''} - ${what}${bw ? ' (B&W)' : ''} - ${stampNow()}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (out === 'print') { printPictures(urls, name); return; }
+    if (out === 'files' || out === 'imgs') {                 // one PDF (or one picture) per timetable, in folders, in one ZIP
+      const fix = x => String(x).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim().slice(0, 90);
+      const used = new Set(), files = [];
+      for (const pg of pages) {
+        const t = pg.t, it = t.id ? IDX.byId[t.id] : null;
+        let folder, nm;
+        if (t.free) { folder = ''; nm = t.free === 'pm' ? 'Free afternoons' : 'Free teachers at every lesson'; }
+        else if (t.master) { folder = 'Master'; nm = `${String(t.d + 1).padStart(2, '0')}. Master - ${dayLabel(t.d)}`; }
+        else if (it.kind === 'teachers') { folder = 'Teachers'; const w = String(Math.max(...B.teachers.map(x => /^\d+$/.test(x.code) ? +x.code : 0))).length;
+          nm = `${/^\d+$/.test(it.code) ? String(it.code).padStart(w, '0') : it.code}. ${teacherLabel(it)}`; }
+        else if (it.kind === 'classes') { folder = 'Classes'; nm = it.name; }
+        else { folder = 'Labs'; nm = it.name; }
+        let f = (folder ? folder + '/' : '') + fix(nm + (bw ? ' (B&W)' : '')), k = 2;
+        while (used.has(f.toLowerCase())) f = (folder ? folder + '/' : '') + fix(nm) + ' (' + (k++) + ')';
+        used.add(f.toLowerCase());
+        files.push(out === 'imgs' ? { name: f + '.png', data: pg.png } : { name: f + '.pdf', data: new Uint8Array(await pdfFromPages([pg], fix(nm)).arrayBuffer()) });
+      }
+      const zname = name.replace(/ - ([^-]+)$/, (out === 'imgs' ? ' - pictures' : ' - PDFs') + ' - $1');
+      deliverFile(zipStore(files), zname + '.zip', zname);
+      toast(`✓ ${files.length} separate ${out === 'imgs' ? 'pictures' : 'PDF files'} in one ZIP: open it to see each timetable`, 5000);
+      return;
+    }
+    deliverFile(pdfFromPages(pages, name), name + '.pdf', name);
+  }
+  // A ZIP of ready files (stored, not squeezed: PDFs are already small). Opens on every phone and computer.
+  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zipStore(files) {
+    const te = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+    for (const f of files) {
+      const nm = te.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true);
+      h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+      parts.push(new Uint8Array(h.buffer), nm, f.data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, dt, true); c.setUint16(14, dd, true); c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true);
+      c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      cen.push(new Uint8Array(c.buffer), nm);
+      off += 30 + nm.length + sz;
+    }
+    const cs = cen.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: 'application/zip' });
+  }
+  async function saveImage(tgt = currentTarget(), bwForce = null) {
+    const fmt = store.get('saveFmt', 'image'), bw = bwForce != null ? bwForce : store.get('saveCol', 'colour') === 'bw';
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
+    const cv = drawTimetablePage(bw, tgt, await loadLogo());
+    const name = saveName(tgt).base + (bw ? ' (B&W)' : ''), full = name + (fmt === 'pdf' ? '.pdf' : '.png');
+    if (fmt === 'print') { printPictures([cv.toDataURL('image/png')], name); return; }
+    let blob;
+    if (fmt === 'pdf') {
+      const jb = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.93));
+      blob = pdfFromJpeg(new Uint8Array(await jb.arrayBuffer()), cv.width, cv.height, name);
+    } else blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+    const file = new File([blob], full, { type: blob.type });
+    if (isIOS() && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); toast(fmt === 'pdf' ? 'Tap “Save to Files”' : 'Tap “Save Image” to put it in Photos'); } catch { }
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = full;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    toast(`Saved: ${full} ✓`, 3500);
+  }
+
+  // ------------------------------------------------------------------ sheets: menu, share, poster
+  function openSheet(html) {
+    closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
+    const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-act="closeSheet"]')) closeSheet(); }); document.body.appendChild(d); pushGuard(); requestAnimationFrame(() => d.classList.add('show'));
+  }
+  let ownTaps = 0, ownLast = 0;
+  function openOwnerSheet() {
+    if (!OWN()) { toast('Owner access is not set up yet'); return; }
+    if (isOwner()) { openSheet(`<div class="grab"></div><h3>Owner mode is ON</h3><p class="muted">The Schools page lets you open any school.</p><button class="btn wide" data-go="schools">Open schools</button><button class="btn ghost wide" data-act="ownerOff">Turn off</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); return; }
+    openSheet(`<div class="grab"></div><h3>Owner access</h3><p class="muted">Type your private owner password.</p><input id="ownpw" type="password" autocomplete="off" style="width:100%;padding:12px;border:1.5px solid var(--line);border-radius:12px;font-size:16px;margin:6px 0 10px"><button class="btn wide" data-act="ownerGo">Unlock</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+    setTimeout(() => { const i = $('#ownpw'); if (i) i.focus(); }, 150);
+  }
+  function closeSheet(keep) { if (!keep) state.reSheet = null; $$('.sheet-bg').forEach(n => n.remove()); }
+  // the school's PREPFIX subscription: days left (from Cyrus Ireri's list of schools, remembered for offline)
+  // DAYS LEFT of the school's subscription (or trial): a small daily reminder next to the ⋮ and on teachers' timetables
+  function daysPill(extra = '') {
+    const si = CFG.preview ? null : subInfo(); if (!si) return '';
+    const t = onTrial(), n = si.left;
+    const txt = n < 0 ? (t ? 'Trial ended' : 'Ended') : (t ? 'TRIAL · ' : '') + (n === 0 || (t && n === 1) ? 'last day' : `${n} days left`);
+    const cls = n < 0 || n <= 7 ? 'bad' : n <= 30 || t ? 'warn' : 'ok';
+    if (extra === 'dp-h') {                              // Home header: small two-line chip so the top bar keeps its old size
+      const big = n < 0 ? 'END' : n === 0 || (t && n === 1) ? 'LAST' : String(n), small = n < 0 ? (t ? 'trial' : 'ended') : n === 0 || (t && n === 1) ? 'day' : (t ? 'trial days' : 'days left');
+      return `<button type="button" class="dpill ${cls} dp-h" data-act="menu" aria-label="Subscription: ${esc(txt)}"><b>${esc(big)}</b><small>${esc(small)}</small></button>`;
+    }
+    return `<button type="button" class="dpill ${cls} ${extra}" data-act="menu" aria-label="Subscription: ${esc(txt)}">${t ? '🧪' : '📅'} ${esc(txt)}</button>`;
+  }
+  // ---- the school's round SEAL: a faint background on every timetable (screen, saved, printed - colour and B&W).
+  // The school's name runs round the top, from "20 to" (8 o'clock) to "20 past" (4 o'clock); 4 stars below.
+  const SEAL_A = 2 * Math.PI / 3;                       // 120°: the name goes from -120° to +120° (12 o'clock = 0)
+  function sealName() { return String(state.data?.school?.name || instLines()[0] || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function sealSub() { return String(state.data?.ttName || '').toUpperCase().trim(); }
+  function sealFit(n, R, width) {                       // letter size so the name fills the arc without crowding
+    const rt = R * 0.735, arc = 2 * SEAL_A * rt * 0.98;
+    let fs = R * 0.165; const w = width(fs); if (w > arc * 0.88) fs *= arc * 0.88 / w;
+    return { rt, arc, fs };
+  }
+  function drawSeal(ctx, cx, cy, R, col, alpha) {
+    const name = sealName(); if (!name) return;
+    ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = col; ctx.fillStyle = col;
+    const ring = (r, lw) => { ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); };
+    ring(R, R * 0.022); ring(R * 0.93, R * 0.008); ring(R * 0.555, R * 0.008); ring(R * 0.51, R * 0.016);
+    const font = fs => `800 ${fs}px Poppins, Arial`;
+    const chars = [...name];
+    const { rt, arc, fs } = sealFit(chars.length, R, f => { ctx.font = font(f); return ctx.measureText(name).width; });
+    ctx.font = font(fs); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    const ws = chars.map(c => ctx.measureText(c).width), tot = ws.reduce((a, b) => a + b, 0);
+    const gap = chars.length > 1 ? (arc - tot) / (chars.length - 1) : 0;
+    let pos = (2 * SEAL_A * rt - (tot + gap * (chars.length - 1))) / 2;
+    chars.forEach((c, i) => {
+      const a = -SEAL_A + (pos + ws[i] / 2) / rt; pos += ws[i] + gap;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.fillText(c, 0, -rt + fs * 0.36); ctx.restore();
+    });
+    const star = (a, r) => {                            // 4 stars in the gap at the bottom
+      const x = cx + rt * Math.sin(a), y = cy - rt * Math.cos(a);
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) { const rr = k % 2 ? r * 0.42 : r, t = -Math.PI / 2 + k * Math.PI / 5;
+        ctx.lineTo(x + rr * Math.cos(t), y + rr * Math.sin(t)); }
+      ctx.closePath(); ctx.fill();
+    };
+    for (let k = 1; k <= 4; k++) star(SEAL_A + k * (2 * Math.PI - 2 * SEAL_A) / 5, R * 0.075);
+    const sub = sealSub();                              // the middle: the timetable's name
+    if (sub) {
+      let f = R * 0.11; ctx.font = font(f); let L = wrapText(ctx, sub, R * 0.82);
+      while ((L.length > 3 || L.some(x => ctx.measureText(x).width > R * 0.86)) && f > R * 0.05) { f *= 0.9; ctx.font = font(f); L = wrapText(ctx, sub, R * 0.82); }
+      L = L.slice(0, 3); const lh = f * 1.15, y0 = cy - (L.length - 1) * lh / 2 + f * 0.35;
+      L.forEach((ln, i) => ctx.fillText(ln, cx, y0 + i * lh));
+    }
+    ctx.restore();
+  }
+  function sealSvg(col) {                               // the same seal for the screen (a see-through background)
+    const name = sealName(); if (!name) return '';
+    const R = 100, cx = 102, cy = 102, mctx = document.createElement('canvas').getContext('2d');
+    const { rt, fs } = sealFit(name.length, R, f => { mctx.font = `800 ${f}px Poppins, Arial`; return mctx.measureText(name).width; });
+    const p = a => `${(cx + rt * Math.sin(a)).toFixed(2)} ${(cy - rt * Math.cos(a)).toFixed(2)}`;
+    const ex = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let stars = '';
+    for (let k = 1; k <= 4; k++) {
+      const a = SEAL_A + k * (2 * Math.PI - 2 * SEAL_A) / 5, x = cx + rt * Math.sin(a), y = cy - rt * Math.cos(a), r = R * 0.075;
+      stars += `<polygon points="${Array.from({ length: 10 }, (_, j) => { const rr = j % 2 ? r * 0.42 : r, t = -Math.PI / 2 + j * Math.PI / 5;
+        return (x + rr * Math.cos(t)).toFixed(2) + ',' + (y + rr * Math.sin(t)).toFixed(2); }).join(' ')}"/>`;
+    }
+    const sub = sealSub();
+    let mid = '';
+    if (sub) {
+      let f = R * 0.11; mctx.font = `800 ${f}px Poppins, Arial`; let L = wrapText(mctx, sub, R * 0.82);
+      while ((L.length > 3 || L.some(x => mctx.measureText(x).width > R * 0.86)) && f > R * 0.05) { f *= 0.9; mctx.font = `800 ${f}px Poppins, Arial`; L = wrapText(mctx, sub, R * 0.82); }
+      L = L.slice(0, 3); const lh = f * 1.15, y0 = cy - (L.length - 1) * lh / 2 + f * 0.35;
+      mid = L.map((ln, i) => `<text x="${cx}" y="${(y0 + i * lh).toFixed(2)}" font-size="${f.toFixed(2)}" text-anchor="middle">${ex(ln)}</text>`).join('');
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 204 204"><g fill="${col}" stroke="${col}">` +
+      `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke-width="${R * 0.022}"/><circle cx="${cx}" cy="${cy}" r="${R * 0.93}" fill="none" stroke-width="${R * 0.008}"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="${R * 0.555}" fill="none" stroke-width="${R * 0.008}"/><circle cx="${cx}" cy="${cy}" r="${R * 0.51}" fill="none" stroke-width="${R * 0.016}"/>` +
+      `<path id="sa" d="M ${p(-SEAL_A)} A ${rt} ${rt} 0 1 1 ${p(SEAL_A)}" fill="none" stroke="none"/></g>` +
+      `<g fill="${col}" font-family="Poppins, Arial, sans-serif" font-weight="800">` +
+      `<text font-size="${fs.toFixed(2)}" dy="${(fs * 0.36).toFixed(2)}"><textPath href="#sa" startOffset="50%" text-anchor="middle" textLength="${(2 * SEAL_A * rt * 0.98).toFixed(1)}" lengthAdjust="spacing">${ex(name)}</textPath></text>` +
+      `${stars}${mid}</g></svg>`;
+  }
+  let sealKey = '';
+  function sealStyle() {                                // the screen timetables (teachers, classes, master, labs)
+    const name = sealName(), dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+    const key = name + '|' + sealSub() + '|' + dark; if (key === sealKey) return; sealKey = key;
+    let st = document.getElementById('sealst');
+    if (!st) { st = document.createElement('style'); st.id = 'sealst'; (document.head || document.documentElement).appendChild(st); }
+    const svg = sealSvg(dark ? '#ffffff' : '#12284C');
+    // on the timetable grid itself: centred on it and as tall as it, very faint, never in the way of reading
+    st.textContent = svg ? `main.tt table.wk{position:relative}main.tt table.wk::after{content:"";position:absolute;left:0;top:0;` +
+      `width:100%;height:100%;pointer-events:none;z-index:3;opacity:${dark ? .05 : .06};` +
+      `background:url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}") center/contain no-repeat;` +
+      `-webkit-print-color-adjust:exact;print-color-adjust:exact}` : '';
+  }
+
+  function trialMark(ctx, W, H) {                       // TRIAL copies: a large, see-through TRIAL across the page
+    if (!onTrial()) return;
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 7); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 150px Poppins, Arial'; ctx.fillStyle = 'rgba(200,30,30,.16)'; ctx.fillText('TRIAL', 0, -30);
+    ctx.font = '800 30px Poppins, Arial'; ctx.fillStyle = 'rgba(200,30,30,.30)'; ctx.fillText('PREPFIX free trial · subscribe: Cyrus Ireri 0720872582', 0, 70);
+    ctx.restore();
+  }
+  function onTrial() { if (CFG.preview) return false; try { return localStorage.getItem(`ireri:${CODE}:trial`) === '1'; } catch { return false; } }
+  function trialRibbon() {
+    document.body.classList.toggle('trialon', onTrial());
+    let r = document.getElementById('trialrib');
+    if (!onTrial()) { if (r) r.remove(); return; }
+    if (!r) { r = document.createElement('div'); r.id = 'trialrib'; r.setAttribute('aria-hidden', 'true'); document.body.appendChild(r); }
+    const si = subInfo(); r.textContent = `TRIAL${si && si.left > 0 ? ' · ' + (si.left === 1 ? 'last day' : si.left + ' days left') : ''}`;
+  }
+  function subInfo() {
+    let u = ''; try { u = localStorage.getItem(`ireri:${CODE}:until`) || ''; } catch { }
+    if (!u) return null;
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const left = Math.round((Date.parse(u + 'T00:00:00') - t.getTime()) / 864e5);
+    const nice = new Date(u + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    return { left: left >= 0 && onTrial() ? left + 1 : left, nice };   // a trial counts today too (14-day trial: 14 days left on day 1)
+  }
+  function openMenu() {
+    const si = CFG.preview ? null : subInfo();
+    openSheet(`<div class="grab"></div>
+      ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 || onTrial() ? 'warn' : ''}"><b>${onTrial() ? '🧪 Free TRIAL · ' : ''}${si.left < 0 ? (onTrial() ? 'trial ended' : 'Subscription ended') : si.left === 0 ? (onTrial() ? 'last day' : 'Subscription ends today') : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
+      <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
+      ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
+      <button class="mrow" data-go="schools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
+      ${pushPossible() ? `<button class="mrow" data-act="newsToggle">${icon('info')}<span>New timetable alerts: ${newsReady() ? 'ON' : 'OFF'}<small>An alert on this device when a new timetable is published · tap to switch ${newsReady() ? 'off' : 'on'}</small></span></button>` : ''}
+      ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>
+      <button class="mrow" data-act="toneSheet">${icon('bell')}<span>Reminder sound: ${esc(TONES[toneNow()])}<small>Bell, chime, school bell… · ring longer · vibrate</small></span></button>` : ''}
+      <button class="mrow" data-act="allSheet">${icon('print')}<span>Print / save ALL timetables<small>Separate files, one PDF or straight to the printer · colour or black & white</small></span></button>
+      <button class="mrow mrow-easy" data-act="easy">${icon('info')}<span>Easy reading &amp; voice<small>Text size · contrast · dark mode · read aloud · ask by voice</small></span></button>
+      <button class="mrow" data-act="contact">${icon('wa')}<span>Contact Cyrus Ireri<small>WhatsApp · call · SMS — ${esc(LOCKED_CONTACT)}</small></span></button>
+      <button class="mrow" data-act="about">${icon('info')}<span>About<small>${esc(BRAND_LINE)}</small></span></button>
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Signs out this device only (your other device stays signed in) · needs your PIN</small></span></button>
+      <button class="mrow" data-act="newPin">${icon('info')}<span>Forgot your PIN?<small>Make a new PIN on this phone - no admin needed</small></span></button>
+      <button class="mrow" data-act="emailSheet">${icon('info')}<span>Recovery email${(() => { try { const e = localStorage.getItem(`ireri:${CODE}:em`); return e ? ': ' + esc(e) + ' ✓' : ''; } catch { return ''; } })()}<small>For a new or lost phone: get back in with a code sent to your email · free</small></span></button>` : ''}
+      ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: all schools<small>Open any school's timetables · tap to choose a school</small></span></button><button class="mrow" data-act="ownerOff">${icon('info')}<span>Turn off owner mode<small>This phone goes back to normal</small></span></button>` : ''}
+      <p class="muted small center-t" data-act="verTap" style="padding:6px 0 2px">Version V1 · build ${esc(CFG.build || '-')}</p>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function loadQR() { if (self.qrcode) return Promise.resolve(); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/qrcode.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+  async function qrSvg(text) { try { await loadQR(); const qr = self.qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag(6, 24); /* a full 4-module white border: every phone camera finds it */ } catch { return ''; } }
+  async function openShare() {
+    const link = linkFor(), name = state.data?.school?.name || 'our school';
+    const msg = `PREPFIX · ${name} timetables — open on your phone, it updates automatically: ${link}`;
+    openSheet(`<div class="grab"></div><h3>Share with colleagues</h3><div class="qr" id="qrBox"><span class="muted">Loading QR code…</span></div>
+      <p class="linktext"><a href="${esc(link)}" target="_blank" rel="noopener">PREPFIX · ${esc(name)}</a></p>
+      <div class="sharebtns"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
+      <button class="btn ghost" data-act="copy">Copy link</button>${navigator.share ? '<button class="btn ghost" data-act="nativeShare">More…</button>' : ''}</div>
+      <a class="txt-btn center" href="${esc(link)}?poster=1" target="_blank" rel="noopener">${icon('print')} Printable poster for the staffroom</a>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const svg = await qrSvg(link); const box = $('#qrBox'); if (box) box.innerHTML = svg || '<span class="muted">QR code could not be drawn.</span>';
+  }
+  // Contact Cyrus Ireri: WhatsApp chat, call or SMS
+  const INTL = '254' + LOCKED_CONTACT.replace(/^0/, '');
+  function openContact() {
+    const school = state.data?.school?.name || '';
+    const msg = `Hello Cyrus, I am a teacher${school ? ' at ' + school : ''}. I am using the timetable app and `;
+    openSheet(`<div class="grab"></div><h3>Contact Cyrus Ireri</h3><p class="muted center-t">${esc(LOCKED_BRAND)} ${esc(LOCKED_CONTACT)}</p>
+      <div class="contact-opts">
+        <a class="copt cwa" href="https://wa.me/${INTL}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${icon('wa')}<span><b>Chat on WhatsApp</b><small>Opens WhatsApp with a message ready</small></span></a>
+        <a class="copt ccall" href="tel:+${INTL}"><svg class="ic" viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/></svg><span><b>Call</b><small>${esc(LOCKED_CONTACT)}</small></span></a>
+        <a class="copt csms" href="sms:+${INTL}"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Zm3 6v2h2v-2H7Zm4 0v2h2v-2h-2Zm4 0v2h2v-2h-2Z"/></svg><span><b>Send SMS</b><small>Text message</small></span></a>
+      </div>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  // Get the app: teachers choose their device
+  function openGetApp(focus) {
+    const me = focus || platformName();
+    const inst = state.installEvt ? `<button class="btn wide" data-act="install">${icon('install')} Install now</button>` : '';
+    const card = (key, title, sub, steps) => `<details class="gcard ${key}"${key === me ? ' open' : ''}><summary><span class="gicon gi-${key}"></span><span><b>${title}</b><small>${sub}</small></span>${key === me ? '<i class="me-tag">This device</i>' : ''}</summary>
+      <ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>${key === me ? inst : ''}</details>`;
+    openSheet(`<div class="grab"></div><h3>Get the app</h3><p class="muted center-t">Free · the same timetables on every device · updates itself · works offline</p>
+      ${card('android', 'Android phone or tablet', 'Chrome', ['Open this page in <b>Chrome</b>.', 'Tap <b>Install</b> (or menu <b>⋮</b> → <b>Install app</b> / <b>Add to Home screen</b>).', 'The app appears on your home screen and in your apps list.'])}
+      ${card('ios', 'iPhone or iPad', 'Safari', ['Open this page in <b>Safari</b>.', 'Tap <b>Share ⬆</b> at the bottom of the screen.', 'Choose <b>Add to Home Screen</b>, then <b>Add</b>.'])}
+      ${card('desktop', 'Computer (Windows, Mac, Linux)', 'Chrome or Microsoft Edge', ['Open this page in <b>Chrome</b> or <b>Edge</b>.', 'Click the <b>Install</b> icon at the right end of the address bar (or menu → <b>Install Timetables</b>).', 'It opens in its own window and gets a desktop / Start-menu icon.'])}
+      <p class="muted center-t small">Share the link or QR code (menu → Share) so colleagues can get it too.</p>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function openAbout() {
+    openSheet(`<div class="grab"></div><img class="about-logo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present."><h3>PREPFIX Timetable Toolkit</h3><p>${esc(state.data?.school?.name || '')} timetables. This app shows the latest version published by the school and updates itself when you open it, and keeps a copy for offline use.</p>
+      <p class="muted">${esc(state.data?.school?.institution || '')}<br>${esc(LOCKED_BRAND)}<br>${esc(LOCKED_CONTACT)}<br>Version V1 · build ${esc(CFG.build || '-')}</p>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  async function renderPoster() {
+    const link = linkFor(), name = state.data?.school?.name || '';
+    document.body.classList.add('poster-mode');
+    app.innerHTML = `<div class="poster"><img class="plogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present."><div class="ptop"><div class="logo big"></div><div><h1>${esc(name || 'School')} Timetables</h1><p>On your phone · Always up to date · Works offline</p></div></div>
+      <div class="pmain"><div class="pqr" id="pqr"></div><ol>
+        <li><b>Scan</b> this QR code with your phone camera.</li>
+        <li><b>Sign in</b> with the phone number the school registered and make your own 4-number PIN. The first time, type the <b>sign-in code on your slip</b>.</li>
+        <li><b>Install the app</b> — it is offered straight after signing in (Android: <b>Install</b> · iPhone: Share ⬆ → <b>Add to Home Screen</b> · computer: <b>Install</b> in the address bar).</li>
+        <li>Tap <b>Teachers</b>, open your name and tap the <b>☆</b> next to the days. <b>My timetable</b> then appears on Home.</li></ol></div>
+      <p class="plink">${esc(link)}</p><p class="pfoot">${esc(BRAND_LINE)}</p>
+      <button class="btn noprint" id="pprint">Print poster</button></div>`;
+    $('#pprint').addEventListener('click', () => window.print());
+    $('#pqr').innerHTML = await qrSvg(link);
+  }
+
+  // ------------------------------------------------------------------ events
+  // Swipe order follows the menu: Teachers -> Classes -> Master -> Labs & Fields. At the end of one section the next swipe
+  // goes on to the first of the next section (and back again the other way).
+  function sectionKinds() { return ['teachers', 'classes', 'master', 'rooms'].filter(k => (B[k] || []).length); }
+  function stepSection(kind, dir) {
+    const secs = sectionKinds(), k = secs.indexOf(kind), n = secs[k + dir];
+    if (k < 0 || !n) { toast(dir > 0 ? 'This is the last one' : 'This is the first one', 1400); return; }
+    toast(n === 'master' ? 'Master timetable' : (KIND[n]?.title || n), 1400);
+    if (n === 'master') { location.replace('#master'); return; }
+    const list = B[n]; location.replace('#view/' + encodeURIComponent((dir > 0 ? list[0] : list[list.length - 1]).id));
+  }
+  function stepItem(dir) {
+    const r = route();
+    if (r.name === 'master') { stepSection('master', dir); return; }
+    if (r.name !== 'view') return;
+    const item = IDX.byId[r.id], sib = siblings(item), i = sib.findIndex(x => x.id === item.id) + dir;
+    if (sib[i]) location.replace('#view/' + encodeURIComponent(sib[i].id)); else stepSection(item.kind, dir);
+  }
+  // A part opened again from Home (or the side menu) starts NEUTRAL: today, now, nothing searched or picked from last time.
+  // (Back still returns to exactly where you were - e.g. from a teacher's timetable back to Find cover.)
+  function freshStart() {
+    Object.assign(state, { swWho: null, whereWho: null, whereSet: [], wherePick: false, swPick: false, swSlot: null, swday: null, slot: null, day: null, grade: 'all', query: {}, coverTeacher: null, coverSlot: null, coverPick: false, coverTime: null,
+      cday: null, pmday: null, vday: null, vfocus: null, swap: null, swapSel: null, reSheet: null, myDay: false,
+      meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
+    store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
+    // nothing from last time either: who was away, the swap looked at, the last teacher/class/room opened
+    Object.assign(state, { cpPick: {}, cpLast: null, cpSheetSet: null, cvTab: null, bdPage: 0, mdFocus: null, focusKey: null, wherePick: false });
+    ['cpAbs', 'cpDays', 'cpUntil', 'swLast', 'last:teachers', 'last:classes', 'last:rooms', 'last:master'].forEach(k => store.del(k));
+  }
+  freshStart();                     // the app opened again: it starts clean (the timetable on the screen and settings stay)
+  document.addEventListener('pointerdown', e => { const b = e.target.closest('.vnv.star.pulse'); if (b) { b.classList.remove('pulse'); store.set('starTouched', 1); } }, true);
+  document.addEventListener('click', async e => {
+    const tl = e.target.closest('.tile[data-tile]'); if (tl) store.set('lastTile', tl.dataset.tile);
+    if (tl || e.target.closest('#rail .ri[data-go]')) freshStart();   // opened from Home or the menu: start clean, not where it was left
+    const g = e.target.closest('[data-go]'); if (g) { closeSheet(true); closeRail(); if (g.dataset.go === location.hash.slice(1)) { state.reSheet = null; return; }
+      if (g.dataset.vfocus) { const [fd, fj] = g.dataset.vfocus.split('|').map(Number); state.vfocus = { d: fd, j: fj }; } else state.vfocus = null;
+      if (g.dataset.pickme) { store.set('me', g.dataset.pickme); state.myDay = true; }
+      go(g.dataset.go); return; }
+    const ttb = e.target.closest('[data-tt]'); if (ttb) { switchTT(ttb.dataset.tt); return; }
+    const pgs = e.target.closest('[data-pgsave]'); if (pgs && state.pgT) { const x = state.pgT[+pgs.dataset.pgsave]; if (x) saveImage(x.t, state.pgBW); return; }
+    const swb = e.target.closest('[data-swap]'); if (swb) { const [id, d, j] = swb.dataset.swap.split('|'); openSwapSheet(id, +d, +j); return; }
+    const swc = e.target.closest('[data-swapcell]'); if (swc) { const [i, p] = swc.dataset.swapcell.split('|'); swapDetail(+i, +p); return; }
+    const swbk = e.target.closest('[data-swback]'); if (swbk) { const S = state.swap; if (S) { state.swapSel = null; openSwapSheet(S.id, S.d, S.j); } else closeSheet(); return; }
+    const shs = e.target.closest('[data-swshare]'); if (shs) { const [i, p] = shs.dataset.swshare.split('|'); shareSwap(+i, +p); return; }
+    const pj = e.target.closest('[data-pgjump]'); if (pj) { const m = document.querySelector('.pages.h'), pk = document.getElementById('pgpick'); const far = pk && !pk.hidden; if (pk) pk.hidden = true; if (m) m.scrollTo({ left: +pj.dataset.pgjump * m.clientWidth, behavior: far ? 'auto' : 'smooth' }); return; }
+    const slc = e.target.closest('[data-slcopy]'); if (slc) { const u = slc.dataset.slcopy; let ok = false; try { await navigator.clipboard.writeText(u); ok = true; } catch { }
+      if (!ok) { const ta = document.createElement('textarea'); ta.value = u; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch { } ta.remove(); }
+      toast(ok ? 'Link copied' : u, ok ? 2000 : 6000); return; }
+    const sls = e.target.closest('[data-slshare]'); if (sls) { const u = sls.dataset.slshare, nm = sls.dataset.slname || 'our school';
+      const text = `${nm} timetables on your phone. Open this link, sign in with your phone number, and keep it:`;
+      try { if (navigator.share) { await navigator.share({ title: nm, text, url: u }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+      location.href = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + u); return; }
+    const wdb = e.target.closest('[data-wdel]'); if (wdb) { e.stopPropagation(); state.whereSet = (state.whereSet || []).filter(x => x !== wdb.dataset.wdel); render(); return; }
+    const cvh = e.target.closest('[data-covtog],[data-covdel],[data-cvhome],[data-covall],[data-covopen],[data-mytt],[data-swkeep]');
+    if (cvh) { e.stopPropagation(); const q = cvh.dataset;
+      if (q.covtog) { let on = false; covSet(x => x.id === q.covtog, x => { x.on = x.on === false; on = x.on; }); toast(on ? '✓ In use — shown in the timetable' : 'Not in use — the normal timetable', 2200); }
+      else if (q.covdel) { covSet(x => x.id === q.covdel, x => { x.drop = 1; }); toast('Removed — the normal timetable stays'); }
+      else if (q.covall) { const [code, v] = q.covall.split('|'); covSet(x => String(x.k) === code && covHere(x), x => { x.on = v === '1'; }); toast(v === '1' ? '✓ Cover / swap in use' : 'Back to the normal timetable', 2200); }
+      else if (q.covopen) { const x = covAll().find(y => y.id === q.covopen); if (!x) return;
+        if (x.tt && state.data.tt !== x.tt && !(await peekTT(x.tt))) return;
+        const t = IDX.tByCode[x.k]; if (t) go('view/' + t.id); else toast('That teacher is not in this timetable'); return; }
+      else if (q.mytt) { const code = store.get('me'); if (!(await peekTT(q.mytt))) return;
+        const t = code != null ? IDX.tByCode[code] : null; if (t) go('view/' + t.id); else { toast('You are not in this timetable'); render(); } return; }
+      else if (q.swkeep) { swapKeep(q.swkeep); return; }
+      else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed from My timetables'); } else cvKeep(q.cvhome); }
+      render(); return; }
+    const cpx = e.target.closest('[data-cpday],[data-cpedit],[data-cpwd],[data-cples],[data-cpwj],[data-cptt]');
+    if (cpx) { const q = cpx.dataset;
+      if (q.cpday != null) { const ds = cpDaysG(), d = +q.cpday, n = ds.includes(d) ? ds.filter(x => x !== d) : ds.concat(d); store.set('cpDays', n.length ? n : ds); state.cpPick = {}; render(); return; }
+      if (q.cptt) { cvSheet(q.cptt); return; }
+      if (q.cpedit) { cpWhenSheet(q.cpedit); return; }
+      const [id, v] = (q.cpwd || q.cples || q.cpwj).split('|'), A = cpAbsGet(), a = A.find(x => x.id === id); if (!a) return;
+      if (q.cpwd != null) { const ds = cpTeachDays(a), d = +v, n = ds.includes(d) ? ds.filter(x => x !== d) : ds.concat(d); if (n.length) a.days = n.sort((x, y) => x - y); }
+      else if (q.cples != null) a.les = v === 'pick' ? (Array.isArray(a.les) ? a.les : []) : v;
+      else { const js = Array.isArray(a.les) ? a.les : [], j = +v; a.les = js.includes(j) ? js.filter(x => x !== j) : js.concat(j).sort((x, y) => x - y); }
+      cpAbsSet(A); cpWhenSheet(id); return; }
+    const cpb = e.target.closest('[data-cppick],[data-cpdel]');
+    if (cpb) { if (cpb.dataset.cpdel) { cpAbsSet(cpAbsGet().filter(x => x.id !== cpb.dataset.cpdel)); }
+      else { const [jid, tid] = cpb.dataset.cppick.split('|'); state.cpPick = state.cpPick || {}; if (state.cpPick[jid] === tid) delete state.cpPick[jid]; else state.cpPick[jid] = tid; }
+      render(); return; }
+    const mvb = e.target.closest('[data-mview]'); if (mvb) { store.set('mView', mvb.dataset.mview); state.mdFocus = null; render(); return; }
+    const bdp = e.target.closest('[data-bdpage]'); if (bdp) { state.bdPage = +bdp.dataset.bdpage; state.bdTurn = Date.now(); render(); return; }
+    const cvt = e.target.closest('[data-cvtab]'); if (cvt) { const t = cvt.dataset.cvtab, box = cvt.closest('.sheet-bg, main') || document; state.cvTab = t;
+      box.querySelectorAll('[data-cvtab]').forEach(x => x.classList.toggle('on', x.dataset.cvtab === t)); box.querySelectorAll('[data-cvpane]').forEach(x => { x.hidden = x.dataset.cvpane !== t; }); return; }
+    const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
+    const b = e.target.closest('[data-act],[data-layout],[data-day],[data-sday],[data-slot],[data-grade],[data-freetab],[data-pmday],[data-coverslot],[data-swslot],[data-swwho],[data-wwho],[data-covert],[data-covermode],[data-covercell],[data-savefmt],[data-savecol],[data-allsel],[data-allcol],[data-allout]');
+    if (!b) return;
+    const ds = b.dataset;
+    if (ds.layout) { state.layout = ds.layout; render(); return; }
+    if (ds.day != null) { const rn = route().name; if (rn === 'view') { state.vday = +ds.day; render(); } else if (rn === 'cover') { state.cday = +ds.day; state.coverSlot = null; render(); } else if (rn === 'swap') { state.swday = +ds.day; state.swSlot = null; render(); } else { state.day = +ds.day; render(); } return; }
+    if (ds.sday != null) { state.slot = { ...(state.slot || defaultSlot()), d: +ds.sday }; render(); return; }
+    if (ds.slot != null) { state.slot = { ...(state.slot || defaultSlot()), j: +ds.slot }; render(); return; }
+    if (ds.grade != null && route().name === 'master') { state.grade = ds.grade; render(); return; }
+    if (ds.freetab) { store.set('freeTab', ds.freetab); render(); return; }
+    if (ds.pmday != null) { state.pmday = +ds.pmday; render(); return; }
+    if (ds.coverslot != null) { state.coverSlot = +ds.coverslot; render(); return; }
+    if (ds.swslot != null) { state.swSlot = +ds.swslot; render(); setTimeout(() => { const g = $('.swpage .cvinfo'); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); return; }
+    if (ds.wwho) { const a = state.whereSet || []; if (!a.includes(ds.wwho)) a.push(ds.wwho); state.whereSet = a; state.wherePick = false; state.query.where = ''; render(); window.scrollTo(0, 0); return; }
+    if (ds.swwho) { state.swWho = ds.swwho; state.swPick = false; state.swSlot = null; render(); return; }
+    if (ds.allsel) { const s2 = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }); s2[ds.allsel] = !s2[ds.allsel]; store.set('allSel', s2); openAllSheet(); return; }
+    if (ds.allcol) { store.set('saveCol', ds.allcol); openAllSheet(); return; }
+    if (ds.allout) { store.set('allOut', ds.allout); openAllSheet(); return; }
+    if (ds.savefmt) { store.set('saveFmt', ds.savefmt); openSaveSheet(); return; }
+    if (ds.savecol) { store.set('saveCol', ds.savecol); openSaveSheet(); return; }
+    if (ds.covermode) { store.set('coverMode', ds.covermode); render(); return; }
+    if (ds.covercell) { const [cd, cj] = ds.covercell.split('|'); state.cday = +cd; state.coverTime = +cj; render(); return; }
+    if (ds.covert) { state.coverTeacher = ds.covert; state.coverPick = false; state.coverSlot = null; render(); return; }
+    switch (ds.act) {
+      case 'back': closeSheet(); if (depthNow() > 0) history.back(); else goHome(); break;
+      case 'home': goHome(); break;
+      case 'rail': toggleRail(); break;
+      case 'rotate': toggleRotate(); break;
+      case 'bdFind': boardFind(); break;
+      case 'cpAdd': cpAddSheet(); break;
+      case 'cpDone': { if (state.cpSheetSet) { const old = cpAbsGet(); cpAbsSet([...state.cpSheetSet].map(id => old.find(a => a.id === id) || { id, days: null, les: 'all' })); } closeSheet(); render(); break; }
+      case 'cpWhenDone': { const A = cpAbsGet(); A.forEach(a => { if (Array.isArray(a.les) && !a.les.length) a.les = 'all'; }); cpAbsSet(A); closeSheet(); render(); break; }
+      case 'cvSend': { const t = IDX.byId[ds.tid], e2 = cpCoverMap(state.cpLast.P)[ds.tid] || []; location.href = 'https://wa.me/?text=' + encodeURIComponent(cvMsg(t, e2, cpUntil())); break; }
+      case 'cvKeep': case 'cvMine': cvKeep(ds.tid); closeSheet(); break;
+      case 'cvPrintOne': closeSheet(); cvPrint([ds.tid]); break;
+      case 'cvPrintAll': { const CM = cpCoverMap(state.cpLast.P); cvPrint(Object.keys(CM).sort((a, b) => natural(IDX.byId[a].code, IDX.byId[b].code))); break; }
+      case 'peekBack': peekEnd(true); break;
+      case 'cvInAdd': { const c = state.cvIn; if (c) { const keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(c.k) && x.kind !== 'swap' && (!x.tt || x.tt === c.tt))); keep.push(c); store.set('covTT', keep); state.cvIn = null;
+        const t = IDX.tByCode[c.k]; closeSheet(); toast('✓ Cover lessons added until ' + niceDate(c.u), 3500); if (t) go('view/' + t.id); } break; }
+      case 'covOff': { const code = ds.code; store.set('covTT', (store.get('covTT', []) || []).filter(x => x && String(x.k) !== String(code))); toast('Cover lessons removed — normal timetable'); render(); break; }
+      case 'cpPrint': cpPrint(); break;
+      case 'cpCopy': { const t = cpText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied. Paste it in WhatsApp.'), () => { openSheet(`<div class="grab"></div><h3>Copy this</h3><textarea class="cptext" readonly>${esc(t)}</textarea><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }); break; }
+      case 'cpReset': state.cpPick = {}; render(); break;
+      case 'bdHiOff': state.bdHi = null; state.bdTurn = Date.now(); render(); break;
+      case 'bdSecs': { const opts = [5, 10, 15, 20, 30, 60], cur0 = store.get('bdSecs', 10); store.set('bdSecs', opts[(opts.indexOf(cur0) + 1) % opts.length]); state.bdTurn = Date.now(); render(); toast(`Each page stays ${store.get('bdSecs', 10)} seconds`); break; }
+      case 'boardFull': try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { toast('Full screen is not available here'); } setTimeout(render, 300); break;
+      case 'csv': downloadCsv(); break;
+      case 'csv2': downloadSessionsCsv(); break;
+      case 'print': window.print(); break;
+      case 'printReport': printStaffReport(); break;
+      case 'prev': stepItem(-1); break;
+      case 'next': stepItem(1); break;
+      case 'save': openSaveSheet(); break;
+      case 'newsToggle': newsToggle(); break;
+      case 'newsLater': store.set('ttNewsLater', Date.now()); renderBanners(); break;
+      case 'bwView': { const v = !bwOn(); store.set('bwView', v); document.documentElement.classList.toggle('bwv', v); toast(v ? 'Black & white on this screen (tap Colour to go back)' : 'Colour again', 1800); render(); break; }
+      case 'allSheet': closeRail(); openAllSheet(); break;
+      case 'freePrint': openAllSheet({ free: true }); break;
+      case 'pgbw': store.set('pgBW', !store.get('pgBW', false)); render(); break;
+      case 'pgpick': pgPick(); break;
+      case 'pgfull': pgFull(); break;
+      case 'pgprev': pageStep(-1); break;
+      case 'pgnext': pageStep(1); break;
+      case 'pvhome': goHome(); break;
+      case 'pvback': if (depthNow() > 0) history.back(); else goHome(); break;
+      case 'doAll': closeSheet(); makeAll().catch(err => toast('Could not make the pages: ' + err.message)); break;
+      case 'doSave': closeSheet(); toast('Preparing your file…', 2000); saveImage().catch(err => toast('Could not save: ' + err.message)); break;
+      case 'me': {
+        store.set('starTouched', 1);
+        const item = IDX.byId[route().id];
+        if (String(store.get('me')) === String(item.code)) { store.del('me'); toast('Removed from My timetable'); }
+        else { store.set('me', item.code); toast('★ Saved as My timetable'); }
+        render(); break;
+      }
+      case 'pickMe': closeRail(); openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
+      case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
+      case 'noop': break;
+      case 'coverWho': state.coverPick = true; state.coverSlot = null; render(); break;
+      case 'wAll': state.whereSet = []; state.wherePick = false; state.query.where = ''; render(); break;
+      case 'wAdd': state.wherePick = true; state.query.where = ''; render(); window.scrollTo(0, 0); break;
+      case 'wBack': state.wherePick = false; render(); break;
+      case 'swWho': state.swPick = true; state.swSlot = null; render(); break;
+      case 'seen': { const m = seenMap(); (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version }]).forEach(t => { m[t.id] = t.version; }); store.set('seenTT', m); render(); break; }
+      case 'hideInstall': store.set('hideInstallTip', true); renderBanners(); break;
+      case 'install':
+        closeSheet();
+        if (state.installEvt) { state.installEvt.prompt(); const r = await state.installEvt.userChoice.catch(() => null); state.installEvt = null; if (r?.outcome === 'accepted') toast('Installed ✓'); renderBanners(); }
+        else if (isIOS()) openSheet(`<div class="grab"></div><h3>Add to Home Screen</h3><ol class="steps"><li>Tap <b>Share ⬆</b> at the bottom of Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol><button class="btn wide" data-act="closeSheet">OK</button>`);
+        break;
+      case 'menu': openMenu(); break;
+      case 'remToggle': await remToggle(); break;
+      case 'toneSheet': openToneSheet(); break;
+      case 'remCal': remCalendar(); break;
+      case 'refresh': closeSheet(); await checkUpdates(); break;
+      case 'appUpdate': await applyAppUpdate(); break;
+      case 'share': openShare(); break;
+      case 'copy': try { await navigator.clipboard.writeText(linkFor()); toast('Link copied'); } catch { toast(linkFor(), 6000); } break;
+      case 'nativeShare': try { await navigator.share({ title: 'School timetables', url: linkFor() }); } catch { } break;
+      case 'about': openAbout(); break;
+      case 'signOut': openSignOut(); break;
+      case 'signOutGo': await signOutGo(); break;
+      case 'newPin': openNewPin(); break;
+      case 'emailSheet': openEmailSheet(); break;
+      case 'newPinGo': await newPinGo(); break;
+      case 'nrSend': nrSend(); break;
+      case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
+      case 'contact': openContact(); break;
+      case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode' })[t]); break; }
+      case 'easy': closeRail(); openEasy(); break;
+      case 'askOpen': closeRail(); openAsk(); break;
+      case 'tapRead': toggleTap(); break;
+      case 'getapp': openGetApp(); break;
+      case 'zoomIn': setZoom(zmGet(zKind()) * 1.25); break;
+      case 'zoomOut': setZoom(zmGet(zKind()) / 1.25); break;
+      case 'zoomFit': setZoom(1); { const w = $('#gridwrap'); if (w) { w.scrollLeft = 0; w.scrollTop = 0; } } break;
+      case 'verTap': { const now = Date.now(); ownTaps = (now - ownLast < 1500) ? ownTaps + 1 : 1; ownLast = now; if (ownTaps >= 5) { ownTaps = 0; openOwnerSheet(); } break; }
+      case 'ownerGo': { const o = OWN(), pw = ($('#ownpw') || {}).value || ''; if (!o) { toast('Owner access is not set up yet'); break; }
+        if (await ownerPwOk(o, pw)) { try { localStorage.setItem('ireri:owner', o.hash); if (o.ks) localStorage.setItem('ireri:okey', btoa(String.fromCharCode(...await pbkdf2(pw, o.ks, o.it || 310000, 32)))); } catch { }
+          closeSheet(); toast(o.ks ? 'Owner mode ON · every school opens without signing in' : 'Owner mode ON');
+          if (state.error === 'join' || !state.data) { state.error = null; state.joinMsg = ''; await sync('owner'); render(); } else { go('schools'); render(); } }
+        else toast('Wrong password'); break; }
+      case 'ownerOff': try { localStorage.removeItem('ireri:owner'); localStorage.removeItem('ireri:okey'); Object.keys(localStorage).filter(x => /^ireri:.+:ownk$/.test(x)).forEach(x => { localStorage.removeItem(x); localStorage.removeItem(x.replace(/:ownk$/, ':lk')); }); } catch { } closeSheet(); toast('Owner mode off'); render(); break;
+      case 'retry': state.error = null; renderEmpty(); sync('manual'); break;
+    }
+  });
+
+  // swipe left/right = next / previous teacher, class, master or lab/field - Day view, Week view, Master and Rotate full screen.
+  // In Week view a swipe that starts on a table that is wider than the screen just slides the table, as before.
+  let tx = 0, ty = 0, tt = 0, tScroll = false, pinchFlag = false, pz = null;
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length > 1) pinchFlag = true; else pinchFlag = false;
+    const zt = e.target.closest && e.target.closest('#gridwrap, .dayview');
+    if (e.touches.length === 2 && zt && ['view', 'master'].includes(route().name)) pz = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1, z: zmGet(zKind()), v: null, raf: 0 };
+    const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tt = Date.now();
+    const gw = e.target.closest && e.target.closest('#gridwrap, .gridwrap');
+    tScroll = !!(gw && gw.scrollWidth > gw.clientWidth + 2);
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!pz || e.touches.length !== 2) return; e.preventDefault();
+    pz.v = pz.z * (Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) / pz.d);
+    if (!pz.raf) pz.raf = requestAnimationFrame(() => { if (pz) { pz.raf = 0; setZoom(pz.v, true); } });
+  }, { passive: false });
+  document.addEventListener('touchend', e => {
+    if (pz && e.touches.length < 2) { if (pz.v != null) setZoom(pz.v); pz = null; }
+    if (pinchFlag) { if (e.touches.length === 0) pinchFlag = false; return; }
+    const rn = route().name;
+    if (!state.data || (rn !== 'view' && rn !== 'master') || e.target.closest('.daytabs, .chips, .sheet, .rail')) return;
+    const lay = rn === 'master' ? 'week' : effectiveLayout();
+    if (lay !== 'day' && !(lay === 'week' && !tScroll)) return;
+    const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+    void dx; void dy;                                 // swiping sideways no longer changes the timetable (use the arrows)
+  }, { passive: true });
+
+  const SCROLL_AT = {};                          // where each page was scrolled to: Back comes back to the same place
+  addEventListener('scroll', () => { SCROLL_AT[location.hash] = window.scrollY; }, { passive: true });
+  state.curHash = location.hash;
+  addEventListener('popstate', () => {
+    if (!state.homing) {                                // the PHONE's Back button
+      const open = $('.sheet-bg') || document.body.classList.contains('rail-open');
+      if (location.hash === state.curHash) {            // same page: it was a pop-up's step
+        if (open) { closeSheet(); closeRail(); } else history.back();   // nothing open: go back one page, like the app's Back
+      }
+      return;
+    }
+    state.homing = false;
+    setTimeout(() => { if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); state.lastDepth = 0; render(); window.scrollTo(0, 0); } }, 0);
+  });
+  addEventListener('hashchange', () => {
+    const r = route(); state.curHash = location.hash; closeSheet(true);
+    if (pushing) { pushing = false; history.replaceState({ d: (state.lastDepth || 0) + 1 }, ''); }
+    else if (replacing) { replacing = false; history.replaceState({ d: Math.max(1, depthNow() || state.lastDepth || 1) }, ''); }
+    else if (!history.state) history.replaceState({ d: r.name === 'home' ? 0 : (state.lastDepth || 0) }, '');
+    state.lastDepth = depthNow(); state.navDepth = state.lastDepth;
+    state.focusKey = null;
+    closeRail();
+    if (r.name !== 'cover') state.coverPick = false;
+    if (state.data) render();
+    { const rs = state.reSheet; if (rs) { if (r.name === 'home') state.reSheet = null; else if (location.hash === rs.hash) { state.reSheet = null; setTimeout(() => { if (rs.k === 'swap') openSwapSheet(rs.id, rs.d, rs.j); else openCoverSheet(rs.id, rs.d, rs.j); }, 60); } } }
+    const y = SCROLL_AT[location.hash] || 0; window.scrollTo(0, y); if (y) requestAnimationFrame(() => window.scrollTo(0, y));
+  });
+  const mq = matchMedia('(orientation: landscape)');
+  const onRotate = () => { if (state.data && ['view', 'master'].includes(route().name)) setTimeout(() => { applyForce(); fitGrid(); }, 200); };
+  if (mq.addEventListener) mq.addEventListener('change', onRotate); else if (mq.addListener) mq.addListener(onRotate);
+  let _gridW = 0;
+  const refitOnResize = delay => {
+    if (!state.data || !(route().name === 'master' || (route().name === 'view' && effectiveLayout() === 'week'))) return;
+    const w = Math.round(innerWidth), wrap = $('#gridwrap'), free = wrap && wrap.classList.contains('scroll2');
+    if (free && _gridW && Math.abs(w - _gridW) < 3) return;      // only the address bar showed/hid while sliding: leave the table alone
+    _gridW = w; setTimeout(fitGrid, delay);
+  };
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => refitOnResize(80));
+  addEventListener('resize', () => { applyForce(); document.body.classList.toggle('desk', isDesk()); if (state.data) document.body.classList.toggle('fillv', fillOn() && gridRoute()); if (state.data) document.body.classList.toggle('frame', !fillOn() && gridRoute()); refitOnResize(60); });
+  // FIT: a time, a name or a number must NEVER cross its box. Anything too wide for its own cell shrinks (a little at a time,
+  // down to 6px) until it fits; it grows back when the screen gets wider. Runs after every screen change, resize and font load.
+  const FIT_SEL = '.tm, small.twl i, .bt em, .dayview li .pt em, .dayview li .pt b';
+  function fitText() {
+    try {
+      const els = [...document.querySelectorAll(FIT_SEL)];
+      els.forEach(e => e.style.removeProperty('font-size'));
+      els.forEach(e => {
+        const c = e.closest('th,td,.pt'); if (!c) return;
+        const cs = getComputedStyle(c), avail = c.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        if (avail <= 4) return;
+        let fs = parseFloat(getComputedStyle(e).fontSize) || 12, n = 0;
+        while (e.scrollWidth > avail + 1 && fs > 6 && n++ < 60) { fs -= 0.5; e.style.setProperty('font-size', fs + 'px', 'important'); }
+      });
+    } catch (e) { }
+  }
+  let _fitT = 0;
+  const fitSoon = () => { clearTimeout(_fitT); _fitT = setTimeout(fitText, 40); };
+  try { new MutationObserver(fitSoon).observe(app, { childList: true, subtree: true, characterData: true }); } catch (e) { }
+  addEventListener('resize', fitSoon);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);
+  addEventListener('hashchange', () => { if (state.full && !['view', 'master'].includes(route().name)) releaseRotate(); });
+  addEventListener('online', () => { state.online = true; sync('online'); setTimeout(() => autoCheckApp(true), 3000); });   // internet back: updates at once
+  addEventListener('offline', () => { state.online = false; renderStatus(); });
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+    // back in the app after 10 minutes or more away: start again on the Home dashboard
+    if (hiddenAt && Date.now() - hiddenAt >= 10 * 60000 && route().name !== 'home' && !$('.alarm-bg')) {
+      closeSheet(); closeRail(); try { history.replaceState({ d: 0 }, '', location.pathname + location.search); } catch { } state.lastDepth = 0; render(); window.scrollTo(0, 0);
+    }
+    hiddenAt = 0;
+    if (Date.now() - state.lastSync > 60000) sync('visible');
+    if (state.data && route().name === 'home') render();
+  });
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && state.data) stillMine(); }, 120e3);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data) stillMine(); });
+  setInterval(() => { if (document.visibilityState === 'visible' && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); } }, 60000);
+  setInterval(checkReminders, 15000);
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || !state.data || route().name !== 'board' || $('.sheet-bg')) return;
+    const now = Date.now(), many = B.classes.length > 15, secs = store.get('bdSecs', 10) * 1000;
+    if (many && now - (state.bdTurn || 0) >= secs) { state.bdPage = (state.bdPage || 0) + 1; state.bdTurn = now; render(); return; }
+    if (now - (state.bdShown || 0) >= 20000) render();
+  }, 1000);
+  let BD_RS = 0; addEventListener('resize', () => { clearTimeout(BD_RS); BD_RS = setTimeout(() => { if (state.data && route().name === 'board') render(); }, 250); });
+  addEventListener('hashchange', () => { if (route().name !== 'board') boardAwake(false); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data && route().name === 'board') boardAwake(true); });
+  // a new timetable shows by itself: re-check every 5 minutes while the app is open, and at once when an alert arrives
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (state.lastSync || 0) > 4.5 * 60000) sync('auto'); }, 60000);
+  try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'newtt' && navigator.onLine) sync('push'); }); } catch { }
+  try { if (sessionStorage.getItem('prepfix:updated')) { sessionStorage.removeItem('prepfix:updated'); /* updated quietly in the background: nothing to show */ } } catch { }
+  if (!CFG.preview) {
+    setTimeout(() => autoCheckApp(true), 1500);                                    // every time the app opens
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoCheckApp(); });
+    setInterval(() => { if (document.visibilityState === 'visible') autoCheckApp(); }, 30 * 60000);   // left open all day: still updates
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.installEvt = e; if (state.data && route().name === 'home') renderBanners(); if (document.getElementById('instStep') && !document.querySelector('#instStep .instbig')) openInstallStep(); });
+  addEventListener('appinstalled', () => { state.installEvt = null; toast('Installed ✓'); });
+  if ('serviceWorker' in navigator && !CFG.preview) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(err => console.warn('SW', err));
+  }
+  // ------------------------------------------------------------------ PREVIEW on the PREPFIX computer (nothing published yet)
+  if (CFG.preview) {
+    document.documentElement.classList.add('is-preview');
+    const strip = document.createElement('div');
+    strip.id = 'pvstrip';
+    if (CFG.desktop) document.documentElement.classList.add('is-desktop');
+    strip.innerHTML = `${CFG.desktop ? '<b>PREPFIX TIMETABLE TOOLKIT</b><span>Desktop · on this computer</span>' : '<b>PREVIEW</b><span>Not published yet</span>'}
+      <button type="button" class="pvnav" data-act="pvback">← Back</button><button type="button" class="pvnav" data-act="pvhome">⌂ Home</button>
+      <a href="#pages/teachers" class="pvpg">📄 As printed</a>
+      <button type="button" id="pvfs"></button><button type="button" id="pvclose">✕ Close preview</button>`;
+    document.body.prepend(strip);
+    const pvh = () => document.documentElement.style.setProperty('--pvh', getComputedStyle(strip).position === 'fixed' ? '0px' : strip.offsetHeight + 'px');
+    pvh(); addEventListener('resize', pvh); try { new ResizeObserver(pvh).observe(strip); } catch { }
+    const fsOn = () => !!document.fullscreenElement || (innerHeight >= screen.height - 2 && innerWidth >= screen.width - 2);
+    const label = () => { const b = document.getElementById('pvfs'); if (b) b.textContent = fsOn() ? '⤡ Exit full screen' : '⛶ Full screen'; };
+    // Full screen on/off without the F11 key: PREPFIX (on this computer) presses it for the window, or the browser's own full screen is used
+    document.getElementById('pvfs').addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else {
+          const r = await fetch('/__prepfix/fullscreen', { method: 'POST', cache: 'no-store' }).then(x => x.json()).catch(() => ({}));
+          if (!r.ok) { if (fsOn()) toast('Press F11 to leave full screen', 3000); else await document.documentElement.requestFullscreen(); }
+        }
+      } catch { toast('Use ✕ Close preview to close this window', 3000); }
+      setTimeout(label, 500);
+    });
+    document.getElementById('pvclose').addEventListener('click', async () => {
+      const r = await fetch('/__prepfix/close', { method: 'POST', cache: 'no-store' }).then(x => x.json()).catch(() => ({}));
+      if (!r.ok) { try { window.close(); } catch { } setTimeout(() => toast('Close this window with the ✕ at its top right (or Alt + F4)', 4000), 300); }
+    });
+    addEventListener('resize', label); document.addEventListener('fullscreenchange', label); label();
+    document.addEventListener('keydown', e => {          // ← → : the next / previous page or timetable
+      if (e.target.closest && e.target.closest('input,textarea,select')) return;
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const dir = e.key === 'ArrowRight' ? 1 : -1;
+      if (route().name === 'pages') { e.preventDefault(); pageStep(dir); }
+      else if (['view', 'master'].includes(route().name)) { e.preventDefault(); stepItem(dir); }
+    });
+  }
+
+  // ------------------------------------------------------------------ start
+  (async () => {
+    try { state.tts = JSON.parse(localStorage.getItem(`ireri:${CODE}:tts`) || '[]'); } catch { state.tts = []; }
+    let susp = null; try { susp = localStorage.getItem(SUSP_KEY); } catch { }
+    if (susp) { state.error = 'locked'; state.lockMsg = susp === '1' ? '' : susp; }
+    const cached = susp ? null : await loadCached();
+    if (cached && cached.bundle && cached.bundle.format === 2) setData(cached);
+    if (state.data || POSTER || susp) render();
+    await sync('start');
+    if (POSTER) renderPoster();
+  })();
+  self.__ireri = { state, sync, render, nowSlot: () => nowSlot() };
+})();
