@@ -138,6 +138,14 @@ class App:
             root.destroy()
             return
 
+        self.just_updated = False                    # reopened by its own update a moment ago (not a fault)
+        try:
+            mk = core.DATA_DIR / "just_updated.txt"
+            if mk.is_file():
+                self.just_updated = time.time() - float(mk.read_text(encoding="utf-8").strip() or 0) < 600
+                mk.unlink()
+        except Exception:
+            pass
         if not self.owner_login():                   # Cyrus's PREPFIX and every school's copy open with a password
             root.destroy()
             return
@@ -165,6 +173,7 @@ class App:
                 self.show_sub(u, dl)
             except Exception:
                 pass
+        self._sig_build(root)                     # the bottom line: DEVELOPED BY CYRUS IRERI ©Cyrus Ireri ||Success Is Mindset||
         nb = ttk.Notebook(root)
         nb.pack(fill="both", expand=True, padx=12, pady=(10, 0))
         self.nb = nb
@@ -226,6 +235,10 @@ class App:
         nb.select(self.tab_imp if (self.pub.ready or self.pub.is_school or self.no_setup) else self.tab_set)
         if self.pub.is_school:                       # the school's PREPFIX updates itself from Cyrus Ireri's website
             threading.Thread(target=self._self_update, daemon=True).start()
+            if getattr(self, "just_updated", False):
+                self.root.after(1200, lambda: self._notice("✓  PREPFIX is up to date",
+                                                           "It updated itself to the newest version. All your work is safe.",
+                                                           6000, ok=True))
             try:                                         # suspended / ended (as this computer last knew): closed at once
                 u, dl, _, susp = self.pub.my_subscription(online=False)
                 if susp or (dl is not None and dl < 0):
@@ -245,8 +258,8 @@ class App:
                 self.run.run(self.bg_sync_register, quiet=True)
             else:                                    # school copy: bring the newest teachers' app to the school's site
                 def school_start():
-                    if self.pub.sync_app_update():
-                        self.run.log("✔ Teachers' app updated to the newest PREPFIX.")
+                    self.pub.sync_app_update()                    # quietly, behind the scenes (no message)
+                    self.pub.send_checkin()                       # tells Cyrus Ireri how this copy is (version, errors)
                     ok = self.pub.mobile_allowed_here()           # has Cyrus Ireri switched the mobile app on?
                     self._mobile_here = ok
                     try:
@@ -556,11 +569,13 @@ class App:
         row.pack(fill="x", pady=(6, 6))
         ttk.Button(row, text="+ Register a school…", command=self.new_school).pack(side="left")
         ttk.Button(row, text="📂  Open FOR_SCHOOLS", command=self.open_for_schools).pack(side="left", padx=6)
-        ttk.Button(row, text="📦  Update school copy", style="Gold.TButton", command=self.make_copy).pack(side="left")
+        ttk.Button(row, text="📦  Update school copy", command=self.make_copy).pack(side="left")
         ttk.Button(row, text="Open school's app", command=self.open_selected_school).pack(side="left", padx=6)
         ttk.Button(row, text="✏  Edit name…", command=self.rename_school).pack(side="left")
         more = ttk.Menubutton(row, text="More…")
         mm = tk.Menu(more, tearoff=0)
+        mm.add_command(label="🔑  Password reset code…", command=self.show_reset_code)   # rare: a school that lost its number
+        mm.add_separator()
         mm.add_command(label="🗑  Delete school…", command=self.delete_school)
         more["menu"] = mm
         more.pack(side="right")
@@ -568,14 +583,29 @@ class App:
         ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
-        ttk.Button(row2, text="🧪  Send app to TEST first", command=self.push_app_test).pack(side="left", padx=(0, 6))
-        ttk.Button(row2, text="📱  Send app to phones", command=self.push_app).pack(side="left")
-        ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program).pack(side="left", padx=(6, 0))
+        ttk.Button(row2, text="🧪  Send app to TEST first", style="TestApp.TButton", command=self.push_app_test).pack(side="left", padx=(0, 6))
+        ttk.Button(row2, text="🔎  Open TEST app", command=self.open_test_app).pack(side="left", padx=(0, 6))
+        self.btn_app_live = ttk.Button(row2, text="📱  Send app to phones", command=self.push_app)
+        self.btn_app_live.pack(side="left")
+        ttk.Button(row2, text="🧪  Send PREPFIX to TEST first", style="TestProg.TButton", command=self.push_program_test).pack(side="left", padx=(6, 0))
+        self.btn_prog_live = ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program)
+        self.btn_prog_live.pack(side="left", padx=(6, 0))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
-        ttk.Button(row2, text="📱  Who has the app…", command=self.open_phones).pack(side="left")
-        ttk.Button(row2, text="🔑  Password reset code…", command=self.show_reset_code).pack(side="left", padx=6)
-        ttk.Button(row2, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
-        ttk.Button(row2, text="🧪  Start trial…", command=self.trial_school).pack(side="left", padx=6)
+        ttk.Button(row2, text="⭐  Ultimate Timetabling Solution…", command=self.edit_fet_features).pack(side="left", padx=(0, 6))
+        # WHAT HAS BEEN SENT: before and after a send never look the same
+        self.send_box = tk.Frame(f, bg="white", highlightthickness=1, highlightbackground="#C9D3E3")
+        self.send_box.pack(fill="x", pady=(0, 8))
+        self.send_app_lbl = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 11), padx=10, pady=3)
+        self.send_app_lbl.pack(fill="x")
+        self.send_prog_lbl = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 11), padx=10, pady=3)
+        self.send_prog_lbl.pack(fill="x")
+        self.root.after(800, self.refresh_send_state)
+        row3 = ttk.Frame(f, style="Card.TFrame")              # the school's account: its own row, so no button is cut off
+        row3.pack(fill="x", pady=(0, 8))
+        ttk.Button(row3, text="📱  Who has the app…", command=self.open_phones).pack(side="left", padx=(0, 6))
+        ttk.Button(row3, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
+        ttk.Button(row3, text="🩺  School health…", command=self.show_health).pack(side="left", padx=6)
+        ttk.Button(row3, text="🧪  Start trial…", command=self.trial_school).pack(side="left")
 
         # every registered school: show by month or term of registering, sort, days left
         frow = ttk.Frame(f, style="Card.TFrame")
@@ -595,11 +625,13 @@ class App:
         self.sch_shown.pack(side="left", padx=12)
         ttk.Label(frow, text="Terms: 1 = Jan–Apr · 2 = May–Aug · 3 = Sep–Dec", style="CardMuted.TLabel").pack(side="right")
 
-        cols = ("school", "registered", "term", "paid", "left", "status", "phones", "timetables", "last")
+        cols = ("school", "registered", "term", "paid", "left", "status", "phones", "health", "timetables", "last")
         tw = ttk.Frame(f, style="Card.TFrame")
         tw.pack(fill="both", expand=True)
-        self.sch_tree = ttk.Treeview(tw, columns=cols, show="headings", height=12)
-        for c, t, w in (("school", "School", 230), ("registered", "Registered", 170), ("term", "Term", 120), ("paid", "Paid until", 125), ("left", "Days left", 130), ("status", "Status", 125), ("phones", "Phones signed in", 260), ("timetables", "Timetables", 430), ("last", "Last published", 170)):
+        self.sch_tree = ttk.Treeview(tw, columns=cols, show="tree headings", height=12)
+        self.sch_tree.heading("#0", text="No.")              # the school's number, and ▸ / ▾ to fold its timetables
+        self.sch_tree.column("#0", width=70, minwidth=60, stretch=False, anchor="w")
+        for c, t, w in (("school", "School", 230), ("registered", "Registered", 170), ("term", "Term", 120), ("paid", "Paid until", 125), ("left", "Days left", 130), ("status", "Status", 125), ("phones", "Phones signed in", 260), ("health", "School health (their PREPFIX)", 330), ("timetables", "Timetables", 430), ("last", "Last published", 170)):
             self.sch_tree.heading(c, text=t)
             self.sch_tree.column(c, width=w, anchor="w")
         sb = ttk.Scrollbar(tw, orient="vertical", command=self.sch_tree.yview)
@@ -607,6 +639,9 @@ class App:
         sb.pack(side="right", fill="y")
         self.sch_tree.pack(side="left", fill="both", expand=True)
         self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
+        self.sch_tree.bind("<Button-1>", self._sch_click, add="+")
+        self.sch_tree.bind("<<TreeviewOpen>>", lambda e: self.root.after(1, self._sch_fold_text))
+        self.sch_tree.bind("<<TreeviewClose>>", lambda e: self.root.after(1, self._sch_fold_text))
         U.hover_rows(self.sch_tree)
 
         U.title_label(f, text="Activity — everything that happened, newest first", style="H.TLabel").pack(anchor="w", pady=(10, 2))
@@ -627,6 +662,7 @@ class App:
             self.move.refresh()
         if self.nb.select() == str(self.tab_sch):
             self.fill_schools_local()
+            self.root.after(200, self.refresh_send_state)
             if self.pub.ready:
                 if self.run.busy:                      # still busy starting up: try again in a moment, no pop-up
                     self.root.after(1200, self.on_tab)
@@ -671,7 +707,29 @@ class App:
             return d.year == int(y) and self._term_of(d) == int(t)
         return d.strftime("%B %Y") == p
 
+    def _sch_click(self, e):
+        """A click on a school's 'N timetables published' opens / folds the list of their names."""
+        try:
+            row, col = self.sch_tree.identify_row(e.y), self.sch_tree.identify_column(e.x)
+            if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col == "#9":
+                self.sch_tree.item(row, open=not self.sch_tree.item(row, "open"))
+                self._sch_fold_text()
+        except Exception:
+            pass
+
+    def _sch_fold_text(self):
+        """'6 timetables published ▸ click to see them' / '▾ click to fold' — matches what is showing."""
+        try:
+            for i in self.sch_tree.get_children():
+                n = len(self.sch_tree.get_children(i))
+                if n:
+                    self.sch_tree.set(i, "timetables", f"{n} timetable{'s' if n != 1 else ''} published  "
+                                      + ("▾ click to fold" if self.sch_tree.item(i, "open") else "▸ click to see them"))
+        except Exception:
+            pass
+
     def fill_schools_local(self, activity=None):
+        opened = {i for i in self.sch_tree.get_children() if self.sch_tree.item(i, "open")}   # keep what was unfolded
         self.sch_tree.delete(*self.sch_tree.get_children())
         web = getattr(self, "web_meta", {}) or {}
         allsch = self.pub.schools()
@@ -694,11 +752,13 @@ class App:
         for ri, s in enumerate(rows):
             tts = self.pub.timetables(s["code"])
             names = [t["name"] for t in tts]
+            dates = [t.get("updated", "") for t in tts]
             last = max((t.get("updated", "") for t in tts), default="")
             wm = web.get(s["code"]) or {}                  # what the school itself published (from the website)
             wt = wm.get("timetables") or []
             if wt and (wm.get("updated", "") >= last):
                 names, last = [t.get("name", "") for t in wt], wm.get("updated", "") or last
+                dates = [t.get("updated", "") for t in wt]
             u = core.sub_until(s)
             dl = core.days_left(u)
             paid = "—" if dl is None else (f"ENDED {core.nice_day(u)}" if dl < 0 else core.nice_day(u))
@@ -711,11 +771,18 @@ class App:
             term = f"Term {self._term_of(rd)} {rd.year}" if rd else "—"
             tag = ("susp",) if s.get("suspended") or (dl is not None and dl < 0) else ("due",) if dl is not None and dl <= 30 else ()
             tag = tag + (("odd",) if ri % 2 else ())                 # every second row tinted, so rows are easy to follow
-            self.sch_tree.insert("", "end", iid=s["code"], tags=tag, values=(
+            if self._health_text(s)[1] and not s.get("suspended"):
+                tag = tag + ("sick",)                                # their PREPFIX needs a look: shown in red
+            self.sch_tree.insert("", "end", iid=s["code"], tags=tag, text=f"{ri + 1}.", values=(
                 s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
                 (("⛔ Trial ended" if s.get("trial") else "⛔ Not paid") if dl is not None and dl < 0 else
-                 "🧪 TRIAL" if s.get("trial") else "✔ Active"), self._phones_text(s),
-                ", ".join(names) or "— none yet —", when(last) if last else "—"))
+                 "🧪 TRIAL" if s.get("trial") else "✔ Active"), self._phones_text(s), self._health_text(s)[0],
+                (f"{len(names)} timetable{'s' if len(names) != 1 else ''} published  ▸ click to see them" if names else "— none yet —"),
+                when(last) if last else "—"), open=s["code"] in opened)
+            for k, nm in enumerate(names, 1):              # one line each, by name, under the school (folded at first)
+                dt = dates[k - 1] if k - 1 < len(dates) else ""
+                self.sch_tree.insert(s["code"], "end", iid=f"{s['code']}::{k}", tags=("ttrow",),
+                                     values=("", "", "", "", "", "", "", "", f"{k}.  {nm}", when(dt) if dt else ""))
         n = len(self.pub.schools())
         ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
         pc = getattr(self, "phone_counts", {}) or {}
@@ -727,11 +794,69 @@ class App:
         self.sch_tree.tag_configure("susp", foreground="#B5463A")
         self.sch_tree.tag_configure("due", foreground="#8A5A12")
         self.sch_tree.tag_configure("odd", background="#EEF4F0")
+        self.sch_tree.tag_configure("ttrow", background="#FFF8E1", foreground="#12284C")
+        self.sch_tree.tag_configure("sick", foreground="#B3261E")
+        self._sch_fold_text()
         if activity is not None:
             self.act_tree.delete(*self.act_tree.get_children())
             for a in activity:
                 self.act_tree.insert("", "end", values=(when(a.get("time", "")), a.get("name", ""), a.get("timetable", ""),
                                                         a.get("what", ""), a.get("note", "")))
+
+    def _health_text(self, s):
+        """('✓ opened 2 h ago · newest PREPFIX', needs_a_look) from the school's last check-in."""
+        h = (getattr(self, "health", {}) or {}).get(s["code"])
+        if not h:
+            return ("— no check-in yet (opens with the new PREPFIX)", False)
+        try:
+            opened = datetime.fromtimestamp(int(h.get("at", 0)) / 1000)
+            age = datetime.now() - opened
+            ago = f"{int(age.total_seconds() // 60)} min ago" if age.total_seconds() < 3600 else \
+                f"{int(age.total_seconds() // 3600)} h ago" if age.days < 1 else f"{age.days} day{'s' if age.days != 1 else ''} ago"
+        except Exception:
+            age, ago = None, "?"
+        g = self.pub.s.get
+        pv = h.get("pv", "")
+        ver = "newest PREPFIX" if pv and pv == g("prog_live") else "TEST version" if pv and pv == g("prog_tested") else "⚠ older PREPFIX"
+        bad = []
+        if h.get("err") and h.get("errat"):
+            try:
+                ea = datetime.fromisoformat(h["errat"]).replace(tzinfo=None)
+                if (datetime.now() - ea).days < 7:
+                    bad.append("⚠ ERROR " + ea.strftime("%d %b"))
+            except Exception:
+                pass
+        if age is not None and age.days >= 14:
+            bad.append(f"⚠ not opened for {age.days} days")
+        if ver.startswith("⚠") and g("prog_live"):
+            bad.append(ver)
+        stale = age is not None and age.days >= 14
+        txt = (" · ".join(bad) if bad else "✓") + ("" if stale else f" · opened {ago}" if bad else f" opened {ago}") + \
+            ("" if ver.startswith("⚠") else " · " + ver)
+        return (txt, bool(bad))
+
+    def show_health(self):
+        """Schools tab: everything the clicked school's PREPFIX last said about itself."""
+        code = self.selected_code()
+        sch = self.pub.school(code) if code else None
+        if not sch:
+            messagebox.showinfo("School health", "Click a school in the list first.")
+            return
+        h = (getattr(self, "health", {}) or {}).get(code)
+        if not h:
+            messagebox.showinfo("School health", f"{sch['name']}\n\nNo check-in yet. The school's PREPFIX checks in each time it "
+                                "is opened with internet, once it has the newest PREPFIX (💻 Send PREPFIX to schools).")
+            return
+        txt, _ = self._health_text(sch)
+        lines = [sch["name"], "", txt, "",
+                 f"Last opened:   {when(datetime.fromtimestamp(int(h.get('at', 0)) / 1000).astimezone().isoformat()) if h.get('at') else '?'}",
+                 f"Last published:   {h.get('pub') or '—'}{('  (' + when(h['pubat']) + ')') if h.get('pubat') else ''}",
+                 f"Timetables kept on that computer:   {h.get('tts', 0)}",
+                 f"Computer:   {h.get('os') or '?'}",
+                 f"PREPFIX version:   {h.get('pv') or '?'}   (newest sent to schools: {self.pub.s.get('prog_live') or '—'})"]
+        if h.get("err"):
+            lines += ["", f"Last error ({when(h['errat']) if h.get('errat') else '?'}):", h["err"]]
+        messagebox.showinfo("School health", "\n".join(lines))
 
     def _phones_text(self, s):
         """How many of the school's registered teachers have signed in on a phone: '3 of 12'."""
@@ -792,6 +917,10 @@ class App:
                     self.count_phones()
                 except Exception:
                     pass
+                try:
+                    self.health = self.pub.checkins()             # every school's PREPFIX: how it is
+                except Exception:
+                    self.health = {}
             self.run.ui(lambda: (setattr(self, "sch_loaded", True), self.fill_schools_local(d.get("activity", [])),
                                  self.reload_schools()))
         self.run.run(go)
@@ -962,6 +1091,57 @@ class App:
                  if self.pub.own_account(self.pub.school(code)) else ""))))
         self.run.run(go)
 
+    def edit_fet_features(self):
+        """Owner: what the FET Timetable Program does, shown to teachers (menu → FET Timetable Program) and on the
+        website. One feature per line; a line ending with ':' is a heading."""
+        w = tk.Toplevel(self.root)
+        w.title("Ultimate Timetabling Solution — FET features")
+        w.geometry("640x660")
+        w.configure(bg=U.CREAM)
+        U.title_label(w, text="Ultimate Timetabling Solution — FET Timetable features", style="H.TLabel", background=U.CREAM).pack(anchor="w", padx=14, pady=(12, 0))
+        ttk.Label(w, text="One feature per line. A line ending with a colon ( : ) becomes a heading, e.g. \"Saves time:\". "
+                          "Teachers see this in the app (menu → Ultimate Timetabling Solution). "
+                          "Save, then send it to phones.", background=U.CREAM, wraplength=600, justify="left"
+                  ).pack(anchor="w", padx=14, pady=(2, 6))
+        box = tk.Text(w, font=("Segoe UI", 11), wrap="word", height=16, undo=True)
+        box.pack(fill="both", expand=True, padx=14)
+        cur = self.pub.fet_features()
+        box.insert("1.0", "\n".join(cur) if cur else
+                   "Makes the whole school timetable - every class, teacher and room - with no clashes\n"
+                   "Respects each teacher's free days and preferred times\n"
+                   "Single and double lessons placed where they should be\n"
+                   "Changes made quickly when a teacher leaves or joins\n"
+                   "Works with PREPFIX: printed beautifully and on every teacher's phone")
+        cnt = ttk.Label(w, text="", background=U.CREAM)
+        cnt.pack(anchor="w", padx=14, pady=(4, 0))
+
+        def count(_=None):
+            L = [x.strip() for x in box.get("1.0", "end").splitlines() if x.strip()]
+            n, h = len([x for x in L if not x.endswith(":")]), len([x for x in L if x.endswith(":")])
+            cnt.configure(text=f"{n} feature{'s' if n != 1 else ''}" + (f" · {h} heading{'s' if h != 1 else ''}" if h else "")
+                          + ("" if cur else "   (sample lines - change them to your own)"))
+        box.bind("<KeyRelease>", count)
+        count()
+        box.focus_set()
+
+        def save(send):
+            try:
+                n = self.pub.set_fet_features(box.get("1.0", "end").splitlines())
+            except core.PublishError as e:
+                messagebox.showerror("FET features", str(e), parent=w)
+                return
+            w.destroy()
+            self.run.log(f"✔ FET features: {n} saved.")
+            if hasattr(self, "refresh_send_state"):
+                self.refresh_send_state()
+            if send:
+                self.push_app()
+        b = ttk.Frame(w, style="Card.TFrame", padding=(14, 8))
+        b.pack(fill="x", side="bottom")
+        ttk.Button(b, text="💾  Save and send to phones", style="Accent.TButton", command=lambda: save(True)).pack(side="right")
+        ttk.Button(b, text="Save only", command=lambda: save(False)).pack(side="right", padx=6)
+        ttk.Button(b, text="Cancel", command=w.destroy).pack(side="left")
+
     def edit_fet_schools(self):
         """Owner: the list of schools using FET, shown to teachers in the app. One school per line."""
         w = tk.Toplevel(self.root)
@@ -1005,7 +1185,7 @@ class App:
         At opening it restarts into the new version at once; while open it checks again every 3 hours and the new
         version starts the next time PREPFIX is opened (work in progress is never interrupted)."""
         try:
-            n = self.pub.update_program(self.run.log)
+            n = self.pub.update_program(lambda m: None)     # behind the scenes: nothing is shown
         except Exception:
             n = 0
         def again():                                      # keep checking every 3 hours while PREPFIX stays open
@@ -1013,27 +1193,57 @@ class App:
         self.run.ui(lambda: self.root.after(3 * 3600 * 1000, again))
         if later:                                         # also: the teachers' app on the school's own website
             try:
-                if self.pub.sync_app_update():
-                    self.run.log("✔ Teachers' app updated to the newest PREPFIX.")
+                self.pub.sync_app_update()
             except Exception:
                 pass
         if not n:
             return
         if later:
-            self.run.log("✔ PREPFIX has been updated. The new version starts the next time PREPFIX is opened.")
-            return
+            return                                        # the new version starts the next time PREPFIX is opened
 
-        def restart():
-            self.run.log("✔ PREPFIX has been updated to the newest version - restarting… (timetables and teachers' list are kept)")
+        def restart():                                    # at opening: reopens once into the new version
+            try:                                          # the new copy knows it was an update, not a fault
+                (core.DATA_DIR / "just_updated.txt").write_text(str(time.time()), encoding="utf-8")
+            except Exception:
+                pass
+            self._notice("⟳  Updating PREPFIX to the newest version…",
+                         "PREPFIX will close and open again by itself in a few seconds.\nNothing is wrong - please wait.",
+                         3200)
+
             def go():
                 try:
                     import subprocess
                     import sys
+                    core._SKIP_LOCK["v"] = True              # the new version (opening now) keeps the folder open
                     subprocess.Popen([sys.executable] + sys.argv, cwd=str(core.APP_DIR), close_fds=True)
                 finally:
                     self.root.destroy()
-            self.root.after(2500, go)                     # a moment to read the line, then the new version opens
+            self.root.after(3000, go)
         self.run.ui(restart)
+
+    def _notice(self, title, text, ms=6000, ok=False):
+        """A calm box in the middle of PREPFIX that closes by itself (no button to press)."""
+        try:
+            w = tk.Toplevel(self.root)
+            w.overrideredirect(True)
+            w.attributes("-topmost", True)
+            bg = "#E8F5E9" if ok else "#12284C"
+            fg = "#1B5E20" if ok else "#FFFFFF"
+            f = tk.Frame(w, bg=bg, highlightthickness=2, highlightbackground="#2E7D32" if ok else "#C9A227")
+            f.pack(fill="both", expand=True)
+            tk.Label(f, text=title, bg=bg, fg=fg, font=("Segoe UI", 14, "bold")).pack(padx=28, pady=(18, 6))
+            tk.Label(f, text=text, bg=bg, fg=fg, font=("Segoe UI", 11), justify="center").pack(padx=28, pady=(0, 18))
+            w.update_idletasks()
+            rw, rh = max(self.root.winfo_width(), 400), max(self.root.winfo_height(), 300)
+            x = self.root.winfo_rootx() + (rw - w.winfo_width()) // 2
+            y = self.root.winfo_rooty() + (rh - w.winfo_height()) // 2
+            if self.root.winfo_rootx() <= 0 and self.root.winfo_rooty() <= 0 and not self.root.winfo_viewable():
+                x = (w.winfo_screenwidth() - w.winfo_width()) // 2
+                y = (w.winfo_screenheight() - w.winfo_height()) // 2
+            w.geometry(f"+{max(0, x)}+{max(0, y)}")
+            w.after(ms, w.destroy)
+        except Exception:
+            pass
 
     def push_app_test(self):
         """Owner: the newest teachers' app goes to the TEST area only. Open a school's --test address to check it with
@@ -1048,9 +1258,14 @@ class App:
         if not code or not self.pub.school(code):
             code = next((x["code"] for x in schools if "test" in x["code"]), schools[0]["code"] if schools else None)
 
+        fp = self._app_fp()
+
         def go():
             sha = self.pub.deploy_shell_test()
             self.pub._wait_live(sha, test=True)
+            self.pub.s.set("app_tested", fp)                 # these exact app files have been put on TEST
+            self.pub.s.set("app_tested_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
             link = self.pub.test_link(code) if code else ""
             name = (self.pub.school(code) or {}).get("name", "") if code else ""
             self.run.log(f"🧪 Test it here: {link}" if link else "🧪 Test app is ready.")
@@ -1059,41 +1274,213 @@ class App:
                 if link and messagebox.askyesno("Test app ready",
                                                 f"The new app is in the TEST area. Teachers do NOT see it.\n\n"
                                                 f"Test it with {name}'s real timetables:\n{link}\n\n"
-                                                "(Any school works: add --test to its name address.)\n\nOpen it now?"):
-                    webbrowser.open(link)
+                                                "(Any school works: add --test to its name address.)\n\nOpen it now (as an app on this computer)?"):
+                    self.open_app_window(link)
             self.run.ui(ask)
         self.run.run(go)
 
-    def push_app(self):
-        """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched."""
-        if not self.need_pw("Send app improvements to teachers' phones."):
+    def _app_fp(self):
+        """A fingerprint of the teachers' app files as they are now (any change = a new fingerprint)."""
+        import hashlib
+        h = hashlib.sha256()
+        for n in core.LIVE_FILES:
+            fp = core.TEACHER_APP_DIR / n
+            if fp.is_file():
+                h.update(n.encode() + b"\0" + fp.read_bytes())
+        return h.hexdigest()[:16]
+
+    def _live_app_fp(self):
+        """The fingerprint of the app teachers HAVE (the copy kept at the last "Send app to phones")."""
+        import hashlib
+        h, d = hashlib.sha256(), core.live_app_dir()
+        for n in core.LIVE_FILES:
+            fp = d / n
+            if fp.is_file():
+                h.update(n.encode() + b"\0" + fp.read_bytes())
+        return h.hexdigest()[:16]
+
+    def refresh_send_state(self):
+        """Show, under the send buttons, what has been sent: TEST, phones, schools - and lock what is not ready."""
+        if not hasattr(self, "send_app_lbl") or self.pub.is_school:
             return
-        if not messagebox.askyesno("Send app to phones", "Send the newest teachers' app to PHONES?\n\nDid you check it with "
-                                   "\"Send app to TEST first\"? Teachers get it the "
-                                   "next time they open the app (with internet). Schools' PREPFIX on their computers is "
-                                   "NOT changed."):
+        g = self.pub.s.get
+        try:
+            fp = self._app_fp()
+            live = self._live_app_fp()
+        except Exception:
+            fp = live = ""
+        if fp and fp == live:
+            t, c, ok = f"📱 Teachers' app:  ✓ SENT TO PHONES — teachers have the newest{' (sent ' + g('app_live_at') + ')' if g('app_live_at') else ''}.  Nothing new to send.", "#1E7F5C", False
+        elif fp and g("app_tested") == fp:
+            t, c, ok = f"📱 Teachers' app:  🧪 TESTED{' ' + g('app_tested_at') if g('app_tested_at') else ''} — ready.  Next: press  📱 Send app to phones.", "#6A1B9A", True
+        else:
+            t, c, ok = "📱 Teachers' app:  ✏ CHANGED — not tested yet.  Next: press  🧪 Send app to TEST first.", "#B5463A", False
+        self.send_app_lbl.configure(text=t, fg=c)
+        try:
+            ver = self.pub.program_version()
+        except Exception:
+            ver = ""
+        if ver and g("prog_live") == ver:
+            t, c, ok2 = f"💻 PREPFIX:  ✓ SENT TO SCHOOLS{' (' + g('prog_live_at') + ')' if g('prog_live_at') else ''} — schools have the newest.  Nothing new to send.", "#1E7F5C", False
+        elif ver and g("prog_tested") == ver:
+            t, c, ok2 = f"💻 PREPFIX:  🧪 SENT TO TEST{' ' + g('prog_tested_at') if g('prog_tested_at') else ''} — check TEST SCHOOL's PREPFIX.  Next: press  💻 Send PREPFIX to schools.", "#0D47A1", True
+        else:
+            t, c, ok2 = "💻 PREPFIX:  ✏ CHANGED — not tested yet.  Next: press  🧪 Send PREPFIX to TEST first.", "#B5463A", False
+        self.send_prog_lbl.configure(text=t, fg=c)
+        try:
+            self.btn_app_live.state(["!disabled"] if ok else ["disabled"])
+            self.btn_prog_live.state(["!disabled"] if ok2 else ["disabled"])
+        except Exception:
+            pass
+
+    @staticmethod
+    def _now_short():
+        return datetime.now().strftime("%d %b %H:%M")
+
+    SLOGAN = "Success Is Mindset"
+
+    def _sig_build(self, root):
+        """The very bottom of the window: the signature, with 'Success Is Mindset' typed gently, letter by letter."""
+        bg = "#0B1B36"
+        bar = tk.Frame(root, bg=bg)
+        bar.pack(side="bottom", fill="x")
+        row = tk.Frame(bar, bg=bg)
+        row.pack(pady=3)
+        f = ("Segoe UI Semibold", 9)
+        tk.Label(row, text=core.LOCKED_BRAND, bg=bg, fg="#C3CDE0", font=f).pack(side="left")
+        tk.Label(row, text="   ©Cyrus Ireri   ", bg=bg, fg="#C3CDE0", font=f).pack(side="left")
+        tk.Label(row, text="||", bg=bg, fg="#C9A227", font=f).pack(side="left")
+        # The slogan is typed letter by letter: the letters still to come are already there, drawn in the bar's own
+        # colour (invisible), so the line always has the full width - nothing is cut, it never jumps, and the
+        # closing || sits right after "Mindset".
+        fb = ("Segoe UI Semibold", 9, "bold")
+        self._sig_lbl = tk.Label(row, text="", bg=bg, fg="#FFD86B", font=fb, padx=0, bd=0)
+        self._sig_lbl.pack(side="left")
+        self._sig_rest = tk.Label(row, text=self.SLOGAN, bg=bg, fg=bg, font=fb, padx=0, bd=0)
+        self._sig_rest.pack(side="left")
+        tk.Label(row, text="||", bg=bg, fg="#C9A227", font=f, padx=0, bd=0).pack(side="left")
+        self._sig_k = 0
+        self.root.after(900, self._sig_step)
+
+    def _sig_step(self):
+        try:
+            self._sig_k += 1
+            txt = self.SLOGAN[:self._sig_k]
+            self._sig_lbl.configure(text=txt)
+            self._sig_rest.configure(text=self.SLOGAN[self._sig_k:])
+            if self._sig_k < len(self.SLOGAN):
+                self.root.after(140, self._sig_step)
+            else:                                        # it stays a while, then is typed again
+                self._sig_k = 0
+                self.root.after(7000, lambda: (self._sig_lbl.configure(text=""), self._sig_rest.configure(text=self.SLOGAN),
+                                               self.root.after(600, self._sig_step)))
+        except tk.TclError:
+            pass                                         # PREPFIX is closing
+
+    @staticmethod
+    def open_app_window(url):
+        """Open a link as an APP window (no browser tabs or address bar) with Chrome or Edge, like the installed app.
+        Falls back to the normal browser only if neither is found."""
+        import subprocess
+        cands = []
+        for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
+            if base:
+                cands += [Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe",
+                          Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"]
+        for exe in cands:
+            try:
+                if exe.is_file():
+                    subprocess.Popen([str(exe), f"--app={url}"], close_fds=True)
+                    return True
+            except Exception:
+                continue
+        webbrowser.open(url)
+        return False
+
+    def open_test_app(self):
+        """Open the TEST app straight from PREPFIX (the school clicked in the list, or TEST SCHOOL) - real timetables,
+        the newest app sent with "Send app to TEST first". Teachers never see it."""
+        try:
+            code = self.selected_code()
+        except Exception:
+            code = None
+        schools = self.pub.schools()
+        if not code or not self.pub.school(code):
+            code = next((x["code"] for x in schools if "test" in str(x["code"]).lower()), schools[0]["code"] if schools else None)
+        link = self.pub.test_link(code) if code else ""
+        if not link:
+            messagebox.showinfo("Open TEST app", "Click a school in the list first.")
+            return
+        self.open_app_window(link)
+        self.run.log(f"🔎 TEST app opened for {(self.pub.school(code) or {}).get('name', '')}: {link}")
+
+    def push_app(self):
+        """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched.
+        LOCKED until these exact files were sent with "Send app to TEST first" and checked."""
+        if self.pub.s.get("app_tested") != self._app_fp():
+            messagebox.showwarning("Test first", "🔒 Not tested yet.\n\nThe teachers' app has changed since it was last put on "
+                                   "TEST, so it cannot go to phones.\n\nPress  🧪 Send app to TEST first,  check it on your "
+                                   "phone, then come back to  📱 Send app to phones.")
+            return
+        if not messagebox.askyesno("Send app to phones", "Did you OPEN THE TEST LINK and check that everything works?\n\n"
+                                   "Yes = send the same app to teachers' PHONES now (they get it the next time they open "
+                                   "the app with internet). Schools' PREPFIX on their computers is NOT changed.",
+                                   icon="warning", default="no"):
+            return
+        if not self.need_pw("Send app improvements to teachers' phones."):
             return
 
         def go():
             core.save_live_app()                      # the newest app becomes the one teachers have
             sha = self.pub.deploy_shell()
             self.pub._wait_live(sha)
+            self.pub.s.set("app_live_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
                 "App sent to phones", "Done. Teachers get the improvements the next time they open the app."))
         self.run.run(go)
 
+    def push_program_test(self):
+        """Owner: the newest PREPFIX goes to the TEST area: only TEST SCHOOL's copy takes it (the next time it is
+        opened with internet). Other schools keep the PREPFIX they have until "Send PREPFIX to schools"."""
+        if not self.need_pw("Send the newest PREPFIX to TEST SCHOOL's copy only."):
+            return
+        ver = self.pub.program_version()
+
+        def go():
+            self.pub.publish_program(test=True)
+            self.pub.s.set("prog_tested", ver)               # this exact PREPFIX has been put on TEST
+            self.pub.s.set("prog_tested_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
+            self.run.ui(lambda: messagebox.showinfo(
+                "PREPFIX sent to TEST", "Done. Only TEST SCHOOL's PREPFIX takes it.\n\nClose TEST SCHOOL's PREPFIX and open "
+                "it again (with internet): it updates and restarts once. Check everything, then come back to  💻 Send PREPFIX "
+                "to schools."))
+        self.run.run(go)
+
     def push_program(self):
         """Owner: put the newest PREPFIX program on the website; every school's PREPFIX updates itself from it
-        (the next time it is opened with internet - it then restarts once). Phones are NOT touched."""
-        if not self.need_pw("Send the newest PREPFIX to schools' computers."):
+        (the next time it is opened with internet - it then restarts once). Phones are NOT touched.
+        LOCKED until this exact PREPFIX was sent with "Send PREPFIX to TEST first" and checked."""
+        if self.pub.s.get("prog_tested") != self.pub.program_version():
+            messagebox.showwarning("Test first", "🔒 Not tested yet.\n\nPREPFIX has changed since it was last sent to TEST, so it "
+                                   "cannot go to schools.\n\nPress  🧪 Send PREPFIX to TEST first,  open TEST SCHOOL's PREPFIX "
+                                   "and check it, then come back to  💻 Send PREPFIX to schools.")
             return
-        if not messagebox.askyesno("Send PREPFIX to schools", "Send the newest PREPFIX to SCHOOLS' COMPUTERS?\n\nEach "
-                                   "school's PREPFIX updates itself the next time it is opened with internet, and restarts "
-                                   "once. Best done in the holidays or at a weekend.\n\nTeachers' phones are NOT changed."):
+        if not messagebox.askyesno("Send PREPFIX to schools", "Did you open TEST SCHOOL's PREPFIX and check that everything "
+                                   "works?\n\nYes = send the same PREPFIX to SCHOOLS' COMPUTERS now. Each school's PREPFIX "
+                                   "updates itself the next time it is opened with internet, and restarts once. Best done in "
+                                   "the holidays or at a weekend.\n\nTeachers' phones are NOT changed.",
+                                   icon="warning", default="no"):
+            return
+        if not self.need_pw("Send the newest PREPFIX to schools' computers."):
             return
 
         def go():
             self.pub.publish_program()
+            self.pub.s.set("prog_live", self.pub.program_version())
+            self.pub.s.set("prog_live_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
                 "PREPFIX sent to schools", "Done. Each school's PREPFIX updates itself the next time it is opened with internet."))
         self.run.run(go)
@@ -1412,7 +1799,9 @@ class App:
 
     def selected_code(self):
         sel = self.sch_tree.selection()
-        return sel[0] if sel else None
+        if not sel:
+            return None
+        return self.sch_tree.parent(sel[0]) or sel[0]      # a timetable line belongs to its school
 
     def open_phones(self):
         code = self.selected_code()
@@ -1439,7 +1828,25 @@ class App:
     def open_selected_school(self):
         code = self.selected_code()
         if code and self.pub.ready:
-            webbrowser.open(self.pub.school_link(code))
+            self.open_app_window(self.pub.school_link(code))   # as an app window, like the installed app
+
+    def unlock_with_code(self):
+        """School copy: Cyrus's code of the day lifts the folder protection until PREPFIX is next opened."""
+        k = self._pw_box("Unlock the folder", "Type today's code from Cyrus Ireri (" + core.LOCKED_CONTACT + "). The folder "
+                         "can then be moved or removed until PREPFIX is opened again.")
+        if k is None:
+            return
+        if not self.pub.reset_code_ok(k):
+            messagebox.showerror("Unlock the folder", "That code is not right. Call Cyrus Ireri, " + core.LOCKED_CONTACT + ".")
+            return
+        try:
+            (core.DATA_DIR / core.UNLOCK_FLAG).write_text(time.ctime(), encoding="utf-8")
+        except OSError:
+            pass
+        core.unlock_folder()
+        self.run.log("🔓 Folder unlocked with Cyrus's code (until PREPFIX is opened again).")
+        messagebox.showinfo("Unlock the folder", "Unlocked. Close PREPFIX, then the folder can be moved or removed.\n\n"
+                            "It is protected again the next time PREPFIX is opened and closed.")
 
     def goto_publish(self):
         code = self.selected_code()
@@ -1488,6 +1895,12 @@ class App:
             ttk.Button(h, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(anchor="w", pady=(0, 6))
             if getattr(SEC, "ENABLED", True):
                 ttk.Button(h, text="🛡 Security Centre", command=self.open_security).pack(anchor="w", pady=(0, 6))
+            if os.name == "nt":
+                ttk.Label(h, text="🔒 FOLDER PROTECTION: when PREPFIX is closed, nothing in its folder can be deleted. "
+                                  "Your timetables are also kept safely online. To move or remove this copy, call Cyrus "
+                                  "Ireri, " + core.LOCKED_CONTACT + ", for today's code.", style="CardMuted.TLabel",
+                          wraplength=900, justify="left").pack(anchor="w", pady=(6, 2))
+                ttk.Button(h, text="🔓 Unlock the folder (Cyrus's code)…", command=self.unlock_with_code).pack(anchor="w", pady=(0, 6))
         elif self.pub.is_school:
             L = self.pub.licence
             U.title_label(h, text=f"{L['name']}", style="H.TLabel").pack(anchor="w")
@@ -1601,8 +2014,7 @@ class App:
             self.pub.autosave()
             self.run.log("✔ Owner password " + ("saved." if on else "removed."))
             self.run.ui(lambda: (self.ownpw_var.set(""), messagebox.showinfo(
-                "Owner password", "Saved. On your phone: menu → tap ‘App version’ 5 times → type the password. "
-                                  "(Phones first tap Update when the ‘PREPFIX has been improved’ box shows.)" if on
+                "Owner password", "Saved. On your phone: menu → tap ‘App version’ 5 times → type the password." if on
                 else "Owner password removed.")))
         self.run.run(go)
 
@@ -2443,6 +2855,11 @@ class App:
                    command=lambda: choose("files")).pack(fill="x", ipady=6)
         ttk.Label(box, text="One file or several together (class, teachers, master)",
                   style="CardMuted.TLabel").pack(anchor="w", pady=(2, 12))
+        ttk.Button(box, text="🗂   Several timetables  ·  one folder each", style="Gold.TButton", width=40,
+                   command=lambda: choose("many")).pack(fill="x", ipady=6)
+        ttk.Label(box, text="A folder holding folders such as Normal Timetables, Saturday Sessions, Remedial Sessions:\n"
+                            "each folder is one timetable (FET folder, or PDF / Excel / Word files) and its name\n"
+                            "becomes the timetable's name.", style="CardMuted.TLabel", justify="left").pack(anchor="w", pady=(2, 12))
         ttk.Button(box, text="Cancel", command=win.destroy).pack(anchor="e")
         win.bind("<Escape>", lambda e: win.destroy())
         win.update_idletasks()
@@ -2451,16 +2868,26 @@ class App:
         win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
         win.grab_set()
         self.root.wait_window(win)
+        if pick["v"] in ("folder", "files", "many"):
+            self.batch, self._batch_name = [], None          # a new import: any earlier "several timetables" list is over
+        if pick["v"] == "many":
+            d = filedialog.askdirectory(title="Choose the folder that holds the timetable folders "
+                                              "(e.g. Normal Timetables, Saturday Sessions …)")
+            if d:
+                self.batch_start(Path(d))
+            return
         if pick["v"] == "folder":
             d = filedialog.askdirectory(title="Choose the FET timetables folder")
             if not d:
                 return
             folder = Path(d)
+            if not self._fet_here(folder) and len(self._batch_items(folder)) >= 2:
+                return self.batch_start(folder)          # a folder of timetable folders: several timetables
             if any(n.lower().endswith(("_days_vertical.html", "_days_vertical.htm"))
                    for n in (q.name for q in folder.rglob("*.htm*"))):
                 return self.add_folder(d)
             got = sorted(q for q in folder.iterdir() if q.is_file() and q.suffix.lower() in
-                         (".pdf", ".xlsx", ".xlsm", ".xls", ".docx", ".doc"))
+                         (".pdf", ".xlsx", ".xlsm", ".xls", ".docx", ".doc") and not self.is_names_list(q))
             if not got:
                 messagebox.showinfo("Import timetable", "This folder is not a FET folder and has no timetable files in "
                                     "it.\n\nChoose the folder FET made (it holds files ending in _days_vertical.html).")
@@ -2468,6 +2895,90 @@ class App:
             return self._import_files(got)
         if pick["v"] == "files":
             return self._import_files()
+
+    # ---- SEVERAL TIMETABLES AT ONCE: one folder each; the folder's name is the timetable's name ----------------------
+    _TT_EXT = (".pdf", ".xlsx", ".xlsm", ".xls", ".docx", ".doc")
+    _LIST_RX = re.compile(r"(?i)(teach|staff|tutor|mwalimu|walimu).*(list|names?|codes?)|(list|names?|codes?).*(teach|staff)|"
+                          r"^\s*(names?|codes?(\s*(and|&)\s*names?)?|list)\s*$")
+
+    @classmethod
+    def is_names_list(cls, p: Path) -> bool:
+        """A teachers' names list put with the timetable, e.g. "Teachers list.xlsx", "Teacher names.docx", "Names.csv"."""
+        return p.suffix.lower() in (".xlsx", ".xlsm", ".xls", ".docx", ".doc", ".csv", ".txt", ".pdf") and \
+            bool(cls._LIST_RX.search(p.stem))
+
+    @staticmethod
+    def _fet_here(folder: Path) -> bool:
+        """A FET export directly in this folder (not only in folders inside it)."""
+        try:
+            return any(q.is_file() and q.name.lower().endswith(("_days_vertical.html", "_days_vertical.htm"))
+                       for q in folder.iterdir())
+        except OSError:
+            return False
+
+    def _batch_items(self, parent: Path) -> list:
+        """[(name, path, 'fet' | [files])]: every folder inside 'parent' that holds one timetable."""
+        out = []
+        try:
+            subs = sorted((q for q in parent.iterdir() if q.is_dir() and not q.name.startswith(".")),
+                          key=lambda q: q.name.lower())
+        except OSError:
+            return out
+        for q in subs:
+            fet = any(n.name.lower().endswith(("_days_vertical.html", "_days_vertical.htm")) for n in q.rglob("*.htm*"))
+            if fet:
+                out.append((q.name, q, "fet"))
+                continue
+            files = sorted(f for f in q.iterdir() if f.is_file() and f.suffix.lower() in self._TT_EXT
+                           and not self.is_names_list(f))
+            if files:
+                out.append((q.name, q, files))
+        return out
+
+    def batch_start(self, parent: Path):
+        items = self._batch_items(parent)
+        if not items:
+            messagebox.showinfo("Several timetables", "No timetable folders were found in this folder.\n\nPut each "
+                                "timetable in its own folder, named as the timetable should be called (e.g. Normal "
+                                "Timetables, Saturday Sessions, Remedial Sessions), then choose the folder holding them.")
+            return
+        lines = "\n".join(f"   {k + 1}.  {core.tt_name(n)}   ({'FET folder' if kind == 'fet' else f'{len(kind)} file(s)'})"
+                          for k, (n, _, kind) in enumerate(items))
+        if not messagebox.askyesno("Several timetables", f"{len(items)} timetable(s) found - each folder's name becomes "
+                                   f"the timetable's name:\n\n{lines}\n\nThey are imported one at a time: look at "
+                                   f"each one (👁 Preview) and Publish it, then the next one opens.\n\nStart?"):
+            return
+        self.batch = list(items)
+        self.batch_total = len(items)
+        self.batch_next()
+
+    def batch_next(self):
+        q = getattr(self, "batch", None) or []
+        if not q:
+            return
+        name, path, kind = q.pop(0)
+        k = getattr(self, "batch_total", 1) - len(q)
+        self._batch_name = name
+        self.run.log(f"🗂 Timetable {k} of {self.batch_total}: {core.tt_name(name)}  ({path})")
+        if kind == "fet":
+            return self.add_folder(str(path))
+        return self._route_files(list(kind))
+
+    def batch_after_publish(self):
+        """After a timetable of the list is published: offer the next one."""
+        q = getattr(self, "batch", None) or []
+        if not q:
+            if getattr(self, "batch_total", 0) > 1:
+                self.run.log(f"✅ All {self.batch_total} timetables of the list are done.")
+            self.batch_total = 0
+            return
+        k = self.batch_total - len(q) + 1
+        if messagebox.askyesno("Next timetable", f"Next: “{core.tt_name(q[0][0])}” ({k} of {self.batch_total}).\n\n"
+                               "Import it now?"):
+            self.batch_next()
+        else:
+            self.run.log("🗂 The rest of the list was left: " + ", ".join(core.tt_name(x[0]) for x in q))
+            self.batch, self.batch_total = [], 0
 
     def _import_files(self, paths=None):
         if paths:
@@ -3211,6 +3722,41 @@ class App:
             self.run.log(f"✔ {n} teacher name(s) from {sch['name']}'s saved teachers' list.")
         return n
 
+    def apply_folder_list(self, data, sch) -> int:
+        """A teachers' names list put in the timetable's folder (e.g. "Teachers list.xlsx" next to the FET files) gives
+        names to the teachers who came without one. It is also kept for the school, like 👥 Teachers' list."""
+        try:
+            f = Path(self.folder) if getattr(self, "folder", None) else None
+            if f is None:
+                return 0
+            f = f if f.is_dir() else f.parent
+            lists = sorted(q for q in f.iterdir() if q.is_file() and self.is_names_list(q))
+            if not lists:
+                return 0
+            codes = [t["code"] for t in data.get("teachers", [])]
+            names, rep = any_timetable.teacher_list(lists, codes=codes, log=lambda m: None)
+        except Exception as e:
+            self.run.log(f"  (teachers' list in the folder not read: {e})")
+            return 0
+        if not names:
+            self.run.log(f"  ⚠ {lists[0].name}: none of its codes are in this timetable.")
+            return 0
+        n = 0
+        for t in data.get("teachers", []):
+            nm = names.get(t["code"])
+            if nm and not (t.get("name") or "").strip():
+                t["name"] = nm
+                n += 1
+        saved = self._saved_lists()
+        own = dict(saved.get(sch["code"]) or {})
+        own.update({any_timetable.code_key(c): nm for c, nm in names.items()})
+        saved[sch["code"]] = own
+        self.pub.s.set("teacher_lists", saved)
+        miss = rep.get("not_in_list") or []
+        self.run.log(f"✔ Teachers' list in the folder ({lists[0].name}): {n} name(s) added"
+                     + (f"; still without a name: {', '.join(miss[:12])}" if miss else "") + ".")
+        return n
+
     def import_teacher_list(self):
         """A list of the teachers' names and codes (PDF, Excel, Word, CSV) for the timetable that is in: each code in the
         timetable gets its teacher's name, so classes, master and teachers' timetables all show the same names. The
@@ -3296,13 +3842,18 @@ class App:
                 data.update(institution=" ".join(il), institution_lines=il, institutions={"classes": " ".join(il)})
         self.run.log(f"✔ Recognised {sch['name']}.")
         self.reload_schools(select=sch["name"])
-        n = self.apply_saved_list(data, sch)
+        n = self.apply_folder_list(data, sch)                    # a names list in the timetable's folder (newest) …
+        n += self.apply_saved_list(data, sch)                    # … then the school's saved list
         if n:
             self.set_summary("\n".join(lines + [f"Teacher names: {n} from the school's saved teachers' list "
                                                  "(👥 Teachers' list to change it)."]))
         given = core.tt_name(" ".join(il[1:]))                      # the name FET / aSc gave it (can be changed)
         if given or not self.pub.timetables(sch["code"]):
             self.set_tt(given or core.tt_name(sch["name"]))
+        bn, self._batch_name = getattr(self, "_batch_name", None), None
+        if bn:                                                    # several timetables: the folder's name is the name
+            self.set_tt(core.tt_name(bn))
+            self.run.log(f"✔ Timetable name (from its folder): {core.tt_name(bn)}")
         self.tt_changed()
         self.rules_op = []                                        # FET's rules: used only to SUGGEST good places
         if self.folder is not None and Path(self.folder).is_dir():
@@ -3488,6 +4039,14 @@ class App:
         except tk.TclError:
             pass
         d.grab_set()
+
+        def typing_here():                               # the keyboard types straight into the box: no need to click it first
+            try:
+                d.lift(); d.focus_force(); es[0].focus_force(); es[0].icursor("end")
+            except tk.TclError:
+                pass
+        for ms in (60, 250, 600):                        # once the window is really on the screen (Windows can be slow)
+            d.after(ms, typing_here)
         self.root.wait_window(d)
         return res["v"]
 
@@ -3673,7 +4232,10 @@ class App:
             messagebox.showwarning("PREPFIX", f"Too many wrong passwords. Try again in {wait // 60 + 1} minute(s).")
             return False
         for tries in range(5):
-            v = self._pw_box("PREPFIX — sign in", "Type your PREPFIX password.", forgot=True, err=err)
+            v = self._pw_box("PREPFIX — sign in",
+                             ("✓ PREPFIX has just updated itself to the newest version. Nothing is wrong.\n"
+                              "Type your PREPFIX password to continue.") if getattr(self, "just_updated", False)
+                             else "Type your PREPFIX password.", forgot=True, err=err)
             if v is None:
                 return False
             if v == "FORGOT":
@@ -3690,7 +4252,12 @@ class App:
                         perr = (f"That is not the phone number saved with this password. Check it and try again "
                                 f"({left} more tr{'ies' if left != 1 else 'y'}).") if left else ""
                     else:
-                        err = "Too many wrong numbers. Close PREPFIX and try again later."
+                        # still stuck (number forgotten or changed): Cyrus Ireri's code for today opens it
+                        k = self._pw_box("Forgot password", "Still stuck? Call Cyrus Ireri, " + core.LOCKED_CONTACT +
+                                         ", for today's reset code, then type it here.")
+                        if k is not None and self.pub.reset_code_ok(k):
+                            return self._new_tk_password("Accepted. Make a new password.")
+                        err = "" if k is None else "That code is not right. Call Cyrus Ireri, " + core.LOCKED_CONTACT + "."
                     continue
                 if self.pub.is_school:                    # copies made before: no number saved yet
                     k = self._pw_box("Forgot password", "No phone number was saved with this password yet. Call Cyrus "
@@ -4057,7 +4624,7 @@ class App:
                          f"Link: {res['link']}")
             self.run.ui(lambda: (self.school_changed(), messagebox.showinfo(
                 "Published", f"“{tname}” is on the website for {sch['name']}.\n\nTeachers see it the next time they "
-                             f"open the app.\n\nLink: {res['link']}")))
+                             f"open the app.\n\nLink: {res['link']}"), self.batch_after_publish()))
         self.run.run(go)
 
     def publish_again(self, sch):
@@ -4214,6 +4781,17 @@ def tidy_folder() -> bool:
 
 
 def main():
+    try:                                               # school copy: lift the folder protection while PREPFIX runs …
+        if (core.APP_DIR / core.LICENCE_FILE).is_file():
+            core.unlock_folder()
+            try:
+                (core.DATA_DIR / core.UNLOCK_FLAG).unlink()     # an unlock with Cyrus's code lasts until this opening
+            except OSError:
+                pass
+            import atexit
+            atexit.register(core.lock_folder)          # … and put it back when PREPFIX closes
+    except Exception:
+        pass
     try:
         if tidy_folder():
             return

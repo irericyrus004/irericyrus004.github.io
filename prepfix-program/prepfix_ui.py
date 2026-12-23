@@ -49,6 +49,13 @@ def style(root):
     st.configure("Gold.TButton", background=GOLD, foreground=NAVY2, font=SEMI,
                  padding=(16, 8), borderwidth=1, bordercolor=GOLD)
     st.map("Gold.TButton", background=[("pressed", "#F5C400"), ("active", YELLOW)], foreground=[("active", NAVY2)])
+    # the two TEST buttons, each its own colour so they are never mixed up: app = purple, PREPFIX = blue
+    st.configure("TestApp.TButton", background="#6A1B9A", foreground="white", font=SEMI,
+                 padding=(14, 8), borderwidth=1, bordercolor="#6A1B9A")
+    st.map("TestApp.TButton", background=[("pressed", "#4A126C"), ("active", "#8E44AD")], foreground=[("active", "white"), ("pressed", "white")])
+    st.configure("TestProg.TButton", background="#0D47A1", foreground="white", font=SEMI,
+                 padding=(14, 8), borderwidth=1, bordercolor="#0D47A1")
+    st.map("TestProg.TButton", background=[("pressed", "#082F6B"), ("active", "#1E6FD9")], foreground=[("active", "white"), ("pressed", "white")])
     st.configure("Treeview", font=BODY, rowheight=34, borderwidth=1, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
     st.map("Treeview", background=[("selected", YELLOW)], foreground=[("selected", NAVY2)])
     st.configure("Treeview.Heading", font=SEMI, foreground=NAVY, background="#E7F2EC",
@@ -170,9 +177,25 @@ def grid_lines(tree, color=GRID):
             return allc
         return [allc[int(c)] if str(c).isdigit() else c for c in dc]
 
+    def shown():                                             # every row on show, the unfolded ones under a row too
+        out = []
+        def walk(p):
+            for iid in tree.get_children(p):
+                out.append(iid)
+                if tree.item(iid, "open"):
+                    walk(iid)
+        walk("")
+        return out
+
+    def x0():                                                # the ▸ column at the left, when the table has one
+        try:
+            return int(tree.column("#0", "width")) if "tree" in str(tree.cget("show")) else 0
+        except tk.TclError:
+            return 0
+
     def redraw():
         rows = []
-        for iid in tree.get_children(""):
+        for iid in shown():
             bb = tree.bbox(iid)
             if bb:
                 rows.append(bb)
@@ -186,9 +209,12 @@ def grid_lines(tree, color=GRID):
         for i, b in enumerate(rows):                         # a line under every row
             line("h", i).place(x=0, y=b[1] + b[3] - 1, width=w, height=1)
         hide_extra("h", len(rows))
-        total = sum(int(tree.column(c, "width")) for c in cols()) or 1
+        total = (x0() + sum(int(tree.column(c, "width")) for c in cols())) or 1
         off = int(round(tree.xview()[0] * total))
-        x, n = -off, 0
+        x, n = x0() - off, 0
+        if x0() and 0 < x < w + 1:                           # the line after the ▸ column
+            line("v", n).place(x=x - 1, y=y0, width=1, height=y1 - y0)
+            n += 1
         for c in cols():                                     # a line between every column
             x += int(tree.column(c, "width"))
             if 0 < x < w + 1:
@@ -198,7 +224,7 @@ def grid_lines(tree, color=GRID):
 
     def poll():
         try:
-            key = (tuple(tree.get_children("")), tree.yview(), tree.xview(), tree.winfo_width(), tree.winfo_height(),
+            key = (tuple(shown()), tree.yview(), tree.xview(), tree.winfo_width(), tree.winfo_height(),
                    tuple(tree.column(c, "width") for c in cols()), tree.winfo_ismapped())
             if key != sig["v"]:
                 sig["v"] = key
@@ -588,7 +614,7 @@ class Splash:
             c.pack(fill="both", expand=True)
             c.create_rectangle(0, 0, W, 8, fill=GOLD, outline="")                    # brand edges
             c.create_rectangle(0, H - 46, W, H, fill=NAVY, outline="")
-            c.create_text(W // 2, H - 23, text=f"{core.LOCKED_BRAND} {core.LOCKED_CONTACT}", fill="white",
+            c.create_text(W // 2, H - 23, text=f"{core.LOCKED_BRAND}   ©Cyrus Ireri   ||Success Is Mindset||", fill="white",
                           font=("Segoe UI Semibold", 12))
             self.cy = int(H * 0.33)
             self.logo = c.create_image(W // 2, self.cy + 70, image=img) if img else \
