@@ -2944,12 +2944,19 @@ class App:
             return
         lines = "\n".join(f"   {k + 1}.  {core.tt_name(n)}   ({'FET folder' if kind == 'fet' else f'{len(kind)} file(s)'})"
                           for k, (n, _, kind) in enumerate(items))
-        if not messagebox.askyesno("Several timetables", f"{len(items)} timetable(s) found - each folder's name becomes "
-                                   f"the timetable's name:\n\n{lines}\n\nThey are imported one at a time: look at "
-                                   f"each one (👁 Preview) and Publish it, then the next one opens.\n\nStart?"):
+        ans = messagebox.askyesnocancel(
+            "Several timetables", f"{len(items)} timetable(s) found - each folder's name becomes the timetable's name:\n\n"
+            f"{lines}\n\nYES  =  publish them ALL by themselves, one after another (no preview, no questions). "
+            f"You can leave the computer and come back to find them done.\n\nNO  =  one at a time: you look at each "
+            f"one (👁 Preview) and Publish it, then the next one opens.\n\nCancel  =  do nothing.")
+        if ans is None:
             return
         self.batch = list(items)
         self.batch_total = len(items)
+        self.batch_auto = bool(ans)
+        self.batch_done, self.batch_skipped = [], []
+        if self.batch_auto:
+            self.run.log(f"🗂 Publishing {len(items)} timetables by themselves - you can leave the computer.")
         self.batch_next()
 
     def batch_next(self):
@@ -2965,9 +2972,28 @@ class App:
         self.run.log(f"🗂 Timetable {k} of {self.batch_total}: {core.tt_name(name)}  ({path})")
         if q and q[0][2] == "fet":                       # read the NEXT one quietly now, so it opens at once later
             self._start_prefetch(q[0][1])
+        self._batch_cur = core.tt_name(name)
+        if getattr(self, "batch_auto", False):
+            self.data = None
+            self.root.after(800, lambda: self._batch_watch(self._batch_cur, 0))
         if kind == "fet":
             return self.add_folder(str(path))
         return self._route_files(list(kind))
+
+    def _batch_watch(self, name, waited):
+        """Publishing by themselves: when the timetable has been read, publish it; if it could not be read, go on."""
+        if not getattr(self, "batch_auto", False) or getattr(self, "_batch_cur", None) != name:
+            return
+        if getattr(self.run, "busy", False):
+            return self.root.after(400, lambda: self._batch_watch(name, waited))
+        if self.data is not None and not getattr(self, "_batch_name", None) and core.tt_name(self.tt_var.get()) == name:
+            return self.publish(auto=True)
+        if waited < 15:                                  # reading finished a moment ago: give the window time to settle
+            return self.root.after(400, lambda: self._batch_watch(name, waited + 1))
+        self._batch_name = None
+        self.run.log(f"⚠ {name}: could not be read - skipped (see the lines above). Going on with the next one.")
+        self.batch_skipped.append(name)
+        self.batch_after_publish()
 
     def _start_prefetch(self, path):
         """Read a FET folder in the background (several timetables): ready when its turn comes."""
@@ -2999,9 +3025,17 @@ class App:
         q = getattr(self, "batch", None) or []
         if not q:
             if getattr(self, "batch_total", 0) > 1:
-                self.run.log(f"✅ All {self.batch_total} timetables of the list are done.")
-                self._notice("✅  All done", f"All {self.batch_total} timetables of the list are published.", 4000, ok=True)
-            self.batch_total = 0
+                done, skip = getattr(self, "batch_done", []), getattr(self, "batch_skipped", [])
+                if getattr(self, "batch_auto", False):
+                    self.run.log(f"✅ DONE: {len(done)} of {self.batch_total} published" +
+                                 (": " + ", ".join(done) if done else "") +
+                                 (f".  ⚠ Not published ({len(skip)}): " + ", ".join(skip) if skip else "."))
+                    self._notice("✅  All done", f"{len(done)} of {self.batch_total} timetables published" +
+                                 (f"\n⚠ {len(skip)} not published - see the log" if skip else ""), 600000, ok=not skip)
+                else:
+                    self.run.log(f"✅ All {self.batch_total} timetables of the list are done.")
+                    self._notice("✅  All done", f"All {self.batch_total} timetables of the list are published.", 4000, ok=True)
+            self.batch_total, self.batch_auto = 0, False
             return
         k = self.batch_total - len(q) + 1
         self._notice("✅  Published", f"Next: {core.tt_name(q[0][0])}  ({k} of {self.batch_total}) - opening now…", 2500, ok=True)
@@ -4609,13 +4643,17 @@ class App:
             return
         self.nb.select(self.tab_pub)
 
-    def publish(self):
+    def publish(self, auto=False):
         sch = self.current_school()
+        if auto and (not self.data or not sch):              # publishing by themselves: nothing to publish here - go on
+            self.run.log("⚠ Nothing could be published for this one - skipped.")
+            self.batch_skipped.append(getattr(self, "_batch_cur", "?"))
+            return self.batch_after_publish()
         if sch and not self.data:                            # nothing imported now: publish the school's last timetable again
             return self.publish_again(sch)
         if not self.data or not sch:
             return
-        if not self.ran:                                     # preview first - always, for every new timetable
+        if not self.ran and not auto:                        # preview first (except when publishing several by themselves)
             messagebox.showinfo("Preview first", "Look at the timetable before it goes to teachers:\n\n"
                                 "press 👁 Preview (step 2 on “Import & Run”). Publish opens as soon as the preview has "
                                 "opened.")
@@ -4638,6 +4676,10 @@ class App:
                f"Master: {len(d['days'])} days   Labs & Fields: {len(d['rooms'])}")
         lock = core.suggest_lock_words(sch["name"])
         if any(not fet_reader.institution_matches(v, lock) for v in d.get("institutions", {}).values()):
+            if auto:
+                self.run.log(f"⚠ {tname}: the timetable says “{d['institution']}”, not {sch['name']} - skipped.")
+                self.batch_skipped.append(tname)
+                return self.batch_after_publish()
             messagebox.showerror("Wrong school", f"The FET timetable says “{d['institution']}”.\n\nIt cannot be "
                                  f"published to {sch['name']}. Choose the right school, or add that school's folder.")
             return
@@ -4646,8 +4688,10 @@ class App:
             if rep is not None:
                 msg += ("\n\n✔ Every rule in operation is kept." if not rep["errors"] else
                         f"\n\n⚠ {rep['errors']} rule(s) in operation broken (📋 Rules → Check). Publishing is allowed.")
-        if not messagebox.askyesno("Publish", msg):
+        if not auto and not messagebox.askyesno("Publish", msg):
             return
+        if auto:
+            self.run.log(f"📤 Publishing “{tname}” ({'replaces the one of that name' if old else 'new'}) …")
         note = self.note_var.get().strip()
 
         rules_now = [r for r in self.current_rules() if r.get("type") in PHONE_RULES]
@@ -4659,7 +4703,17 @@ class App:
             d["notes"] = [{k: v for k, v in n.items() if k != "label"} for n in notes_now]
             d["rules"] = [dict(r) for r in rules_now]       # the phone's "Move / swap this lesson" screen keeps these
             d.pop("_fet_acts", None)
-            res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
+            if auto:                                     # by themselves: a problem with one never stops the others
+                try:
+                    res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
+                except Exception as e:
+                    self.run.log(f"✖ “{tname}” was NOT published: {e}")
+                    self.batch_skipped.append(tname)
+                    self.run.ui(self.batch_after_publish)
+                    return
+                self.batch_done.append(tname)
+            else:
+                res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
             self.run.log(f"✅ DONE — {'replaced' if res['replaced'] else 'added'} “{tname}” for {sch['name']}.  "
                          f"Link: {res['link']}")
             if self.batch_active():                      # several timetables: no box to click - straight to the next one
