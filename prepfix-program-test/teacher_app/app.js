@@ -1695,7 +1695,15 @@ const own = isOwner();
     }
   }
   let readT = 0;
-  function readableSoon(root) { clearTimeout(readT); readT = setTimeout(() => { try { makeReadable(root); } catch { } }, 60); }
+  function readableSoon(root) { clearTimeout(readT); readT = setTimeout(() => { try { makeReadable(root); } catch { } try { focusCode(); } catch { } }, 60); }
+  // A box for a number, PIN, password or code: the keyboard types straight into it - no need to click the box first
+  function focusCode() {
+    const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;      // already typing somewhere
+    const sel = 'input[type="password"], input[inputmode="numeric"], input[autocomplete="one-time-code"], input[type="tel"]';
+    const scope = $('.sheet-bg .sheet') || $('#app');
+    const box = scope && [...scope.querySelectorAll(sel)].find(x => !x.disabled && !x.readOnly && x.offsetParent && !x.value);
+    if (box) { try { box.focus({ preventScroll: true }); } catch { box.focus(); } }
+  }
   document.addEventListener('click', () => setTimeout(readableSoon, 120), true);       // anything a tap changes (a sheet, a tab…)
   try { new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.classList.contains('sheet-bg') || n.id === 'toast' || n.id === 'saycap' || n.id === 'peekbar' || n.classList.contains('alarm-bg'))))) readableSoon(); })
     .observe(document.body, { childList: true }); } catch { }

@@ -570,6 +570,7 @@ class App:
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
         ttk.Button(row2, text="🧪  Send app to TEST first", style="TestApp.TButton", command=self.push_app_test).pack(side="left", padx=(0, 6))
+        ttk.Button(row2, text="🔎  Open TEST app", command=self.open_test_app).pack(side="left", padx=(0, 6))
         self.btn_app_live = ttk.Button(row2, text="📱  Send app to phones", command=self.push_app)
         self.btn_app_live.pack(side="left")
         ttk.Button(row2, text="🧪  Send PREPFIX to TEST first", style="TestProg.TButton", command=self.push_program_test).pack(side="left", padx=(6, 0))
@@ -1173,6 +1174,23 @@ class App:
     @staticmethod
     def _now_short():
         return datetime.now().strftime("%d %b %H:%M")
+
+    def open_test_app(self):
+        """Open the TEST app straight from PREPFIX (the school clicked in the list, or TEST SCHOOL) - real timetables,
+        the newest app sent with "Send app to TEST first". Teachers never see it."""
+        try:
+            code = self.selected_code()
+        except Exception:
+            code = None
+        schools = self.pub.schools()
+        if not code or not self.pub.school(code):
+            code = next((x["code"] for x in schools if "test" in str(x["code"]).lower()), schools[0]["code"] if schools else None)
+        link = self.pub.test_link(code) if code else ""
+        if not link:
+            messagebox.showinfo("Open TEST app", "Click a school in the list first.")
+            return
+        webbrowser.open(link)
+        self.run.log(f"🔎 TEST app opened for {(self.pub.school(code) or {}).get('name', '')}: {link}")
 
     def push_app(self):
         """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched.
@@ -3636,6 +3654,14 @@ class App:
         except tk.TclError:
             pass
         d.grab_set()
+
+        def typing_here():                               # the keyboard types straight into the box: no need to click it first
+            try:
+                d.lift(); d.focus_force(); es[0].focus_force(); es[0].icursor("end")
+            except tk.TclError:
+                pass
+        for ms in (60, 250, 600):                        # once the window is really on the screen (Windows can be slow)
+            d.after(ms, typing_here)
         self.root.wait_window(d)
         return res["v"]
 
