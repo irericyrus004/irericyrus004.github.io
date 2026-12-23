@@ -782,8 +782,11 @@ def school_meta(sch: dict, timetables: list) -> dict:
         return {"code": sch["code"], "name": sch["name"], "suspended": True, "pc_only": True, "footer": LOCKED_BRAND,
                 "contact": LOCKED_CONTACT, "message": PC_ONLY_MESSAGE, "timetables": []}
     if sch.get("suspended"):                         # suspended by Cyrus Ireri: phones show the message, no timetable
+        keep = [{k: t.get(k) for k in ("id", "name", "version", "created", "updated", "note", "institution",
+                                       "teachers", "classes", "count")} for t in tts]
         return {"code": sch["code"], "name": sch["name"], "suspended": True, "footer": LOCKED_BRAND,
-                "contact": LOCKED_CONTACT, "message": SUSPENDED_MESSAGE, "timetables": []}
+                "contact": LOCKED_CONTACT, "message": SUSPENDED_MESSAGE, "timetables": [],
+                "held": keep}                        # kept (not shown) so RESTORE brings every timetable back
     return {"code": sch["code"], "name": sch["name"], "registered": sch.get("registered", ""),
             "footer": LOCKED_BRAND, "contact": LOCKED_CONTACT, "locked": bool(sch.get("lock")),
             "updated": latest.get("updated", ""), "institution": latest.get("institution", ""),
@@ -1491,10 +1494,19 @@ class Publisher:
             self.s.set("schools", mine)
         for name, on, code in done:
             sch = next(s for s in mine if s["code"] == code)
-            if on is False and self.ready and not self.own_account(sch) and self.timetables(code):
-                try:                                              # its timetables back on the phones
-                    self._upload({f"s/{code}/meta.json": compact_json(school_meta(sch, self.timetables(code)))},
-                                 "Restore " + name)
+            if on is True and self.ready and not self.own_account(sch):
+                try:                                              # suspended on the owner page: remember them all
+                    sch["held_tts"] = self.all_timetables(code)
+                    self.s.set("schools", mine)
+                except Exception:
+                    pass
+            if on is False and self.ready and not self.own_account(sch):
+                try:                                              # restored: EVERY timetable back on the phones
+                    tts = self.all_timetables(code)
+                    if tts:
+                        self._upload({f"s/{code}/meta.json": compact_json(school_meta(sch, tts))}, "Restore " + name)
+                    sch.pop("held_tts", None)
+                    self.s.set("schools", mine)
                 except Exception:
                     pass
         if done:
@@ -1600,6 +1612,25 @@ class Publisher:
             dl = None
         return u, dl, bool(me), bool(self.s.get("sub_susp"))
 
+    def all_timetables(self, code: str) -> list:
+        """Every timetable of a school: the ones known on this computer, plus the ones the school published itself
+        (from its page on the website, also those held there while it was suspended). The newest of each wins."""
+        seen = {}
+        lists = [self.timetables(code), (self.school(code) or {}).get("held_tts") or []]
+        try:
+            m = self.remote_json(f"s/{code}/meta.json") or {}
+            lists += [m.get("timetables") or [], m.get("held") or []]
+        except Exception:
+            pass
+        for L in lists:
+            for t in L or []:
+                if not isinstance(t, dict) or not t.get("id"):
+                    continue
+                o = seen.get(t["id"])
+                if not o or str(t.get("updated") or "") > str(o.get("updated") or ""):
+                    seen[t["id"]] = dict(t)
+        return list(seen.values())
+
     def set_suspended(self, code: str, on: bool, reason: str = "") -> str:
         """Owner only: switch a school's timetable service off (suspend) or back on (restore). Nothing is deleted:
         its registration, timetables and history stay, so restoring brings everything back at once."""
@@ -1609,8 +1640,10 @@ class Publisher:
         sch = next((x for x in mine if x["code"] == code), None)
         if not sch:
             raise PublishError("That school is not in the list.")
+        tts = self.all_timetables(code) if self.ready else self.timetables(code)   # EVERY timetable of the school
         if on:
             sch["suspended"] = {"when": now_iso(), "reason": (reason or "").strip()}
+            sch["held_tts"] = tts                          # remembered: Restore brings every one back live
         else:
             sch.pop("suspended", None)
         sch["susp_changed"] = now_iso()
@@ -1618,14 +1651,17 @@ class Publisher:
         if self.ready:
             files = {"schools.json": self.build_directory(event=("suspended" if on else "unsuspended", sch, None))}
             if not self.own_account(sch):                  # on my website: its own page switches off / on too
-                files[f"s/{code}/meta.json"] = compact_json(school_meta(sch, self.timetables(code)))
+                files[f"s/{code}/meta.json"] = compact_json(school_meta(sch, tts))
             self.log(("Suspending " if on else "Restoring ") + sch["name"] + "…")
             sha = self._upload(files, ("Suspend " if on else "Restore ") + sch["name"])
             self._wait_live(sha)
+        if not on:
+            sch.pop("held_tts", None)
+            self.s.set("schools", mine)
         self.autosave()
         self.log(("⏸ Suspended " if on else "▶ Restored ") + sch["name"] + (
             " — teachers' phones show that the service is suspended; publishing is blocked." if on else
-            " — teachers see the timetables again; publishing works again."))
+            f" — all {len(tts)} timetable{'s' if len(tts) != 1 else ''} live again on teachers' phones; publishing works again."))
         return sch["name"]
 
     def rename_school(self, code: str, new_name: str) -> str:

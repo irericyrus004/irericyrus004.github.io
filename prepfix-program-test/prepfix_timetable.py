@@ -730,6 +730,7 @@ class App:
 
     def fill_schools_local(self, activity=None):
         opened = {i for i in self.sch_tree.get_children() if self.sch_tree.item(i, "open")}   # keep what was unfolded
+        picked = set(self.sch_tree.selection())                                               # … and what was selected
         self.sch_tree.delete(*self.sch_tree.get_children())
         web = getattr(self, "web_meta", {}) or {}
         allsch = self.pub.schools()
@@ -797,6 +798,15 @@ class App:
         self.sch_tree.tag_configure("ttrow", background="#FFF8E1", foreground="#12284C")
         self.sch_tree.tag_configure("sick", foreground="#B3261E")
         self._sch_fold_text()
+        keep = [i for i in picked if self.sch_tree.exists(i)]
+        if keep:
+            try:
+                self.sch_tree.selection_set(keep)
+            except Exception:
+                pass
+        live = getattr(self, "_live_at", None)
+        if live and not self.pub.is_school:
+            self.sch_count.configure(text=self.sch_count.cget("text") + f"   ·   🔄 Live · updated {live}")
         if activity is not None:
             self.act_tree.delete(*self.act_tree.get_children())
             for a in activity:
@@ -921,9 +931,76 @@ class App:
                     self.health = self.pub.checkins()             # every school's PREPFIX: how it is
                 except Exception:
                     self.health = {}
+            self._live_at = datetime.now().strftime("%H:%M")
             self.run.ui(lambda: (setattr(self, "sch_loaded", True), self.fill_schools_local(d.get("activity", [])),
-                                 self.reload_schools()))
+                                 self.reload_schools(), self.live_start()))
         self.run.run(go)
+
+    # LIVE (Cyrus's copy only): every 2 minutes, while PREPFIX is open and not busy, quietly fetch what the schools'
+    # PREPFIX and teachers' phones report (check-ins, devices, published timetables) and refresh the Schools tab —
+    # no restart, no pop-ups, nothing in the log. What is unfolded or selected stays as it is.
+    LIVE_MS = 2 * 60 * 1000
+
+    def live_start(self):
+        if getattr(self, "_live_on", False) or self.pub.is_school:
+            return
+        self._live_on = True
+        self.root.after(self.LIVE_MS, self._live_tick)
+
+    def _live_tick(self):
+        try:
+            busy = self.run.busy or getattr(self, "_live_busy", False) or not self.pub.ready
+            hidden = self.root.state() == "iconic"
+        except Exception:
+            busy, hidden = True, False
+        if not busy and not hidden:
+            self._live_busy = True
+
+            def work():
+                try:
+                    d = self.pub.remote_directory()
+                    self.pub._merge_register(d.get("register") or d.get("schools", []))
+                    try:                                       # suspended / restored / renewed on the owner page:
+                        for name, on in self.pub.adopt_web(d):  # taken over here (a restore puts the timetables back)
+                            self.run.log(("🔄 " + name + " was renewed") if on == "renewed" else
+                                         (("⏸ " if on else "▶ ") + name + (" was suspended" if on else " was restored"))
+                                         + " on your owner page.")
+                    except Exception:
+                        pass
+                    wm = {}
+                    for sc in self.pub.schools():
+                        try:
+                            m = self.pub.remote_json(f"s/{sc['code']}/meta.json")
+                            if m:
+                                wm[sc["code"]] = m
+                        except Exception:
+                            pass
+                    try:
+                        self.count_phones()
+                    except Exception:
+                        pass
+                    try:
+                        h = self.pub.checkins()
+                        if h:
+                            self.health = h
+                    except Exception:
+                        pass
+                    self.web_meta = wm or getattr(self, "web_meta", {})
+                    self._live_at = datetime.now().strftime("%H:%M")
+                    act = d.get("activity", [])
+
+                    def fill():
+                        try:
+                            self.fill_schools_local(act)
+                        except Exception:
+                            pass
+                    self.run.ui(fill)
+                except Exception:
+                    pass                                       # no internet for now: try again next time
+                finally:
+                    self._live_busy = False
+            threading.Thread(target=work, daemon=True).start()
+        self.root.after(self.LIVE_MS, self._live_tick)
 
     def bg_sync_register(self):
         d = self.pub.remote_directory()
@@ -942,7 +1019,7 @@ class App:
             self.run.log(f"✔ {made} school cop{'y' if made == 1 else 'ies'} made in FOR_SCHOOLS (one for every "
                          "registered school).")
             self.run.ui(self.fill_schools_local)
-        self.run.ui(lambda: (self.reload_schools(), self.apply_edition()))
+        self.run.ui(lambda: (self.reload_schools(), self.apply_edition(), self.live_start()))
         if self.pub.sheet_link_website():                # at every start: schools publish through the Google Sheet
             self.run.log("✔ Timetable service ready: school copies can publish.")
         elif not self.pub.is_school:
@@ -2593,11 +2670,15 @@ class App:
             self.root.after(250, self.browser_preview)       # preview opens full screen; print from there
         return True
 
-    def _safe(self, fn):
+    def _safe(self, fn, tries=3):
         try:
             fn()
         except Exception as e:                                # never stop PREPFIX opening
-            self.run.log(f"(Could not show the last upload: {e})")
+            if "invalid command name" in str(e) and tries > 1:  # a window it touched had just closed (e.g. the
+                self.root.after(2000, lambda: self._safe(fn, tries - 1))   # sign-in box): simply try again, quietly
+                return
+            if "invalid command name" not in str(e):
+                self.run.log(f"(Could not show the last upload: {e})")
 
     def load_last_upload(self):
         """On opening PREPFIX: the last upload of the school is loaded, so it can be seen (and republished) at once."""
