@@ -570,10 +570,20 @@ class App:
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
         ttk.Button(row2, text="🧪  Send app to TEST first", style="TestApp.TButton", command=self.push_app_test).pack(side="left", padx=(0, 6))
-        ttk.Button(row2, text="📱  Send app to phones", command=self.push_app).pack(side="left")
+        self.btn_app_live = ttk.Button(row2, text="📱  Send app to phones", command=self.push_app)
+        self.btn_app_live.pack(side="left")
         ttk.Button(row2, text="🧪  Send PREPFIX to TEST first", style="TestProg.TButton", command=self.push_program_test).pack(side="left", padx=(6, 0))
-        ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program).pack(side="left", padx=(6, 0))
+        self.btn_prog_live = ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program)
+        self.btn_prog_live.pack(side="left", padx=(6, 0))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
+        # WHAT HAS BEEN SENT: before and after a send never look the same
+        self.send_box = tk.Frame(f, bg="white", highlightthickness=1, highlightbackground="#C9D3E3")
+        self.send_box.pack(fill="x", pady=(0, 8))
+        self.send_app_lbl = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 11), padx=10, pady=3)
+        self.send_app_lbl.pack(fill="x")
+        self.send_prog_lbl = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 11), padx=10, pady=3)
+        self.send_prog_lbl.pack(fill="x")
+        self.root.after(800, self.refresh_send_state)
         row3 = ttk.Frame(f, style="Card.TFrame")              # the school's account: its own row, so no button is cut off
         row3.pack(fill="x", pady=(0, 8))
         ttk.Button(row3, text="📱  Who has the app…", command=self.open_phones).pack(side="left", padx=(0, 6))
@@ -635,6 +645,7 @@ class App:
             self.move.refresh()
         if self.nb.select() == str(self.tab_sch):
             self.fill_schools_local()
+            self.root.after(200, self.refresh_send_state)
             if self.pub.ready:
                 if self.run.busy:                      # still busy starting up: try again in a moment, no pop-up
                     self.root.after(1200, self.on_tab)
@@ -1090,6 +1101,8 @@ class App:
             sha = self.pub.deploy_shell_test()
             self.pub._wait_live(sha, test=True)
             self.pub.s.set("app_tested", fp)                 # these exact app files have been put on TEST
+            self.pub.s.set("app_tested_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
             link = self.pub.test_link(code) if code else ""
             name = (self.pub.school(code) or {}).get("name", "") if code else ""
             self.run.log(f"🧪 Test it here: {link}" if link else "🧪 Test app is ready.")
@@ -1113,6 +1126,54 @@ class App:
                 h.update(n.encode() + b"\0" + fp.read_bytes())
         return h.hexdigest()[:16]
 
+    def _live_app_fp(self):
+        """The fingerprint of the app teachers HAVE (the copy kept at the last "Send app to phones")."""
+        import hashlib
+        h, d = hashlib.sha256(), core.live_app_dir()
+        for n in core.LIVE_FILES:
+            fp = d / n
+            if fp.is_file():
+                h.update(n.encode() + b"\0" + fp.read_bytes())
+        return h.hexdigest()[:16]
+
+    def refresh_send_state(self):
+        """Show, under the send buttons, what has been sent: TEST, phones, schools - and lock what is not ready."""
+        if not hasattr(self, "send_app_lbl") or self.pub.is_school:
+            return
+        g = self.pub.s.get
+        try:
+            fp = self._app_fp()
+            live = self._live_app_fp()
+        except Exception:
+            fp = live = ""
+        if fp and fp == live:
+            t, c, ok = f"📱 Teachers' app:  ✓ SENT TO PHONES — teachers have the newest{' (sent ' + g('app_live_at') + ')' if g('app_live_at') else ''}.  Nothing new to send.", "#1E7F5C", False
+        elif fp and g("app_tested") == fp:
+            t, c, ok = f"📱 Teachers' app:  🧪 TESTED{' ' + g('app_tested_at') if g('app_tested_at') else ''} — ready.  Next: press  📱 Send app to phones.", "#6A1B9A", True
+        else:
+            t, c, ok = "📱 Teachers' app:  ✏ CHANGED — not tested yet.  Next: press  🧪 Send app to TEST first.", "#B5463A", False
+        self.send_app_lbl.configure(text=t, fg=c)
+        try:
+            ver = self.pub.program_version()
+        except Exception:
+            ver = ""
+        if ver and g("prog_live") == ver:
+            t, c, ok2 = f"💻 PREPFIX:  ✓ SENT TO SCHOOLS{' (' + g('prog_live_at') + ')' if g('prog_live_at') else ''} — schools have the newest.  Nothing new to send.", "#1E7F5C", False
+        elif ver and g("prog_tested") == ver:
+            t, c, ok2 = f"💻 PREPFIX:  🧪 SENT TO TEST{' ' + g('prog_tested_at') if g('prog_tested_at') else ''} — check TEST SCHOOL's PREPFIX.  Next: press  💻 Send PREPFIX to schools.", "#0D47A1", True
+        else:
+            t, c, ok2 = "💻 PREPFIX:  ✏ CHANGED — not tested yet.  Next: press  🧪 Send PREPFIX to TEST first.", "#B5463A", False
+        self.send_prog_lbl.configure(text=t, fg=c)
+        try:
+            self.btn_app_live.state(["!disabled"] if ok else ["disabled"])
+            self.btn_prog_live.state(["!disabled"] if ok2 else ["disabled"])
+        except Exception:
+            pass
+
+    @staticmethod
+    def _now_short():
+        return datetime.now().strftime("%d %b %H:%M")
+
     def push_app(self):
         """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched.
         LOCKED until these exact files were sent with "Send app to TEST first" and checked."""
@@ -1133,6 +1194,8 @@ class App:
             core.save_live_app()                      # the newest app becomes the one teachers have
             sha = self.pub.deploy_shell()
             self.pub._wait_live(sha)
+            self.pub.s.set("app_live_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
                 "App sent to phones", "Done. Teachers get the improvements the next time they open the app."))
         self.run.run(go)
@@ -1147,6 +1210,8 @@ class App:
         def go():
             self.pub.publish_program(test=True)
             self.pub.s.set("prog_tested", ver)               # this exact PREPFIX has been put on TEST
+            self.pub.s.set("prog_tested_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
                 "PREPFIX sent to TEST", "Done. Only TEST SCHOOL's PREPFIX takes it.\n\nClose TEST SCHOOL's PREPFIX and open "
                 "it again (with internet): it updates and restarts once. Check everything, then come back to  💻 Send PREPFIX "
@@ -1173,6 +1238,9 @@ class App:
 
         def go():
             self.pub.publish_program()
+            self.pub.s.set("prog_live", self.pub.program_version())
+            self.pub.s.set("prog_live_at", self._now_short())
+            self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
                 "PREPFIX sent to schools", "Done. Each school's PREPFIX updates itself the next time it is opened with internet."))
         self.run.run(go)

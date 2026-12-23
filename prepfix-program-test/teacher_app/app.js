@@ -572,8 +572,16 @@ const own = isOwner();
       `.swg td b,.swg td i{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word;word-break:normal}` +
       `@media (min-width:900px){.sheet.wide2{max-height:94vh!important}.swside .swg{font-size:14px}.swside .swg td{padding:7px 5px;height:auto}.swside .swg td b{font-size:14.5px!important}.swside .swg td i{font-size:13px!important;font-style:normal;font-weight:600}.swside .swg th{font-size:13.5px}.swside .swg th.lh b{font-size:14px}.swside .swg th.lh small{font-size:11.5px}}` +
       `.swkeep{margin:12px 0;padding:12px;border-radius:12px;background:#FFF9E6;border:2px solid #C9A227}.swkeep p{margin:0 0 8px;font-size:15px}` +
-      `.mylist .myrow{margin:6px 0}.mylist .mynm{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--navy);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:#12284C}.mylist .myrow.on .mynm{background:#EAF1FF;border-color:#1E5BB8}.mylist .mynm b{font-size:16px}.mylist .mynm small{font-size:13px;font-weight:700;color:#3D4A63}.covrow.sub{margin-left:18px}` +
+      `.mylist .myrow.none .mynm{border-style:dashed;border-color:#9AA6BC;background:#F7F8FB}.mylist .myrow{margin:6px 0}.mylist .mynm{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--navy);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:#12284C}.mylist .myrow.on .mynm{background:#EAF1FF;border-color:#1E5BB8}.mylist .mynm b{font-size:16px}.mylist .mynm small{font-size:13px;font-weight:700;color:#3D4A63}.covrow.sub{margin-left:18px}` +
       `#peekbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--safe-b,0px));z-index:9000;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:94vw;background:#12284C;color:#fff;border:2px solid #C9A227;border-radius:16px;padding:8px 10px 8px 14px;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.25)}#peekbar button{border:0;background:#C9A227;color:#12284C;font:inherit;font-weight:900;border-radius:10px;padding:7px 12px;cursor:pointer}` +
+      `#saycap{position:fixed;left:50%;bottom:calc(84px + var(--safe-b,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:9500;width:min(680px,94vw);transition:opacity .2s,transform .2s}#saycap.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}` +
+      `#saycap .sc-in{background:#0B1B36;color:#fff;border:3px solid #C9A227;border-radius:18px;padding:14px 18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}#saycap b{display:block;font-size:22px;color:#FFD86B;margin-bottom:4px}#saycap p{margin:6px 0 0;font-size:19px;line-height:1.35;font-weight:700}#saycap small{display:block;margin-top:8px;font-size:12px;opacity:.7;text-align:right}` +
+      // LARGE TEXT (Easy reading): everything bigger and still lined up - rows wrap instead of running off the screen
+      `html.fs-l .ttrow{flex-wrap:wrap;row-gap:4px}html.fs-l .ttrow .ttn{min-width:0;flex:1 1 140px}` +
+      `html.fs-l .seg:has(>button:nth-child(4)){flex-wrap:wrap;row-gap:4px}html.fs-l .seg:has(>button:nth-child(4))>button{flex:1 1 30%}` +
+      `html.fs-l .vtop .vtitles{min-width:0;flex:1 1 auto}html.fs-l .vtop .vtitles h2,html.fs-l .vtop .vtitles p{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word}` +
+      `html.fs-l .vtop .rot span,html.fs-l .vtop .btn.small .lbl{display:none}` +
+      `html.fs-l .tile small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}` +
       `.liaise{display:block;margin-top:6px;font-style:normal;font-weight:800;color:#8E1B1B;font-size:14px}` +
       `.bdtile h4{font-weight:900!important}.bdnow b{font-weight:900!important}.bdnow span{font-weight:700!important;color:#0B1B36!important}.bdnow small{font-weight:800!important;color:#1F2A44!important}.bdnow em{font-weight:800!important}` +
       `.covlist{margin-top:10px}.covrow{display:flex;align-items:stretch;gap:0;border:2px solid #B8860B;background:#FFF9E6;border-radius:12px;margin:6px 0;overflow:hidden}.covrow.off{border-color:#9AA6BC;background:#F4F6FA}.covck{flex:0 0 52px;border:0;background:#1E8E3E;color:#fff;font-size:24px;font-weight:900;cursor:pointer}.covrow.off .covck{background:#fff;box-shadow:inset 0 0 0 2.5px #9AA6BC}.covnm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:0;background:transparent;padding:9px 10px;font:inherit;cursor:pointer;color:#12284C}.covnm b{font-size:15.5px}.covnm small{font-size:13px;font-weight:700;color:#3D4A63}.covdel{flex:0 0 44px;border:0;background:#FDECEC;color:#8E1B1B;font-weight:900;font-size:18px;cursor:pointer}.covbanner.off{background:#F4F6FA;border-color:#9AA6BC;color:#26324A}` +
@@ -1474,6 +1482,7 @@ const own = isOwner();
     const m = document.createElement('link'); m.rel = 'manifest'; m.href = l.getAttribute('href'); document.head.appendChild(m); l.remove();
   }
   function setData(d, opt = {}) { enableInstall(); state.data = d; B = d.bundle;
+    try { const old = store.get('me', null); if (old != null && d.tt != null) { if (store.get('me:' + d.tt, null) == null) store.set('me:' + d.tt, old); store.del('me'); } } catch { }   // the older single choice belongs to this timetable
     try { const nm = (d.school && d.school.name) || (d.bundle && d.bundle.school) || ''; if (nm && CODE) { localStorage.setItem(`ireri:${CODE}:sname`, nm); if (self.__splashSchool) self.__splashSchool(); } } catch { } buildIndex(); buildColours(); if (!opt.peek && !state.peek && (remOn() || newsReady())) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
     if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); if (!isStandalone()) setTimeout(openInstallStep, 1400); } }
   // RIGHT AFTER SIGNING IN: install the app (before signing in there is no way to install it - the manifest is off)
@@ -1652,7 +1661,45 @@ const own = isOwner();
     const d = depthNow();
     if (d > 0) { state.homing = true; history.go(-d); } else if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); render(); window.scrollTo(0, 0); }
   }
-  function render() { const r = render0(); try { peekBar(); } catch { } return r; }
+  function render() { const r = render0(); try { peekBar(); } catch { } readableSoon(); return r; }
+  // EVERY WORD READABLE, in dark mode too: after each change on the screen, any text that does not stand out clearly
+  // from what is behind it (a coloured lesson box, a light card…) is switched to black or white, whichever reads best.
+  const rgbOf = c => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lumOf = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const mix = (t, b) => ({ r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1 });
+  const ratio = (x, y) => { const a = lumOf(x), b = lumOf(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  function backOf(el) {
+    const layers = []; let e = el;
+    while (e && e.nodeType === 1) { const cs = getComputedStyle(e);
+      const gi = cs.backgroundImage && cs.backgroundImage !== 'none' && !/url\(/.test(cs.backgroundImage) ? rgbOf((cs.backgroundImage.match(/rgba?\([^)]+\)/) || [''])[0]) : null;
+      if (gi && gi.a > 0.5) { layers.push({ ...gi, a: 1 }); break; }
+      const c = rgbOf(cs.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 0.99) break; }
+      e = e.parentElement; }
+    let res = document.documentElement.classList.contains('theme-dark') ? { r: 11, g: 18, b: 32, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) res = mix(layers[i], res);
+    return res;
+  }
+  function makeReadable(root) {
+    const dark = document.documentElement.classList.contains('theme-dark'), need = dark ? 4.5 : 3;
+    const BLACK = { r: 11, g: 18, b: 32, a: 1 }, WHITE = { r: 255, g: 255, b: 255, a: 1 };
+    const done = new Set(), w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const el = w.currentNode.parentElement; if (!el || done.has(el) || !w.currentNode.textContent.trim()) continue; done.add(el);
+      if (el.closest('[aria-hidden="true"], svg, canvas, script, style, #brandsplash, .seal')) continue;
+      const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const fg = rgbOf(cs.color); if (!fg) continue;
+      const bg = backOf(el), now = ratio(mix(fg, bg), bg);
+      if (now >= need) continue;
+      const best = ratio(BLACK, bg) >= ratio(WHITE, bg) ? '#0B1220' : '#FFFFFF';
+      el.style.setProperty('color', best, 'important'); el.style.setProperty('-webkit-text-stroke', '0', 'important'); el.style.setProperty('text-shadow', 'none', 'important');
+    }
+  }
+  let readT = 0;
+  function readableSoon(root) { clearTimeout(readT); readT = setTimeout(() => { try { makeReadable(root); } catch { } }, 60); }
+  document.addEventListener('click', () => setTimeout(readableSoon, 120), true);       // anything a tap changes (a sheet, a tab…)
+  try { new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.classList.contains('sheet-bg') || n.id === 'toast' || n.id === 'saycap' || n.id === 'peekbar' || n.classList.contains('alarm-bg'))))) readableSoon(); })
+    .observe(document.body, { childList: true }); } catch { }
+  try { const appEl = document.getElementById('app'); if (appEl) new MutationObserver(() => readableSoon()).observe(appEl, { childList: true, subtree: true }); } catch { }   // lists redrawn while typing, banners…
   function render0() {
     if (POSTER) return renderPoster();
     ensureRail(); ensureAsk();
@@ -1845,7 +1892,11 @@ const own = isOwner();
   }
 
   // ------------------------------------------------------------------ HOME dashboard
-  function meTeacher() { const code = store.get('me'); return code != null ? IDX.tByCode[code] || null : null; }
+  // MY TIMETABLE IS CHOSEN IN EACH PUBLISHED TIMETABLE: the same teacher can be No. 5 in one and No. 6 or 7 in another.
+  function meCode(tt) { const t = tt || (state.data && state.data.tt) || ''; return t ? store.get('me:' + t, null) : null; }
+  function setMe(code) { const t = state.data && state.data.tt; if (!t) return;
+    if (code == null) { store.del('me:' + t); store.del('men:' + t); } else { store.set('me:' + t, code); const x = IDX && IDX.tByCode[code]; if (x) store.set('men:' + t, teacherLabel(x)); } }
+  function meTeacher() { const code = meCode(); return code != null ? IDX.tByCode[code] || null : null; }
   function nowCard() {
     const n = nowSlot(), me = meTeacher();
     let when;
@@ -2362,7 +2413,7 @@ const own = isOwner();
       </main>`;
     const last = store.get('last:' + kind, '');
     const draw = () => {
-      const me = String(store.get('me'));
+      const me = String(meCode());
       let rows = listItems(kind);
       if (kind === 'teachers') {                       // ★ My timetable always comes first
         const mine = rows.find(x => String(x.code) === me);
@@ -2429,7 +2480,7 @@ const own = isOwner();
     const item0 = IDX.byId[id], kind = item0.kind;
     const covE = kind === 'teachers' ? covEntries(item0.code) : [], item = covE.length ? withCover(item0, covE) : item0;   // cover lessons kept on this phone, until their date
     const sib = siblings(item), idx = sib.findIndex(x => x.id === id);
-    const isMe = kind === 'teachers' && String(store.get('me')) === String(item.code);
+    const isMe = kind === 'teachers' && String(meCode()) === String(item.code);
     const title = kind === 'teachers' ? teacherLabel(item) : item.name;
     const sub = `${KIND[kind]?.title || 'Master'} · ${idx + 1} of ${sib.length}${kind === 'teachers' && item.name ? ' · No. ' + esc(item.code) : ''}`;
     const titleHTML = kind === 'teachers' ? `<span class="tcode">${esc(item.code)}</span>${esc(title)}` : '';
@@ -2927,14 +2978,14 @@ const own = isOwner();
   // HOME: "My timetables" - the teacher's own timetable in EVERY published timetable (normal, remedial, Saturday,
   // exam…), opened without changing the published timetable; under each, the cover/swap versions to switch on or off.
   function myRows() {
-    const code = store.get('me'), list = (state.tts && state.tts.length) ? state.tts : (state.data ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable' }] : []);
-    const all = covAll(), base = curBaseTT(), isMine = x => code != null && String(x.k) === String(code);
+    const list = (state.tts && state.tts.length) ? state.tts : (state.data ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable' }] : []);
+    const all = covAll(), base = curBaseTT(), isMine = x => { const c = meCode(x.tt || base); return c != null && String(x.k) === String(c); };
     let h = '';
-    if (code != null && list.length) {
-      const t0 = IDX.tByCode[code];
-      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables${t0 ? ' · ' + esc(teacherLabel(t0)) : ''} <small>· tap one to see it — the published timetable stays as it is</small></h3>${list.map(t => {
-        const showing = state.data && t.id === state.data.tt, subs = all.filter(x => isMine(x) && (x.tt || base) === t.id);
-        return `<div class="myrow${showing ? ' on' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ My ${esc(t.name || 'timetable')}</b><small>${t.id === base ? 'the published timetable in use' : 'tap to see yours'}${showing && state.peek ? ' · on the screen now' : ''}</small></button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}</div>`;
+    if (list.length && list.some(t => meCode(t.id) != null)) {
+      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables <small>· tap one to see it — the published timetable stays as it is</small></h3>${list.map(t => {
+        const showing = state.data && t.id === state.data.tt, subs = all.filter(x => isMine(x) && (x.tt || base) === t.id), c = meCode(t.id);
+        const nm = showing && IDX.tByCode[c] ? teacherLabel(IDX.tByCode[c]) : store.get('men:' + t.id, ''), who = c == null ? '' : `${nm ? nm + ' · ' : ''}No. ${c}`;
+        return `<div class="myrow${showing ? ' on' : ''}${c == null ? ' none' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ My ${esc(t.name || 'timetable')}</b><small>${c == null ? 'not chosen yet — tap, find your name and tap ☆' : esc(who) + (t.id === base ? ' · the published timetable in use' : ' · tap to see it')}${showing && state.peek ? ' · on the screen now' : ''}</small></button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}</div>`;
     }
     const others = all.filter(x => !isMine(x));
     if (others.length) h += `<div class="ttlist covlist" role="list"><h3 class="ttl-h">Other teachers' cover / swap timetables on this phone · tick = in use</h3>${others.map(x => covRow(x, true)).join('')}</div>`;
@@ -3860,20 +3911,36 @@ const own = isOwner();
     } else { const N = nextLesson(me, Math.max(0, n.d), 999); if (N) out.push(`Your next class: ${dayLabel(N.d)}, ${slotSpeech(N.d, N.j, false)} ${N.c.s || ''} in ${classesText(N.c.c) || 'a class'}.`); }
     return out.join(' ');
   }
-  // Touching a class (or a teacher / lab) in a list: its name, then what it has NOW and what follows
-  function itemNowSpeech(item) {
-    const n = nowSlot(), nm = item.kind === 'teachers' ? teacherLabel(item) : item.name, out = [nm + '.'];
-    const what = j => { const c = cellAt(item, n.d, j); if (!isLesson(c)) return c === 'X' ? 'Not available.' : item.kind === 'teachers' ? 'Free.' : 'No lesson.';
-      return item.kind === 'teachers' ? `${c.s || 'A lesson'} in ${classesText(c.c) || 'a class'}${c.r ? ', room ' + c.r : ''}.` : `${c.s || 'A lesson'}${c.t ? ', with ' + teachersText(c.t) : ''}${c.r ? ', room ' + c.r : ''}.`; };
-    if (n.status === 'noday') return out.concat('There are no lessons today.').join(' ');
-    if (n.status === 'after') return out.concat('Lessons are over for today.').join(' ');
-    if (n.status === 'lesson') out.push(`Current lesson: ${slotSpeech(n.d, n.j, false)} ${what(n.j)}`);
-    else if (n.status === 'break') out.push(`It is ${IDX.P[n.j].label} now.`);
+  // Touching a teacher or a class (in a list, or the name at the top of their timetable): the name, what is going on
+  // NOW, what comes NEXT - and, if nothing is left today, the next lesson on another day. Also shown big on the screen.
+  function itemNowSpeech(item) { return itemNowSpeech0(item).replace(/\.(\s*\.)+/g, '.'); }
+  function itemNowSpeech0(item) {
+    const n = nowSlot(), isT = item.kind === 'teachers', nm = isT ? teacherLabel(item) : item.name, out = [nm + '.'];
+    const what = (d, j) => { const c = cellAt(item, d, j); if (!isLesson(c)) return c === 'X' ? 'Not available.' : isT ? 'Free.' : 'No lesson.';
+      return isT ? `${c.s || 'A lesson'} in ${classesText(c.c) || 'a class'}${c.r ? ', room ' + c.r : ''}.` : `${c.s || 'A lesson'}${c.t ? ', with ' + teachersText(c.t) : ''}${c.r ? ', room ' + c.r : ''}.`; };
+    const nextOn = (d, after) => { const N = nextLesson(item, d, after); if (!N) return '';
+      return `${isT ? 'Next class' : 'Next lesson'}: ${N.d === n.d && N.k === 0 ? '' : dayLabel(N.d) + ', '}${slotSpeech(N.d, N.j, false)} ${what(N.d, N.j)}`; };
+    if (n.status === 'noday') { out.push('There are no lessons today.'); const x = nextOn(Math.max(0, n.d), 999); if (x) out.push(x); return out.join(' '); }
+    if (n.status === 'after') { out.push('Lessons are over for today.'); const x = nextOn(n.d, 999); if (x) out.push(x); return out.join(' '); }
+    if (n.status === 'lesson') out.push(`Now: ${slotSpeech(n.d, n.j, false)} ${what(n.d, n.j)}`);
+    else if (n.status === 'break') out.push(`Now: ${IDX.P[n.j].label}${IDX.P[n.j].time ? ', ' + IDX.P[n.j].time : ''}.`);
     else if (n.status === 'before') out.push('Lessons have not started yet.');
     const from = n.status === 'lesson' ? n.j : n.status === 'before' ? -1 : n.j - 1;
     const nx = IDX.lessons.find(j => j > from && !isCont(item, n.d, j));
-    out.push(nx != null ? `Next: ${slotSpeech(n.d, nx, false)} ${what(nx)}` : 'No more lessons today.');
+    if (nx != null) {
+      out.push(`Next: ${slotSpeech(n.d, nx, false)} ${what(n.d, nx)}`);
+      if (!isLesson(cellAt(item, n.d, nx))) { const x = nextOn(n.d, nx); if (x) out.push(x); }     // free next: when the next real lesson is
+    } else { out.push('No more lessons today.'); const x = nextOn(n.d, 999); if (x) out.push(x); }
     return out.join(' ');
+  }
+  // FOR TEACHERS WHO CANNOT HEAR WELL (and everyone in a noisy room): what is said is also written big on the screen
+  function showCaption(text) {
+    let b = document.getElementById('saycap');
+    if (!b) { b = document.createElement('div'); b.id = 'saycap'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite'); document.body.appendChild(b);
+      b.addEventListener('click', () => b.classList.remove('show')); }
+    const parts = String(text).split(/(?=\b(?:Now|Next class|Next lesson|Next|Current lesson|Your next class|No more lessons|Lessons are over|There are no lessons|Lessons have not started)\b)/);
+    b.innerHTML = `<div class="sc-in">${parts.map((p, k) => k === 0 ? `<b>${esc(p.trim())}</b>` : `<p>${esc(p.trim())}</p>`).join('')}<small>Tap to close</small></div>`;
+    b.classList.add('show'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), Math.min(20000, 5000 + String(text).length * 60));
   }
   // What a touch reads: the WHOLE thing touched (a card, a row, a button) - never just one word of it, never twice
   function speakTarget(el) {
@@ -3881,6 +3948,7 @@ const own = isOwner();
     if (el.closest('.tile.t-me, .ri[data-tile="me"]')) return mySpeech();
     const cv = el.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); return lessonSpeech(id, +d, +j); }
     const gv = el.closest('[data-go^="view/"]:not([data-vfocus])'); if (gv) { const it = IDX.byId[decodeURIComponent(gv.dataset.go.slice(5))]; if (it) return itemNowSpeech(it); }
+    if (route().name === 'view' && el.closest('.vnm, .vname h2, .fv-title, .vcur')) { const it = IDX.byId[route().id]; if (it && it.kind !== 'master') return itemNowSpeech(it); }
     const dj = el.closest('.dayview li[data-dj]'); if (dj && route().name === 'view') { const r = route(), [d, j] = dj.dataset.dj.split('|').map(Number); if (IDX.byId[r.id] && !IDX.P[j].brk) return lessonSpeech(r.id, d, j); }
     const td = el.closest('table td'); if (td && !td.innerText.trim()) return td.classList.contains('x') ? 'Not available' : 'Free';
     const n = el.closest('button,a,[role="button"],[role="switch"],.now-me>div,.nowcur,.now-when,.row,.tile,.ttrow,.banner,.cvsel,.mal,.sharedbox,.subrow,li,td,th,h1,h2,h3,h4,p,label,.lsum')
@@ -3898,6 +3966,7 @@ const own = isOwner();
     if (!ttsOn() || e.target.closest('button.easysw[data-easy="tts"], [data-act="tapRead"]')) return;
     const t = speakTarget(e.target); tick();
     if (t && !(spoken(t) === SAY_LAST.t && Date.now() - SAY_LAST.at < 700)) say(t);   // one touch = said once
+    if (t && /\b(Now|Next|Current lesson|No more lessons|Lessons are over|no lessons today)\b/.test(t)) showCaption(t);   // and written big
   }, true);
 
   // ------------------------------------------------------------------ ASK THE TIMETABLE (by voice or typing)
@@ -4341,7 +4410,8 @@ const own = isOwner();
     const toks = [];
     String(text).split(/\s+/).filter(Boolean).forEach(w => {
       if (ctx.measureText(w).width <= maxW || !w.includes('/')) { toks.push([w, ' ']); return; }
-      const parts = w.match(/[^\/]*\/|[^\/]+$/g) || [w];   // split after each "/" (no look-behind: older iPhones can't read it) parts.forEach((x, i) => toks.push([x, i === 0 ? ' ' : '']));
+      const parts = w.match(/[^\/]*\/|[^\/]+$/g) || [w];   // split after each "/" (no look-behind: older iPhones can't read it)
+      parts.forEach((x, i) => toks.push([x, i === 0 ? ' ' : '']));
     });
     const lines = []; let cur = '';
     for (const [w, glue] of toks) { const t = cur ? cur + glue + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
@@ -4629,7 +4699,7 @@ const own = isOwner();
       const grp = {};
       IDX.byId[tgt.id].grid.forEach(row => row.forEach((c, j) => { if (!isLesson(c)) return;
         let sp = 1; while (row[j + sp] === '^') sp++;
-        const lab = [colSubj(c.s) || 'Lesson', classesText(c.c)].filter(Boolean).join('  ');
+        const lab = [baseSubj(c.s) || 'Lesson', classesText(c.c)].filter(Boolean).join('  ');   // a subject and its doubles (TECH, TECHD) = one subject
         const g = grp[lab] || (grp[lab] = { lab, n: 0, dbl: 0, cl: String(c.c || '') }); g.n += sp; if (sp > 1) g.dbl++; }));
       // in the order of the classes: 10 / G10, 11 / G11, 12 / G12, then F3 / 3, F4 / 4 ... and a school of 1-9 simply 1, 2, 3 ... 9
       const clKey = nm => { const q = lvlParts(nm); const n = q ? +q.n : 9999; return [n >= 10 && n < 9999 ? 0 : 1, n, String(nm).trim().toUpperCase()]; };
@@ -4984,7 +5054,8 @@ const own = isOwner();
   // The school's name runs round the top, from "20 to" (8 o'clock) to "20 past" (4 o'clock); 4 stars below.
   const SEAL_A = 2 * Math.PI / 3;                       // 120°: the name goes from -120° to +120° (12 o'clock = 0)
   function sealName() { return String(state.data?.school?.name || instLines()[0] || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
-  function sealSub() { return String(state.data?.ttName || '').toUpperCase().trim(); }
+  // the middle of the seal: © Cyrus Ireri (it took the place of the old diagonal mark)
+  function sealSub() { return WATERMARK; }
   function sealFit(n, R, width) {                       // letter size so the name fills the arc without crowding
     const rt = R * 0.735, arc = 2 * SEAL_A * rt * 0.98;
     let fs = R * 0.165; const w = width(fs); if (w > arc * 0.88) fs *= arc * 0.88 / w;
@@ -5014,10 +5085,10 @@ const own = isOwner();
       ctx.closePath(); ctx.fill();
     };
     for (let k = 1; k <= 4; k++) star(SEAL_A + k * (2 * Math.PI - 2 * SEAL_A) / 5, R * 0.075);
-    const sub = sealSub();                              // the middle: the timetable's name
+    const sub = sealSub();                              // the middle: © Cyrus Ireri
     if (sub) {
-      let f = R * 0.11; ctx.font = font(f); let L = wrapText(ctx, sub, R * 0.82);
-      while ((L.length > 3 || L.some(x => ctx.measureText(x).width > R * 0.86)) && f > R * 0.05) { f *= 0.9; ctx.font = font(f); L = wrapText(ctx, sub, R * 0.82); }
+      let f = R * 0.11; ctx.font = font(f); let L = wrapText(ctx, sub, R * 0.92);
+      while ((L.length > 3 || L.some(x => ctx.measureText(x).width > R * 0.94)) && f > R * 0.05) { f *= 0.9; ctx.font = font(f); L = wrapText(ctx, sub, R * 0.92); }
       L = L.slice(0, 3); const lh = f * 1.15, y0 = cy - (L.length - 1) * lh / 2 + f * 0.35;
       L.forEach((ln, i) => ctx.fillText(ln, cx, y0 + i * lh));
     }
@@ -5038,8 +5109,8 @@ const own = isOwner();
     const sub = sealSub();
     let mid = '';
     if (sub) {
-      let f = R * 0.11; mctx.font = `800 ${f}px Poppins, Arial`; let L = wrapText(mctx, sub, R * 0.82);
-      while ((L.length > 3 || L.some(x => mctx.measureText(x).width > R * 0.86)) && f > R * 0.05) { f *= 0.9; mctx.font = `800 ${f}px Poppins, Arial`; L = wrapText(mctx, sub, R * 0.82); }
+      let f = R * 0.11; mctx.font = `800 ${f}px Poppins, Arial`; let L = wrapText(mctx, sub, R * 0.92);
+      while ((L.length > 3 || L.some(x => mctx.measureText(x).width > R * 0.94)) && f > R * 0.05) { f *= 0.9; mctx.font = `800 ${f}px Poppins, Arial`; L = wrapText(mctx, sub, R * 0.92); }
       L = L.slice(0, 3); const lh = f * 1.15, y0 = cy - (L.length - 1) * lh / 2 + f * 0.35;
       mid = L.map((ln, i) => `<text x="${cx}" y="${(y0 + i * lh).toFixed(2)}" font-size="${f.toFixed(2)}" text-anchor="middle">${ex(ln)}</text>`).join('');
     }
@@ -5204,7 +5275,7 @@ const own = isOwner();
     if (tl || e.target.closest('#rail .ri[data-go]')) freshStart();   // opened from Home or the menu: start clean, not where it was left
     const g = e.target.closest('[data-go]'); if (g) { closeSheet(true); closeRail(); if (g.dataset.go === location.hash.slice(1)) { state.reSheet = null; return; }
       if (g.dataset.vfocus) { const [fd, fj] = g.dataset.vfocus.split('|').map(Number); state.vfocus = { d: fd, j: fj }; } else state.vfocus = null;
-      if (g.dataset.pickme) { store.set('me', g.dataset.pickme); state.myDay = true; }
+      if (g.dataset.pickme) { setMe(g.dataset.pickme); state.myDay = true; }
       go(g.dataset.go); return; }
     const ttb = e.target.closest('[data-tt]'); if (ttb) { switchTT(ttb.dataset.tt); return; }
     const pgs = e.target.closest('[data-pgsave]'); if (pgs && state.pgT) { const x = state.pgT[+pgs.dataset.pgsave]; if (x) saveImage(x.t, state.pgBW); return; }
@@ -5229,8 +5300,9 @@ const own = isOwner();
       else if (q.covopen) { const x = covAll().find(y => y.id === q.covopen); if (!x) return;
         if (x.tt && state.data.tt !== x.tt && !(await peekTT(x.tt))) return;
         const t = IDX.tByCode[x.k]; if (t) go('view/' + t.id); else toast('That teacher is not in this timetable'); return; }
-      else if (q.mytt) { const code = store.get('me'); if (!(await peekTT(q.mytt))) return;
-        const t = code != null ? IDX.tByCode[code] : null; if (t) go('view/' + t.id); else { toast('You are not in this timetable'); render(); } return; }
+      else if (q.mytt) { if (!(await peekTT(q.mytt))) return;
+        const code = meCode(), t = code != null ? IDX.tByCode[code] : null;
+        if (t) go('view/' + t.id); else { toast(`Find your name in ${state.data.ttName || 'this timetable'} and tap ☆ — it then shows under My timetables`, 4500); go('list/teachers'); } return; }
       else if (q.swkeep) { swapKeep(q.swkeep); return; }
       else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed from My timetables'); } else cvKeep(q.cvhome); }
       render(); return; }
@@ -5322,8 +5394,8 @@ const own = isOwner();
       case 'me': {
         store.set('starTouched', 1);
         const item = IDX.byId[route().id];
-        if (String(store.get('me')) === String(item.code)) { store.del('me'); toast('Removed from My timetable'); }
-        else { store.set('me', item.code); toast('★ Saved as My timetable'); }
+        if (String(meCode()) === String(item.code)) { setMe(null); toast('Removed from My timetables'); }
+        else { setMe(item.code); toast(`★ Saved as My timetable in ${state.data.ttName || 'this timetable'} — it is now under My timetables`, 3500); }
         render(); break;
       }
       case 'pickMe': closeRail(); openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
