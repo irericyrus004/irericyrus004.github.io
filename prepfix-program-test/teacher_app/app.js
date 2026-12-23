@@ -293,7 +293,7 @@ const own = isOwner();
     const F = await featPageHTML();
     if (route().name !== 'fet') return;
     app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · its features')}<main class="page wide">${F.html}
-      <p class="center-t"><button type="button" class="btn ghost" data-go="schools">🏫 Schools using FET</button></p></main>`;
+      <p class="center-t"><button type="button" class="btn ghost" data-go="fetschools">🏫 Schools using FET</button></p></main>`;
   }
   // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): PREPFIX Timetable Toolkit, from importing to teachers' phones
   async function renderRootDirectory() {
@@ -643,7 +643,13 @@ const own = isOwner();
       `#peekbar,#saycap{margin-bottom:var(--sigh)}footer.foot{display:none}` +
       `@media print{#sigbar{display:none}}` +
       `.wkT td.brkrow{text-align:center;letter-spacing:.2em;font-weight:900;padding:4px 6px}.wkT th.ph{text-align:left;white-space:nowrap;padding:4px 8px}.wkT th.ph b{display:block}.wkT th.ph small,.wkT th.ph .tm{display:block!important;font-size:11px;font-weight:700;opacity:1;visibility:visible}.wkT thead th.dh{white-space:normal;word-break:keep-all;overflow-wrap:normal;hyphens:none;min-width:72px;font-size:13px;line-height:1.2;padding:6px 4px}.wkT thead th.dh,.wkT thead th.dh b,.wkT thead th.dh small{word-break:keep-all!important;overflow-wrap:normal!important;white-space:normal!important}.wkT thead th.dh b{font-size:12px!important;letter-spacing:0!important}.wkT thead th.dh small{display:block;font-size:10px}` +
+      `.bytag{display:inline-block;margin:0 0 3px;padding:2px 6px;border-radius:6px;background:#E3F2FD;color:#0D47A1;font-size:10.5px;font-weight:900;letter-spacing:.02em;line-height:1.25}.byc{outline:2px dashed #1565C0;outline-offset:-3px}td.cvby{background:#E3F2FD}td.cvby i{display:block;font-size:10px;font-weight:900;color:#0D47A1;font-style:normal}html.dark .bytag{background:#0D2A4A;color:#BBDEFB}` +
+      `.cpdates{display:flex;flex-wrap:wrap;gap:8px}.cpdates .cpuntil{flex:1 1 180px}.cprange{margin:6px 2px}.cpdays button .cpdt{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px}` +
+      `.daytabs{display:flex!important;flex-wrap:nowrap;gap:6px!important;padding:6px!important}.daytabs>button{flex:1 0 auto;min-width:64px;border:1.5px solid #C3CCDD!important;border-bottom:4px solid var(--dc)!important;background:#fff;border-radius:10px!important;padding:7px 10px!important;line-height:1.2;white-space:normal;word-break:keep-all}.daytabs>button.on{border-color:var(--dc)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)}.daytabs .dtog{flex:0 0 auto;border:1.5px dashed #2E7D32!important;border-bottom:1.5px dashed #2E7D32!important;color:#1B5E20;background:#E8F5E9;font-weight:800;min-width:auto}html.theme-dark .daytabs>button{background:transparent}` +
+      `.donebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border:1.5px solid #C3CCDD;border-radius:12px;background:#fff}.donebar.on{background:#E8F5E9;border-color:#2E7D32;color:#1B5E20;font-weight:800}.donebar .btn.small{padding:6px 12px}html.theme-dark .donebar{background:transparent}` +
       `.daytabs{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}.daytabs>button{flex-shrink:0}` +
+      `.sugli{list-style:none;margin:0 0 10px;padding:10px;border:2px solid #C9A227;border-radius:14px;background:#FFF8E1}.sughd{margin:0 0 6px;font-weight:800;color:#12284C;font-size:14px}.sugli .sugme{width:100%}html.dark .sugli{background:#2A2410}html.dark .sughd{color:#F5E7B8}` +
+      `.mylist .myrow{margin:4px 0}.mylist .mynm{padding:6px 10px!important;gap:0!important}.mylist .mynm b,.mylist .mynm small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.mylist .mynm b{font-size:15px!important}.mylist .mynm small{font-size:12.5px!important}.mylist .mydel{flex-basis:38px!important;font-size:16px!important}.mylist .myadd{margin-top:6px;padding:8px 10px}` +
       `.daytabs .dpast{opacity:.62}.daytabs .dpast.on{opacity:1}.daytabs .dtick{text-decoration:none;font-weight:900;color:#2E7D32;margin-right:3px}html.dark .daytabs .dtick{color:#7CD992}` +
       `.fethd{font-size:17px;font-weight:900;color:#12284C;margin:16px 4px 6px}.fetfeat{list-style:none;margin:0 0 6px;padding:0}.fetfeat li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin:6px 0;border-radius:12px;background:var(--card,#fff);border:1px solid rgba(18,40,76,.12);font-size:15px;line-height:1.45}.fettick{flex:none;width:24px;height:24px;border-radius:50%;background:#2E7D32;color:#fff;font-weight:900;display:inline-flex;align-items:center;justify-content:center;font-size:14px}.fetcta{justify-content:center;margin:14px 0}html.dark .fethd{color:#E8EEF8}` +
       `.liaise{display:block;margin-top:6px;font-style:normal;font-weight:800;color:#8E1B1B;font-size:14px}` +
@@ -709,6 +715,7 @@ const own = isOwner();
     const t = todayIndex(); if (t >= 0) return t;
     const w = thisWeekIndex(); if (w >= 0) return w;
     const n = nextDatedIndex(); if (n >= 0) return n;
+    if (nonRep()) { const f = IDX.D.map((_, i) => i).find(i => !dayDone(i)); if (f != null) return f; }
     return IDX.D.some(d => d.date) ? IDX.D.length - 1 : 0;
   }
   function nowSlot() {
@@ -1131,11 +1138,12 @@ const own = isOwner();
     box.innerHTML = o.st === 'move' ? `<b>✓ ${esc(when)}</b> is free for ${esc(S.A.c.join(', ') || 'this class')} and breaks no rule. The lesson can be taken here.`
       : `<b>✕ ${esc(when)}</b> is not possible${o.other ? ' (swap with ' + esc(swLab(o.other)) + ')' : ''}:<ul>${(o.why || []).slice(0, 6).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
   }
-  // A SWAP AGREED: each teacher's timetable with the two lessons in their new places, kept under My timetables (until
+  // A SWAP AGREED: each teacher's timetable with the two lessons in their new places, kept on this phone (until
   // removed) and switched on/off there - the published timetable is not changed.
   function swapEntries(A, B2, d, p, code) {
     const moves = [[A, d, p], [B2, A.d, A.p]].filter(([l]) => (l.t || []).includes(code)), e = [];
-    moves.forEach(([l]) => swSlots(l).forEach(([dd, pp]) => e.push({ d: dd, j: pp, span: 1, del: 1 })));
+    const partner = l => (l === A ? B2 : A).t.filter(c => c !== code).join(', ');      // who teaches at that time after the swap
+    moves.forEach(([l]) => swSlots(l).forEach(([dd, pp]) => e.push({ d: dd, j: pp, span: 1, del: 1, w: partner(l) })));
     moves.forEach(([l, dd, pp]) => { const sl = swSlots(l, dd, pp); if (sl.length) e.push({ d: dd, j: sl[0][1], span: sl.length, s: l.s || '', c: (l.c || []).join(', '), r: '', f: '', sw: 1 }); });
     return e;
   }
@@ -1146,8 +1154,8 @@ const own = isOwner();
     a.push({ id: Math.random().toString(36).slice(2, 10), kind: 'swap', tt: state.data.tt, k: code, u: NEVER, e, on: true });
     store.set('covTT', a);
     const t = IDX.tByCode[code], me = meTeacher();
-    toast(me && t && me.id === t.id ? '✓ Added under My timetables (in use) — remove it there when the swap is over' : `✓ Added under ${t ? teacherLabel(t) : 'their'}'s timetables on this phone`, 4000);
-    const b = document.querySelector(`[data-swkeep="${CSS.escape(v)}"]`); if (b) { b.disabled = true; b.textContent = '✓ Added under My timetables'; }
+    toast(me && t && me.id === t.id ? '✓ Added to My timetable (in use) — remove it on Home when the swap is over' : `✓ Added under ${t ? teacherLabel(t) : 'their'}'s timetables on this phone`, 4000);
+    const b = document.querySelector(`[data-swkeep="${CSS.escape(v)}"]`); if (b) { b.disabled = true; b.textContent = '✓ Added'; }
   }
   // Tapping a teacher's code: a page of its own showing how the two lessons change places, each teacher's week after the swap
   function openSwapView(i, p) {
@@ -1156,9 +1164,9 @@ const own = isOwner();
     const me = meTeacher(), codes = []; S.A.t.concat(o.other.t).forEach(c => { if (IDX.tByCode[c] && !codes.includes(c)) codes.push(c); });
     codes.sort((a, b) => (me && b === me.code) - (me && a === me.code));
     const keepBtns = codes.map(c => { const t = IDX.tByCode[c], mine = me && me.code === c;
-      return `<button class="btn${mine ? '' : ' ghost'}" data-swkeep="${esc(c)}|${i}|${p}">${mine ? '★ Add this swap to My timetables' : '＋ Add under ' + esc(teacherLabel(t)) + '\'s timetables'}</button>`; }).join('');
+      return `<button class="btn${mine ? '' : ' ghost'}" data-swkeep="${esc(c)}|${i}|${p}">${mine ? '★ Use this swap in My timetable' : '＋ Add under ' + esc(teacherLabel(t)) + '\'s timetables'}</button>`; }).join('');
     openSheet(`<div class="grab"></div><h3>⇄ How the swap will work</h3><div class="swview">${swapWithHTML(S.A, i, p, o.other, swWhen(i, p))}` +
-      `<div class="swkeep"><p><b>Agreed?</b> Keep the swapped timetable under <b>My timetables</b> on Home — switch it on or off there, and remove it when the swap is over. The published timetable is not changed.</p><div class="btnrow">${keepBtns}</div></div>` +
+      `<div class="swkeep"><p><b>Agreed?</b> Keep the swapped timetable on this phone — it shows on Home under <b>Cover / swap timetables</b>: switch it on or off there, and remove it when the swap is over. The published timetable is not changed.</p><div class="btnrow">${keepBtns}</div></div>` +
       `${fromSheet ? '<button class="btn ghost wide swback" data-swback="1">← Back to the swap boxes</button>' : ''}</div><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     { const sh = $('.sheet'); if (sh) sh.classList.add('wide2'); }   // a computer: wide enough for both weeks side by side
     state.reSheet = keep;                       // opening a sheet clears it: put it back so coming back from a timetable still works
@@ -1722,6 +1730,7 @@ const own = isOwner();
     if (parts[0] === 'analysis') return { name: 'analysis', id: parts[1] };
     if (parts[0] === 'meet') return { name: 'meet' };
     if (parts[0] === 'schools') return { name: 'schools' };
+    if (parts[0] === 'fetschools') return { name: 'fetschools' };
     if (parts[0] === 'fet') return { name: 'fet' };
     if (parts[0] === 'pages') return { name: 'pages', kind: parts[1] || 'teachers' };
     if (parts[0] === 'pair') return { name: 'pair', ids: String(parts[1] || '').split(','), d: +parts[2] || 0, j: +parts[3] || 0, one: parts[4] === '1' };
@@ -1844,6 +1853,7 @@ const own = isOwner();
     if (r.name === 'analysis') { const k = r.id && IDX.byId[r.id] ? IDX.byId[r.id].kind : ''; return k === 'teachers' ? renderProfile(r.id) : k === 'classes' ? renderClassProfile(r.id) : renderAnalysis(); }
     if (r.name === 'meet') return renderMeet();
     if (r.name === 'schools') return renderSchools();
+    if (r.name === 'fetschools') return renderSchools(true);
     if (r.name === 'fet') return renderFet();
     if (r.name === 'master') return renderMaster();
     if (r.name === 'free') return renderFree();
@@ -2537,6 +2547,7 @@ const own = isOwner();
         <ul class="list" id="list"></ul>
       </main>`;
     const last = store.get('last:' + kind, '');
+    const sug = kind === 'teachers' && meCode() == null ? mySuggest() : [];
     const draw = () => {
       const me = String(meCode());
       let rows = listItems(kind);
@@ -2547,12 +2558,14 @@ const own = isOwner();
       const tiles = kind === 'classes' && state.grade !== 'all';
       $('#list').classList.toggle('ctiles', tiles);
       if (tiles) { $('#list').innerHTML = rows.map(x => `<li class="${x.id === last ? 'lastseen' : ''}"><button class="ctile" data-go="view/${esc(x.id)}"><b>${esc(x.name)}</b></button></li>`).join('') || `<li class="empty">Nothing matches.</li>`; return; }
-      $('#list').innerHTML = rows.length ? rows.map(x => `
+      const sugH = sug.length && !(state.query[kind] || '') ? `<li class="sugli"><p class="sughd">★ You chose these in your other timetables — is this you?</p>${sug.map(x => `<button class="row sugme" data-go="view/${esc(x.t.id)}" data-pickme="${esc(x.t.code)}">
+          <span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(x.t))}<small>No. ${esc(x.t.code)} here · ${esc(x.why)}</small></span><span class="me-tag">Tap: this is me</span></button>`).join('')}</li>` : '';
+      $('#list').innerHTML = sugH + (rows.length ? rows.map(x => `
         <li class="${kind === 'teachers' && String(x.code) === me ? 'mine' : ''}${x.id === last ? ' lastseen' : ''}"><button class="row" data-go="view/${esc(x.id)}"${pick ? ` data-pickme="${esc(x.code)}"` : ''}>
           <span class="av av-${kind}">${kind === 'teachers' ? esc(String(x.code).slice(0, 4)) : kind === 'rooms' ? icon('lab') : esc(classAv(x.name))}</span>
           <span class="nm">${esc(kind === 'teachers' ? teacherLabel(x) : x.name)}${kind === 'teachers' ? `<small>${x.name ? 'No. ' + esc(x.code) + ' · ' : ''}${plural(x.load || 0, 'lesson')} a week</small>` : ''}</span>
           ${x.id === last ? '<span class="last-tag">Opened last</span>' : ''}${kind === 'teachers' && String(x.code) === me ? '<span class="me-tag">★ Me</span>' : ''}
-          ${icon('chev', 'chev')}</button></li>`).join('') : `<li class="empty">Nothing matches.</li>`;
+          ${icon('chev', 'chev')}</button></li>`).join('') : `<li class="empty">Nothing matches.</li>`);
     };
     draw();
     const ls = $('#list li.lastseen'); if (ls) requestAnimationFrame(() => { try { ls.scrollIntoView({ block: 'center' }); } catch { } });
@@ -2693,11 +2706,30 @@ const own = isOwner();
   }
   const sibName = x => x.kind === 'teachers' ? `<i class="sc">${esc(x.code)}</i><span>${esc(teacherLabel(x))}</span>` : `<span>${esc(x.name)}</span>`;
   const nameOf = x => x.kind === 'teachers' ? tLabel(x) : x.name;
+  // SESSIONS THAT DO NOT REPEAT (dated sessions, WEEK 1…7, DAY 1…): one held is ticked ✓ and steps aside. Dated ones
+  // tick themselves once their date has passed; any can be ticked by hand ("✓ Taught"). "Show done" brings them back.
+  const nonRep = () => !!(B && (B.layout === 'weeks' || IDX.D.some(d => d.date) || (IDX.D.length && IDX.D.every(d => d.wd == null || d.wd < 0))));
+  const doneKey = () => 'done:' + ((state.data && state.data.tt) || '');
+  const doneHand = () => new Set((store.get(doneKey(), []) || []).map(Number));
+  function dayPast(i) {
+    const d = IDX.D[i]; if (!d || !d.date) return false;
+    const tIso = isoToday();
+    if (B && B.layout === 'weeks') return i !== thisWeekIndex() && Date.parse(d.date + 'T00:00:00') + 7 * 864e5 <= Date.parse(tIso + 'T12:00:00');
+    return d.date < tIso;
+  }
+  const dayDone = i => nonRep() && (doneHand().has(i) || dayPast(i));
+  function markDone(i, on) {
+    const h = doneHand(); on ? h.add(i) : h.delete(i);
+    store.set(doneKey(), [...h].sort((a, b) => a - b));
+  }
   function dayTabs(sel, attr = 'day') {
-    const today = todayIndex();
-    const tIso = isoToday(), wk = thisWeekIndex();      // dated: sessions already held are marked ✓ (still open to look at)
-    return `<div class="daytabs">${IDX.D.map((d, i) => { const past = d.date && i !== wk && (B && B.layout === 'weeks' ? Date.parse(d.date + 'T00:00:00') + 7 * 864e5 <= Date.parse(tIso + 'T12:00:00') : d.date < tIso);
-      return `<button class="dc${i % 5} ${i === sel ? 'on' : ''} ${past ? 'dpast' : ''}" data-${attr}="${i}" ${past ? 'title="Already held"' : ''}>${past ? '<s class="dtick">✓</s>' : ''}${esc(dayShort(d.label))}${i === today || i === wk ? '<i></i>' : ''}</button>`; }).join('')}</div>`;
+    const today = todayIndex(), wk = thisWeekIndex(), nr = nonRep(), show = !!state.showDone;
+    const nDone = nr ? IDX.D.filter((_, i) => dayDone(i)).length : 0;
+    const tabs = IDX.D.map((d, i) => { const done = nr && dayDone(i);
+      if (done && !show && i !== sel) return '';           // taught: out of the way (tap "✓ n done" to see them)
+      return `<button class="dc${i % 5} ${i === sel ? 'on' : ''} ${done ? 'dpast' : ''}" data-${attr}="${i}" ${done ? 'title="Taught / held"' : ''}>${done ? '<s class="dtick">✓</s>' : ''}${esc(dayShort(d.label))}${i === today || i === wk ? '<i></i>' : ''}</button>`; }).join('');
+    const tog = nDone ? `<button class="dtog" data-act="showDone">${show ? 'Hide done' : `✓ ${nDone} done`}</button>` : '';
+    return `<div class="daytabs${nr ? ' nrep' : ''}">${tabs}${tog}</div>`;
   }
   function dayView(item) {
     const d = state.vday, n = nowSlot();
@@ -2713,10 +2745,12 @@ const own = isOwner();
       if (p.brk) return `<li class="brk${isNow ? ' now' : ''}" data-dj="${d}|${j}"><span>${esc(p.label)}${tag}</span><em>${ptw(p) ? ptw(p).map(x => (x.w ? esc(x.w) + ' ' : '') + esc(x.t)).join(' · ') : esc(p.time)}</em></li>`;
       const cls = (isNow ? 'now' : isNext ? 'next' : '') + (p.pm ? ' pm' : '') + (span > 1 ? ' dbl2' : '');
       const c = cellAt(item, d, j), L = cellLines(item.kind, c, item.name);
-      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}${L && c.cov ? ' covc' : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L && !c.cov ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt${span === 1 && ptw(p) ? ' ptw' : ''}"><b>${esc(p.label)}</b>${span === 1 && ptw(p) ? ptw(p).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(p.time)}</em>`}</div>
-        <div class="pc">${tag}${L && c.cov ? `<span class="covtag">${c.sw ? 'SWAPPED' : 'COVER' + (c.cf ? ' · for ' + esc(forTxt(c.cf)) : '')}</span>` : ''}${span > 1 && !hasDbl(L) ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${item.kind === 'teachers' ? nbc(L[0]) : wb(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${item.kind === 'teachers' ? wb(L[1]) : nbc(L[1])}</small>` : ''}${L[2] ? `<span class="tn${allThree(c) ? ' tk' : ''}">${esc(L[2])}</span>` : ''}` : isOff(c) ? `<span class="muted">${offTxt(c)}</span>` : '<span class="freec">Free</span>'}</div></li>`;
+      return `<li data-dj="${d}|${j}" class="${cls}${L ? ' has tap' : ''}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}${L && c.cov ? ' covc' : ''}${L && c.by ? ' byc' : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}${L && !c.cov ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, item.kind, item.name)}><div class="pt${span === 1 && ptw(p) ? ' ptw' : ''}"><b>${esc(p.label)}</b>${span === 1 && ptw(p) ? ptw(p).map(x => `<em>${x.w ? `<small>${esc(x.w)}</small>` : ''}${esc(x.t)}</em>`).join('') : `<em>${esc(p.time)}</em>`}</div>
+        <div class="pc">${tag}${L ? byTag(c) : ''}${L && c.cov ? `<span class="covtag">${c.sw ? 'SWAPPED' : 'COVER' + (c.cf ? ' · for ' + esc(forTxt(c.cf)) : '')}</span>` : ''}${span > 1 && !hasDbl(L) ? '<span class="dbltag">DOUBLE LESSON</span>' : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<strong>${item.kind === 'teachers' ? nbc(L[0]) : wb(L[0])}</strong>${L[1] ? `<small class="${item.kind === 'teachers' ? 'sj' : 'rm'}">${item.kind === 'teachers' ? wb(L[1]) : nbc(L[1])}</small>` : ''}${L[2] ? `<span class="tn${allThree(c) ? ' tk' : ''}">${esc(L[2])}</span>` : ''}` : isOff(c) ? `<span class="muted">${offTxt(c)}</span>` : '<span class="freec">Free</span>'}</div></li>`;
     }).join('');
-    return `<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
+    const tick = nonRep() ? (dayDone(d) ? `<div class="donebar on"><span>✓ ${esc(dayShort(IDX.D[d].label))} — taught</span>${doneHand().has(d) ? `<button class="btn small ghost" data-act="undoDone">↺ Not yet taught</button>` : ''}</div>`
+      : `<div class="donebar"><button class="btn small" data-act="markDone">✓ Taught — hide ${esc(dayShort(IDX.D[d].label))}</button><span class="muted small">it steps aside so only what is still to come shows</span></div>`) : '';
+    return `${tick}<ul class="dayview dv-${item.kind}" style="zoom:${zmGet('Day')}">${rows}</ul><p class="swipe-hint"><b>Tap a lesson</b> to see ${item.kind === 'classes' ? 'the teacher\'s name and who can cover' : 'who can be there'} · use ‹ › for the next ${item.kind === 'teachers' ? 'teacher' : item.kind === 'classes' ? 'class' : 'timetable'} · press <b>Rotate</b> for the whole week</p>`;
   }
   function headCells(d, n) {
     return IDX.P.map((p, j) => `<th class="${p.brk ? 'b' : p.pm ? 'pmh' : 'amh'}${n.d === d && n.j === j ? ' nowcol' : ''}">${n.d === d && n.j === j && !p.brk ? '<span class="curtag sm">CURRENT</span>' : ''}${p.brk ? brkHead(p) : `<b>${esc(p.label)}</b>${ptw(p) ? ptw(p).map(x => `<small class="twl">${x.w ? `<i>${esc(x.w)}</i>` : ''}<span class="tm">${esc(x.t)}</span></small>`).join('') : `<small class="tm">${esc(p.time)}</small>`}`}</th>`).join('');
@@ -2755,7 +2789,7 @@ const own = isOwner();
   function lessonTd(item, kind, d, j, span, n, sa) {
     const c = cellAt(item, d, j), L = cellLines(kind, c, item.name);
     const nowc = n.d === d && n.j >= j && n.j < j + span ? ' now' : '';
-    return `<td data-dj="${d}|${j}"${span > 1 ? ` ${sa}="${span}"` : ''}${L && !c.cov ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : isOff(c) ? 'x' : 'f'}${L && c.cov ? ' covc' : ''}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L && c.cov ? `<span class="covtag">${c.sw ? 'SWAPPED' : 'COVER'}</span>` : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${kind === 'teachers' ? nbc(L[0]) : wb(L[0])}</b>${span > 1 && !hasDbl(L) ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}${zc(L[1])}">${kind === 'teachers' ? wb(L[1]) : nbc(L[1])}</small>` : ''}${L[2] ? `<small class="tn${zc(L[2])}${allThree(c) ? ' tk' : ''}">${wb(L[2])}</small>` : ''}` : ''}</td>`;
+    return `<td data-dj="${d}|${j}"${span > 1 ? ` ${sa}="${span}"` : ''}${L && !c.cov ? ` data-cv="${esc(item.id)}|${d}|${j}"` : ''}${hlStyle(c, kind, item.name)} class="${L ? 'l' : isOff(c) ? 'x' : 'f'}${L && c.cov ? ' covc' : ''}${L && c.by ? ' byc' : ''}${IDX.P[j].pm ? ' pmc' : ''}${nowc}${L && c.mv ? ' mvd' : ''}${L && c.bad ? ' badc' : ''}${L ? clCls(c) : ''}"${L && (c.bad || c.clt) ? ` title="${esc(c.bad || c.clt)}"` : ''}>${nowc && n.status === 'lesson' ? '<span class="curtag sm">● CURRENT</span>' : ''}${L ? byTag(c) : ''}${L && c.cov ? `<span class="covtag">${c.sw ? 'SWAPPED' : 'COVER'}</span>` : ''}${L ? clTag(c) : ''}${L && c.bad ? `<span class="badtag">${esc(String(c.bad).split(' · ')[0])}</span>` : ''}${L && c.mv ? '<span class="mvtag">MOVED</span>' : ''}${L ? `<b>${kind === 'teachers' ? nbc(L[0]) : wb(L[0])}</b>${span > 1 && !hasDbl(L) ? '<span class="dbltag">DBL</span>' : ''}${L[1] ? `<small class="${kind === 'teachers' ? 'sj' : 'rm'}${zc(L[1])}">${kind === 'teachers' ? wb(L[1]) : nbc(L[1])}</small>` : ''}${L[2] ? `<small class="tn${zc(L[2])}${allThree(c) ? ' tk' : ''}">${wb(L[2])}</small>` : ''}` : ''}</td>`;
   }
   // WHICH WAY ROUND: the longer list runs ACROSS. Normal timetables: days (MON-FRI) down, lessons L1-L10 across.
   // Many days (dated sessions, SAT 1…SAT 8) or weeks (WEEK 1…7) with fewer sessions: days/weeks across, sessions down.
@@ -3060,7 +3094,9 @@ const own = isOwner();
   function cpDaysG() {
     let v = store.get('cpDays', null);
     if (!Array.isArray(v) || !v.length) v = [state.cday != null ? state.cday : defaultDay()];
-    return [...new Set(v.map(Number))].filter(d => d >= 0 && d < IDX.D.length).sort((a, b) => a - b);
+    let out = [...new Set(v.map(Number))].filter(d => d >= 0 && d < IDX.D.length && cpInRange(d)).sort((a, b) => a - b);
+    if (!out.length) out = IDX.D.map((_, d) => d).filter(d => cpDatesOf(d).length).slice(0, 1);
+    return out;
   }
   const cpSlots = les => les === 'am' ? IDX.lessons.filter(j => !IDX.P[j].pm) : les === 'pm' ? IDX.lessons.filter(j => IDX.P[j].pm) : Array.isArray(les) && les.length ? les.filter(j => IDX.lessons.includes(j)) : IDX.lessons;
   const cpLesTxt = les => les === 'am' ? 'morning' : les === 'pm' ? 'afternoon' : Array.isArray(les) && les.length ? les.map(j => IDX.P[j] ? IDX.P[j].label : '').filter(Boolean).join(', ') : 'whole day';
@@ -3073,7 +3109,34 @@ const own = isOwner();
     let wd = dt.getDay(); if (wd === 0 || wd > lastWd) { dt.setDate(dt.getDate() + ((8 - wd) % 7 || 1)); wd = dt.getDay(); }
     dt.setDate(dt.getDate() + Math.max(0, lastWd - wd)); return isoDay(dt);
   }
-  const cpUntil = () => { const v = store.get('cpUntil', ''); return v && v >= isoDay(new Date()) ? v : cpUntilDefault(); };
+  // COVER DATES: from … to … (one day, a few days or several weeks). The days to cover are the timetable days that fall
+  // between the two dates; each shows its date(s), e.g. "WED 24/12 · 31/12".
+  const cpFrom = () => { const v = store.get('cpFrom', ''), t = isoDay(new Date()); return v && v >= t ? v : t; };
+  const cpUntil = () => { const v = store.get('cpUntil', ''), f = cpFrom(); const u = v && v >= isoDay(new Date()) ? v : cpUntilDefault(); return u < f ? f : u; };
+  const pIso = iso => { const [y, m, d] = String(iso).split('-').map(Number); return new Date(y, m - 1, d); };
+  const shortD = iso => { const x = pIso(iso); return `${x.getDate()}/${x.getMonth() + 1}`; };
+  // the dates (ISO) of timetable day d between from and until: a dated day is its own date; a weekday repeats weekly
+  function cpDatesOf(d, f = cpFrom(), u = cpUntil()) {
+    const dd = IDX.D[d]; if (!dd) return [];
+    if (dd.date) return dd.date >= f && dd.date <= u ? [dd.date] : [];
+    if (dd.wd == null || dd.wd < 0) return [];
+    const out = [], x = pIso(f), end = pIso(u);
+    while (x.getDay() !== dd.wd) x.setDate(x.getDate() + 1);
+    for (; x <= end && out.length < 60; x.setDate(x.getDate() + 7)) out.push(isoDay(x));
+    return out;
+  }
+  const cpDatesTxt = d => { const a = cpDatesOf(d); return !a.length ? '' : a.length <= 3 ? a.map(shortD).join(' · ') : `${shortD(a[0])} · ${shortD(a[1])} … ${shortD(a[a.length - 1])} (${a.length}×)`; };
+  const cpInRange = d => cpDatesOf(d).length > 0 || (IDX.D[d] && !IDX.D[d].date && (IDX.D[d].wd == null || IDX.D[d].wd < 0));   // "WEEK 1"/"DAY 1": no date to check
+  const cpRangeTxt = (f = cpFrom(), u = cpUntil()) => f === u ? niceDate(f) : `${niceDate(f)} to ${niceDate(u)}`;
+  // a new date range: the days to cover become the timetable days that fall within it
+  function cpSetRange(f, u) {
+    if (f) store.set('cpFrom', f); if (u) store.set('cpUntil', u);
+    if (cpUntil() < cpFrom()) store.set('cpUntil', cpFrom());
+    const ds = IDX.D.map((_, d) => d).filter(d => cpDatesOf(d).length);
+    if (ds.length) store.set('cpDays', ds);
+    const A = cpAbsGet(); A.forEach(a => { if (a.days) a.days = a.days.filter(d => ds.includes(d)); if (a.days && !a.days.length) a.days = null; });
+    cpAbsSet(A);
+  }
   const niceDate = iso => { try { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); } catch { return iso; } };
   // every chosen day, one plan each; a teacher who already covers on an earlier day comes after others of equal suitability
   function cpBuild() {
@@ -3096,12 +3159,18 @@ const own = isOwner();
     return m;
   }
   // a teacher's timetable WITH the cover lessons in it (nothing is changed in the real timetable)
+  // "COVERED BY 12 · MR. OTIENO" / "SWAPPED · NOW 7 · MRS. WANJIKU" on the lesson of the teacher who is away / swapped
+  const byTxt = codes => String(codes || '').split(/\s*,\s*/).filter(Boolean).map(c => { const t = IDX.tByCode[c]; return t ? `${c} · ${teacherLabel(t)}` : `Tr ${c}`; }).join(', ');
+  const byTag = c => c && c.by ? `<span class="bytag">${c.byk === 'swap' ? 'SWAPPED · NOW ' : 'COVERED BY '}${esc(byTxt(c.by))}</span>` : '';
   function withCover(item, entries) {
     if (!item || !entries || !entries.length) return item;
     const grid = IDX.D.map((_, d) => (item.grid[d] || []).slice());
     entries.filter(e => e.del).forEach(e => { const row = grid[e.d]; if (!row) return;      // a swap: the lesson that leaves
+      if (e.w && isLesson(row[e.j])) { row[e.j] = { ...row[e.j], by: e.w, byk: 'swap' }; return; }   // … shows who has that time now
       for (let k = 0; k < (e.span || 1); k++) row[e.j + k] = ''; });
-    entries.filter(e => !e.del).forEach(e => { const row = grid[e.d]; if (!row) return;
+    entries.filter(e => e.by).forEach(e => { const row = grid[e.d]; if (!row || !isLesson(row[e.j])) return;   // away: who covers it
+      row[e.j] = { ...row[e.j], by: e.by, byk: 'cover' }; });
+    entries.filter(e => !e.del && !e.by).forEach(e => { const row = grid[e.d]; if (!row) return;
       if (isLesson(row[e.j]) || row[e.j] === '^') return;                        // never on top of a lesson they already have
       row[e.j] = { s: e.s, c: e.c, r: e.r, t: item.code, cov: 1, sw: e.sw ? 1 : 0, cf: e.f };
       for (let k = 1; k < (e.span || 1); k++) if (!isLesson(row[e.j + k])) row[e.j + k] = '^'; });
@@ -3119,43 +3188,39 @@ const own = isOwner();
   const curBaseTT = () => state.peek ? state.peek.prev.tt : (state.data && state.data.tt);
   const covHere = x => !x.tt || x.tt === (state.data && state.data.tt);                 // for the timetable on the screen
   const covFor = code => covAll().filter(x => String(x.k) === String(code) && covHere(x));
-  const covEntries = code => covFor(code).filter(x => x.on !== false).flatMap(x => x.e || []);
+  const covStarted = x => !x.f || x.f <= isoDay(new Date());                 // a cover that starts later: not shown yet
+  const covEntries = code => covFor(code).filter(x => x.on !== false && covStarted(x)).flatMap(x => x.e || []);
   const covSet = (pred, f) => { const a = (store.get('covTT', []) || []).filter(Boolean); a.forEach(x => { if (pred(x)) f(x); }); store.set('covTT', a.filter(x => !x.drop).map(x => { delete x.drop; return x; })); };
   const untilTxt = u => u === NEVER ? 'until you remove it' : 'until ' + niceDate(u);
-  const covWhat = x => x.kind === 'swap' ? `swap · ${plural((x.e || []).filter(e => !e.del).length, 'lesson')} moved` : plural((x.e || []).length, 'cover lesson');
+  const covWhat = x => x.kind === 'away' ? `${plural((x.e || []).length, 'lesson')} covered by others` : x.kind === 'swap' ? `swap · ${plural((x.e || []).filter(e => !e.del).length, 'lesson')} moved` : plural((x.e || []).length, 'cover lesson');
   function covRow(x, withName) {
     const t = IDX.tByCode[x.k], on = x.on !== false, nm = t ? `${t.code} · ${teacherLabel(t)}` : String(x.k);
     const days = cpDaysTxt([...new Set((x.e || []).filter(e => !e.del).map(e => e.d))].sort());
     return `<div class="covrow sub ${on ? 'on' : 'off'}" role="listitem"><button class="covck" data-covtog="${esc(x.id)}" aria-pressed="${on}" aria-label="Use it">${on ? '✓' : ''}</button>
-      <button class="covnm" data-covopen="${esc(x.id)}"><b>${withName ? '★ ' + esc(nm) + ' · ' : '↳ '}${x.kind === 'swap' ? 'with my swap' : 'with cover lessons'}</b><small>${esc(covWhat(x))}${days ? ' · ' + esc(days) : ''} · ${esc(untilTxt(x.u))} · ${on ? '<b>IN USE</b>' : 'not in use (normal timetable)'}</small></button>
+      <button class="covnm" data-covopen="${esc(x.id)}"><b>${withName ? '★ ' + esc(nm) + ' · ' : '↳ '}${x.kind === 'swap' ? 'with my swap' : x.kind === 'away' ? 'who covers my lessons' : 'with cover lessons'}</b><small>${esc(covWhat(x))}${days ? ' · ' + esc(days) : ''} · ${esc(x.f && x.u !== NEVER ? cpRangeTxt(x.f, x.u) : untilTxt(x.u))} · ${!covStarted(x) ? 'starts ' + esc(niceDate(x.f)) : on ? '<b>IN USE</b>' : 'not in use (normal timetable)'}</small></button>
       <button class="covdel" data-covdel="${esc(x.id)}" aria-label="Remove">✕</button></div>`;
   }
-  // HOME: "My timetables" - the teacher's own timetable in EVERY published timetable (normal, remedial, Saturday,
-  // exam…), opened without changing the published timetable; under each, the cover/swap versions to switch on or off.
+  // HOME: only the cover / swap timetables kept on this phone for THIS published timetable (tick = in use, ✕ = remove).
+  // There is one "My timetable": the teacher's own timetable in the published timetable chosen above.
   function myRows() {
-    const list = (state.tts && state.tts.length) ? state.tts : (state.data ? [{ id: state.data.tt, name: state.data.ttName || 'Timetable' }] : []);
-    const all = covAll(), base = curBaseTT(), isMine = x => { const c = meCode(x.tt || base); return c != null && String(x.k) === String(c); };
-    let h = '';
-    const mine = list.filter(t => meCode(t.id) != null), rest = list.filter(t => meCode(t.id) == null);
-    if (mine.length) {                       // ONLY the timetables the teacher chose; the others are added when wanted
-      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables (${mine.length}) <small>· tap one to see it — the published timetable stays as it is</small></h3>${mine.map(t => {
-        const showing = state.data && t.id === state.data.tt, subs = all.filter(x => isMine(x) && (x.tt || base) === t.id), c = meCode(t.id);
-        const nm = showing && IDX.tByCode[c] ? teacherLabel(IDX.tByCode[c]) : store.get('men:' + t.id, ''), who = `${nm ? nm + ' · ' : ''}No. ${c}`;
-        return `<div class="myrow${showing ? ' on' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ My ${esc(t.name || 'timetable')}</b><small>${esc(who)}${t.id === base ? ' · the published timetable in use' : ' · tap to see it'}${showing && state.peek ? ' · on the screen now' : ''}</small></button><button class="mydel" data-mydel="${esc(t.id)}" aria-label="Take it off My timetables">✕</button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}
-        ${rest.length ? `<button class="btn ghost wide myadd" data-act="myAdd">＋ Add another of my timetables (${rest.length} more published)</button>` : ''}</div>`;
-    }
-    const others = all.filter(x => !isMine(x));
-    if (others.length) h += `<div class="ttlist covlist" role="list"><h3 class="ttl-h">Other teachers' cover / swap timetables on this phone · tick = in use</h3>${others.map(x => covRow(x, true)).join('')}</div>`;
-    return h;
+    const here = covAll().filter(x => covHere(x));
+    if (!here.length) return '';
+    return `<div class="ttlist covlist" role="list"><h3 class="ttl-h">Cover / swap timetables on this phone · tick = in use</h3>${here.map(x => covRow(x, true)).join('')}</div>`;
   }
   // SEE ANOTHER OF MY TIMETABLES (e.g. SATURDAY) WITHOUT CHANGING THE PUBLISHED ONE: it opens on the screen with every
   // feature; "Back to …" returns to the timetable that was there. Nothing is saved as the published timetable.
-  function myAddSheet() {
-    const list = (state.tts && state.tts.length) ? state.tts : [], rest = list.map((t, k) => ({ t, k })).filter(x => meCode(x.t.id) == null);
-    openSheet(`<div class="grab"></div><h3>＋ Add to My timetables</h3>
-      <p class="hint-box">Tap a published timetable that has you in it. It opens on its teachers' list (the published timetable is not changed): tap your name, then ☆. It then shows under My timetables.</p>
-      <div class="ttlist">${rest.map(x => `<button class="ttrow off" data-mytt="${esc(x.t.id)}"><span class="ttno">${x.k + 1}.</span><span class="ttn"><b>${esc(x.t.name || 'Timetable')}</b></span></button>`).join('') || '<p class="muted">All published timetables are already under My timetables.</p>'}</div>
-      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  // Adding another of MY timetables: the teacher I chose in the other published timetables - same name (from the
+  // teachers' list), else the same number - is offered at the top, ready to tap (the number may differ here)
+  function mySuggest() {
+    const key = s => String(s || '').toUpperCase().replace(/^\s*\d+\s*[·.\-]\s*/, '').replace(/[^A-Z0-9]/g, '');
+    const out = [], seen = new Set(), cur = state.data && state.data.tt;
+    (state.tts || []).forEach(t => { if (t.id === cur) return;
+      const code = store.get('me:' + t.id, null); if (code == null) return;
+      const nm = store.get('men:' + t.id, ''), k = /^\s*teacher\s+\S+\s*$/i.test(nm) ? '' : key(nm);   // "Teacher 5" = no real name
+      let hit = k && k.length > 3 ? B.teachers.find(x => x.name && key(teacherLabel(x)) === k) : null, why = `same name as in ${t.name || 'another timetable'}`;
+      if (!hit) { hit = IDX.tByCode[code]; why = `No. ${code} in ${t.name || 'another timetable'}`; }
+      if (hit && !seen.has(hit.id)) { seen.add(hit.id); out.push({ t: hit, why }); } });
+    return out;
   }
   async function peekTT(id) {
     if (!state.data) return false;
@@ -3194,27 +3259,27 @@ const own = isOwner();
         const sp = span > 1 ? ` colspan="${span - IDX.P.slice(j, j + span).filter(p => p.brk).length}"` : '';
         const c = cellAt(it, d, j);
         if (!isLesson(c)) { tds += `<td${sp} class="${isOff(c) ? 'x' : ''}"${isOff(c) ? ` title="${offTxt(c)}"` : ''}></td>`; continue; }
-        tds += `<td${sp} class="${c.cov ? 'cv' : ''}">${c.cov ? `<i>${c.sw ? 'SWAP' : 'COVER'}</i>` : ''}<b>${esc(classesText(c.c) || '')}</b><small>${esc(c.s || '')}</small>${c.cov && c.cf ? `<small>for Tr ${esc(c.cf)}</small>` : ''}</td>`; }
+        tds += `<td${sp} class="${c.cov ? 'cv' : c.by ? 'cvby' : ''}">${c.cov ? `<i>${c.sw ? 'SWAP' : 'COVER'}</i>` : c.by ? `<i>${c.byk === 'swap' ? 'NOW' : 'BY'} ${esc(c.by)}</i>` : ''}<b>${esc(classesText(c.c) || '')}</b><small>${esc(c.s || '')}</small>${c.cov && c.cf ? `<small>for Tr ${esc(c.cf)}</small>` : ''}</td>`; }
       return `<tr class="${cd.has(d) ? 'cday' : ''}"><th>${esc(dayShort(dd.label))}</th>${tds}</tr>`; }).join('');
     return `<table class="cvtt"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
   }
   const cvLine = e => `${dayShort(IDX.D[e.d].label)} ${IDX.P[e.j].label}${e.span > 1 ? '–' + IDX.P[e.j + e.span - 1].label : ''} (${bTime(e.j, e.j + (e.span || 1) - 1)}) — ${classesText(e.c) || ''} ${e.s}${e.f ? ' · for ' + forTxt(e.f) : ''}`;
   // a link that adds these cover lessons to the teacher's own timetable (until the end date), then they go away
   function cvLink(t, entries, until) {
-    const data = { k: t.code, u: until, t: state.data.tt, e: entries.map(e => [e.d, e.j, e.span || 1, e.s, e.c, e.r || '', e.f || '']) };
+    const data = { k: t.code, f: cpFrom(), u: until, t: state.data.tt, e: entries.map(e => [e.d, e.j, e.span || 1, e.s, e.c, e.r || '', e.f || '']) };
     const b = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return location.origin + location.pathname + '?cv=' + b;
   }
   function cvMsg(t, entries, until) {
     const sch = (state.data.school || {}).name || '';
-    return [`*COVER LESSONS — ${cpWhoName(t)}*`, `${sch}${sch ? ' · ' : ''}until ${niceDate(until)}`, '', ...entries.map(cvLine), '',
+    return [`*COVER LESSONS — ${cpWhoName(t)}*`, `${sch}${sch ? ' · ' : ''}${cpRangeTxt(cpFrom(), until)}`, '', ...entries.map(cvLine), '',
       'Open this link to see them in your timetable (they go away by themselves after the date):', cvLink(t, entries, until)].join('\n');
   }
   function cvSheet(tid) {
     const P = state.cpLast && state.cpLast.P; if (!P) return;
     const t = IDX.byId[tid], m = cpCoverMap(P), e = m[tid] || [], until = cpUntil(), me = meTeacher();
     openSheet(`<div class="grab"></div><h3>${esc(cpWhoName(t))} · timetable with cover</h3>
-      <p class="hint-box"><b>${plural(e.length, 'cover lesson')}</b> until <b>${esc(niceDate(until))}</b> · gold boxes. After that date the timetable is back to normal.</p>
+      <p class="hint-box"><b>${plural(e.length, 'cover lesson')}</b> · <b>${esc(cpRangeTxt(cpFrom(), until))}</b> · gold boxes. After that date the timetable is back to normal.</p>
       <div class="cvwrap">${cvTable(t, e)}</div>
       <ul class="cvlines">${e.map(x => `<li>${esc(cvLine(x))}</li>`).join('')}</ul>
       <div class="btnrow cpbtns"><button class="btn" data-act="cvSend" data-tid="${esc(tid)}">Send to the teacher (WhatsApp)</button>
@@ -3222,11 +3287,45 @@ const own = isOwner();
       <button class="btn ghost" data-act="cvPrintOne" data-tid="${esc(tid)}">${icon('print')} Print / save</button></div>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
+  // the teacher who is AWAY: each of their lessons with who covers it [{d, j, span, by}]
+  function cpAwayMap(P) {
+    const m = {};
+    P.out.forEach(({ d, R }) => R && R.jobs.forEach(j => { if (!j.got) return;
+      j.it.abs.forEach(t => { (m[t.id] || (m[t.id] = [])).push({ d, j: j.slots[0], span: j.slots.length, by: j.got.t.code }); }); }));
+    Object.values(m).forEach(a => a.sort((x, y) => x.d - y.d || x.j - y.j));
+    return m;
+  }
+  function cvAwayKeep(tid, quiet) {
+    const P = state.cpLast && state.cpLast.P; if (!P) return; const t = IDX.byId[tid], e = cpAwayMap(P)[tid] || []; if (!t || !e.length) return;
+    const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind === 'away' && (!x.tt || x.tt === tt)));
+    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'away', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep);
+    if (!quiet) toast(`✓ ${teacherLabel(t)}'s timetable now shows who covers each lesson · ${cpRangeTxt()}`, 3500);
+  }
+  function cvAwaySheet(tid) {
+    const P = state.cpLast && state.cpLast.P; if (!P) return;
+    const t = IDX.byId[tid], e = cpAwayMap(P)[tid] || [], until = cpUntil();
+    const lines = e.map(x => `${dayShort(IDX.D[x.d].label)} ${cpWhen(x)} · ${byTxt(x.by)}`);
+    openSheet(`<div class="grab"></div><h3>${esc(cpWhoName(t))} · who covers their lessons</h3>
+      <p class="hint-box"><b>${esc(cpRangeTxt(cpFrom(), until))}</b> · each lesson shows who takes it.</p>
+      <div class="cvwrap">${cvTable(t, e)}</div><ul class="cvlines">${lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <div class="btnrow cpbtns"><button class="btn" data-act="cvAwaySend" data-tid="${esc(tid)}">Send to ${esc(teacherLabel(t))} (WhatsApp)</button>
+      <button class="btn ghost" data-act="cvAwayKeep" data-tid="${esc(tid)}">Show it in their timetable on this phone</button></div>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function cvAwayMsg(t, e) {
+    const sch = (state.data.school || {}).name || '';
+    const data = { a: 1, k: t.code, f: cpFrom(), u: cpUntil(), t: state.data.tt, e: e.map(x => [x.d, x.j, x.span || 1, x.by]) };
+    const link = location.origin + location.pathname + '?cv=' + btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return [`*YOUR LESSONS ARE COVERED — ${cpWhoName(t)}*`, `${sch}${sch ? ' · ' : ''}${cpRangeTxt()}`, '',
+      ...e.map(x => `${dayShort(IDX.D[x.d].label)} ${cpWhen(x)} · ${byTxt(x.by)}`), '',
+      'Open this link to see in your timetable who takes each lesson (it goes away by itself after the date):', link].join('\n');
+  }
   function cvKeep(tid) {
     const P = state.cpLast && state.cpLast.P; if (!P) return; const t = IDX.byId[tid], e = cpCoverMap(P)[tid] || []; if (!e.length) return;
     const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind !== 'swap' && (!x.tt || x.tt === tt)));
-    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt, k: t.code, u: cpUntil(), e, on: true }); store.set('covTT', keep);
-    toast(`✓ Added under My timetables on Home · until ${niceDate(cpUntil())}`, 3500);
+    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep);
+    Object.keys(cpAwayMap(P)).forEach(id => cvAwayKeep(id, true));      // and the teachers away: who covers each lesson
+    toast(`✓ Added · ${cpRangeTxt()} (on Home: tick = in use, ✕ = remove)`, 3500);
   }
   // opened from a cover message: offer to add the lessons to that teacher's timetable on this phone
   function cvIncoming() {
@@ -3236,10 +3335,11 @@ const own = isOwner();
     let data; try { data = JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))))); } catch { toast('This cover link is not complete'); return; }
     const t = IDX.tByCode[data.k]; if (!t || !data.u || !Array.isArray(data.e)) { toast('This cover link is not for this timetable'); return; }
     if (data.u < isoDay(new Date())) { toast('That cover is over — your normal timetable is in use'); return; }
-    const e = data.e.map(a => ({ d: +a[0], j: +a[1], span: +a[2] || 1, s: a[3] || '', c: a[4] || '', r: a[5] || '', f: a[6] || '' })).filter(x => IDX.D[x.d] && IDX.P[x.j]);
-    state.cvIn = { id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt: data.t || state.data.tt, k: t.code, u: data.u, e, on: true };
-    openSheet(`<div class="grab"></div><h3>Cover lessons · ${esc(cpWhoName(t))}</h3>
-      <p class="hint-box">Until <b>${esc(niceDate(data.u))}</b>. They show in gold in the timetable; after that date it goes back to normal by itself.</p>
+    const e = data.a ? data.e.map(a => ({ d: +a[0], j: +a[1], span: +a[2] || 1, by: String(a[3] || '') })).filter(x => IDX.D[x.d] && IDX.P[x.j] && x.by)
+      : data.e.map(a => ({ d: +a[0], j: +a[1], span: +a[2] || 1, s: a[3] || '', c: a[4] || '', r: a[5] || '', f: a[6] || '' })).filter(x => IDX.D[x.d] && IDX.P[x.j]);
+    state.cvIn = { id: Math.random().toString(36).slice(2, 10), kind: data.a ? 'away' : 'cover', tt: data.t || state.data.tt, k: t.code, f: data.f || '', u: data.u, e, on: true };
+    openSheet(`<div class="grab"></div><h3>${data.a ? 'Who covers the lessons of' : 'Cover lessons'} · ${esc(cpWhoName(t))}</h3>
+      <p class="hint-box"><b>${esc(data.f ? cpRangeTxt(data.f, data.u) : 'Until ' + niceDate(data.u))}</b>. ${data.a ? 'Each lesson shows who takes it' : 'They show in gold in the timetable'}; after that date it goes back to normal by itself.</p>
       <div class="cvwrap">${cvTable(t, e)}</div>
       <button class="btn wide" data-act="cvInAdd">Add to ${esc(teacherLabel(t))}'s timetable</button><button class="btn ghost wide" data-act="closeSheet">Not now</button>`);
   }
@@ -3247,7 +3347,7 @@ const own = isOwner();
     const A = cpAbsGet(), a = A.find(x => x.id === id); if (!a) return;
     const t = IDX.byId[id], ds = cpTeachDays(a), les = a.les || 'all', pick = Array.isArray(les), pm = hasPM();
     openSheet(`<div class="grab"></div><h3>When is ${esc(cpWhoName(t))} away?</h3>
-      <h4 class="cvh">Days</h4><div class="cpdays">${IDX.D.map((dd, d) => `<button class="${ds.includes(d) ? 'on' : ''}" data-cpwd="${esc(id)}|${d}">${esc(dayShort(dd.label))}<small> ${lessonsOnDay(t, d)}</small></button>`).join('')}</div>
+      <h4 class="cvh">Days <small class="muted">· ${esc(cpRangeTxt())}</small></h4><div class="cpdays">${IDX.D.map((dd, d) => cpInRange(d) ? `<button class="${ds.includes(d) ? 'on' : ''}" data-cpwd="${esc(id)}|${d}">${esc(dayShort(dd.label))}<small> ${plural(lessonsOnDay(t, d), 'lesson')}</small>${cpDatesTxt(d) ? `<small class="cpdt">${esc(cpDatesTxt(d))}</small>` : ''}</button>` : '').join('')}</div>
       <h4 class="cvh">Lessons</h4><div class="cples"><button class="${les === 'all' ? 'on' : ''}" data-cples="${esc(id)}|all">Whole day</button>${pm ? `<button class="${les === 'am' ? 'on' : ''}" data-cples="${esc(id)}|am">Morning</button><button class="${les === 'pm' ? 'on' : ''}" data-cples="${esc(id)}|pm">Afternoon</button>` : ''}<button class="${pick ? 'on' : ''}" data-cples="${esc(id)}|pick">Choose lessons</button></div>
       ${pick ? `<div class="cpjs">${IDX.lessons.map(j => `<button class="${les.includes(j) ? 'on' : ''}" data-cpwj="${esc(id)}|${j}">${esc(IDX.P[j].label)}<small>${esc(IDX.P[j].time || '')}</small></button>`).join('')}</div>` : ''}
       <button class="btn wide" data-act="cpWhenDone">Done</button>`);
@@ -3284,28 +3384,35 @@ const own = isOwner();
     const sum = abs.length ? `<div class="cpsum"><span><b>${T.l}</b> lesson${T.l === 1 ? '' : 's'}</span><span class="g"><b>${T.c}</b> covered</span><span class="r"><b>${T.x}</b> cannot be covered</span>${T.sh ? `<span><b>${T.sh}</b> shared · no cover</span>` : ''}</div>` : '';
     const CM = cpCoverMap(P), covT = Object.keys(CM).map(id => IDX.byId[id]).filter(Boolean).sort((a, b) => natural(a.code, b.code));
     const ttList = covT.length ? `<h3 class="sect">4. Their timetables with the cover lessons</h3>
-      <p class="muted small">Tap a teacher to see their timetable with the cover lessons in gold, then send it to them. After <b>${esc(niceDate(until))}</b> it goes back to normal.</p>
+      <p class="muted small">Tap a teacher to see their timetable with the cover lessons in gold, then send it to them. Cover: <b>${esc(cpRangeTxt(cpFrom(), until))}</b> — after that it goes back to normal by itself.</p>
       <div class="cvtlist">${covT.map(t => { const kept = covFor(t.code).some(x => x.kind === 'cover');
-        return `<div class="cvtc"><button data-cptt="${esc(t.id)}"><b>${esc(cpWhoName(t))}</b><small>${plural(CM[t.id].length, 'cover lesson')} · ${esc(cpDaysTxt([...new Set(CM[t.id].map(e => e.d))]))}</small></button><button class="cvhome${kept ? ' on' : ''}" data-cvhome="${esc(t.id)}">${kept ? '✓ Under My timetables' : '＋ Add under My timetables'}</button></div>`; }).join('')}</div>
+        return `<div class="cvtc"><button data-cptt="${esc(t.id)}"><b>${esc(cpWhoName(t))}</b><small>${plural(CM[t.id].length, 'cover lesson')} · ${esc(cpDaysTxt([...new Set(CM[t.id].map(e => e.d))]))}</small></button><button class="cvhome${kept ? ' on' : ''}" data-cvhome="${esc(t.id)}">${kept ? '✓ Kept on this phone' : '＋ Keep on this phone'}</button></div>`; }).join('')}</div>
       <div class="btnrow cpbtns"><button class="btn" data-act="cvPrintAll">${icon('print')} Print / save all their timetables</button></div>` : '';
     app.innerHTML = `${topBar('Find cover', 'Teachers who are away')}
       <div class="seg wide-seg cvmodes"><button data-covermode="teacher">By teacher</button><button data-covermode="time">By day &amp; time</button><button class="on" data-covermode="plan">Absent teachers</button></div>
       <main class="page cppage">
-        <h3 class="sect">1. Which days? <small class="muted">· tap one or more</small></h3>
-        <div class="cpstep"><div class="cpdays">${IDX.D.map((dd, d) => `<button class="${gd.includes(d) ? 'on' : ''}" data-cpday="${d}">${esc(dayShort(dd.label))}</button>`).join('')}</div>
-          <label class="cpuntil">Cover lasts until <input type="date" id="cpuntil" value="${esc(until)}" min="${esc(isoDay(new Date()))}"></label></div>
+        <h3 class="sect">1. Which dates? <small class="muted">· one day, a few days or several weeks</small></h3>
+        <div class="cpstep"><div class="cpdates"><label class="cpuntil">From <input type="date" id="cpfrom" value="${esc(cpFrom())}" min="${esc(isoDay(new Date()))}"></label>
+          <label class="cpuntil">To <input type="date" id="cpuntil" value="${esc(until)}" min="${esc(cpFrom())}"></label></div>
+          <p class="muted small cprange">📅 ${esc(cpRangeTxt())} · the days below fall within these dates — tap to leave one out</p>
+          <div class="cpdays">${IDX.D.map((dd, d) => cpInRange(d) ? `<button class="${gd.includes(d) ? 'on' : ''}" data-cpday="${d}">${esc(dayShort(dd.label))}${cpDatesTxt(d) ? `<small class="cpdt">${esc(cpDatesTxt(d))}</small>` : ''}</button>` : '').join('')}</div></div>
         <h3 class="sect">2. Who is away?</h3>
         <div class="cpabs">${abs.map(a => { const t = IDX.byId[a.id]; return `<span class="cpa"><b>${esc(t.code)}</b> ${esc(teacherLabel(t))} <span class="cpw">${esc(cpDaysTxt(cpTeachDays(a)))} · ${esc(cpLesTxt(a.les))}</span><button class="cped" data-cpedit="${esc(a.id)}" aria-label="Change days and lessons">✎ When</button><button data-cpdel="${esc(a.id)}" aria-label="Remove">✕</button></span>`; }).join('')}<button class="btn small" data-act="cpAdd">＋ Add a teacher who is away</button></div>
         ${abs.length ? `<p class="muted small">Tap <b>✎ When</b> to choose a teacher's own days, or only the morning, the afternoon or certain lessons.</p>
           <h3 class="sect">3. Their lessons and who can be there</h3>${sum}
           <div class="btnrow cpbtns"><button class="btn" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
           ${ttList}
+          ${(() => { const AW = cpAwayMap(P), ids = Object.keys(AW); return ids.length ? `<h3 class="sect">5. The teachers who are away · who takes their lessons</h3>
+            <p class="muted small">Their own timetable shows <b>COVERED BY …</b> on each lesson. Send it to them, or show it on this phone.</p>
+            <div class="cvtlist">${ids.map(id => { const t = IDX.byId[id], kept = covFor(t.code).some(x => x.kind === 'away');
+              return `<div class="cvtc"><button data-act="cvAway" data-tid="${esc(id)}"><b>${esc(cpWhoName(t))}</b><small>${plural(AW[id].length, 'lesson')} covered</small></button><button class="cvhome${kept ? ' on' : ''}" data-act="cvAwayKeep" data-tid="${esc(id)}">${kept ? '✓ On this phone' : '＋ Show on this phone'}</button></div>`; }).join('')}</div>` : ''; })()}
           ${html || `<p class="hint-box">They have no lessons at those times.</p>`}
           <p class="muted small">One teacher for every lesson — the most suitable. Nobody gets two lessons at the same time, and nobody gets more than 2 cover lessons in all, so the many teachers share them.</p>`
         : '<p class="hint-box">Choose the day(s), then add the teacher (or teachers) who are away. Every lesson they have is listed with who is free, and the most suitable teacher is suggested for each one.</p>'}
       </main>`;
     state.cpLast = { P };
-    const ui = $('#cpuntil'); if (ui) ui.addEventListener('change', () => { if (ui.value) { store.set('cpUntil', ui.value); render(); } });
+    const ui = $('#cpuntil'); if (ui) ui.addEventListener('change', () => { if (ui.value) { cpSetRange(null, ui.value); render(); } });
+    const uf = $('#cpfrom'); if (uf) uf.addEventListener('change', () => { if (uf.value) { cpSetRange(uf.value, null); render(); } });
   }
   function cpAddSheet() {
     const ds = cpDaysG(), cur = new Set(cpAbsGet().map(a => a.id));
@@ -3321,7 +3428,7 @@ const own = isOwner();
   function cpText() {
     const L = state.cpLast; if (!L) return '';
     const sch = (state.data.school || {}).name || '', P = L.P, nm = t => `${t.code} · ${teacherLabel(t)}`;
-    const lines = [`*COVER — ${cpDaysTxt(P.days)}*${sch ? ' · ' + sch : ''}`, `Until ${niceDate(cpUntil())}`];
+    const lines = [`*COVER — ${cpDaysTxt(P.days)}*${sch ? ' · ' + sch : ''}`, `📅 ${cpRangeTxt()}`];
     P.out.forEach(({ d, R }) => { if (!R) return; lines.push('', `*━━ ${dayLabel(d).toUpperCase()} ━━*`); let own = -1;
       R.list.forEach(it => { const jobs = R.jobs.filter(j => j.it === it);
         if (it.own !== own) { own = it.own; const t = IDX.byId[R.order[own]]; lines.push(`*${own + 1}. ${t ? teacherLabel(t) : ''}*`); }
@@ -3333,9 +3440,9 @@ const own = isOwner();
   function cvPrint(ids) {
     const L = state.cpLast; if (!L) return; const sch = state.data.school || {}, CM = cpCoverMap(L.P), until = cpUntil();
     const blocks = ids.filter(id => CM[id]).map(id => { const t = IDX.byId[id];
-      return `<div class="cvblk"><h3>${esc(cpWhoName(t))} · ${plural(CM[id].length, 'cover lesson')} until ${esc(niceDate(until))}</h3>${cvTable(t, CM[id])}<ul>${CM[id].map(e => `<li>${esc(cvLine(e))}</li>`).join('')}</ul></div>`; }).join('');
+      return `<div class="cvblk"><h3>${esc(cpWhoName(t))} · ${plural(CM[id].length, 'cover lesson')} · ${esc(cpRangeTxt(cpFrom(), until))}</h3>${cvTable(t, CM[id])}<ul>${CM[id].map(e => `<li>${esc(cvLine(e))}</li>`).join('')}</ul></div>`; }).join('');
     printReport(`<header class="prh"><h1>${esc(sch.name || 'School')}</h1><h2>Timetables with cover lessons — ${esc(cpDaysTxt(L.P.days))}</h2>
-      <p class="prm">Cover lessons are in gold · until ${esc(niceDate(until))}, then the normal timetable${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''}</p></header>${blocks}<footer class="prf">${esc(BRAND_LINE)}</footer>`);
+      <p class="prm">Cover lessons are in gold · ${esc(cpRangeTxt(cpFrom(), until))}, then the normal timetable${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''}</p></header>${blocks}<footer class="prf">${esc(BRAND_LINE)}</footer>`);
   }
   function cpPrint() {
     const L = state.cpLast; if (!L) return; const sch = state.data.school || {}, P = L.P;
@@ -3351,7 +3458,7 @@ const own = isOwner();
         : jobs.map(j => `${jobs.length > 1 ? '<b>' + esc(IDX.P[j.slots[0]].label) + ':</b> ' : ''}${j.got ? who(j.got, 0) + (j.second ? ' <small><b>(2nd cover lesson — nobody else free)</b></small>' : '') : '<b class="nc">NOT COVERED</b>'}`).join('<br>');
       return `${grp}<tr><td class="n">${esc(cpWhen(it))}${it.span > 1 ? '<br><small>double</small>' : ''}</td><td><b>${esc(classesText(it.c.c) || '')}</b><br><small>${esc(it.c.s || '')}</small></td><td>${it.abs.map(t => `<b>${esc(t.code)}</b> · ${esc(teacherLabel(t))}`).join('<br>')}</td><td>${cov}</td></tr>`; }).join(''); }).join('');
     const html = `<header class="prh"><h1>${esc(sch.name || 'School')}</h1><h2>Cover — ${esc(cpDaysTxt(P.days))}</h2>
-      <p class="prm">Report date: ${esc(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))} · until ${esc(niceDate(cpUntil()))}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''}</p>
+      <p class="prm">Report date: ${esc(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))} · ${esc(cpRangeTxt())}${state.data.ttName ? ' · ' + esc(state.data.ttName) : ''}</p>
       <div class="prs"><span><b>${T.l}</b> lessons</span><span><b>${T.c}</b> covered</span><span><b>${T.x}</b> not covered</span></div></header>
       <table class="prt cvp"><colgroup><col style="width:14%"><col style="width:22%"><col style="width:24%"><col></colgroup><thead><tr><th>Lesson</th><th>Class · subject</th><th>Teacher away</th><th>Cover by (most suitable)</th></tr></thead><tbody>${rows}</tbody></table>
       <footer class="prf">${esc(BRAND_LINE)} · Nobody is given two lessons at the same time, and nobody more than 2 cover lessons.</footer>`;
@@ -3901,12 +4008,13 @@ const own = isOwner();
 
 
   // ------------------------------------------------------------------ SCHOOLS using the app
-  async function renderSchools() {
-    if (!isOwner()) {                              // teachers: the schools using FET (the owner keeps his school list)
+  async function renderSchools(fetOnly) {
+    if (fetOnly || !isOwner()) {                   // the schools using FET - for everyone, the owner too (his own list is "My schools")
+      const rn = route().name;
       document.title = 'Schools using FET';
       app.innerHTML = `${topBar('Schools using FET', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading…</p></main>`;
       const F = await fetPageHTML();
-      if (route().name !== 'schools') return;
+      if (route().name !== rn) return;
       app.innerHTML = `${topBar('Schools using FET', `${F.n} school${F.n === 1 ? '' : 's'}`)}<main class="page wide">${F.html}
         <p class="center-t"><button type="button" class="btn ghost" data-go="fet">⭐ See what FET does — its features</button></p></main>`;
       F.wire(); return;
@@ -4957,7 +5065,6 @@ const own = isOwner();
     ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
     { const gx = pad + headW, gy = y0 + HH, gw = W - pad - gx, gh = bodyH;      // centred on the grid, as big as it fits
       drawSeal(ctx, gx + gw / 2, gy + gh / 2, Math.min(gw, gh) / 2 * 0.94, bw ? '#000000' : '#12284C', bw ? 0.065 : 0.055); }
-    trialMark(ctx, W, H);
     return cv;
   }
   // Minimal PDF writer: one A4 landscape page per picture
@@ -5089,7 +5196,6 @@ const own = isOwner();
     ctx.textAlign = 'right'; ctx.font = '600 10.5px Poppins, Arial'; ctx.fillStyle = '#9AA8C2';
     ctx.fillText(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20); ctx.textAlign = 'left';
     drawSeal(ctx, W / 2, (top + bodyB) / 2, (bodyB - top) / 2 * 0.94, bw ? '#000000' : '#12284C', bw ? 0.065 : 0.055);
-    trialMark(ctx, W, H);
     return cv;
   }
   function openAllSheet(only) {
@@ -5313,14 +5419,16 @@ const own = isOwner();
     if (!st) { st = document.createElement('style'); st.id = 'sealst'; (document.head || document.documentElement).appendChild(st); }
     const svg = sealSvg(dark ? '#ffffff' : '#12284C');
     // on the timetable grid itself: centred on it and as tall as it, very faint, never in the way of reading
-    st.textContent = svg ? `main.tt table.wk{position:relative}main.tt table.wk::after{content:"";position:absolute;left:0;top:0;` +
+    // every timetable on screen carries it: week grid, day view, my day, master day view
+    const T = ['main.tt table.wk', 'main.tt ul.dayview', '.mdview table.wk', 'ul.dayview.myday'];
+    st.textContent = svg ? `${T.join(',')}{position:relative}${T.map(x => x + '::after').join(',')}{content:"";position:absolute;left:0;top:0;` +
       `width:100%;height:100%;pointer-events:none;z-index:3;opacity:${dark ? .05 : .06};` +
       `background:url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}") center/contain no-repeat;` +
       `-webkit-print-color-adjust:exact;print-color-adjust:exact}` : '';
   }
 
   function trialMark(ctx, W, H) {                       // TRIAL copies: a large, see-through TRIAL across the page
-    if (!onTrial()) return;
+    return;                                             // removed: no diagonal TRIAL / PREPFIX text on any page
     ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 7); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 150px Poppins, Arial'; ctx.fillStyle = 'rgba(200,30,30,.16)'; ctx.fillText('TRIAL', 0, -30);
     ctx.font = '800 30px Poppins, Arial'; ctx.fillStyle = 'rgba(200,30,30,.30)'; ctx.fillText('PREPFIX free trial · subscribe: Cyrus Ireri 0720872582', 0, 70);
@@ -5330,7 +5438,7 @@ const own = isOwner();
   function trialRibbon() {
     document.body.classList.toggle('trialon', onTrial());
     let r = document.getElementById('trialrib');
-    if (!onTrial()) { if (r) r.remove(); return; }
+    if (r) r.remove(); return;                          // no diagonal TRIAL ribbon (the TRIAL · n days left pill stays)
     if (!r) { r = document.createElement('div'); r.id = 'trialrib'; r.setAttribute('aria-hidden', 'true'); document.body.appendChild(r); }
     const si = subInfo(); r.textContent = `TRIAL${si && si.left > 0 ? ' · ' + (si.left === 1 ? 'last day' : si.left + ' days left') : ''}`;
   }
@@ -5349,7 +5457,7 @@ const own = isOwner();
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
       <button class="mrow" data-go="fet">${icon('info')}<span>Ultimate Timetabling Solution<small>FET Timetable — creates effective, reliable timetables</small></span></button>
-      <button class="mrow" data-go="schools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
+      <button class="mrow" data-go="fetschools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
       ${pushPossible() ? `<button class="mrow" data-act="newsToggle">${icon('info')}<span>New timetable alerts: ${newsReady() ? 'ON' : 'OFF'}<small>An alert on this device when a new timetable is published · tap to switch ${newsReady() ? 'off' : 'on'}</small></span></button>` : ''}
       ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>
       <button class="mrow" data-act="toneSheet">${icon('bell')}<span>Reminder sound: ${esc(TONES[toneNow()])}<small>Bell, chime, school bell… · ring longer · vibrate</small></span></button>` : ''}
@@ -5450,7 +5558,8 @@ const own = isOwner();
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
     // nothing from last time either: who was away, the swap looked at, the last teacher/class/room opened
     Object.assign(state, { cpPick: {}, cpLast: null, cpSheetSet: null, cvTab: null, bdPage: 0, mdFocus: null, focusKey: null, wherePick: false });
-    ['cpAbs', 'cpDays', 'cpUntil', 'swLast', 'last:teachers', 'last:classes', 'last:rooms', 'last:master'].forEach(k => store.del(k));
+    state.showDone = false;
+    ['cpAbs', 'cpDays', 'cpFrom', 'cpUntil', 'swLast', 'last:teachers', 'last:classes', 'last:rooms', 'last:master'].forEach(k => store.del(k));
   }
   freshStart();                     // the app opened again: it starts clean (the timetable on the screen and settings stay)
   document.addEventListener('pointerdown', e => { const b = e.target.closest('.vnv.star.pulse'); if (b) { b.classList.remove('pulse'); store.set('starTouched', 1); } }, true);
@@ -5486,10 +5595,10 @@ const own = isOwner();
         const t = IDX.tByCode[x.k]; if (t) go('view/' + t.id); else toast('That teacher is not in this timetable'); return; }
       else if (q.mytt) { closeSheet(); if (!(await peekTT(q.mytt))) return;
         const code = meCode(), t = code != null ? IDX.tByCode[code] : null;
-        if (t) go('view/' + t.id); else { toast(`Find your name in ${state.data.ttName || 'this timetable'} and tap ☆ — it then shows under My timetables`, 4500); go('list/teachers'); } return; }
+        if (t) go('view/' + t.id); else { toast(mySuggest().length ? 'Tap “this is me” at the top - or find your name and tap ☆' : `Find your name in ${state.data.ttName || 'this timetable'} and tap ☆`, 4500); go('list/teachers'); } return; }
       else if (q.swkeep) { swapKeep(q.swkeep); return; }
-      else if (q.mydel) { store.del('me:' + q.mydel); store.del('men:' + q.mydel); toast('Taken off My timetables (you can add it again)'); }
-      else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed from My timetables'); } else cvKeep(q.cvhome); }
+      else if (q.mydel) { store.del('me:' + q.mydel); store.del('men:' + q.mydel); toast('Removed'); }
+      else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed'); } else cvKeep(q.cvhome); }
       render(); return; }
     const cpx = e.target.closest('[data-cpday],[data-cpedit],[data-cpwd],[data-cples],[data-cpwj],[data-cptt]');
     if (cpx) { const q = cpx.dataset;
@@ -5543,10 +5652,13 @@ const own = isOwner();
       case 'cpWhenDone': { const A = cpAbsGet(); A.forEach(a => { if (Array.isArray(a.les) && !a.les.length) a.les = 'all'; }); cpAbsSet(A); closeSheet(); render(); break; }
       case 'cvSend': { const t = IDX.byId[ds.tid], e2 = cpCoverMap(state.cpLast.P)[ds.tid] || []; location.href = 'https://wa.me/?text=' + encodeURIComponent(cvMsg(t, e2, cpUntil())); break; }
       case 'cvKeep': case 'cvMine': cvKeep(ds.tid); closeSheet(); break;
+      case 'cvAway': cvAwaySheet(ds.tid); break;
+      case 'cvAwayKeep': cvAwayKeep(ds.tid); closeSheet(); break;
+      case 'cvAwaySend': { const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid], e = P ? cpAwayMap(P)[ds.tid] || [] : [];
+        if (t && e.length) location.href = 'https://wa.me/?text=' + encodeURIComponent(cvAwayMsg(t, e)); break; }
       case 'cvPrintOne': closeSheet(); cvPrint([ds.tid]); break;
       case 'cvPrintAll': { const CM = cpCoverMap(state.cpLast.P); cvPrint(Object.keys(CM).sort((a, b) => natural(IDX.byId[a].code, IDX.byId[b].code))); break; }
       case 'peekBack': peekEnd(true); break;
-      case 'myAdd': myAddSheet(); break;
       case 'cvInAdd': { const c = state.cvIn; if (c) { const keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(c.k) && x.kind !== 'swap' && (!x.tt || x.tt === c.tt))); keep.push(c); store.set('covTT', keep); state.cvIn = null;
         const t = IDX.tByCode[c.k]; closeSheet(); toast('✓ Cover lessons added until ' + niceDate(c.u), 3500); if (t) go('view/' + t.id); } break; }
       case 'covOff': { const code = ds.code; store.set('covTT', (store.get('covTT', []) || []).filter(x => x && String(x.k) !== String(code))); toast('Cover lessons removed — normal timetable'); render(); break; }
@@ -5580,12 +5692,17 @@ const own = isOwner();
       case 'me': {
         store.set('starTouched', 1);
         const item = IDX.byId[route().id];
-        if (String(meCode()) === String(item.code)) { setMe(null); toast('Removed from My timetables'); }
-        else { setMe(item.code); toast(`★ Saved as My timetable in ${state.data.ttName || 'this timetable'} — it is now under My timetables`, 3500); }
+        if (String(meCode()) === String(item.code)) { setMe(null); toast('No longer My timetable'); }
+        else { setMe(item.code); toast(`★ Saved as My timetable in ${state.data.ttName || 'this timetable'}`, 3000); }
         render(); break;
       }
-      case 'pickMe': closeRail(); openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
+      case 'pickMe': closeRail(); if (mySuggest().length) { toast(`Is this you in ${state.data.ttName || 'this timetable'}? Tap “this is me” at the top`, 3500); go('list/teachers'); break; } openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
+      case 'showDone': state.showDone = !state.showDone; render(); break;
+      case 'markDone': { const d = state.vday; markDone(d, true);
+        const nx = IDX.D.map((_, i) => i).find(i => i > d && !dayDone(i)); const nx2 = nx != null ? nx : IDX.D.map((_, i) => i).find(i => !dayDone(i));
+        toast(`✓ ${dayShort(IDX.D[d].label)} ticked as taught — it steps aside`, 2600); if (nx2 != null) state.vday = nx2; render(); break; }
+      case 'undoDone': markDone(state.vday, false); toast('Shown again', 1800); render(); break;
       case 'noop': break;
       case 'coverWho': state.coverPick = true; state.coverSlot = null; render(); break;
       case 'wAll': state.whereSet = []; state.wherePick = false; state.query.where = ''; render(); break;
