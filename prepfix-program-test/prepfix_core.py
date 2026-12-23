@@ -91,6 +91,64 @@ OLD_SETUP_FILE = "ireri-setup.json"      # name used by earlier versions (still 
 LICENCE_FILE = "prepfix-licence.json"    # in a school copy: the school's signed licence
 OLD_LICENCE_FILE = "ireri-licence.json"  # name used by earlier copies (still read)
 
+# ---- FOLDER PROTECTION (school copies, Windows): while PREPFIX is closed, Windows itself refuses to delete anything in
+# the copy's "program" folder ("Access denied"). PREPFIX lifts it while it runs (it saves and updates its own files),
+# and puts it back when it closes. Cyrus's code of the day lifts it until PREPFIX is next opened (to move or remove the
+# copy). No program can stop a determined administrator; this stops accidents and casual deleting.
+_EVERYONE = "*S-1-1-0"
+UNLOCK_FLAG = "unlocked-by-code.txt"
+_SKIP_LOCK = {"v": False}
+
+
+def _icacls(*args) -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import subprocess
+        r = subprocess.run(["icacls", *args], capture_output=True, timeout=60,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def unlock_folder(folder=None) -> bool:
+    """Lift the protection (PREPFIX opening, Cyrus's code, or Cyrus's PREPFIX updating a copy on his computer)."""
+    return _icacls(str(Path(folder or APP_DIR)), "/remove:d", _EVERYONE, "/T", "/C", "/Q")
+
+
+def lock_folder(folder=None) -> bool:
+    """Protect the copy: nothing inside can be deleted while PREPFIX is closed."""
+    folder = Path(folder or APP_DIR)
+    if _SKIP_LOCK["v"]:                                  # PREPFIX is restarting into its new version: the new one runs on
+        return False
+    if not (folder / LICENCE_FILE).is_file():           # only school copies, never Cyrus's own PREPFIX
+        return False
+    try:
+        if (folder / "prepfix_data" / UNLOCK_FLAG).is_file():
+            return False                                 # unlocked with Cyrus's code: stays open until next opening
+    except OSError:
+        pass
+    try:
+        import subprocess
+        subprocess.run(["attrib", "+h", str(folder / "prepfix_data")], capture_output=True, timeout=20,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        pass
+    return _icacls(str(folder), "/deny", f"{_EVERYONE}:(OI)(CI)(DE,DC)", "/C", "/Q")
+
+
+def folder_locked(folder=None) -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import subprocess
+        r = subprocess.run(["icacls", str(Path(folder or APP_DIR))], capture_output=True, timeout=20, text=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return "(DENY)" in (r.stdout or "").upper()
+    except Exception:
+        return False
+
 
 def licence_path() -> Path:
     """This copy's licence file (new name, or the name earlier copies used)."""
@@ -2096,6 +2154,8 @@ class Publisher:
         root.mkdir(parents=True, exist_ok=True)
         # A TIDY FOLDER for the school: only "Start PREPFIX" and "HOW TO USE" on top; the program sits in "program"
         prog = root / "program"
+        if prog.is_dir():
+            unlock_folder(prog)                           # a copy that was protected: Cyrus's PREPFIX may update it
         prog.mkdir(exist_ok=True)
         keep_top = {"Start PREPFIX.bat", "HOW TO USE.html", "program"}
         for item in list(root.iterdir()):                  # a copy made before: its files move into "program"
@@ -2754,6 +2814,54 @@ class Publisher:
     def owner_key(self):
         return (self.s.get("owner_key") or "").strip()
 
+    # ---- SCHOOL HEALTH: a school copy says how it is; Cyrus's toolkit reads all of them
+    def health_info(self) -> dict:
+        """School copy: version, when opened, last publish, last error (if any) - nothing about teachers or phones."""
+        code = (self.licence or {}).get("code", "")
+        last, name, n = "", "", 0
+        try:
+            tts = self.timetables(code)
+            n = len(tts)
+            for t in tts:
+                if str(t.get("updated", "")) > last:
+                    last, name = str(t.get("updated", "")), t.get("name", "")
+        except Exception:
+            pass
+        err, errat = "", ""
+        try:
+            f = DATA_DIR / "crash.txt"
+            if f.is_file() and time.time() - f.stat().st_mtime < 30 * 86400:
+                lines = [x.strip() for x in f.read_text(encoding="utf-8", errors="ignore").splitlines() if x.strip()]
+                err = " | ".join(lines[-3:])[-300:]
+                errat = datetime.fromtimestamp(f.stat().st_mtime).astimezone().isoformat(timespec="seconds")
+        except Exception:
+            pass
+        try:
+            pv = self.program_version()
+        except Exception:
+            pv = ""
+        return {"pv": pv, "build": PROGRAM_BUILD, "opened": now_iso(), "pub": name, "pubat": last, "err": err, "errat": errat,
+                "os": platform.platform(terse=True)[:60], "tts": n}
+
+    def send_checkin(self) -> bool:
+        """School copy, quietly when it opens: tell Cyrus Ireri's service how this copy is."""
+        if not self.is_school:
+            return False
+        try:
+            self._service("/checkin", {"h": self.health_info()})
+            return True
+        except Exception:
+            return False
+
+    def checkins(self) -> dict:
+        """Owner: every school's last check-in {code: {...}}."""
+        if self.is_school:
+            return {}
+        try:
+            return self._service("/checkins", {}).get("schools", {}) or {}
+        except Exception:
+            return {}
+
     def school_key(self, code):
         """Owner: the key a school's own copy uses to keep ITS teachers' list on the service (and nothing else).
         Made from the owner key, so the service checks it without storing anything."""
@@ -3151,6 +3259,27 @@ class Publisher:
                     "note": "Kept by Cyrus Ireri in PREPFIX (Schools tab -> Schools using FET). Teachers see it in the app."})
         p.write_text(json.dumps(doc, ensure_ascii=False, indent=1), "utf-8")
         return len(out)
+
+    # ---- FET TIMETABLE PROGRAM FEATURES: Cyrus's list, shown in the teachers' app and the website (same file) ----
+    def fet_features(self) -> list:
+        try:
+            return list(json.loads((TEACHER_APP_DIR / "fet_schools.json").read_text("utf-8")).get("features", []))
+        except Exception:
+            return []
+
+    def set_fet_features(self, lines) -> int:
+        if self.is_school:
+            raise PublishError("Only Cyrus Ireri keeps this list.")
+        out = [" ".join(str(x).split()).strip() for x in lines]
+        out = [x for x in out if x]
+        p = TEACHER_APP_DIR / "fet_schools.json"
+        try:
+            doc = json.loads(p.read_text("utf-8"))
+        except Exception:
+            doc = {"title": "Schools using FET Timetable Program", "schools": []}
+        doc["features"] = out
+        p.write_text(json.dumps(doc, ensure_ascii=False, indent=1), "utf-8")
+        return len([x for x in out if not x.endswith(":")])
 
     def sheet_backup(self, code, tid, doc, what="published", note="", quiet=False) -> bool:
         try:

@@ -126,6 +126,7 @@ def _read_page(page):
         m = TIME.search(txt)
         label = _norm(TIME.sub("", txt))
         cols.append({"x0": c[0], "x1": c[2], "label": label, "lesson": bool(re.fullmatch(r"\d{1,2}", label)),
+                     "traw": _norm(m.group(0)) if m else "",                 # the time exactly as written
                      "start": int(m.group(1)) * 60 + int(m.group(2)) if m else None,
                      "end": int(m.group(3)) * 60 + int(m.group(4)) if m else None})
     if sum(1 for c in cols if c and c["lesson"]) < 2:
@@ -133,6 +134,7 @@ def _read_page(page):
     kind = "teacher" if re.match(r"(?i)teacher\b", who) else "room" if re.match(r"(?i)(class)?room\b", who) else "class"
     name = re.sub(r"(?i)^teacher\s+", "", who).strip()
     cells = []
+    raw_days = {}                                         # each day's name exactly as aSc printed it
     for r in rows[1:]:
         boxes = [c for c in r.cells if c]
         if not boxes:
@@ -141,6 +143,7 @@ def _read_page(page):
         if dtxt not in DAY_KEYS:
             continue
         day = DAY_KEYS[dtxt]
+        raw_days.setdefault(day, _norm(" ".join(w["text"] for w in words if _inside(w, boxes[0]))))
         for c in boxes[1:]:
             covered = [k for k, col in enumerate(cols) if col and col["x0"] >= c[0] - 1 and col["x1"] <= c[2] + 1]
             lessons = [k for k in covered if cols[k]["lesson"]]
@@ -168,7 +171,7 @@ def _read_page(page):
                     subj, rest_ls = ls[0], ls[1:]
                 groups = _classes(rest_ls)
                 cells.append({"d": day, "cols": lessons, "s": subj, "who": groups})
-    return {"kind": kind, "name": name, "title": title, "school": school, "cols": cols, "cells": cells}
+    return {"kind": kind, "name": name, "title": title, "school": school, "cols": cols, "cells": cells, "raw_days": raw_days}
 
 
 def printed_by(path) -> str:
@@ -251,7 +254,8 @@ def scan_pdfs(paths, school: str = "", timetable: str = "", log=print) -> dict:
             if k in key_of:
                 last = key_of[k]
                 continue
-            p = {"label": col["label"].upper(), "start": col["start"] or 0, "end": col["end"] or 0, "brk": not col["lesson"]}
+            p = {"label": col["label"].upper(), "start": col["start"] or 0, "end": col["end"] or 0, "brk": not col["lesson"],
+                 "traw": col.get("traw", "")}
             periods.insert(last + 1, p)
             for kk, v in list(key_of.items()):
                 if v > last:
@@ -260,11 +264,12 @@ def scan_pdfs(paths, school: str = "", timetable: str = "", log=print) -> dict:
             last += 1
     n = 0
     for p in periods:
-        p["time"] = f"{p['start'] // 60}:{p['start'] % 60:02d}-{p['end'] // 60}:{p['end'] % 60:02d}" if p["end"] else ""
+        raw = p.pop("traw", "")
+        p["time"] = raw or (f"{p['start'] // 60}:{p['start'] % 60:02d}-{p['end'] // 60}:{p['end'] % 60:02d}" if p["end"] else "")
         p["pm"] = p["start"] >= 13 * 60
         if not p["brk"]:
             n += 1
-            p["num"], p["label"], p["n"] = p["label"], f"L{n}", n
+            p["num"], p["label"], p["n"] = p["label"], p["label"] or f"L{n}", n   # the lesson's name as aSc wrote it
     P = len(periods)
 
     def pidx(pg, cols):
@@ -419,7 +424,8 @@ def scan_pdfs(paths, school: str = "", timetable: str = "", log=print) -> dict:
     data = {
         "format": 2,
         "periods": periods,
-        "days": [{"label": DAY_LABELS[i], "wd": i + 1} for i in range(D)],
+        "days": [{"label": next((pg["raw_days"][i] for pg in pages if pg.get("raw_days", {}).get(i)), DAY_LABELS[i]),
+                  "wd": (i + 1) % 7} for i in range(D)],
         "teachers": [{"id": f"T{i + 1}", "code": c, "name": names[c], "grid": tg[c], "load": load(tg[c])}
                      for i, c in enumerate(tcode)],
         "classes": [{"id": f"C{i + 1}", "name": c, "grid": cg[c]} for i, c in enumerate(cname)],

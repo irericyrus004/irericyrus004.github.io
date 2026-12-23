@@ -29,6 +29,28 @@ TIME_RX = re.compile(r"(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})")
 DAY_MAP = {"mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6, "sun": 0}
 
 
+DATE_RX = re.compile(r"(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4}|\d{2})\b")
+
+
+def _day_info(label: str) -> dict:
+    """A day as FET wrote it. Its weekday from the name (MON…SAT), and its date when one is written
+    (e.g. "SAT 1 {15/5/2021}", "TUE 6/8/2024"): on dated timetables today is found by the date."""
+    d = {"label": label, "wd": DAY_MAP.get(re.sub(r"[^a-z]", "", label.strip().lower())[:3], -1)}
+    m = DATE_RX.search(label)
+    if m:
+        dd, mm, yy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        yy += 2000 if yy < 100 else 0
+        try:
+            import datetime as _dt
+            dt = _dt.date(yy, mm, dd)
+            d["date"] = dt.isoformat()
+            if d["wd"] < 0 and not re.search(r"[A-Za-z]", label):    # a bare date: its weekday (a "WEEK 1 {…}" stays a week)
+                d["wd"] = (dt.weekday() + 1) % 7
+        except ValueError:
+            pass
+    return d
+
+
 class FetError(ValueError):
     pass
 
@@ -144,7 +166,7 @@ def _parse_periods(table: Tag):
             start, end = to_minutes(h1, m1), to_minutes(h2, m2)
             if end <= start:
                 end += 12 * 60 if end + 12 * 60 > start else 0
-            time = f"{h1}:{m1:02d}-{h2}:{m2:02d}"
+            time = m.group(0).strip()                        # exactly as written
         label = ""
         for ln in lines:
             if not TIME_RX.search(ln):
@@ -162,8 +184,15 @@ def _parse_periods(table: Tag):
             words = [w for w in re.findall(r"[^\s]+", text[prev:mm.start()]) if w.upper() not in lab_words
                      and not re.fullmatch(r"[{}()\-–—,:;|/]+", w)]
             h1, m1, h2, m2 = map(int, mm.groups())
-            tw.append({"w": _clean(" ".join(words)).strip(" -–:,"), "t": f"{h1}:{m1:02d}-{h2}:{m2:02d}"})
+            tw.append({"w": _clean(" ".join(words)).strip(" -–:,"), "t": mm.group(0).strip()})
             prev = mm.end()
+        allt = list(TIME_RX.finditer(text))
+        if len(allt) > 1 and all(not x["w"] for x in tw):      # one lesson in two parts (e.g. "12:00-12:40, 1:20-2:00")
+            h1, m1, h2, m2 = map(int, allt[-1].groups())
+            e2 = to_minutes(h2, m2)
+            if start is not None and e2 > start:
+                end = e2                                       # the lesson ends with its last part
+            time = text[allt[0].start():allt[-1].end()].strip()   # exactly as written in the heading
         p = {"label": _clean(label), "time": time, "start": start, "end": end,
              "brk": bool(BREAK_RX.search(text)), "head": text}
         if len(tw) > 1 or (tw and tw[0]["w"]):
@@ -195,12 +224,14 @@ _COLOURS: dict = {}
 
 
 def _cell_parts(td: Tag):
-    """Return '' (free), 'X' (break / not available) or a dict of the lesson."""
+    """Return '' (free), 'X' (break), 'NA' (teacher not available) or a dict of the lesson."""
     cls = " ".join(td.get("class") or [])
     text = _clean(td.get_text(" "))
     if "empty" in cls or text in ("---", ""):
         return ""
-    if "break" in cls or text == "-X-":
+    if "notavailable" in cls.lower() or text == "-x-":        # FET: the teacher is NOT AVAILABLE at this moment
+        return "NA"
+    if "break" in cls or text.upper() == "-X-":               # FET: a break
         return "X"
     d = {}
     col = next((_COLOURS[c] for c in (td.get("class") or []) if c in _COLOURS), None)
@@ -297,6 +328,102 @@ def _names_from_fet_files(folder: Path) -> dict:
     return names
 
 
+def _fet_availability(folder: Path, nd: int, np_: int, class_names: set, teacher_codes: set) -> dict:
+    """What FET knows about who/what may NOT be at a time - even when the timetable pages do not show it:
+       • teachers not available  (FET data file: Teacher not available times; and the teachers' FREE PERIODS page:
+         "Not available")                                         -> {"t_na": {code: {(d, j)}}}
+       • classes not available   (Students set not available times; a year = all its classes)
+       • times a subject / a teacher's lessons / a class's lessons are kept to (Activities preferred time slots or
+         starting times, 100 %): every other time is blocked for them              -> {"blocks": [...]}
+    Days and hours are matched by their place in FET's own lists, so names are never guessed."""
+    import xml.etree.ElementTree as ET
+    out = {"t_na": {}, "blocks": []}
+    # 1) the teachers' free periods page: "Teacher is not available"
+    fp = next((p for p in folder.rglob("*.htm*") if p.name.lower().endswith(("_teachers_free_periods_days_vertical.html",
+                                                                            "_teachers_free_periods_days_vertical.htm"))), None)
+    if fp is not None:
+        try:
+            soup = _read(fp)
+            tb = soup.find("table", id="table") or next((t for t in soup.find_all("table") if t.find("tbody")), None)
+            rows = tb.find("tbody").find_all("tr", recursive=False) if tb and tb.find("tbody") else []
+            for d, tr in enumerate(rows[:nd]):
+                for j, td in enumerate(tr.find_all("td", recursive=False)[:np_]):
+                    for div in td.find_all(class_="TEACHER_IS_NOT_AVAILABLE"):
+                        for code in [x.strip() for x in div.get_text("\n").split("\n") if x.strip()]:
+                            if code in teacher_codes:
+                                out["t_na"].setdefault(code, set()).add((d, j))
+        except Exception:
+            pass
+    # 2) FET's data file
+    fet = next(iter(sorted(folder.rglob("*.fet"))), None)
+    if fet is None:
+        return out
+    try:
+        root = ET.parse(fet).getroot()
+    except Exception:
+        return out
+    days = [(x.findtext("Name") or "").strip() for x in (root.find("Days_List") or [])  if x.tag == "Day"]
+    hours = [(x.findtext("Name") or "").strip() for x in (root.find("Hours_List") or []) if x.tag == "Hour"]
+    if len(days) != nd or len(hours) != np_:
+        return out                                     # not the same timetable shape: nothing is guessed
+    di, hi = {n: i for i, n in enumerate(days)}, {n: i for i, n in enumerate(hours)}
+    # students: a year -> its classes; a group -> itself; a subgroup -> its group
+    who = {}
+    for y in root.iter("Year"):
+        yn = (y.findtext("Name") or "").strip()
+        gs = [(g.findtext("Name") or "").strip() for g in y.findall("Group")]
+        who.setdefault(yn, set()).update(g for g in gs if g in class_names)
+        for g in y.findall("Group"):
+            gn = (g.findtext("Name") or "").strip()
+            if gn in class_names:
+                who.setdefault(gn, set()).add(gn)
+                for sg in g.findall("Subgroup"):
+                    who.setdefault((sg.findtext("Name") or "").strip(), set()).add(gn)
+    on = lambda c: (c.findtext("Active") or "true").strip().lower() != "false" and \
+        (c.findtext("Weight_Percentage") or "100").strip() in ("100", "100.0")
+    def slots(c, tag):
+        res = set()
+        for t in c.findall(tag):
+            d, h = (t.findtext("Day") or "").strip(), (t.findtext("Hour") or "").strip()
+            if d in di and h in hi:
+                res.add((di[d], hi[h]))
+        return res
+    tcl = root.find("Time_Constraints_List")
+    if tcl is None:
+        return out
+    every = {(d, j) for d in range(nd) for j in range(np_)}
+    for c in tcl:
+        if not on(c):
+            continue
+        if c.tag == "ConstraintTeacherNotAvailableTimes":
+            code = (c.findtext("Teacher") or "").strip()
+            if code in teacher_codes:
+                out["t_na"].setdefault(code, set()).update(slots(c, "Not_Available_Time"))
+        elif c.tag == "ConstraintStudentsSetNotAvailableTimes":
+            cls = sorted(who.get((c.findtext("Students") or "").strip(), set()))
+            sl = slots(c, "Not_Available_Time")
+            if cls and sl:
+                out["blocks"].append({"k": "c", "n": cls, "s": sorted(sl), "w": "not available"})
+        elif c.tag in ("ConstraintActivitiesPreferredTimeSlots", "ConstraintActivitiesPreferredStartingTimes"):
+            tag = "Preferred_Time_Slot" if c.tag.endswith("TimeSlots") else "Preferred_Starting_Time"
+            t, st, sb, at = [(c.findtext(x) or "").strip() for x in ("Teacher_Name", "Students_Name", "Subject_Name", "Activity_Tag_Name")]
+            t, st, sb, at = t or (c.findtext("Teacher") or "").strip(), st or (c.findtext("Students") or "").strip(), \
+                sb or (c.findtext("Subject") or "").strip(), at or (c.findtext("Activity_Tag") or "").strip()
+            ok = slots(c, tag)
+            if not ok or at or (c.findtext("Duration") or "").strip():
+                continue                                    # only the plain cases (one subject / teacher / class)
+            blocked = sorted(every - ok)
+            if not blocked:
+                continue
+            if sb and not t and not st:
+                out["blocks"].append({"k": "s", "n": [sb], "s": blocked, "w": "not allowed"})
+            elif t and not sb and not st and t in teacher_codes:
+                out["blocks"].append({"k": "tl", "n": [t], "s": blocked, "w": "not allowed"})
+            elif st and not sb and not t and who.get(st):
+                out["blocks"].append({"k": "cl", "n": sorted(who[st]), "s": blocked, "w": "not allowed"})
+    return out
+
+
 def scan_fet(folder: str | Path, log=print) -> dict:
     folder = Path(folder)
     files = {p.name.lower(): p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in (".html", ".htm")}
@@ -310,6 +437,10 @@ def scan_fet(folder: str | Path, log=print) -> dict:
     missing = [k for k in REQUIRED if k not in found]
     if missing:
         names = {"classes": "…_groups_days_vertical.html", "teachers": "…_teachers_days_vertical.html"}
+        if not files:                                  # e.g. only FET's settings file (random seed) is in the folder
+            raise FetError("This folder has no timetables in it - only FET's own settings file(s).\n\n"
+                           "Open the timetable in FET and generate it again (or File → Export), then choose the folder "
+                           "FET makes: it has many files, e.g. …_teachers_days_vertical.html.")
         raise FetError("This folder is not a complete FET export. Missing: " +
                        ", ".join(names[m] for m in missing) +
                        ". Choose the folder FET created (it contains files ending in _days_vertical.html).")
@@ -330,6 +461,13 @@ def scan_fet(folder: str | Path, log=print) -> dict:
         parsed[kind] = _parse_tables(soup)
         log(f"  • {p.name}: {len(parsed[kind])} timetables")
 
+    for kind, tables in parsed.items():                  # "Not available" is shown for TEACHERS only (as FET marks them);
+        if kind != "teachers":                           # a class/room slot FET blocks is simply a slot with no lesson
+            for t in tables:
+                for row in t["grid"]:
+                    for j, c in enumerate(row):
+                        if c == "NA":
+                            row[j] = ""
     teachers_t = parsed["teachers"]
     if not teachers_t:
         raise FetError("No teacher timetables were found in the teachers file.")
@@ -348,7 +486,7 @@ def scan_fet(folder: str | Path, log=print) -> dict:
         if not p["brk"]:
             n += 1
             p["n"] = n
-            if not p["label"] or TIME_RX.search(p["label"]) or re.fullmatch(r"[Pp]\s*\d+", p["label"]):
+            if not p["label"] or TIME_RX.search(p["label"]):           # no name of its own: L1, L2 … (else as written)
                 p["label"] = f"L{n}"
         elif not p["label"]:
             p["label"] = "Break"
@@ -405,6 +543,24 @@ def scan_fet(folder: str | Path, log=print) -> dict:
     for i, t in enumerate(teachers_t):
         nm = (t["comment"] or "").strip() or extra.get(t["name"].strip(), "")
         teachers.append({"id": f"T{i + 1}", "code": t["name"], "name": nm, "grid": t["grid"]})
+    # TEACHERS NOT AVAILABLE that the pages may not show (FET data file + free periods page). The timetable itself is
+    # NOT changed (it is shown exactly as FET made it): these are kept apart and used only for cover and swap.
+    # Classes / subjects kept to certain times: "blocks" (swap only).
+    blocks, hid = [], {}
+    try:
+        av = _fet_availability(folder, len(days), len(periods), class_names, teacher_codes)
+        added = 0
+        for t in teachers:
+            for (d, j) in sorted(av["t_na"].get(t["code"], ())):
+                if d < len(t["grid"]) and j < len(t["grid"][d]) and t["grid"][d][j] == "":
+                    hid.setdefault(t["code"], []).append([d, j])
+                    added += 1
+        blocks = av["blocks"]
+        if added or blocks:
+            log(f"  • FET availability (for cover and swap only): {added} more 'teacher not available' time(s); "
+                f"{len(blocks)} class / subject time rule(s) kept for swaps")
+    except Exception:
+        pass
     named = sum(1 for t in teachers if t["name"])
     log(f"  • Teacher names: {named} of {len(teachers)}" + ("" if named == len(teachers) else
         " — codes will show for the rest (add names in FET: Data → Teachers → Long name or Comments)"))
@@ -419,12 +575,16 @@ def scan_fet(folder: str | Path, log=print) -> dict:
     data = {
         "format": 2,
         "periods": periods,
-        "days": [{"label": d, "wd": DAY_MAP.get(d.strip().lower()[:3], -1)} for d in days],
+        "days": [_day_info(d) for d in days],
         "teachers": teachers,
         "classes": simple(classes_t, "C"),
         "master": simple(parsed.get("master", classes_t), "M", strip_sub=True),
         "rooms": simple(parsed.get("rooms", []), "R"),
     }
+    if blocks:
+        data["blocks"] = blocks
+    if hid:
+        data["hid_na"] = hid                              # for cover / swap only - never drawn on the timetable
 
     # Lessons per week from statistics (optional) or counted
     stats = {}
@@ -442,6 +602,18 @@ def scan_fet(folder: str | Path, log=print) -> dict:
         lessons = sum(1 for row in t["grid"] for c in row if isinstance(c, dict))
         t["load"] = stats.get(t["code"], lessons)
 
+    # WEEKS ACROSS, DAYS DOWN (e.g. remedials: WEEK 1, WEEK 2 … with TUE, WED … as the sessions): kept as written;
+    # each session knows its weekday so the app can still find today's column
+    if days and all(x["wd"] < 0 for x in data["days"]):
+        wds = [DAY_MAP.get(re.sub(r"[^a-z]", "", p["label"].lower())[:3], -1) for p in periods if not p["brk"]]
+        if wds and all(w >= 0 for w in wds):
+            data["layout"] = "weeks"
+            for p in periods:
+                if not p["brk"]:
+                    p["wd"] = DAY_MAP.get(re.sub(r"[^a-z]", "", p["label"].lower())[:3], -1)
+            log("  • Layout: weeks across, days down (kept as written)")
+    if any(x.get("date") for x in data["days"]):
+        log(f"  • Dated days: {sum(1 for x in data['days'] if x.get('date'))} (today is found by its date)")
     insts = {k: v for k, v in institutions.items() if v}
     institution = insts.get("teachers") or next(iter(insts.values()), "")
     data["institution"] = institution

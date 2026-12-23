@@ -614,7 +614,7 @@ class Splash:
             c.pack(fill="both", expand=True)
             c.create_rectangle(0, 0, W, 8, fill=GOLD, outline="")                    # brand edges
             c.create_rectangle(0, H - 46, W, H, fill=NAVY, outline="")
-            c.create_text(W // 2, H - 23, text=f"{core.LOCKED_BRAND} {core.LOCKED_CONTACT}", fill="white",
+            c.create_text(W // 2, H - 23, text=f"{core.LOCKED_BRAND}   ©Cyrus Ireri   ||Success Is Mindset||", fill="white",
                           font=("Segoe UI Semibold", 12))
             self.cy = int(H * 0.33)
             self.logo = c.create_image(W // 2, self.cy + 70, image=img) if img else \

@@ -81,6 +81,19 @@ def numbered_day(text):
     return m.group("w"), int(m.group("n"))
 
 
+def _day_entry(i, raw):
+    """Day i as the file wrote it ("MONDAY", "DAY 2", "SAT 3"…). Its weekday: a weekday name gives it ("SAT 3" is a
+    Saturday); "DAY 2" has none (a day of a cycle)."""
+    if not raw:
+        return {"label": DAY_LABELS[i], "wd": i + 1}
+    nd = numbered_day(raw)
+    if nd:
+        w = day_of(nd[0]) if nd[0] not in ("DAY", "D") else None
+        return {"label": raw, "wd": (w + 1) % 7 if w is not None else -1}
+    w = day_of(raw)
+    return {"label": raw, "wd": (w + 1) % 7 if w is not None else i + 1}
+
+
 def numbered_days(labels):
     """True when the labels count the days (SAT 1, SAT 2 ... or DAY 1, DAY 2 ...) instead of naming them."""
     got = [numbered_day(x) for x in labels if x]
@@ -672,9 +685,11 @@ def _period_cols(rows, nhead):
                 num = int(m.group(1))
         label = _norm(TIME.sub(" ", joined))
         if k or day is not None:
+            mt = TIME.search(joined)
             info[c] = {"kind": "B" if k == "B" else ("L" if k in ("L", "T") else ""), "num": num,
                        "start": tm[0] if tm else None, "end": tm[1] if tm else None,
-                       "label": label, "day": day}
+                       "label": label, "day": day,
+                       "traw": _norm(mt.group(0)) if mt else ""}          # the time exactly as written
     # days across: a day written once over its lessons (merged or not) covers the columns to its right
     cur = None
     for c in range(C):
@@ -814,6 +829,7 @@ def read_files(paths, log=print, progress=None) -> dict:
     bar(70)
     log(f"⏳ Reading the lesson boxes ({len(blocks)} timetable(s)) …")
     counted_log = []
+    raw_days = {}                                     # each day's name exactly as the file writes it
 
     # ---- every block -> boxes: (kind, owner, day, period column info, text, box id)
     boxes = []
@@ -845,12 +861,17 @@ def read_files(paths, log=print, progress=None) -> dict:
                 nd = [x for x in labels if numbered_day(x)]
                 dl = [numbered_day(x)[1] - 1 for x in nd]
                 for x in nd:
+                    raw_days.setdefault(numbered_day(x)[1] - 1, _norm(x))
+                for x in nd:
                     if x.upper() not in counted_log:
                         counted_log.append(x.upper())
                 ents = [x for x in labels if not numbered_day(x) and day_of(x) is None and not TIME.fullmatch(x)
                         and not PERIOD_NUM.match(x)]
             else:
                 dl = [day_of(x) for x in labels if day_of(x) is not None]
+                for x in labels:
+                    if day_of(x) is not None:
+                        raw_days.setdefault(day_of(x), _norm(x))
                 ents = [x for x in labels if day_of(x) is None and not TIME.fullmatch(x) and not PERIOD_NUM.match(x)]
             if dl:
                 day_cur = dl[0]
@@ -898,12 +919,13 @@ def read_files(paths, log=print, progress=None) -> dict:
                 last = order.index(k)
                 if cs[c]["start"] is not None and periods[last]["start"] is None:
                     periods[last]["start"], periods[last]["end"] = cs[c]["start"], cs[c]["end"]
+                    periods[last]["traw"] = cs[c].get("traw", "")
                 continue
             order.insert(last + 1, k)
             v = cs[c]
             periods.insert(last + 1, {"brk": v["kind"] == "B", "start": v["start"], "end": v["end"],
                                       "label": (v["label"] or "BREAK").upper() if v["kind"] == "B" else "",
-                                      "num": v["num"]})
+                                      "num": v["num"], "traw": v.get("traw", ""), "plab": v["label"] or ""})
             last += 1
     idx = {k: i for i, k in enumerate(order)}
     # 1:00 - 6:59 without am/pm is read as the afternoon; when the next lesson starts earlier in the morning
@@ -918,11 +940,12 @@ def read_files(paths, log=print, progress=None) -> dict:
     n = 0
     for p in periods:
         p["start"], p["end"] = p["start"] or 0, p["end"] or 0
-        p["time"] = f"{p['start'] // 60}:{p['start'] % 60:02d}-{p['end'] // 60}:{p['end'] % 60:02d}" if p["end"] else ""
+        raw, plab = p.pop("traw", ""), p.pop("plab", "")
+        p["time"] = raw or (f"{p['start'] // 60}:{p['start'] % 60:02d}-{p['end'] // 60}:{p['end'] % 60:02d}" if p["end"] else "")
         p["pm"] = p["start"] >= 13 * 60
         if not p["brk"]:
             n += 1
-            p["label"], p["n"] = f"L{n}", n
+            p["label"], p["n"] = plab or f"L{n}", n           # the lesson's own name as written (L1… only if none)
         p.pop("num", None)
     P = len(periods)
 
@@ -1078,7 +1101,7 @@ def read_files(paths, log=print, progress=None) -> dict:
     data = {
         "format": 2,
         "periods": periods,
-        "days": [{"label": DAY_LABELS[i], "wd": i + 1} for i in range(D)],
+        "days": [_day_entry(i, raw_days.get(i)) for i in range(D)],
         "teachers": [{"id": f"T{i + 1}", "code": c, "name": names[c], "grid": tg[c], "load": load_(tg[c])}
                      for i, c in enumerate(tcode)],
         "classes": [{"id": f"C{i + 1}", "name": c, "grid": cg[c]} for i, c in enumerate(cname)],
