@@ -1530,6 +1530,7 @@ const own = isOwner();
       el.innerHTML = `<b class="dlt">✓ 100% · Saved on this phone</b><p class="dlp"><small>${name ? esc(name) + ' now' : 'It now'} works offline — no internet needed to open it.</small></p>`;
       clearTimeout(this.t); this.t = setTimeout(() => el.remove(), 4500);
     },
+    hide() { const el = document.getElementById('dlbox'); if (el) el.remove(); clearTimeout(this.t); },
     fail() {
       const el = document.getElementById('dlbox'); if (!el) return;
       const at = this.p || 0; el.className = 'dlbox bad';
@@ -1689,7 +1690,7 @@ const own = isOwner();
         const tname = (list && (list.find(x => x.id === tt) || {}).name) || '';
         // a timetable already saved on this phone is refreshed QUIETLY in the background (no bar, no message);
         // the 0-100 % bar shows only when a timetable is being saved on the phone for the first time
-        const quiet = had && !switching, D = quiet ? { show() { }, set() { }, done() { }, fail() { } } : dl;
+        const quiet = (had && !switching) || POSTER, D = quiet ? { show() { }, set() { }, done() { }, fail() { } } : dl;
         D.show(tname); dlOn = !quiet;
         const full = await getJsonProgress(path, ver, f => D.set(f * 85));   // the timetable itself: 0 → 85 %
         if (full.benc) {                                             // a locked school: open it with this phone's key
@@ -1713,7 +1714,10 @@ const own = isOwner();
       if (meta.locked && lockKey()) stillMine();          // signed out here if the number was used on another phone
       state.online = true; state.lastSync = Date.now(); state.error = null;
     } catch (e) {
-      if (dlOn) dl.fail();
+      // signing in is needed first (the sign-in / QR page shows) or there is nothing published: that is not a failed
+      // download, so the red "Download stopped" box is NOT shown — it only shows when the internet really cut it off
+      if (dlOn) { if (e instanceof NeedJoin || e instanceof NotFound) dl.hide(); else dl.fail(); }
+      dlOn = false;
       state.online = navigator.onLine && !(e instanceof TypeError);
       if (e instanceof NeedJoin) {                                   // not this phone's school (yet): ask for the number
         state.error = 'join'; state.data = null; B = null;
