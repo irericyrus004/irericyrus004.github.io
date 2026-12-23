@@ -2956,29 +2956,62 @@ class App:
         q = getattr(self, "batch", None) or []
         if not q:
             return
+        if getattr(self.run, "busy", False):            # still finishing something: start as soon as it is done
+            self.root.after(200, self.batch_next)
+            return
         name, path, kind = q.pop(0)
         k = getattr(self, "batch_total", 1) - len(q)
         self._batch_name = name
         self.run.log(f"🗂 Timetable {k} of {self.batch_total}: {core.tt_name(name)}  ({path})")
+        if q and q[0][2] == "fet":                       # read the NEXT one quietly now, so it opens at once later
+            self._start_prefetch(q[0][1])
         if kind == "fet":
             return self.add_folder(str(path))
         return self._route_files(list(kind))
 
+    def _start_prefetch(self, path):
+        """Read a FET folder in the background (several timetables): ready when its turn comes."""
+        import threading
+        key = str(Path(path).resolve())
+        box = {"done": threading.Event(), "data": None}
+        self._prefetch = {key: box}
+
+        def work():
+            try:
+                box["data"] = fet_reader.scan_fet(Path(path), log=lambda m: None)
+            except Exception:
+                box["data"] = None
+            box["done"].set()
+        threading.Thread(target=work, daemon=True).start()
+
+    def _take_prefetch(self, path):
+        box = (getattr(self, "_prefetch", None) or {}).pop(str(Path(path).resolve()), None)
+        if not box:
+            return None
+        box["done"].wait(600)                            # still reading: wait for it (faster than starting again)
+        return box["data"]
+
+    def batch_active(self) -> bool:
+        return bool(getattr(self, "batch_total", 0))
+
     def batch_after_publish(self):
-        """After a timetable of the list is published: offer the next one."""
+        """After a timetable of the list is published: the next one opens straight away (no questions)."""
         q = getattr(self, "batch", None) or []
         if not q:
             if getattr(self, "batch_total", 0) > 1:
                 self.run.log(f"✅ All {self.batch_total} timetables of the list are done.")
+                self._notice("✅  All done", f"All {self.batch_total} timetables of the list are published.", 4000, ok=True)
             self.batch_total = 0
             return
         k = self.batch_total - len(q) + 1
-        if messagebox.askyesno("Next timetable", f"Next: “{core.tt_name(q[0][0])}” ({k} of {self.batch_total}).\n\n"
-                               "Import it now?"):
-            self.batch_next()
-        else:
-            self.run.log("🗂 The rest of the list was left: " + ", ".join(core.tt_name(x[0]) for x in q))
-            self.batch, self.batch_total = [], 0
+        self._notice("✅  Published", f"Next: {core.tt_name(q[0][0])}  ({k} of {self.batch_total}) - opening now…", 2500, ok=True)
+
+        def when_free():                                 # the publishing job must finish first, then the next one starts
+            if getattr(self.run, "busy", False):
+                self.root.after(200, when_free)
+            else:
+                self.batch_next()
+        self.root.after(200, when_free)
 
     def _import_files(self, paths=None):
         if paths:
@@ -3126,8 +3159,15 @@ class App:
         self.check_lbl.configure(text="", style="Card.TLabel")
 
         def go():
-            self.run.log(f"Reading {d} …")
-            data = fet_reader.scan_fet(self.folder, log=self.run.log)
+            self.run.log(f"Reading {d} … (the bar below shows how far it has got)")
+            self.run.progress(5)
+            pre = self._take_prefetch(self.folder)
+            if pre is not None:                          # several timetables: this one was read while the last was checked
+                data = pre
+                self.run.log("  ✔ ready (it was read in advance)")
+            else:
+                data = fet_reader.scan_fet(self.folder, log=self.run.log)
+            self.run.progress(90)
             P = data["periods"]
             lessons = [p for p in P if not p["brk"]]
             breaks = [p["label"] for p in P if p["brk"]]
@@ -4622,9 +4662,12 @@ class App:
             res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
             self.run.log(f"✅ DONE — {'replaced' if res['replaced'] else 'added'} “{tname}” for {sch['name']}.  "
                          f"Link: {res['link']}")
-            self.run.ui(lambda: (self.school_changed(), messagebox.showinfo(
-                "Published", f"“{tname}” is on the website for {sch['name']}.\n\nTeachers see it the next time they "
-                             f"open the app.\n\nLink: {res['link']}"), self.batch_after_publish()))
+            if self.batch_active():                      # several timetables: no box to click - straight to the next one
+                self.run.ui(lambda: (self.school_changed(), self.batch_after_publish()))
+            else:
+                self.run.ui(lambda: (self.school_changed(), messagebox.showinfo(
+                    "Published", f"“{tname}” is on the website for {sch['name']}.\n\nTeachers see it the next time they "
+                                 f"open the app.\n\nLink: {res['link']}")))
         self.run.run(go)
 
     def publish_again(self, sch):
