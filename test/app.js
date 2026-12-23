@@ -293,7 +293,7 @@ const own = isOwner();
     const F = await featPageHTML();
     if (route().name !== 'fet') return;
     app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · its features')}<main class="page wide">${F.html}
-      <p class="center-t"><button type="button" class="btn ghost" data-go="schools">🏫 Schools using FET</button></p></main>`;
+      <p class="center-t"><button type="button" class="btn ghost" data-go="fetschools">🏫 Schools using FET</button></p></main>`;
   }
   // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): PREPFIX Timetable Toolkit, from importing to teachers' phones
   async function renderRootDirectory() {
@@ -644,6 +644,8 @@ const own = isOwner();
       `@media print{#sigbar{display:none}}` +
       `.wkT td.brkrow{text-align:center;letter-spacing:.2em;font-weight:900;padding:4px 6px}.wkT th.ph{text-align:left;white-space:nowrap;padding:4px 8px}.wkT th.ph b{display:block}.wkT th.ph small,.wkT th.ph .tm{display:block!important;font-size:11px;font-weight:700;opacity:1;visibility:visible}.wkT thead th.dh{white-space:normal;word-break:keep-all;overflow-wrap:normal;hyphens:none;min-width:72px;font-size:13px;line-height:1.2;padding:6px 4px}.wkT thead th.dh,.wkT thead th.dh b,.wkT thead th.dh small{word-break:keep-all!important;overflow-wrap:normal!important;white-space:normal!important}.wkT thead th.dh b{font-size:12px!important;letter-spacing:0!important}.wkT thead th.dh small{display:block;font-size:10px}` +
       `.daytabs{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin}.daytabs>button{flex-shrink:0}` +
+      `.sugli{list-style:none;margin:0 0 10px;padding:10px;border:2px solid #C9A227;border-radius:14px;background:#FFF8E1}.sughd{margin:0 0 6px;font-weight:800;color:#12284C;font-size:14px}.sugli .sugme{width:100%}html.dark .sugli{background:#2A2410}html.dark .sughd{color:#F5E7B8}` +
+      `.mylist .myrow{margin:4px 0}.mylist .mynm{padding:6px 10px!important;gap:0!important}.mylist .mynm b,.mylist .mynm small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}.mylist .mynm b{font-size:15px!important}.mylist .mynm small{font-size:12.5px!important}.mylist .mydel{flex-basis:38px!important;font-size:16px!important}.mylist .myadd{margin-top:6px;padding:8px 10px}` +
       `.daytabs .dpast{opacity:.62}.daytabs .dpast.on{opacity:1}.daytabs .dtick{text-decoration:none;font-weight:900;color:#2E7D32;margin-right:3px}html.dark .daytabs .dtick{color:#7CD992}` +
       `.fethd{font-size:17px;font-weight:900;color:#12284C;margin:16px 4px 6px}.fetfeat{list-style:none;margin:0 0 6px;padding:0}.fetfeat li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin:6px 0;border-radius:12px;background:var(--card,#fff);border:1px solid rgba(18,40,76,.12);font-size:15px;line-height:1.45}.fettick{flex:none;width:24px;height:24px;border-radius:50%;background:#2E7D32;color:#fff;font-weight:900;display:inline-flex;align-items:center;justify-content:center;font-size:14px}.fetcta{justify-content:center;margin:14px 0}html.dark .fethd{color:#E8EEF8}` +
       `.liaise{display:block;margin-top:6px;font-style:normal;font-weight:800;color:#8E1B1B;font-size:14px}` +
@@ -1722,6 +1724,7 @@ const own = isOwner();
     if (parts[0] === 'analysis') return { name: 'analysis', id: parts[1] };
     if (parts[0] === 'meet') return { name: 'meet' };
     if (parts[0] === 'schools') return { name: 'schools' };
+    if (parts[0] === 'fetschools') return { name: 'fetschools' };
     if (parts[0] === 'fet') return { name: 'fet' };
     if (parts[0] === 'pages') return { name: 'pages', kind: parts[1] || 'teachers' };
     if (parts[0] === 'pair') return { name: 'pair', ids: String(parts[1] || '').split(','), d: +parts[2] || 0, j: +parts[3] || 0, one: parts[4] === '1' };
@@ -1844,6 +1847,7 @@ const own = isOwner();
     if (r.name === 'analysis') { const k = r.id && IDX.byId[r.id] ? IDX.byId[r.id].kind : ''; return k === 'teachers' ? renderProfile(r.id) : k === 'classes' ? renderClassProfile(r.id) : renderAnalysis(); }
     if (r.name === 'meet') return renderMeet();
     if (r.name === 'schools') return renderSchools();
+    if (r.name === 'fetschools') return renderSchools(true);
     if (r.name === 'fet') return renderFet();
     if (r.name === 'master') return renderMaster();
     if (r.name === 'free') return renderFree();
@@ -2537,6 +2541,7 @@ const own = isOwner();
         <ul class="list" id="list"></ul>
       </main>`;
     const last = store.get('last:' + kind, '');
+    const sug = kind === 'teachers' && meCode() == null ? mySuggest() : [];
     const draw = () => {
       const me = String(meCode());
       let rows = listItems(kind);
@@ -2547,12 +2552,14 @@ const own = isOwner();
       const tiles = kind === 'classes' && state.grade !== 'all';
       $('#list').classList.toggle('ctiles', tiles);
       if (tiles) { $('#list').innerHTML = rows.map(x => `<li class="${x.id === last ? 'lastseen' : ''}"><button class="ctile" data-go="view/${esc(x.id)}"><b>${esc(x.name)}</b></button></li>`).join('') || `<li class="empty">Nothing matches.</li>`; return; }
-      $('#list').innerHTML = rows.length ? rows.map(x => `
+      const sugH = sug.length && !(state.query[kind] || '') ? `<li class="sugli"><p class="sughd">★ You chose these in your other timetables — is this you?</p>${sug.map(x => `<button class="row sugme" data-go="view/${esc(x.t.id)}" data-pickme="${esc(x.t.code)}">
+          <span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span><span class="nm">${esc(teacherLabel(x.t))}<small>No. ${esc(x.t.code)} here · ${esc(x.why)}</small></span><span class="me-tag">Tap: this is me</span></button>`).join('')}</li>` : '';
+      $('#list').innerHTML = sugH + (rows.length ? rows.map(x => `
         <li class="${kind === 'teachers' && String(x.code) === me ? 'mine' : ''}${x.id === last ? ' lastseen' : ''}"><button class="row" data-go="view/${esc(x.id)}"${pick ? ` data-pickme="${esc(x.code)}"` : ''}>
           <span class="av av-${kind}">${kind === 'teachers' ? esc(String(x.code).slice(0, 4)) : kind === 'rooms' ? icon('lab') : esc(classAv(x.name))}</span>
           <span class="nm">${esc(kind === 'teachers' ? teacherLabel(x) : x.name)}${kind === 'teachers' ? `<small>${x.name ? 'No. ' + esc(x.code) + ' · ' : ''}${plural(x.load || 0, 'lesson')} a week</small>` : ''}</span>
           ${x.id === last ? '<span class="last-tag">Opened last</span>' : ''}${kind === 'teachers' && String(x.code) === me ? '<span class="me-tag">★ Me</span>' : ''}
-          ${icon('chev', 'chev')}</button></li>`).join('') : `<li class="empty">Nothing matches.</li>`;
+          ${icon('chev', 'chev')}</button></li>`).join('') : `<li class="empty">Nothing matches.</li>`);
     };
     draw();
     const ls = $('#list li.lastseen'); if (ls) requestAnimationFrame(() => { try { ls.scrollIntoView({ block: 'center' }); } catch { } });
@@ -3138,10 +3145,10 @@ const own = isOwner();
     let h = '';
     const mine = list.filter(t => meCode(t.id) != null), rest = list.filter(t => meCode(t.id) == null);
     if (mine.length) {                       // ONLY the timetables the teacher chose; the others are added when wanted
-      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables (${mine.length}) <small>· tap one to see it — the published timetable stays as it is</small></h3>${mine.map(t => {
+      h += `<div class="ttlist mylist" role="list"><h3 class="ttl-h">★ My timetables (${mine.length}) <small>· tap to see</small></h3>${mine.map(t => {
         const showing = state.data && t.id === state.data.tt, subs = all.filter(x => isMine(x) && (x.tt || base) === t.id), c = meCode(t.id);
         const nm = showing && IDX.tByCode[c] ? teacherLabel(IDX.tByCode[c]) : store.get('men:' + t.id, ''), who = `${nm ? nm + ' · ' : ''}No. ${c}`;
-        return `<div class="myrow${showing ? ' on' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ My ${esc(t.name || 'timetable')}</b><small>${esc(who)}${t.id === base ? ' · the published timetable in use' : ' · tap to see it'}${showing && state.peek ? ' · on the screen now' : ''}</small></button><button class="mydel" data-mydel="${esc(t.id)}" aria-label="Take it off My timetables">✕</button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}
+        return `<div class="myrow${showing ? ' on' : ''}"><button class="mynm" data-mytt="${esc(t.id)}"><b>★ ${esc(t.name || 'Timetable')}</b><small>${esc(who)}${showing && state.peek ? ' · on screen' : t.id === base ? ' · in use' : ''}</small></button><button class="mydel" data-mydel="${esc(t.id)}" aria-label="Take it off My timetables">✕</button></div>${subs.map(x => covRow(x)).join('')}`; }).join('')}
         ${rest.length ? `<button class="btn ghost wide myadd" data-act="myAdd">＋ Add another of my timetables (${rest.length} more published)</button>` : ''}</div>`;
     }
     const others = all.filter(x => !isMine(x));
@@ -3150,6 +3157,19 @@ const own = isOwner();
   }
   // SEE ANOTHER OF MY TIMETABLES (e.g. SATURDAY) WITHOUT CHANGING THE PUBLISHED ONE: it opens on the screen with every
   // feature; "Back to …" returns to the timetable that was there. Nothing is saved as the published timetable.
+  // Adding another of MY timetables: the teacher I chose in the other published timetables - same name (from the
+  // teachers' list), else the same number - is offered at the top, ready to tap (the number may differ here)
+  function mySuggest() {
+    const key = s => String(s || '').toUpperCase().replace(/^\s*\d+\s*[·.\-]\s*/, '').replace(/[^A-Z0-9]/g, '');
+    const out = [], seen = new Set(), cur = state.data && state.data.tt;
+    (state.tts || []).forEach(t => { if (t.id === cur) return;
+      const code = store.get('me:' + t.id, null); if (code == null) return;
+      const nm = store.get('men:' + t.id, ''), k = /^\s*teacher\s+\S+\s*$/i.test(nm) ? '' : key(nm);   // "Teacher 5" = no real name
+      let hit = k && k.length > 3 ? B.teachers.find(x => x.name && key(teacherLabel(x)) === k) : null, why = `same name as in ${t.name || 'another timetable'}`;
+      if (!hit) { hit = IDX.tByCode[code]; why = `No. ${code} in ${t.name || 'another timetable'}`; }
+      if (hit && !seen.has(hit.id)) { seen.add(hit.id); out.push({ t: hit, why }); } });
+    return out;
+  }
   function myAddSheet() {
     const list = (state.tts && state.tts.length) ? state.tts : [], rest = list.map((t, k) => ({ t, k })).filter(x => meCode(x.t.id) == null);
     openSheet(`<div class="grab"></div><h3>＋ Add to My timetables</h3>
@@ -3901,12 +3921,13 @@ const own = isOwner();
 
 
   // ------------------------------------------------------------------ SCHOOLS using the app
-  async function renderSchools() {
-    if (!isOwner()) {                              // teachers: the schools using FET (the owner keeps his school list)
+  async function renderSchools(fetOnly) {
+    if (fetOnly || !isOwner()) {                   // the schools using FET - for everyone, the owner too (his own list is "My schools")
+      const rn = route().name;
       document.title = 'Schools using FET';
       app.innerHTML = `${topBar('Schools using FET', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading…</p></main>`;
       const F = await fetPageHTML();
-      if (route().name !== 'schools') return;
+      if (route().name !== rn) return;
       app.innerHTML = `${topBar('Schools using FET', `${F.n} school${F.n === 1 ? '' : 's'}`)}<main class="page wide">${F.html}
         <p class="center-t"><button type="button" class="btn ghost" data-go="fet">⭐ See what FET does — its features</button></p></main>`;
       F.wire(); return;
@@ -5349,7 +5370,7 @@ const own = isOwner();
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
       <button class="mrow" data-go="fet">${icon('info')}<span>Ultimate Timetabling Solution<small>FET Timetable — creates effective, reliable timetables</small></span></button>
-      <button class="mrow" data-go="schools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
+      <button class="mrow" data-go="fetschools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
       ${pushPossible() ? `<button class="mrow" data-act="newsToggle">${icon('info')}<span>New timetable alerts: ${newsReady() ? 'ON' : 'OFF'}<small>An alert on this device when a new timetable is published · tap to switch ${newsReady() ? 'off' : 'on'}</small></span></button>` : ''}
       ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>
       <button class="mrow" data-act="toneSheet">${icon('bell')}<span>Reminder sound: ${esc(TONES[toneNow()])}<small>Bell, chime, school bell… · ring longer · vibrate</small></span></button>` : ''}
@@ -5486,7 +5507,7 @@ const own = isOwner();
         const t = IDX.tByCode[x.k]; if (t) go('view/' + t.id); else toast('That teacher is not in this timetable'); return; }
       else if (q.mytt) { closeSheet(); if (!(await peekTT(q.mytt))) return;
         const code = meCode(), t = code != null ? IDX.tByCode[code] : null;
-        if (t) go('view/' + t.id); else { toast(`Find your name in ${state.data.ttName || 'this timetable'} and tap ☆ — it then shows under My timetables`, 4500); go('list/teachers'); } return; }
+        if (t) go('view/' + t.id); else { toast(mySuggest().length ? 'Tap “this is me” at the top - or find your name and tap ☆' : `Find your name in ${state.data.ttName || 'this timetable'} and tap ☆ — it then shows under My timetables`, 4500); go('list/teachers'); } return; }
       else if (q.swkeep) { swapKeep(q.swkeep); return; }
       else if (q.mydel) { store.del('me:' + q.mydel); store.del('men:' + q.mydel); toast('Taken off My timetables (you can add it again)'); }
       else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed from My timetables'); } else cvKeep(q.cvhome); }
