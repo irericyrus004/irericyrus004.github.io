@@ -46,5 +46,22 @@
   "Kianderi Girls",
   "Nginda Girls",
   "Kagumo Girls"
+ ],
+ "features": [
+  "FET Timetabling Software takes care of:",
+  "Maximum and minimum lessons a teacher can have in a day",
+  "Maximum lessons a teacher can have continuously",
+  "Maximum gaps between a teacher's lessons",
+  "Maximum double lessons a teacher can have in a day",
+  "Double lessons being consecutive",
+  "No collisions in the lab",
+  "Distribution of lessons in the morning and afternoon",
+  "Group subjects being consecutive, e.g. Physics and Biology, English and Kiswahili",
+  "Free afternoons for all teachers",
+  "Single and double lessons for sciences being in a day",
+  "Form Four special programmes",
+  "Remedial, tuition and exam timetables",
+  "Annual subscription charges",
+  "Special requests of teachers, etc."
  ]
 }
