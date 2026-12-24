@@ -640,6 +640,10 @@ const own = isOwner();
       `@media (max-width:360px){#sigbar .sgc{display:none}}` +
       `#brandbar{bottom:calc(var(--sigh) + var(--safe-b,0px))!important;padding-bottom:0!important;height:var(--brandh)!important}body{padding-bottom:calc(var(--brandh) + var(--sigh) + var(--safe-b,0px))!important}.vtools{bottom:calc(var(--brandh) + var(--sigh) + var(--safe-b,0px))!important}` +
       `body.dock #brandbar{height:auto!important;min-height:var(--brandh)}` +
+      // the frame (a timetable on the screen): it fits between the top and the footer, the footer line included, and
+      // the page itself never scrolls - so the top (Day / Week, the name, the days) can never slide out of sight
+      `body.frame #app{height:calc((100vh - var(--brandh) - var(--sigh,0px) - var(--safe-b,0px) - var(--pvh,0px)) / var(--z,1))!important;height:calc((100dvh - var(--brandh) - var(--sigh,0px) - var(--safe-b,0px) - var(--pvh,0px)) / var(--z,1))!important}` +
+      `html:has(body.frame),body.frame{overflow:hidden!important;overscroll-behavior:none}` +
       `body.fullv #sigbar,body.force-land #sigbar{display:none}body.fullv #brandbar,body.force-land #brandbar{bottom:0!important}` +
       `#peekbar,#saycap{margin-bottom:var(--sigh)}footer.foot{display:none}` +
       `@media print{#sigbar{display:none}}` +
