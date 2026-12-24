@@ -180,13 +180,14 @@ class App:
         self.tab_imp = ttk.Frame(nb, padding=(0, 10, 0, 0))
         self.tab_pub = ttk.Frame(nb, padding=(0, 10, 0, 0))
         self.tab_sch = ttk.Frame(nb, padding=(0, 10, 0, 0))
+        self.tab_list = ttk.Frame(nb, padding=(0, 10, 0, 0))     # the schools list on its own: the whole width and height
         self.tab_set = ttk.Frame(nb, padding=(0, 10, 0, 0))
         # Four tabs, in the order the work is done. Rules and moving lessons are steps of the paths on
         # "Import & Run" and open in their own windows, so they are not tabs any more.
         # A school's own copy (set up by Cyrus Ireri, publishing through his service) has no Setup page: only Cyrus's
         # toolkit shows it. The school's backup and password buttons are at the foot of the Publish tab instead.
         self.no_setup = bool(self.pub.is_school and self.pub.relay)
-        tabs = ([] if self.no_setup else [(self.tab_set, "Setup (once)")]) + ([] if self.pub.is_school else [(self.tab_sch, "Schools")]) + \
+        tabs = ([] if self.no_setup else [(self.tab_set, "Setup (once)")]) + ([] if self.pub.is_school else [(self.tab_sch, "Schools"), (self.tab_list, "Schools list")]) + \
                [(self.tab_imp, "Import & Run"), (self.tab_pub, "Publish")]
         for i, (t, name) in enumerate(tabs, 1):
             nb.add(t, text=f"  {i} · {name}  ")
@@ -562,8 +563,6 @@ class App:
         head = ttk.Frame(f, style="Card.TFrame")
         head.pack(fill="x")
         U.title_label(head, text="Registered schools", style="Big.TLabel").pack(side="left")
-        self.sch_count = ttk.Label(head, text="", style="CardMuted.TLabel")
-        self.sch_count.pack(side="left", padx=12)
         # V1: only what Cyrus himself does - schools publish and keep their teachers' lists in their own copies
         row = ttk.Frame(f, style="Card.TFrame")
         row.pack(fill="x", pady=(6, 6))
@@ -607,6 +606,39 @@ class App:
         ttk.Button(row3, text="🩺  School health…", command=self.show_health).pack(side="left", padx=6)
         ttk.Button(row3, text="🧪  Start trial…", command=self.trial_school).pack(side="left")
 
+        tk.Label(f, text="📋  The list of schools is on its own tab — “Schools list” — with the whole screen for it. Click a school "
+                         "there (or right-click it for everything you can do), then use the buttons here or there.",
+                 bg="white", fg="#12284C", font=("Segoe UI Semibold", 11), anchor="w", justify="left", wraplength=1300,
+                 padx=10, pady=8, highlightthickness=1, highlightbackground="#C9D3E3").pack(fill="x", pady=(4, 0))
+        selrow = ttk.Frame(f, style="Card.TFrame")
+        selrow.pack(fill="x", pady=8)
+        ttk.Button(selrow, text="📋  Open the Schools list", command=lambda: self.nb.select(self.tab_list)).pack(side="left")
+        self.sel_lbl = ttk.Label(selrow, text="No school selected yet — the buttons above act on the school you click in the list.",
+                                 style="Card.TLabel")
+        self.sel_lbl.pack(side="left", padx=12)
+
+        # ---- THE SCHOOLS LIST tab: the list fills it; the school's actions are one click (or a right-click) away
+        f = ttk.Frame(self.tab_list, style="Card.TFrame", padding=(14, 8))
+        f.pack(fill="both", expand=True)
+        lhead = ttk.Frame(f, style="Card.TFrame")
+        lhead.pack(fill="x")
+        U.title_label(lhead, text="Schools list", style="Big.TLabel").pack(side="left")
+        self.sch_count = ttk.Label(lhead, text="", style="CardMuted.TLabel")
+        self.sch_count.pack(side="left", padx=12)
+        ttk.Button(lhead, text="+ Register a school…", command=self.new_school).pack(side="right")
+        acts = ttk.Menubutton(lhead, text="⚙  Selected school ▾")
+        self._sch_menu = am = tk.Menu(acts, tearoff=0)
+        for lab, fn in (("Open school's app", self.open_selected_school), ("Publish for it (Publish tab)", self.goto_publish),
+                        (None, None), ("📱  Who has the app…", self.open_phones), ("🩺  School health…", self.show_health),
+                        (None, None), ("🔄  Renew 1 year…", self.renew_school), ("🧪  Start trial…", self.trial_school),
+                        ("⏸  Suspend…", lambda: self.suspend_school(True)), ("▶  Restore", lambda: self.suspend_school(False)),
+                        (None, None), ("📦  Update school copy", self.make_copy), ("📂  Open FOR_SCHOOLS", self.open_for_schools),
+                        ("✏  Edit name…", self.rename_school), ("🔑  Password reset code…", self.show_reset_code),
+                        (None, None), ("🗑  Delete school…", self.delete_school)):
+            am.add_separator() if lab is None else am.add_command(label=lab, command=fn)
+        acts["menu"] = am
+        acts.pack(side="right", padx=8)
+
         # every registered school: show by month or term of registering, sort, days left
         frow = ttk.Frame(f, style="Card.TFrame")
         frow.pack(fill="x", pady=(0, 6))
@@ -645,6 +677,8 @@ class App:
         self.sch_tree.pack(side="left", fill="both", expand=True)
         self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
         self.sch_tree.bind("<Button-1>", self._sch_click, add="+")
+        self.sch_tree.bind("<Button-3>", self._sch_rclick)
+        self.sch_tree.bind("<<TreeviewSelect>>", self._sch_sel_text, add="+")
         self.sch_tree.bind("<<TreeviewOpen>>", lambda e: self.root.after(1, self._sch_fold_text))
         self.sch_tree.bind("<<TreeviewClose>>", lambda e: self.root.after(1, self._sch_fold_text))
         U.hover_rows(self.sch_tree)
@@ -681,7 +715,7 @@ class App:
             self.con.refresh()
         if self.nb.select() == str(self.tab_move):
             self.move.refresh()
-        if self.nb.select() == str(self.tab_sch):
+        if self.nb.select() in (str(self.tab_sch), str(getattr(self, "tab_list", ""))):
             self.fill_schools_local()
             self.root.after(200, self.refresh_send_state)
             if self.pub.ready:
@@ -727,6 +761,33 @@ class App:
             t, y = p[5:].split()
             return d.year == int(y) and self._term_of(d) == int(t)
         return d.strftime("%B %Y") == p
+
+    def _sch_sel_text(self, e=None):
+        try:
+            code = self.selected_code()
+            sch = self.pub.school(code) if code else None
+            if hasattr(self, "sel_lbl"):
+                self.sel_lbl.configure(text=(f"Selected: {sch['name']} — the buttons above act on it." if sch else
+                                             "No school selected yet — the buttons above act on the school you click in the list."))
+        except Exception:
+            pass
+
+    def _sch_rclick(self, e):
+        """Right-click a school: it is selected and every action for it is in the menu."""
+        try:
+            row = self.sch_tree.identify_row(e.y)
+            if not row:
+                return
+            top = self.sch_tree.parent(row) or row
+            self.sch_tree.selection_set(top)
+            self.sch_tree.focus(top)
+            self.sch_tree.event_generate("<<TreeviewSelect>>")
+            self._sch_menu.tk_popup(e.x_root, e.y_root)
+        finally:
+            try:
+                self._sch_menu.grab_release()
+            except Exception:
+                pass
 
     def _sch_click(self, e):
         """A click on a school's 'N timetables published' opens / folds the list of their names."""
