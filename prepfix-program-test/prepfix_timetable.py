@@ -631,11 +631,16 @@ class App:
         self.sch_tree = ttk.Treeview(tw, columns=cols, show="tree headings", height=12)
         self.sch_tree.heading("#0", text="No.")              # the school's number, and ▸ / ▾ to fold its timetables
         self.sch_tree.column("#0", width=70, minwidth=60, stretch=False, anchor="w")
-        for c, t, w in (("school", "School", 230), ("registered", "Registered", 170), ("term", "Term", 120), ("paid", "Paid until", 125), ("left", "Days left", 130), ("status", "Status", 125), ("phones", "Phones signed in", 260), ("health", "School health (their PREPFIX)", 330), ("timetables", "Timetables", 430), ("last", "Last published", 170)):
+        for c, t, w in (("school", "School", 220), ("registered", "Registered", 150), ("term", "Term", 100), ("paid", "Paid until", 110), ("left", "Days left", 120), ("status", "Status", 110), ("phones", "Phones signed in", 230), ("health", "School health (their PREPFIX)", 270), ("timetables", "Timetables published", 250), ("last", "Last published", 140)):
             self.sch_tree.heading(c, text=t)
-            self.sch_tree.column(c, width=w, anchor="w")
+            self.sch_tree.column(c, width=w, minwidth=70, anchor="w", stretch=False)
+        # the published timetables come straight after the school's name, so they are always in sight
+        self.sch_tree["displaycolumns"] = ("school", "timetables", "last", "status", "left", "paid", "phones", "health",
+                                           "registered", "term")
         sb = ttk.Scrollbar(tw, orient="vertical", command=self.sch_tree.yview)
-        self.sch_tree.configure(yscrollcommand=sb.set)
+        sbx = ttk.Scrollbar(tw, orient="horizontal", command=self.sch_tree.xview)   # wide list: slide sideways
+        self.sch_tree.configure(yscrollcommand=sb.set, xscrollcommand=sbx.set)
+        sbx.pack(side="bottom", fill="x")
         sb.pack(side="right", fill="y")
         self.sch_tree.pack(side="left", fill="both", expand=True)
         self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
@@ -644,14 +649,30 @@ class App:
         self.sch_tree.bind("<<TreeviewClose>>", lambda e: self.root.after(1, self._sch_fold_text))
         U.hover_rows(self.sch_tree)
 
-        U.title_label(f, text="Activity — everything that happened, newest first", style="H.TLabel").pack(anchor="w", pady=(10, 2))
-        self.act_tree = ttk.Treeview(f, columns=("when", "school", "tt", "what", "note"), show="headings", height=6)
+        self._act_open = tk.BooleanVar(value=False)            # folded at first: the schools get the room
+        abar = ttk.Frame(f, style="Card.TFrame")
+        abar.pack(fill="x", pady=(8, 2))
+        self._act_btn = ttk.Button(abar, text="▸  Activity — everything that happened (click to show)",
+                                   command=self._toggle_activity)
+        self._act_btn.pack(side="left")
+        self._act_wrap = ttk.Frame(f, style="Card.TFrame")
+        self.act_tree = ttk.Treeview(self._act_wrap, columns=("when", "school", "tt", "what", "note"), show="headings", height=6)
         for c, t, w in (("when", "When", 150), ("school", "School", 250), ("tt", "Timetable", 190),
                         ("what", "What happened", 170), ("note", "Message to teachers", 200)):
             self.act_tree.heading(c, text=t)
             self.act_tree.column(c, width=w, anchor="w")
         self.act_tree.pack(fill="x")
         self.sch_loaded = False
+
+    def _toggle_activity(self):
+        on = not self._act_open.get()
+        self._act_open.set(on)
+        if on:
+            self._act_wrap.pack(fill="x")
+        else:
+            self._act_wrap.pack_forget()
+        self._act_btn.configure(text=("▾  Activity — everything that happened (click to hide)" if on else
+                                      "▸  Activity — everything that happened (click to show)"))
 
     def on_tab(self):
         if self.nb.select() != str(self.tab_move):
@@ -711,7 +732,7 @@ class App:
         """A click on a school's 'N timetables published' opens / folds the list of their names."""
         try:
             row, col = self.sch_tree.identify_row(e.y), self.sch_tree.identify_column(e.x)
-            if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col == "#9":
+            if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col and col != "#0" and self.sch_tree.column(col, "id") == "timetables":
                 self.sch_tree.item(row, open=not self.sch_tree.item(row, "open"))
                 self._sch_fold_text()
         except Exception:
@@ -723,8 +744,9 @@ class App:
             for i in self.sch_tree.get_children():
                 n = len(self.sch_tree.get_children(i))
                 if n:
-                    self.sch_tree.set(i, "timetables", f"{n} timetable{'s' if n != 1 else ''} published  "
-                                      + ("▾ click to fold" if self.sch_tree.item(i, "open") else "▸ click to see them"))
+                    self.sch_tree.set(i, "timetables", ("▾ " if self.sch_tree.item(i, "open") else "▸ ")
+                                      + f"{n} timetable{'s' if n != 1 else ''}"
+                                      + (" · click to fold" if self.sch_tree.item(i, "open") else " · click to see"))
         except Exception:
             pass
 
@@ -778,7 +800,7 @@ class App:
                 s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
                 (("⛔ Trial ended" if s.get("trial") else "⛔ Not paid") if dl is not None and dl < 0 else
                  "🧪 TRIAL" if s.get("trial") else "✔ Active"), self._phones_text(s), self._health_text(s)[0],
-                (f"{len(names)} timetable{'s' if len(names) != 1 else ''} published  ▸ click to see them" if names else "— none yet —"),
+                (f"▸ {len(names)} timetable{'s' if len(names) != 1 else ''} · click to see" if names else "— none yet —"),
                 when(last) if last else "—"), open=s["code"] in opened)
             for k, nm in enumerate(names, 1):              # one line each, by name, under the school (folded at first)
                 dt = dates[k - 1] if k - 1 < len(dates) else ""
@@ -967,6 +989,15 @@ class App:
                                          + " on your owner page.")
                     except Exception:
                         pass
+                    try:                                       # what you asked from your PHONE: done here now
+                        res = self.pub.phone_jobs(d)
+                        for txt, ok in res:
+                            self.run.log(("✔ " if ok else "⚠ ") + txt)
+                        if res:
+                            d = self.pub.remote_directory()
+                            self.run.ui(lambda: self._safe_ui(lambda: (self.reload_schools(), self.apply_edition())))
+                    except Exception:
+                        pass
                     wm = {}
                     for sc in self.pub.schools():
                         try:
@@ -1014,6 +1045,16 @@ class App:
         if locked:
             self.run.log(f"🔒 {locked} school(s) now open only for the teachers they register. Give them their "
                          "updated copy (FOR_SCHOOLS).")
+        try:                                               # your phone gets what it needs for owner controls
+            if self.pub.ensure_owner_keys():
+                self.run.log("📱 Owner controls on your phone are ready (open the app → My schools).")
+        except Exception:
+            pass
+        try:                                               # requests made from the owner phone while this PC was off
+            for txt, ok in self.pub.phone_jobs():
+                self.run.log(("✔ " if ok else "⚠ ") + txt)
+        except Exception:
+            pass
         made = self.pub.ensure_school_copies()
         if made:
             self.run.log(f"✔ {made} school cop{'y' if made == 1 else 'ies'} made in FOR_SCHOOLS (one for every "
@@ -2669,6 +2710,12 @@ class App:
                 pass
             self.root.after(250, self.browser_preview)       # preview opens full screen; print from there
         return True
+
+    def _safe_ui(self, fn):
+        try:
+            fn()
+        except Exception:
+            pass
 
     def _safe(self, fn, tries=3):
         try:
