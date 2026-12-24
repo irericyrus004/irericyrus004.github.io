@@ -647,6 +647,10 @@ const own = isOwner();
       `.cpdates{display:flex;flex-wrap:wrap;gap:8px}.cpdates .cpuntil{flex:1 1 180px}.cprange{margin:6px 2px}.cpdays button .cpdt{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px}` +
       `.daytabs{display:flex!important;flex-wrap:nowrap;gap:6px!important;padding:6px!important}.daytabs>button{flex:1 0 auto;min-width:64px;border:1.5px solid #C3CCDD!important;border-bottom:4px solid var(--dc)!important;background:#fff;border-radius:10px!important;padding:7px 10px!important;line-height:1.2;white-space:normal;word-break:keep-all}.daytabs>button.on{border-color:var(--dc)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)}.daytabs .dtog{flex:0 0 auto;border:1.5px dashed #2E7D32!important;border-bottom:1.5px dashed #2E7D32!important;color:#1B5E20;background:#E8F5E9;font-weight:800;min-width:auto}html.theme-dark .daytabs>button{background:transparent}` +
       `.lessonpick button[data-fc]{background:var(--fb)!important;color:#000;border-color:rgba(0,0,0,.35)}.lessonpick button[data-fc] *{color:#000}.lessonpick button[data-fc].on{border-color:#E8590C!important}.lessonpick button[data-fc] .dbltag{color:#fff!important}` +
+      `.obar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.obtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ohl{display:block;font-size:12px;color:#1E7F5C;margin-top:2px}.obtns{flex:0 0 auto;flex-direction:column;align-items:stretch}.ohl.bad{color:#B3261E;font-weight:700}` +
+      `.ojobs{border:1.5px solid #C9A227;background:#FFF8E1;border-radius:12px;padding:8px 12px;margin:0 0 10px}.ojobs ul{margin:4px 0 0;padding-left:18px}.ojh{margin:0;font-weight:800;color:#8A5A12}.ojh small{font-weight:600;color:#5A4A2A}.ojd summary{cursor:pointer;font-weight:700;margin-top:4px}.ojd li.ok{color:#1E7F5C}.ojd li.bad{color:#B3261E}` +
+      `.omgr{display:grid;gap:10px;margin:8px 0}.omgr section{border:1.5px solid #C3CCDD;border-radius:12px;padding:10px 12px}.omgr h4{margin:0 0 4px;font-size:15px}.opw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-weight:700}.opw input,.oin,.ota{flex:1;min-width:140px;padding:10px;border:1.5px solid #8A94A8;border-radius:10px;font:600 15px Poppins,Arial}.oin,.ota{width:100%;box-sizing:border-box;margin:6px 0}.btn.danger{background:#B3261E;color:#fff}` +
+      `html.theme-dark .ojobs{background:transparent}html.theme-dark .omgr section{border-color:#3A4A66}` +
       `.cpfbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.cpfbar span{flex:1;min-width:160px}` +
       `details.cpft{border:2px solid #12284C;border-radius:14px;background:#fff;margin:0 0 10px;overflow:hidden}details.cpft>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;background:#F4F6FA;border-left:8px solid #8A94A8}details.cpft>summary::-webkit-details-marker{display:none}details.cpft.ok>summary{border-left-color:#1E7F5C}details.cpft.part>summary{border-left-color:#C9A227}details.cpft.no>summary{border-left-color:#C0392B}` +
       `.cpn{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:#12284C;color:#fff;display:grid;place-items:center;font-weight:800}.cpnm{flex:1;min-width:0}.cpnm b{display:block;font-size:16px;color:#12284C}.cpnm small{display:block;font-size:12.5px;color:#4A5366}.cpnm em{color:#C0392B;font-style:normal;font-weight:800}.cpar{font-style:normal;font-size:20px;color:#12284C;transition:transform .2s}details[open]>summary .cpar{transform:rotate(180deg)}` +
@@ -4063,8 +4067,12 @@ const own = isOwner();
     // OWNER: one numbered list - school, teachers and classes, phones and laptops, Open. Totals on top.
     document.title = 'My schools';
     app.innerHTML = `${topBar('My schools', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading schools…</p></main>`;
-    const j = await fetchSchools();
+    let j = state.oDir || null;
+    if (!j) { const st = await ownerCall({ op: 'state' }).catch(() => null); j = (st && st.ok && st.dir && st.dir.schools) ? st.dir : await fetchSchools(); }
+    state.oDir = null;
     if (route().name !== 'schools') return;
+    const OB = await ownerBox(), canDo = !!(OB && OB.op && OB.svc);
+    state.oSchools = (j && j.schools) || []; state.oJobs = (j && j.jobs) || []; state.oDone = (j && j.jobs_done) || [];
     const list = ((j && j.schools) || []).slice().sort((a, b) => String(a.registered || '').localeCompare(String(b.registered || '')) || natural(a.name, b.name));
     const sum = k => list.reduce((a, x) => a + (Number.isFinite(x[k]) ? x[k] : 0), 0);
     const draw = (C, done) => {
@@ -4078,12 +4086,14 @@ const own = isOwner();
         const d = dev(x), href = schoolHref(x), same = !x.site || x.site.replace(/\/$/, '') === location.origin;
         return `<li class="orow${x.code === CODE ? ' mine' : ''}"><span class="ono">${i + 1}.</span>
           <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? ' <i class="me-tag">Trial</i>' : ''}
-          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes</small></span>
+          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes</small>${healthTag(x)}</span>
           <span class="odev" title="Phones and laptops">📱 ${d ? d.ph : (C ? 0 : no)} <span>💻 ${d ? d.pc : (C ? 0 : no)}</span></span>
-          <a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a></li>`; }).join('') || '<li class="empty">No school matches.</li>';
+          <span class="obtns"><a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a>${canDo ? `<button class="btn small ghost" data-act="oManage" data-code="${esc(x.code)}">⚙ Manage</button>` : ''}</span></li>`; }).join('') || '<li class="empty">No school matches.</li>';
     };
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
       <main class="page wide">
+        ${canDo ? `<div class="obar"><button class="btn" data-act="oRegister">＋ Register a school</button><button class="btn ghost" data-act="oFet">⭐ FET list &amp; features</button><button class="btn ghost" data-act="oRefresh">🔄 Refresh</button></div>${ownerJobsHTML()}`
+          : '<p class="hint-box">To register and manage schools from this phone: open PREPFIX on your computer once (it gets your phone ready), then turn owner mode on again here.</p>'}
         <div class="stats otot" id="ototals"></div>
         ${list.length > 8 ? `<div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>` : ''}
         <ol class="olist" id="olist"></ol>
@@ -4093,6 +4103,110 @@ const own = isOwner();
     if ($('#sq')) $('#sq').addEventListener('input', () => draw(state.oCounts || null, true));
     state.oCounts = await ownerCounts();
     if (route().name === 'schools') draw(state.oCounts || null, true);
+    if (canDo && !state.oHealth) { const h = await ownerCall({ op: 'health', push: CFG.push || '' }).catch(() => null); state.oHealth = (h && h.ok && h.schools) || {}; if (route().name === 'schools') draw(state.oCounts || null, true); }
+  }
+  // ---- OWNER CONTROLS ON THE PHONE (owner mode): everything the PC does for schools except publishing. Each change
+  // asks the owner password, goes to the timetable service (Google Sheet) with the owner-phone pass, takes effect at
+  // once where it can (suspend, restore, renew, phone app), and Cyrus's PC finishes it when it is on.
+  async function ownerBox() {
+    let ok = ''; try { ok = localStorage.getItem('ireri:okey') || ''; } catch { }
+    if (!ok) return null;
+    if (state.oBox) return state.oBox;
+    try { const r = await fetch('/owner-keys.json?u=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null;
+      state.oBox = await openBox(ok, (await r.json()).box); return state.oBox; } catch { return null; }
+  }
+  async function ownerCall(body) {
+    const o = await ownerBox(); if (!o || !o.op || !o.svc) throw new Error('not ready');
+    const r = await fetch(o.svc, { method: 'POST', body: JSON.stringify({ action: 'ttPhone', pass: o.op, ...body }) });
+    return await r.json();
+  }
+  function healthTag(x) {
+    const h = state.oHealth && state.oHealth[x.code]; if (!state.oHealth) return '';
+    if (!h || !h.at) return '<span class="ohl muted">🩺 no check-in yet</span>';
+    const bad = h.err || h.error;
+    return `<span class="ohl${bad ? ' bad' : ''}">🩺 PREPFIX opened ${esc(ago(+h.at))}${h.pub ? ' · last published ' + esc(String(h.pub).slice(0, 40)) : ''}${bad ? ' · ⚠ needs a look' : ''}</span>`;
+  }
+  const OPTXT = { register: 'Register', rename: 'Rename', suspend: 'Suspend', restore: 'Restore', renew: 'Renew', trial: 'Trial', mobile: 'Phone app', fet: 'FET list' };
+  function ownerJobsHTML() {
+    const W = state.oJobs || [], D = (state.oDone || []).slice(0, 5);
+    if (!W.length && !D.length) return '';
+    const nm = j => { const x = (state.oSchools || []).find(s => s.code === j.code); return x ? x.name : (j.name || ''); };
+    return `<div class="ojobs">${W.length ? `<p class="ojh">⏳ Waiting for your PC to finish (${W.length}) <small>— done in about 2 minutes once PREPFIX is open; suspend, restore, renew and phone app already work</small></p><ul>${W.map(j => `<li><b>${esc(OPTXT[j.op] || j.op)}</b> ${esc(nm(j))}${j.until ? ' · until ' + esc(niceDate(j.until)) : ''}${j.days ? ' · ' + j.days + ' days' : ''}${j.op === 'mobile' ? (j.on ? ' · ON' : ' · OFF') : ''}</li>`).join('')}</ul>` : ''}
+      ${D.length ? `<details class="ojd"><summary>Done recently (${D.length})</summary><ul>${D.map(j => `<li class="${j.ok ? 'ok' : 'bad'}">${j.ok ? '✓' : '⚠'} ${esc(j.msg || '')} <small>${esc(j.at ? ago(Date.parse(j.at)) : '')}</small></li>`).join('')}</ul></details>` : ''}</div>`;
+  }
+  const PWF = '<label class="opw">Owner password <input id="opw" type="password" autocomplete="current-password" placeholder="Type it to confirm"></label>';
+  async function ownerPwCheck() {
+    const v = ($('#opw') || {}).value || '', o = OWN();
+    if (!v) { toast('Type your owner password first'); return false; }
+    if (!o || !(await ownerPwOk(o, v))) { toast('That is not your owner password'); return false; }
+    return true;
+  }
+  async function ownerSend(job, okMsg) {
+    if (!(await ownerPwCheck())) return;
+    const b = $('.sheet .btn[data-act^="oDo"]'); if (b) { b.disabled = true; b.textContent = 'Sending…'; }
+    let r = null; try { r = await ownerCall({ op: 'job', job }); } catch { }
+    if (!r || !r.ok) { toast('Not done: ' + ((r && r.error) || 'no internet / service not ready'), 4500); if (b) { b.disabled = false; b.textContent = 'Try again'; } return; }
+    closeSheet(); toast(okMsg, 4500);
+    const st = await ownerCall({ op: 'state' }).catch(() => null); if (st && st.ok && st.dir) state.oDir = st.dir;
+    render();
+  }
+  function oSchool(code) { return (state.oSchools || []).find(x => x.code === code); }
+  const isoPlusYear = d => { const t = new Date((d || isoDay(new Date())) + 'T12:00:00'); t.setFullYear(t.getFullYear() + 1); return isoDay(t); };
+  function oManageSheet(code) {
+    const x = oSchool(code); if (!x) return;
+    const u = String(x.until || '').slice(0, 10), today = isoDay(new Date());
+    const ny = isoPlusYear(u && u >= today ? u : today);
+    const left = u ? Math.round((Date.parse(u + 'T00:00:00') - Date.parse(today + 'T00:00:00')) / 864e5) : null;
+    openSheet(`<div class="grab"></div><h3>${esc(x.name)}</h3>
+      <p class="hint-box">${x.suspended ? '⏸ <b>Suspended</b> · ' : ''}${x.trial ? '🧪 Trial' : 'Paid'}${u ? ` until <b>${esc(niceDate(u))}</b> (${left < 0 ? 'ended' : left + ' days left'})` : ''} · phone app <b>${x.mobile === false ? 'OFF' : 'ON'}</b></p>
+      <div class="omgr">
+        <section><h4>${x.suspended ? '▶ Restore' : '⏸ Suspend'}</h4><p class="muted small">${x.suspended ? 'Teachers see every timetable again at once.' : 'Teachers\' phones show "service suspended" at once; timetables are kept.'}</p>
+          <button class="btn ${x.suspended ? '' : 'danger'}" data-act="oDo" data-op="${x.suspended ? 'restore' : 'suspend'}" data-code="${esc(code)}">${x.suspended ? 'Restore' : 'Suspend'}</button></section>
+        <section><h4>💳 Renew (paid)</h4><label class="opw">Paid until <input id="ountil" type="date" value="${esc(ny)}" min="${esc(today)}"></label>
+          <button class="btn" data-act="oDo" data-op="renew" data-code="${esc(code)}">Renew</button></section>
+        <section><h4>🧪 Trial</h4><label class="opw">Days <input id="odays" type="number" min="1" max="60" value="14"></label>
+          <button class="btn ghost" data-act="oDo" data-op="trial" data-code="${esc(code)}">Start trial</button></section>
+        <section><h4>📱 Teachers' phone app</h4><button class="btn ghost" data-act="oDo" data-op="mobile" data-on="${x.mobile === false ? 1 : 0}" data-code="${esc(code)}">${x.mobile === false ? 'Allow the phone app' : 'Stop the phone app (PC only)'}</button></section>
+        <section><h4>✎ Rename</h4><input id="oname" class="oin" value="${esc(x.name)}" maxlength="120">
+          <button class="btn ghost" data-act="oDo" data-op="rename" data-code="${esc(code)}">Rename</button></section>
+      </div>
+      ${PWF}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function oRegisterSheet() {
+    openSheet(`<div class="grab"></div><h3>Register a school</h3>
+      <input id="oname" class="oin" placeholder="Full registered name, e.g. MAKINI SEN. SCHOOL" maxlength="120">
+      <div class="seg wide-seg" id="oplan"><button class="on" data-v="paid" type="button">Paid · 1 year</button><button data-v="trial" type="button">Free trial</button></div>
+      <label class="opw" id="otd" hidden>Trial days <input id="odays" type="number" min="1" max="60" value="14"></label>
+      <p class="muted small">Your PC makes the school's PREPFIX copy (FOR_SCHOOLS) and its pages the next time it is open — in about 2 minutes if it is on.</p>
+      ${PWF}
+      <button class="btn wide" data-act="oDo" data-op="register">Register</button>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    $('#oplan').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $$('#oplan button').forEach(x => x.classList.toggle('on', x === b)); $('#otd').hidden = b.dataset.v !== 'trial'; });
+  }
+  async function oFetSheet() {
+    FET = null; const f = (await fetchFet()) || {};
+    openSheet(`<div class="grab"></div><h3>FET list &amp; features</h3>
+      <p class="easylab">Schools using FET <small class="muted">(one per line)</small></p><textarea id="ofs" class="ota" rows="8">${esc((f.schools || []).join('\n'))}</textarea>
+      <p class="easylab">Features <small class="muted">(one per line · a line ending with : is a heading)</small></p><textarea id="off" class="ota" rows="8">${esc((f.features || []).join('\n'))}</textarea>
+      ${PWF}
+      <button class="btn wide" data-act="oDo" data-op="fet">Save</button>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function oDo(b) {
+    const op = b.dataset.op, code = b.dataset.code || '', x = oSchool(code), nm = x ? x.name : '';
+    const lines = id => (($(id) || {}).value || '').split('\n').map(t => t.trim()).filter(Boolean);
+    if (op === 'register') { const name = (($('#oname') || {}).value || '').trim(), trial = !$('#otd').hidden;
+      if (name.length < 3) return toast('Type the school\'s name first');
+      return ownerSend({ op, name, ...(trial ? { days: +($('#odays').value || 14) } : {}) }, `✓ ${name.toUpperCase()} is registered — your PC makes its copy when it is on`); }
+    if (op === 'rename') { const name = (($('#oname') || {}).value || '').trim(); if (name.length < 3 || name.toUpperCase() === nm) return toast('Type the new name first');
+      return ownerSend({ op, code, name }, `✓ Renamed — your PC updates its pages and copy when it is on`); }
+    if (op === 'renew') { const until = ($('#ountil') || {}).value; if (!until) return toast('Choose the date');
+      return ownerSend({ op, code, until }, `✓ ${nm}: paid until ${niceDate(until)} — works at once`); }
+    if (op === 'trial') return ownerSend({ op, code, days: +(($('#odays') || {}).value || 14) }, `✓ ${nm}: trial started — your PC opens it to everyone when it is on`);
+    if (op === 'mobile') return ownerSend({ op, code, on: b.dataset.on === '1' }, `✓ ${nm}: phone app ${b.dataset.on === '1' ? 'allowed' : 'stopped'}`);
+    if (op === 'suspend' || op === 'restore') return ownerSend({ op, code }, op === 'suspend' ? `⏸ ${nm} suspended — teachers see it at once` : `▶ ${nm} restored — every timetable is back`);
+    if (op === 'fet') return ownerSend({ op, fet: { schools: lines('#ofs'), features: lines('#off') } }, '✓ FET list saved — teachers see it at once');
   }
   // phones / laptops per school from the reminder service, with the pass inside owner-keys.json (owner password only)
   async function ownerCounts() {
@@ -5755,6 +5869,11 @@ const own = isOwner();
       case 'pickMe': closeRail(); if (mySuggest().length) { toast(`Is this you in ${state.data.ttName || 'this timetable'}? Tap “this is me” at the top`, 3500); go('list/teachers'); break; } openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
       case 'showDone': state.showDone = !state.showDone; render(); break;
+      case 'oManage': oManageSheet(ds.code); break;
+      case 'oRegister': oRegisterSheet(); break;
+      case 'oFet': oFetSheet(); break;
+      case 'oRefresh': state.oHealth = null; state.oBox = null; render(); break;
+      case 'oDo': oDo(b); break;
       case 'cpOpenAll': case 'cpCloseAll': { const on = ds.act === 'cpOpenAll'; state.cpOpen = {}; if (on) document.querySelectorAll('details[data-cpk]').forEach(el => { state.cpOpen[el.dataset.cpk] = 1; });
         document.querySelectorAll('details[data-cpk]').forEach(el => { el.open = on; }); break; }
       case 'markDone': { const d = state.vday; markDone(d, true);
