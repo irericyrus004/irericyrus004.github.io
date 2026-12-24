@@ -282,8 +282,10 @@ const own = isOwner();
     if (open) out += '</ul>';
     const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
     const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like to know more about FET Timetable, the Ultimate Timetabling Solution.')}`;
+    const sch = ((f && f.schools) || []).map(x => String(x).trim()).filter(Boolean);
     return { n, html: `<p class="hint-box"><b>FET Timetable</b> creates the school's timetable itself — effective and reliable, for every class, teacher and room, with no clashes. (PREPFIX then brings the finished timetables to teachers.) Prepared and supported by Cyrus Ireri (${esc(LOCKED_CONTACT)}).</p>
       ${out || '<p class="muted center-t">Features will be listed here soon.</p>'}
+      ${sch.length ? `<h3 class="fethd">🏫 Schools using FET <small>(${sch.length})</small></h3><ol class="fetsch">${sch.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
       <div class="lcta fetcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} Ask Cyrus about FET</a>
         <a class="btn ghost" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a></div>` };
   }
@@ -292,8 +294,7 @@ const own = isOwner();
     app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading…</p></main>`;
     const F = await featPageHTML();
     if (route().name !== 'fet') return;
-    app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · its features')}<main class="page wide">${F.html}
-      <p class="center-t"><button type="button" class="btn ghost" data-go="fetschools">🏫 Schools using FET</button></p></main>`;
+    app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · features and schools')}<main class="page wide fetpg">${F.html}</main>`;
   }
   // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): PREPFIX Timetable Toolkit, from importing to teachers' phones
   async function renderRootDirectory() {
@@ -647,10 +648,14 @@ const own = isOwner();
       `.cpdates{display:flex;flex-wrap:wrap;gap:8px}.cpdates .cpuntil{flex:1 1 180px}.cprange{margin:6px 2px}.cpdays button .cpdt{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px}` +
       `.daytabs{display:flex!important;flex-wrap:nowrap;gap:6px!important;padding:6px!important}.daytabs>button{flex:1 0 auto;min-width:64px;border:1.5px solid #C3CCDD!important;border-bottom:4px solid var(--dc)!important;background:#fff;border-radius:10px!important;padding:7px 10px!important;line-height:1.2;white-space:normal;word-break:keep-all}.daytabs>button.on{border-color:var(--dc)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)}.daytabs .dtog{flex:0 0 auto;border:1.5px dashed #2E7D32!important;border-bottom:1.5px dashed #2E7D32!important;color:#1B5E20;background:#E8F5E9;font-weight:800;min-width:auto}html.theme-dark .daytabs>button{background:transparent}` +
       `.lessonpick button[data-fc]{background:var(--fb)!important;color:#000;border-color:rgba(0,0,0,.35)}.lessonpick button[data-fc] *{color:#000}.lessonpick button[data-fc].on{border-color:#E8590C!important}.lessonpick button[data-fc] .dbltag{color:#fff!important}` +
-      `.obar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.obtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ohl{display:block;font-size:12px;color:#1E7F5C;margin-top:2px}.obtns{flex:0 0 auto;flex-direction:column;align-items:stretch}.ohl.bad{color:#B3261E;font-weight:700}` +
+      `.obar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.obar .btn{padding:8px 10px;font-size:13.5px;flex:1 1 auto;min-width:0}.obtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ohl{display:block;font-size:12px;color:#1E7F5C;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obtns{flex:0 0 auto;flex-direction:column;align-items:stretch;gap:4px!important}.olist .orow{align-items:center;padding:8px 8px}.olist .onm b{white-space:normal;overflow:visible;line-height:1.2}.olist .onm small .odev{font-size:12px;color:var(--navy);margin:0}.olist .obtns .btn.small{padding:5px 10px;font-size:13px;min-height:0}.ohl.bad{color:#B3261E;font-weight:700}` +
       `.ojobs{border:1.5px solid #C9A227;background:#FFF8E1;border-radius:12px;padding:8px 12px;margin:0 0 10px}.ojobs ul{margin:4px 0 0;padding-left:18px}.ojh{margin:0;font-weight:800;color:#8A5A12}.ojh small{font-weight:600;color:#5A4A2A}.ojd summary{cursor:pointer;font-weight:700;margin-top:4px}.ojd li.ok{color:#1E7F5C}.ojd li.bad{color:#B3261E}` +
       `.omgr{display:grid;gap:10px;margin:8px 0}.omgr section{border:1.5px solid #C3CCDD;border-radius:12px;padding:10px 12px}.omgr h4{margin:0 0 4px;font-size:15px}.opw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-weight:700}.opw input,.oin,.ota{flex:1;min-width:140px;padding:10px;border:1.5px solid #8A94A8;border-radius:10px;font:600 15px Poppins,Arial}.oin,.ota{width:100%;box-sizing:border-box;margin:6px 0}.btn.danger{background:#B3261E;color:#fff}` +
       `html.theme-dark .ojobs{background:transparent}html.theme-dark .omgr section{border-color:#3A4A66}` +
+      `.covpick{border:2px solid #C9A227;background:#FFF8E1;border-radius:14px;padding:10px 12px;margin:10px 0}.covp-h{margin:0 0 8px;font-weight:700;color:#12284C}.covseg{margin-bottom:6px}.covpick .txt-btn{display:block;margin-top:4px;color:#B3261E;font-weight:700}html.theme-dark .covpick{background:transparent}html.theme-dark .covp-h{color:#fff}` +
+      `.fetpg .fetfeat li{padding:7px 10px;margin:4px 0;font-size:15px;line-height:1.35}.fetpg .fethd{margin:12px 4px 4px}.fetpg .fethd small{font-weight:700;color:#5A6478}.fetpg .hint-box{margin-bottom:6px}` +
+      `.fetsch{margin:0 0 6px;padding:0 0 0 0;list-style:none;counter-reset:fs;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px}.fetsch li{counter-increment:fs;display:flex;gap:8px;align-items:baseline;padding:6px 10px;border-radius:10px;background:var(--card,#fff);border:1px solid rgba(18,40,76,.12);font-weight:700;font-size:14.5px;line-height:1.3}.fetsch li::before{content:counter(fs) ".";color:#1E7F5C;font-weight:900;min-width:22px}` +
+      `.fetpg .fetcta{margin:14px 0 6px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}html.theme-dark .fetsch li,html.theme-dark .fetpg .fetfeat li{background:transparent}` +
       `.cpfbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.cpfbar span{flex:1;min-width:160px}` +
       `details.cpft{border:2px solid #12284C;border-radius:14px;background:#fff;margin:0 0 10px;overflow:hidden}details.cpft>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;background:#F4F6FA;border-left:8px solid #8A94A8}details.cpft>summary::-webkit-details-marker{display:none}details.cpft.ok>summary{border-left-color:#1E7F5C}details.cpft.part>summary{border-left-color:#C9A227}details.cpft.no>summary{border-left-color:#C0392B}` +
       `.cpn{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:#12284C;color:#fff;display:grid;place-items:center;font-weight:800}.cpnm{flex:1;min-width:0}.cpnm b{display:block;font-size:16px;color:#12284C}.cpnm small{display:block;font-size:12.5px;color:#4A5366}.cpnm em{color:#C0392B;font-style:normal;font-weight:800}.cpar{font-style:normal;font-size:20px;color:#12284C;transition:transform .2s}details[open]>summary .cpar{transform:rotate(180deg)}` +
@@ -2669,8 +2674,9 @@ const own = isOwner();
         </div>
         ${layout === 'day' ? dayTabs(state.vday) : ''}
       </div>
-      ${covE.length ? `<div class="covbanner">★ Cover / swap lessons shown in gold · ${esc(untilTxt(covFor(item0.code).filter(x => x.on !== false).map(x => x.u).sort().pop()))}<button class="btn small ghost" data-covall="${esc(item0.code)}|0">It is over · normal timetable</button></div>`
-        : kind === 'teachers' && covFor(item0.code).length ? `<div class="covbanner off">Normal timetable (cover / swap not in use)<button class="btn small ghost" data-covall="${esc(item0.code)}|1">Use cover / swap</button></div>` : ''}
+      ${covAny() ? `<div class="covbanner${covViewOn() ? '' : ' off'}">${covViewOn() ? '📅 <b>With cover</b> · ' + esc(untilTxt(covUntilAll())) : 'Normal timetable (a cover timetable is on this phone)'}<button class="btn small ghost" data-act="${covViewOn() ? 'covNormal' : 'covUse'}">${covViewOn() ? 'See the normal one' : 'See with cover'}</button></div>` : ''}
+      ${false && covE.length ? `<div class="covbanner">★ Cover / swap lessons shown in gold · ${esc(untilTxt(covFor(item0.code).filter(x => x.on !== false).map(x => x.u).sort().pop()))}<button class="btn small ghost" data-covall="${esc(item0.code)}|0">It is over · normal timetable</button></div>`
+        : false && kind === 'teachers' && covFor(item0.code).length ? `<div class="covbanner off">Normal timetable (cover / swap not in use)<button class="btn small ghost" data-covall="${esc(item0.code)}|1">Use cover / swap</button></div>` : ''}
       <main class="tt" id="tt">${layout === 'day' ? dayView(item) : weekGrid(item)}${tcls.length ? lessonSummary(item) : ''}${notesHTML(item)}<div class="instfoot">${instBlock('small slimv', ownerLine(kind, item))}</div></main>
       <div class="vtools">
         <button class="icon-btn" data-act="prev" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous">${icon('prev')}</button>
@@ -2749,7 +2755,7 @@ const own = isOwner();
   function ttNow() {
     const n = String((state.data && state.data.ttName) || '').trim(); if (!n) return '';
     const many = state.tts && state.tts.length > 1;
-    return `<div class="ttnow"><span>📅 Viewing</span><b>${esc(n)}</b>${many ? '<button class="btn small ghost" data-go="home">Change</button>' : ''}</div>`;
+    return `<div class="ttnow"><span>📅 Viewing</span><b>${esc(n)}${covViewOn() ? ' · WITH COVER' : ''}</b>${many ? '<button class="btn small ghost" data-go="home">Change</button>' : ''}</div>`;
   }
   function dayTabs(sel, attr = 'day') {
     const today = todayIndex(), wk = thisWeekIndex(), nr = nonRep(), show = !!state.showDone;
@@ -3221,7 +3227,14 @@ const own = isOwner();
   const covHere = x => !x.tt || x.tt === (state.data && state.data.tt);                 // for the timetable on the screen
   const covFor = code => covAll().filter(x => String(x.k) === String(code) && covHere(x));
   const covStarted = x => !x.f || x.f <= isoDay(new Date());                 // a cover that starts later: not shown yet
-  const covEntries = code => covFor(code).filter(x => x.on !== false && covStarted(x)).flatMap(x => x.e || []);
+  // ONE COVER TIMETABLE per published timetable: the normal timetable with EVERYTHING kept on this phone (cover
+  // lessons, who covers whose lessons, swaps) - the same as what is saved and printed. The normal one stays: the
+  // teacher picks Normal or With cover; the cover one goes away by itself after its last day.
+  const covKey = () => 'covView:' + ((state.data && state.data.tt) || '');
+  const covAny = () => covAll().some(x => covHere(x) && covStarted(x));
+  const covViewOn = () => covAny() && store.get(covKey(), true) !== false;
+  const covUntilAll = () => covAll().filter(x => covHere(x)).map(x => x.u).sort().pop() || '';
+  const covEntries = code => covViewOn() ? covFor(code).filter(x => covStarted(x)).flatMap(x => x.e || []) : [];
   const covSet = (pred, f) => { const a = (store.get('covTT', []) || []).filter(Boolean); a.forEach(x => { if (pred(x)) f(x); }); store.set('covTT', a.filter(x => !x.drop).map(x => { delete x.drop; return x; })); };
   const untilTxt = u => u === NEVER ? 'until you remove it' : 'until ' + niceDate(u);
   const covWhat = x => x.kind === 'away' ? `${plural((x.e || []).length, 'lesson')} covered by others` : x.kind === 'swap' ? `swap · ${plural((x.e || []).filter(e => !e.del).length, 'lesson')} moved` : plural((x.e || []).length, 'cover lesson');
@@ -3237,7 +3250,11 @@ const own = isOwner();
   function myRows() {
     const here = covAll().filter(x => covHere(x));
     if (!here.length) return '';
-    return `<div class="ttlist covlist" role="list"><h3 class="ttl-h">Cover / swap timetables on this phone · tick = in use</h3>${here.map(x => covRow(x, true)).join('')}</div>`;
+    const on = covViewOn(), u = covUntilAll(), soon = !covAny();
+    const nm = (state.data && state.data.ttName) || 'Timetable';
+    return `<div class="covpick"><p class="covp-h">📅 ${esc(nm)} has a <b>cover timetable</b> ${u === NEVER ? '(swap)' : esc(untilTxt(u))}${soon ? ' · it starts ' + esc(niceDate(here.map(x => x.f).filter(Boolean).sort()[0] || '')) : ''}</p>
+      <div class="seg wide-seg covseg"><button class="${on ? '' : 'on'}" data-act="covNormal">Normal timetable</button><button class="${on ? 'on' : ''}" data-act="covUse"${soon ? ' disabled' : ''}>With cover</button></div>
+      <p class="muted small">With cover: every teacher's timetable shows the cover lessons and who took whose lessons, as when saved or printed. After the last day it goes back to normal by itself.<button class="txt-btn" data-act="covClear">Remove the cover timetable</button></p></div>`;
   }
   // SEE ANOTHER OF MY TIMETABLES (e.g. SATURDAY) WITHOUT CHANGING THE PUBLISHED ONE: it opens on the screen with every
   // feature; "Back to …" returns to the timetable that was there. Nothing is saved as the published timetable.
@@ -3330,7 +3347,7 @@ const own = isOwner();
   function cvAwayKeep(tid, quiet) {
     const P = state.cpLast && state.cpLast.P; if (!P) return; const t = IDX.byId[tid], e = cpAwayMap(P)[tid] || []; if (!t || !e.length) return;
     const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind === 'away' && (!x.tt || x.tt === tt)));
-    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'away', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep);
+    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'away', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep); try { store.set('covView:' + (state.data && state.data.tt || ''), true); } catch { }
     if (!quiet) toast(`✓ ${teacherLabel(t)}'s timetable now shows who covers each lesson · ${cpRangeTxt()}`, 3500);
   }
   function cvAwaySheet(tid) {
@@ -3356,9 +3373,9 @@ const own = isOwner();
   function cvKeep(tid) {
     const P = state.cpLast && state.cpLast.P; if (!P) return; const t = IDX.byId[tid], e = cpCoverMap(P)[tid] || []; if (!e.length) return;
     const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind !== 'swap' && (!x.tt || x.tt === tt)));
-    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep);
+    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep); try { store.set('covView:' + (state.data && state.data.tt || ''), true); } catch { }
     Object.keys(cpAwayMap(P)).forEach(id => cvAwayKeep(id, true));      // and the teachers away: who covers each lesson
-    toast(`✓ Added · ${cpRangeTxt()} (on Home: tick = in use, ✕ = remove)`, 3500);
+    toast(`✓ In the cover timetable · ${cpRangeTxt()} (Home: Normal or With cover)`, 3500);
   }
   // opened from a cover message: offer to add the lessons to that teacher's timetable on this phone
   function cvIncoming() {
@@ -3431,7 +3448,8 @@ const own = isOwner();
       <p class="muted small">Tap a teacher to see their timetable with the cover lessons in gold, then send it to them. Cover: <b>${esc(cpRangeTxt(cpFrom(), until))}</b> — after that it goes back to normal by itself.</p>
       <div class="cvtlist">${covT.map(t => { const kept = covFor(t.code).some(x => x.kind === 'cover');
         return `<div class="cvtc"><button data-cptt="${esc(t.id)}"><b>${esc(cpWhoName(t))}</b><small>${plural(CM[t.id].length, 'cover lesson')} · ${esc(cpDaysTxt([...new Set(CM[t.id].map(e => e.d))]))}</small></button><button class="cvhome${kept ? ' on' : ''}" data-cvhome="${esc(t.id)}">${kept ? '✓ Kept on this phone' : '＋ Keep on this phone'}</button></div>`; }).join('')}</div>
-      <div class="btnrow cpbtns"><button class="btn" data-act="cvPrintAll">${icon('print')} Print / save all their timetables</button></div>` : '';
+      <div class="btnrow cpbtns"><button class="btn" data-act="cvKeepAll">📅 Keep the cover timetable on this phone</button><button class="btn ghost" data-act="cvPrintAll">${icon('print')} Print / save all their timetables</button></div>
+      <p class="muted small">One cover timetable for everyone: covering teachers see their cover lessons, and the teachers who are away see who takes each lesson. On Home you choose Normal or With cover.</p>` : '';
     app.innerHTML = `${topBar('Find cover', 'Teachers who are away')}
       <div class="seg wide-seg cvmodes"><button data-covermode="teacher">By teacher</button><button data-covermode="time">By day &amp; time</button><button class="on" data-covermode="plan">Absent teachers</button></div>
       <main class="page cppage">
@@ -3558,6 +3576,7 @@ const own = isOwner();
 
   // ------------------------------------------------------------------ SWAP (its own tile): pick your lesson, see where it can go
   function renderSwap() {
+    if (store.get('swMode', 'one') === 'many') return renderMSwap();
     const me = meTeacher();
     if (state.swWho == null && !state.swPick && state.swday == null) { const last = store.get('swLast', null); if (last && IDX.byId[last.who]) { state.swWho = last.who; state.swday = last.d; state.swSlot = last.slot; } }
     const who = state.swPick ? null : (state.swWho ? IDX.byId[state.swWho] : me);
@@ -3565,7 +3584,7 @@ const own = isOwner();
     const d = state.swday;
     if (!who) {
       app.innerHTML = `${topBar('Swap a lesson', 'Whose lesson?')}
-        <main class="page"><p class="hint-box">Whose lesson do you want to swap? Choose the teacher.</p>
+        <main class="page">${swModes('one')}<p class="hint-box">Whose lesson do you want to swap? Choose the teacher.</p>
         <div class="searchbox">${icon('search')}<input id="q" type="search" placeholder="Search by number or name…"></div>
         <ul class="list" id="list"></ul></main>`;
       const draw = () => { const q = ($('#q').value || '').toLowerCase(); $('#list').innerHTML = B.teachers.filter(t => `${t.code} ${t.name}`.toLowerCase().includes(q)).map(t => `<li><button class="row" data-swwho="${t.id}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b></span>${icon('chev', 'chev')}</button></li>`).join(''); };
@@ -3576,7 +3595,7 @@ const own = isOwner();
     store.set('swLast', { who: who.id, d, slot: sel });
     const body = sel != null ? swapBody(who.id, d, sel) : '';
     app.innerHTML = `${topBar('Swap a lesson', esc(tLabel(who)), `<button class="txt-btn light" data-act="swWho">Change</button>`)}
-      <main class="page swpage">
+      <main class="page swpage">${swModes('one')}
         <div class="stickdays">${dayTabs(d)}</div>
         <h3 class="sect">1. Tap the lesson to swap</h3>
         <div class="lessonpick">${mine.map(j => { const c = cellAt(who, d, j); let sp = 1; while ((who.grid[d] || [])[j + sp] === '^') sp++; const q = IDX.P[j + sp - 1];
@@ -3586,6 +3605,133 @@ const own = isOwner();
         ${sel != null ? `<h3 class="sect">2. Where it can go</h3>${body}` : '<p class="hint-box">Tap one of the lessons above.</p>'}
       </main>`;
     if (sel != null) reapplySwapSel();
+  }
+
+  // ------------------------------------------------------------------ MANY SWAPS (teachers + dates), like Find cover
+  // Choose the dates and the teachers who will be away. Every lesson they have then is given the BEST swap: a lesson of
+  // the SAME class, on a day they are NOT away, whose teacher is free to take theirs - no clash, no FET rule broken,
+  // shared lessons never swapped, nobody away taking a lesson, and no two swaps clashing with each other. Change any
+  // suggestion; keep them all on this phone (in the cover timetable, until the last date), print or send them.
+  const swModes = m => `<div class="seg wide-seg cvmodes"><button class="${m === 'one' ? 'on' : ''}" data-act="swModeOne">One lesson</button><button class="${m === 'many' ? 'on' : ''}" data-act="swModeMany">Many · teachers + dates</button></div>`;
+  const msFrom = () => { const v = store.get('msFrom', ''), t = isoDay(new Date()); return v && v >= t ? v : t; };
+  const msUntil = () => { const v = store.get('msUntil', ''), f = msFrom(); return v && v >= f ? v : f; };
+  const msDatesOf = d => cpDatesOf(d, msFrom(), msUntil());
+  const msInRange = d => msDatesOf(d).length > 0 || (IDX.D[d] && !IDX.D[d].date && (IDX.D[d].wd == null || IDX.D[d].wd < 0));
+  const msDatesTxt = d => { const a = msDatesOf(d); return !a.length ? '' : a.length <= 3 ? a.map(shortD).join(' · ') : `${shortD(a[0])} · ${shortD(a[1])} … (${a.length}×)`; };
+  const msAbs = () => (store.get('msAbs', []) || []).filter(id => IDX.byId[id]);
+  function msDays() { const inR = IDX.D.map((_, d) => d).filter(msInRange); const pick = store.get('msDays', null);
+    const ds = Array.isArray(pick) ? pick.filter(d => inR.includes(d)) : inR; return ds.length ? ds : inR; }
+  function msOpts(A, away, codes) {                     // swaps that work for this lesson: same class, a day not away
+    const C = state.msCache = state.msCache && state.msCache.v === state.data.version ? state.msCache : { v: state.data.version, m: {} };
+    const key = A.i + '|' + [...away].join(',') + '|' + [...codes].join(',');
+    if (C.m[key]) return C.m[key];
+    const L = swapModel(); if (!C.base) C.base = swProblems(L);
+    const freeAt = (tc, d, p, n) => { const T = IDX.tByCode[tc]; if (!T) return false; for (let k = 0; k < n; k++) { const c = cellAt(T, d, p + k); if (c !== '' && c != null) return false; if (hidNA(T, d, p + k)) return false; } return true; };
+    const out = [];
+    L.forEach(Bl => {
+      if (Bl.i === A.i || Bl.n !== A.n || away.has(Bl.d) || !Bl.t || !Bl.t.length || swShared(Bl)) return;
+      if (!Bl.c.some(c => A.c.includes(c))) return;                                 // a lesson of the SAME class
+      if (Bl.t.some(c => codes.has(String(c))) || Bl.t.every(c => A.t.includes(c))) return;
+      if (!A.t.every(c => freeAt(c, Bl.d, Bl.p, A.n)) || !Bl.t.every(c => freeAt(c, A.d, A.p, A.n))) return;   // both free at the other time
+      const L2 = L.map(l => l.i === A.i ? { ...l, d: Bl.d, p: Bl.p } : l.i === Bl.i ? { ...l, d: A.d, p: A.p } : l);
+      const now = swProblems(L2); let bad = false; now.forEach((m, k) => { if (!C.base.has(k)) bad = true; });
+      if (!bad) out.push({ d: Bl.d, p: Bl.p, B: Bl });
+    });
+    return (C.m[key] = out);
+  }
+  function msBuild() {
+    const L = swapModel(), ids = msAbs(), days = msDays(), away = new Set(days), codes = new Set(ids.map(id => String(IDX.byId[id].code)));
+    const used = new Set(), busy = new Set(), jobs = [], pick = state.msPick || {}, ND = IDX.D.length;
+    const book = (codesArr, d, p, n) => codesArr.forEach(c => { for (let k = 0; k < n; k++) busy.add(c + '~' + d + '~' + (p + k)); });
+    const free = (codesArr, d, p, n) => codesArr.every(c => { for (let k = 0; k < n; k++) if (busy.has(c + '~' + d + '~' + (p + k))) return false; return true; });
+    days.forEach(d => ids.forEach(id => { const T = IDX.byId[id];
+      L.filter(l => l.d === d && l.t.includes(String(T.code))).sort((a, b) => a.p - b.p).forEach(A => {
+        const key = A.i + '';
+        if (used.has(A.i)) return;                        // already moved by another swap
+        if (swShared(A)) { jobs.push({ key, T, A, shared: true }); return; }
+        const dist = x => ((x.d - d + ND) % ND) || ND;
+        const opts = msOpts(A, away, codes)
+          .sort((a, b) => dist(a) - dist(b) || a.p - b.p);
+        const ok = o => !used.has(o.B.i) && free(A.t, o.d, o.p, A.n) && free(o.B.t, d, A.p, A.n);
+        let got = null;
+        if (pick[key] === -1) got = null;
+        else if (pick[key] != null) got = opts.find(o => o.B.i === pick[key] && ok(o)) || null;
+        if (!got && pick[key] !== -1) got = opts.find(ok) || null;
+        if (got) { used.add(A.i); used.add(got.B.i); book(A.t, got.d, got.p, A.n); book(got.B.t, d, A.p, A.n); }
+        jobs.push({ key, T, A, got, opts, ok });
+      }); }));
+    return { jobs, days, ids };
+  }
+  const msWho = l => (l.t || []).map(c => { const t = IDX.tByCode[c]; return t ? `${t.code} · ${teacherLabel(t)}` : c; }).join(', ');
+  function msLine(j) {
+    const A = j.A, o = j.got, cl = swLab(A);
+    return o ? `${swWhen(A.d, A.p)} ${cl}: swapped with ${swLab(o.B)} (${msWho(o.B)}) - ${msWho(o.B)} teaches ${swLab(o.B)} at this time, and ${teacherLabel(j.T)} teaches ${cl} on ${swWhen(o.d, o.p)} instead`
+      : j.shared ? `${swWhen(A.d, A.p)} ${cl}: shared lesson - no swap (kindly liaise with the subject teachers)` : `${swWhen(A.d, A.p)} ${cl}: no swap possible - use Find cover`;
+  }
+  function renderMSwap() {
+    const R = msBuild(), inR = IDX.D.map((_, d) => d).filter(msInRange), days = R.days, OPEN = state.msOpen = state.msOpen || {};
+    const byT = {}; R.jobs.forEach(j => { const k = j.T.id; (byT[k] = byT[k] || []).push(j); });
+    const n = { all: R.jobs.length, ok: R.jobs.filter(j => j.got).length, sh: R.jobs.filter(j => j.shared).length };
+    const jobHTML = j => { const A = j.A, o = j.got;
+      const alts = (j.opts || []).filter(x => !o || x.B.i !== o.B.i).filter(x => j.ok ? j.ok(x) : false).slice(0, 8);
+      return `<section class="cpi ${j.shared ? 'sh' : o ? 'ok' : 'no'}"><header${hlStyle(cellAt(j.T, A.d, A.p), 'teachers')}><b>${esc(dayShort(dayLabel(A.d)))} · ${esc(pLabel(A.p))}${A.n > 1 ? ' · DOUBLE' : ''}</b><strong>${esc(swLab(A))}</strong></header>
+        ${j.shared ? sharedNote(A.t) : o ? `<div class="cpok">⇄ Swap with <b>${esc(msWho(o.B))}</b><small>${esc(teacherLabel((o.B.t || []).map(c => IDX.tByCode[c]).filter(Boolean)[0] || j.T))} teaches <b>${esc(swLab(o.B))}</b> at this time; ${esc(teacherLabel(j.T))} teaches <b>${esc(swLab(A))}</b> on <b>${esc(swWhen(o.d, o.p))}</b> instead.</small></div>`
+          : `<div class="cpno">⚠ No swap possible${(j.opts || []).length ? ' (the options clash with other swaps or fall on days away)' : ''} — use Find cover for this lesson.</div>`}
+        ${!j.shared && (alts.length || o) ? `<details class="cpmore"><summary>Change</summary><div class="cpchips">${alts.map(x => `<button class="cpc" data-mspick="${j.key}|${x.B.i}"><b>${esc(String((x.B.t || [])[0] || ''))}</b> ${esc(swLab(x.B))} · ${esc(dayShort(dayLabel(x.d)))} ${esc(pLabel(x.p))}</button>`).join('')}${o ? `<button class="cpc busy" data-mspick="${j.key}|-1">No swap for this lesson</button>` : ''}</div></details>` : ''}</section>`; };
+    const folds = R.ids.map((id, i) => { const t = IDX.byId[id], js = byT[id] || [], ok = js.filter(j => j.got).length, sh = js.filter(j => j.shared).length, left = js.length - ok - sh;
+      const ds = [...new Set(js.map(j => j.A.d))].sort((a, b) => a - b);
+      const dayF = ds.map(d => { const k = id + '|' + d, dj = js.filter(j => j.A.d === d), dl = dj.filter(j => !j.got && !j.shared).length;
+        return `<details class="cpfd" data-msk="${esc(k)}"${OPEN[k] ? ' open' : ''}><summary class="dc${d % 5}"><b>${esc(dayLabel(d))}</b>${msDatesTxt(d) ? `<small class="cpdt">${esc(msDatesTxt(d))}</small>` : ''}<span class="cpct${dl ? ' r' : ''}">${plural(dj.length, 'lesson')} · ${dj.filter(j => j.got).length} swapped${dl ? ` · ${dl} not` : ''}</span></summary>${dj.map(jobHTML).join('')}</details>`; }).join('');
+      return `<details class="cpft ${!js.length ? '' : left ? (ok ? 'part' : 'no') : 'ok'}" data-msk="${esc(id)}"${OPEN[id] ? ' open' : ''}><summary><span class="cpn">${i + 1}</span><span class="cpnm"><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b><small>${js.length ? `${esc(cpDaysTxt(ds))} · ${plural(js.length, 'lesson')} · ${ok} swapped${left ? ` · <em>${left} not</em>` : ''}` : 'no lessons on those days'}</small></span><i class="cpar">▾</i></summary>${dayF || '<p class="muted small">No lessons on those days.</p>'}</details>`; }).join('');
+    app.innerHTML = `${topBar('Swap lessons', 'Many · teachers + dates')}
+      <main class="page cppage">${swModes('many')}
+        <h3 class="sect">1. Which dates? <small class="muted">· the teachers are away then</small></h3>
+        <div class="cpstep"><div class="cpdates"><label class="cpuntil">From <input type="date" id="msfrom" value="${esc(msFrom())}" min="${esc(isoDay(new Date()))}"></label>
+          <label class="cpuntil">To <input type="date" id="msuntil" value="${esc(msUntil())}" min="${esc(msFrom())}"></label></div>
+          <div class="cpdays">${inR.map(d => `<button class="${days.includes(d) ? 'on' : ''}" data-msday="${d}">${esc(dayShort(IDX.D[d].label))}${msDatesTxt(d) ? `<small class="cpdt">${esc(msDatesTxt(d))}</small>` : ''}</button>`).join('')}</div></div>
+        <h3 class="sect">2. Who is away?</h3>
+        <div class="cpabs">${R.ids.map(id => { const t = IDX.byId[id]; return `<span class="cpa"><b>${esc(t.code)}</b> ${esc(teacherLabel(t))}<button data-msdel="${esc(id)}" aria-label="Remove">✕</button></span>`; }).join('')}
+          <button class="btn small" data-act="msAdd">＋ Add a teacher who is away</button></div>
+        ${R.ids.length ? `<h3 class="sect">3. Their lessons and the best swap for each</h3>
+          <div class="cpsum"><span><b>${n.all}</b> lesson${n.all === 1 ? '' : 's'}</span><span class="g"><b>${n.ok}</b> swapped</span><span class="r"><b>${n.all - n.ok - n.sh}</b> no swap</span>${n.sh ? `<span><b>${n.sh}</b> shared · no swap</span>` : ''}</div>
+          <div class="btnrow cpbtns">${n.ok ? '<button class="btn" data-act="msKeep">📅 Keep all the swaps on this phone</button>' : ''}<button class="btn ghost" data-act="msCopy">Copy for WhatsApp</button>${Object.keys(state.msPick || {}).length ? '<button class="btn ghost" data-act="msReset">Undo my choices</button>' : ''}</div>
+          <div class="cpfbar"><span class="muted small">Tap a teacher to open their days · tap a day for its lessons</span><button class="btn small ghost" data-act="msOpenAll">Open all</button><button class="btn small ghost" data-act="msCloseAll">Fold all</button></div>
+          ${folds}
+          <p class="muted small">Each swap is with a lesson of the same class on a day the teacher is back, whose teacher is free then. No clash, no FET rule broken, shared lessons never swapped, and no two swaps use the same lesson. Lessons with no swap can be covered in Find cover.</p>`
+        : '<p class="hint-box">Choose the dates, then add the teacher (or teachers) who will be away. Every lesson they have then gets the best swap: a lesson of the same class on a day they are back.</p>'}
+      </main>`;
+    state.msLast = R;
+    document.querySelectorAll('details[data-msk]').forEach(el => el.addEventListener('toggle', () => { if (el.open) OPEN[el.dataset.msk] = 1; else delete OPEN[el.dataset.msk]; }));
+    const f = $('#msfrom'), u = $('#msuntil');
+    if (f) f.addEventListener('change', () => { if (f.value) { store.set('msFrom', f.value); store.set('msDays', null); state.msPick = {}; render(); } });
+    if (u) u.addEventListener('change', () => { if (u.value) { store.set('msUntil', u.value); store.set('msDays', null); state.msPick = {}; render(); } });
+  }
+  function msAddSheet() {
+    const cur = new Set(msAbs());
+    openSheet(`<div class="grab"></div><h3>Who will be away?</h3><div class="searchbox">${icon('search')}<input id="msq" type="search" placeholder="Search by number or name…"></div><ul class="wlist" id="msl"></ul>
+      <button class="btn wide" data-act="msDone">Done</button>`);
+    const draw = () => { const q = ($('#msq').value || '').toLowerCase();
+      $('#msl').innerHTML = B.teachers.filter(t => `${t.code} ${t.name} ${teacherLabel(t)}`.toLowerCase().includes(q)).sort((a, b) => natural(a.code, b.code)).map(t =>
+        `<li><button type="button" data-mst="${esc(t.id)}"><span class="cpck${cur.has(t.id) ? ' on' : ''}">${cur.has(t.id) ? '✓' : ''}</span><span class="nm"><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b></span></button></li>`).join(''); };
+    $('#msl').addEventListener('click', e => { const b = e.target.closest('[data-mst]'); if (!b) return; const id = b.dataset.mst; cur.has(id) ? cur.delete(id) : cur.add(id); draw(); });
+    $('#msq').addEventListener('input', draw); draw();
+    state.msSheetSet = cur;
+  }
+  function msKeep() {
+    const R = state.msLast; if (!R) return;
+    const per = {}, tt = state.data.tt;
+    R.jobs.filter(j => j.got).forEach(j => { const o = j.got, codes = [...new Set((j.A.t || []).concat(o.B.t || []))];
+      codes.forEach(c => { (per[c] = per[c] || []).push(...swapEntries(j.A, o.B, o.d, o.p, c)); }); });
+    const a = (store.get('covTT', []) || []).filter(Boolean);
+    Object.entries(per).forEach(([k, e]) => { if (e.length) a.push({ id: Math.random().toString(36).slice(2, 10), kind: 'swap', tt, k, f: msFrom(), u: msUntil(), e, on: true }); });
+    store.set('covTT', a); store.set('covView:' + tt, true);
+    toast(`📅 ${R.jobs.filter(j => j.got).length} swaps kept · in the cover timetable until ${niceDate(msUntil())}`, 3500); render();
+  }
+  function msText() {
+    const R = state.msLast; if (!R) return '';
+    const sch = (state.data.school || {}).name || '', out = [`*SWAPS — ${cpRangeTxt(msFrom(), msUntil())}*${sch ? ' · ' + sch : ''}`];
+    R.ids.forEach((id, i) => { const t = IDX.byId[id], js = R.jobs.filter(j => j.T.id === id); out.push('', `*${i + 1}. ${t.code} · ${teacherLabel(t)}*`); js.forEach(j => out.push('• ' + msLine(j))); });
+    return out.join('\n');
   }
 
   // ------------------------------------------------------------------ LIVE BOARD: every class at once, now and next
@@ -4086,8 +4232,7 @@ const own = isOwner();
         const d = dev(x), href = schoolHref(x), same = !x.site || x.site.replace(/\/$/, '') === location.origin;
         return `<li class="orow${x.code === CODE ? ' mine' : ''}"><span class="ono">${i + 1}.</span>
           <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? ' <i class="me-tag">Trial</i>' : ''}
-          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes</small>${healthTag(x)}</span>
-          <span class="odev" title="Phones and laptops">📱 ${d ? d.ph : (C ? 0 : no)} <span>💻 ${d ? d.pc : (C ? 0 : no)}</span></span>
+          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes · <span class="odev" title="Phones and laptops">📱 ${d ? d.ph : (C ? 0 : no)} 💻 ${d ? d.pc : (C ? 0 : no)}</span></small>${healthTag(x)}</span>
           <span class="obtns"><a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a>${canDo ? `<button class="btn small ghost" data-act="oManage" data-code="${esc(x.code)}">⚙ Manage</button>` : ''}</span></li>`; }).join('') || '<li class="empty">No school matches.</li>';
     };
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
@@ -4124,7 +4269,7 @@ const own = isOwner();
     const h = state.oHealth && state.oHealth[x.code]; if (!state.oHealth) return '';
     if (!h || !h.at) return '<span class="ohl muted">🩺 no check-in yet</span>';
     const bad = h.err || h.error;
-    return `<span class="ohl${bad ? ' bad' : ''}">🩺 PREPFIX opened ${esc(ago(+h.at))}${h.pub ? ' · last published ' + esc(String(h.pub).slice(0, 40)) : ''}${bad ? ' · ⚠ needs a look' : ''}</span>`;
+    return `<span class="ohl${bad ? ' bad' : ''}" title="${esc(h.pub ? 'Last published: ' + h.pub : '')}">🩺 opened ${esc(ago(+h.at))}${bad ? ' · ⚠ needs a look' : ''}${h.pub ? ' · ' + esc(String(h.pub)) : ''}</span>`;
   }
   const OPTXT = { register: 'Register', rename: 'Rename', suspend: 'Suspend', restore: 'Restore', renew: 'Renew', trial: 'Trial', mobile: 'Phone app', fet: 'FET list' };
   function ownerJobsHTML() {
@@ -5754,6 +5899,12 @@ const own = isOwner();
       try { if (navigator.share) { await navigator.share({ title: nm, text, url: u }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
       location.href = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + u); return; }
     const wdb = e.target.closest('[data-wdel]'); if (wdb) { e.stopPropagation(); state.whereSet = (state.whereSet || []).filter(x => x !== wdb.dataset.wdel); render(); return; }
+    const msx = e.target.closest('[data-msday],[data-msdel],[data-mspick]');
+    if (msx) { const q = msx.dataset;
+      if (q.msday != null) { const cur = msDays(), d = +q.msday; store.set('msDays', cur.includes(d) ? cur.filter(x => x !== d) : cur.concat(d).sort((a, b) => a - b)); state.msPick = {}; }
+      if (q.msdel) store.set('msAbs', msAbs().filter(x => x !== q.msdel));
+      if (q.mspick) { const [k, v] = q.mspick.split('|'); state.msPick = { ...(state.msPick || {}), [k]: +v }; }
+      render(); return; }
     const cvh = e.target.closest('[data-covtog],[data-covdel],[data-cvhome],[data-covall],[data-covopen],[data-mytt],[data-swkeep],[data-mydel]');
     if (cvh) { e.stopPropagation(); const q = cvh.dataset;
       if (q.covtog) { let on = false; covSet(x => x.id === q.covtog, x => { x.on = x.on === false; on = x.on; }); toast(on ? '✓ In use — shown in the timetable' : 'Not in use — the normal timetable', 2200); }
@@ -5829,7 +5980,7 @@ const own = isOwner();
       case 'cvAwayPrint': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, cpAwayMap(P)[ds.tid] || [], 'covered by'); break; }
       case 'cvPrintAll': { const CM = cpCoverMap(state.cpLast.P); cvPrint(Object.keys(CM).sort((a, b) => natural(IDX.byId[a].code, IDX.byId[b].code))); break; }
       case 'peekBack': peekEnd(true); break;
-      case 'cvInAdd': { const c = state.cvIn; if (c) { const keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(c.k) && x.kind !== 'swap' && (!x.tt || x.tt === c.tt))); keep.push(c); store.set('covTT', keep); state.cvIn = null;
+      case 'cvInAdd': { const c = state.cvIn; if (c) { const keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(c.k) && x.kind !== 'swap' && (!x.tt || x.tt === c.tt))); keep.push(c); store.set('covTT', keep); try { store.set('covView:' + (state.data && state.data.tt || ''), true); } catch { } state.cvIn = null;
         const t = IDX.tByCode[c.k]; closeSheet(); toast('✓ Cover lessons added until ' + niceDate(c.u), 3500); if (t) go('view/' + t.id); } break; }
       case 'covOff': { const code = ds.code; store.set('covTT', (store.get('covTT', []) || []).filter(x => x && String(x.k) !== String(code))); toast('Cover lessons removed — normal timetable'); render(); break; }
       case 'cpPrint': cpPrint(); break;
@@ -5868,7 +6019,21 @@ const own = isOwner();
       }
       case 'pickMe': closeRail(); if (mySuggest().length) { toast(`Is this you in ${state.data.ttName || 'this timetable'}? Tap “this is me” at the top`, 3500); go('list/teachers'); break; } openSheet(`<div class="grab"></div><h3>★ My timetable</h3><p class="hint-box">You have not chosen your timetable yet.</p><ol class="steps"><li>Open <b>Teachers</b> and tap your name.</li><li>Tap the <b>☆</b> star next to the days.</li></ol><button class="btn wide" data-go="list/teachers">Open Teachers</button>`); break;
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
+      case 'swModeOne': store.set('swMode', 'one'); render(); break;
+      case 'swModeMany': store.set('swMode', 'many'); render(); break;
+      case 'msAdd': msAddSheet(); break;
+      case 'msDone': { const cur = state.msSheetSet; closeSheet(); if (cur) { store.set('msAbs', [...cur]); state.msPick = {}; } render(); break; }
+      case 'msKeep': msKeep(); break;
+      case 'msReset': state.msPick = {}; render(); break;
+      case 'msCopy': { const t = msText(); try { navigator.clipboard.writeText(t); toast('Copied · paste it in WhatsApp', 2500); } catch { } if (navigator.share) navigator.share({ text: t }).catch(() => { }); break; }
+      case 'msOpenAll': case 'msCloseAll': { const on = ds.act === 'msOpenAll'; state.msOpen = {}; document.querySelectorAll('details[data-msk]').forEach(el => { el.open = on; if (on) state.msOpen[el.dataset.msk] = 1; }); break; }
       case 'showDone': state.showDone = !state.showDone; render(); break;
+      case 'cvKeepAll': { const P = state.cpLast && state.cpLast.P; if (!P) break; const CM = cpCoverMap(P), AW = cpAwayMap(P);
+        Object.keys(CM).forEach(id => { try { cvKeep(id, true); } catch { } }); Object.keys(AW).forEach(id => { try { cvAwayKeep(id, true); } catch { } });
+        store.set(covKey(), true); toast('📅 Cover timetable kept on this phone', 3000); render(); break; }
+      case 'covUse': store.set(covKey(), true); toast('📅 With cover', 1800); render(); break;
+      case 'covNormal': store.set(covKey(), false); toast('Normal timetable', 1800); render(); break;
+      case 'covClear': if (confirm('Remove the cover timetable from this phone? The normal timetable stays.')) { covSet(x => covHere(x), x => { x.drop = 1; }); toast('Cover timetable removed', 2000); render(); } break;
       case 'oManage': oManageSheet(ds.code); break;
       case 'oRegister': oRegisterSheet(); break;
       case 'oFet': oFetSheet(); break;
