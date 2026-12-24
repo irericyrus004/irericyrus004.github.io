@@ -1450,6 +1450,10 @@ class Publisher:
                                      "teachers": tt.get("teachers") if tt else None,
                                      "classes": tt.get("classes") if tt else None})
         d["activity"] = d["activity"][:500]
+        if not self.is_school:                                    # owner-phone jobs: done ones leave the queue
+            done = self.s.get("phone_jobs_done", {}) or {}
+            d["jobs"] = [j for j in (d.get("jobs") or []) if isinstance(j, dict) and j.get("id") not in done]
+            d["jobs_done"] = sorted(({"id": k, **v} for k, v in done.items()), key=lambda x: x.get("at", ""), reverse=True)[:40]
         d["schools"] = sorted(by.values(), key=lambda x: str(x.get("name", "")).lower())
         d["register"] = [{"code": x["code"], "name": x["name"], "registered": x.get("registered", ""),
                           "copy_id": x.get("copy_id", ""), "github": x.get("github", ""), "site": x.get("site", ""),
@@ -1631,6 +1635,67 @@ class Publisher:
                     seen[t["id"]] = dict(t)
         return list(seen.values())
 
+    def phone_jobs(self, d=None) -> list:
+        """Owner: what Cyrus asked from his PHONE (owner mode in the app), waiting in schools.json, done here with the
+        same steps as the buttons on this computer. Returns [(text, ok)] for the log."""
+        if self.is_school or not self.ready:
+            return []
+        if d is None:
+            d = self.remote_directory()
+        done = dict(self.s.get("phone_jobs_done", {}) or {})
+        todo = [j for j in (d.get("jobs") or []) if isinstance(j, dict) and j.get("id") and j["id"] not in done]
+        out = []
+        for j in todo:
+            op, code = j.get("op"), j.get("code", "")
+            sch = self.school(code) if code else None
+            nm = (sch or {}).get("name") or j.get("name") or ""
+            try:
+                if op == "register":
+                    s2 = self.register_school(j.get("name", ""))
+                    if j.get("days"):
+                        self.start_trial(s2["code"], int(j["days"]))
+                    msg = f"Registered {s2['name']}" + (f" ({j['days']}-day trial)" if j.get("days") else " (paid 1 year)")
+                elif not sch:
+                    raise PublishError("that school is not in the list")
+                elif op == "rename":
+                    msg = "Renamed to " + self.rename_school(code, j.get("name", ""))
+                elif op == "suspend":
+                    self.set_suspended(code, True, j.get("reason", "") or "from the owner phone"); msg = "Suspended " + nm
+                elif op == "restore":
+                    self.set_suspended(code, False); msg = "Restored " + nm
+                elif op == "renew":
+                    msg = f"{nm}: paid until " + nice_day(self.renew_school(code, until=j.get("until", "")))
+                elif op == "trial":
+                    msg = f"{nm}: trial until " + nice_day(self.start_trial(code, int(j.get("days") or 14)))
+                elif op == "mobile":
+                    self.set_mobile(code, bool(j.get("on"))); msg = f"{nm}: phone app " + ("ON" if j.get("on") else "OFF")
+                elif op == "fet":
+                    try:
+                        doc = self.remote_json("fet_schools.json") or {}
+                        if doc.get("schools") is not None:
+                            self.set_fet_schools(doc.get("schools") or [])
+                        if doc.get("features") is not None:
+                            self.set_fet_features(doc.get("features") or [])
+                    except Exception:
+                        pass
+                    msg = "FET list updated"
+                else:
+                    raise PublishError("unknown request")
+                done[j["id"]] = {"ok": True, "msg": msg, "at": now_iso(), "op": op}
+                out.append(("📱 From your phone: " + msg, True))
+            except Exception as e:
+                done[j["id"]] = {"ok": False, "msg": f"{op} {nm}: {e}"[:200], "at": now_iso(), "op": op}
+                out.append((f"📱 From your phone: could not {op} {nm} — {e}", False))
+        if todo:
+            keep = sorted(done.items(), key=lambda kv: kv[1].get("at", ""), reverse=True)[:200]
+            self.s.set("phone_jobs_done", dict(keep))
+            try:                                                 # the queue is emptied; the phone sees the results
+                self._upload({"schools.json": self.build_directory()}, "Owner phone requests done")
+            except Exception:
+                pass
+            self.autosave()
+        return out
+
     def set_suspended(self, code: str, on: bool, reason: str = "") -> str:
         """Owner only: switch a school's timetable service off (suspend) or back on (restore). Nothing is deleted:
         its registration, timetables and history stay, so restoring brings everything back at once."""
@@ -1735,8 +1800,9 @@ class Publisher:
         self.s.set("schools", mine)
         if self.ready:
             files = {"schools.json": self.build_directory(event=("mobile_on" if on else "mobile_off", sch, None))}
-            if not self.own_account(sch) and self.timetables(code):          # its page on my website follows at once
-                files[f"s/{code}/meta.json"] = compact_json(school_meta(dict(sch, mobile=bool(on)), self.timetables(code)))
+            tts = self.all_timetables(code)
+            if not self.own_account(sch) and tts:                            # its page on my website follows at once
+                files[f"s/{code}/meta.json"] = compact_json(school_meta(dict(sch, mobile=bool(on)), tts))
             self.log(("Allowing" if on else "Stopping") + f" the mobile app for {sch['name']}…")
             self._wait_live(self._upload(files, ("Allow" if on else "Stop") + f" mobile app: {sch['name']}"))
         self.autosave()
@@ -2080,13 +2146,28 @@ class Publisher:
         keys = {c: k for c, k in (self.s.get("lock_keys", {}) or {}).items() if c and k}
         ok = (self.s.get("owner_key") or "").strip()      # a pass for the phones/laptops counts (made from OWNER_KEY)
         ct = hashlib.sha256(f"prepfix-counts|{ok}".encode()).hexdigest()[:32] if ok else ""
-        dig = hashlib.sha256((json.dumps(keys, sort_keys=True) + "|" + kk + "|" + ct).encode()).hexdigest()
+        op = hashlib.sha256(f"prepfix-ownerphone|{ok}".encode()).hexdigest()[:32] if ok else ""   # owner PHONE actions
+        svc = (self.s.get("sheet_url") or SHEET_URL).strip()
+        dig = hashlib.sha256((json.dumps(keys, sort_keys=True) + "|" + kk + "|" + ct + "|" + op + "|" + svc).encode()).hexdigest()
         if dig == self.s.get("owner_kring_dig") and self.s.get("owner_kring_file"):
             return self.s.get("owner_kring_file").encode("utf-8")
-        body = compact_json({"v": 1, "what": "PREPFIX owner keys", "box": LOCK.lock(kk, {"v": 1, "keys": keys, "ct": ct})})
+        body = compact_json({"v": 1, "what": "PREPFIX owner keys", "box": LOCK.lock(kk, {"v": 1, "keys": keys, "ct": ct,
+                                                                                         "op": op, "svc": svc})})
         self.s.set("owner_kring_dig", dig)
         self.s.set("owner_kring_file", body.decode("utf-8"))
         return body
+
+    def ensure_owner_keys(self) -> bool:
+        """Owner: owner-keys.json on the website is the newest (e.g. after the phone pass was added). True = sent."""
+        if self.is_school or not self.ready:
+            return False
+        kf = self.owner_keyring()
+        dig = self.s.get("owner_kring_dig", "")
+        if not kf or self.s.get("owner_kring_sent") == dig:
+            return False
+        self._upload({"owner-keys.json": kf}, "Owner keys")
+        self.s.set("owner_kring_sent", dig)
+        return True
 
     def signing_key(self) -> dict:
         k = self.s.get("sign_key")

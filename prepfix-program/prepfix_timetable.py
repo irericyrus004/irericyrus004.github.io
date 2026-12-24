@@ -180,13 +180,14 @@ class App:
         self.tab_imp = ttk.Frame(nb, padding=(0, 10, 0, 0))
         self.tab_pub = ttk.Frame(nb, padding=(0, 10, 0, 0))
         self.tab_sch = ttk.Frame(nb, padding=(0, 10, 0, 0))
+        self.tab_list = ttk.Frame(nb, padding=(0, 10, 0, 0))     # the schools list on its own: the whole width and height
         self.tab_set = ttk.Frame(nb, padding=(0, 10, 0, 0))
         # Four tabs, in the order the work is done. Rules and moving lessons are steps of the paths on
         # "Import & Run" and open in their own windows, so they are not tabs any more.
         # A school's own copy (set up by Cyrus Ireri, publishing through his service) has no Setup page: only Cyrus's
         # toolkit shows it. The school's backup and password buttons are at the foot of the Publish tab instead.
         self.no_setup = bool(self.pub.is_school and self.pub.relay)
-        tabs = ([] if self.no_setup else [(self.tab_set, "Setup (once)")]) + ([] if self.pub.is_school else [(self.tab_sch, "Schools")]) + \
+        tabs = ([] if self.no_setup else [(self.tab_set, "Setup (once)")]) + ([] if self.pub.is_school else [(self.tab_sch, "Schools"), (self.tab_list, "Schools list")]) + \
                [(self.tab_imp, "Import & Run"), (self.tab_pub, "Publish")]
         for i, (t, name) in enumerate(tabs, 1):
             nb.add(t, text=f"  {i} · {name}  ")
@@ -562,8 +563,6 @@ class App:
         head = ttk.Frame(f, style="Card.TFrame")
         head.pack(fill="x")
         U.title_label(head, text="Registered schools", style="Big.TLabel").pack(side="left")
-        self.sch_count = ttk.Label(head, text="", style="CardMuted.TLabel")
-        self.sch_count.pack(side="left", padx=12)
         # V1: only what Cyrus himself does - schools publish and keep their teachers' lists in their own copies
         row = ttk.Frame(f, style="Card.TFrame")
         row.pack(fill="x", pady=(6, 6))
@@ -607,6 +606,39 @@ class App:
         ttk.Button(row3, text="🩺  School health…", command=self.show_health).pack(side="left", padx=6)
         ttk.Button(row3, text="🧪  Start trial…", command=self.trial_school).pack(side="left")
 
+        tk.Label(f, text="📋  The list of schools is on its own tab — “Schools list” — with the whole screen for it. Click a school "
+                         "there (or right-click it for everything you can do), then use the buttons here or there.",
+                 bg="white", fg="#12284C", font=("Segoe UI Semibold", 11), anchor="w", justify="left", wraplength=1300,
+                 padx=10, pady=8, highlightthickness=1, highlightbackground="#C9D3E3").pack(fill="x", pady=(4, 0))
+        selrow = ttk.Frame(f, style="Card.TFrame")
+        selrow.pack(fill="x", pady=8)
+        ttk.Button(selrow, text="📋  Open the Schools list", command=lambda: self.nb.select(self.tab_list)).pack(side="left")
+        self.sel_lbl = ttk.Label(selrow, text="No school selected yet — the buttons above act on the school you click in the list.",
+                                 style="Card.TLabel")
+        self.sel_lbl.pack(side="left", padx=12)
+
+        # ---- THE SCHOOLS LIST tab: the list fills it; the school's actions are one click (or a right-click) away
+        f = ttk.Frame(self.tab_list, style="Card.TFrame", padding=(14, 8))
+        f.pack(fill="both", expand=True)
+        lhead = ttk.Frame(f, style="Card.TFrame")
+        lhead.pack(fill="x")
+        U.title_label(lhead, text="Schools list", style="Big.TLabel").pack(side="left")
+        self.sch_count = ttk.Label(lhead, text="", style="CardMuted.TLabel")
+        self.sch_count.pack(side="left", padx=12)
+        ttk.Button(lhead, text="+ Register a school…", command=self.new_school).pack(side="right")
+        acts = ttk.Menubutton(lhead, text="⚙  Selected school ▾")
+        self._sch_menu = am = tk.Menu(acts, tearoff=0)
+        for lab, fn in (("Open school's app", self.open_selected_school), ("Publish for it (Publish tab)", self.goto_publish),
+                        (None, None), ("📱  Who has the app…", self.open_phones), ("🩺  School health…", self.show_health),
+                        (None, None), ("🔄  Renew 1 year…", self.renew_school), ("🧪  Start trial…", self.trial_school),
+                        ("⏸  Suspend…", lambda: self.suspend_school(True)), ("▶  Restore", lambda: self.suspend_school(False)),
+                        (None, None), ("📦  Update school copy", self.make_copy), ("📂  Open FOR_SCHOOLS", self.open_for_schools),
+                        ("✏  Edit name…", self.rename_school), ("🔑  Password reset code…", self.show_reset_code),
+                        (None, None), ("🗑  Delete school…", self.delete_school)):
+            am.add_separator() if lab is None else am.add_command(label=lab, command=fn)
+        acts["menu"] = am
+        acts.pack(side="right", padx=8)
+
         # every registered school: show by month or term of registering, sort, days left
         frow = ttk.Frame(f, style="Card.TFrame")
         frow.pack(fill="x", pady=(0, 6))
@@ -631,27 +663,50 @@ class App:
         self.sch_tree = ttk.Treeview(tw, columns=cols, show="tree headings", height=12)
         self.sch_tree.heading("#0", text="No.")              # the school's number, and ▸ / ▾ to fold its timetables
         self.sch_tree.column("#0", width=70, minwidth=60, stretch=False, anchor="w")
-        for c, t, w in (("school", "School", 230), ("registered", "Registered", 170), ("term", "Term", 120), ("paid", "Paid until", 125), ("left", "Days left", 130), ("status", "Status", 125), ("phones", "Phones signed in", 260), ("health", "School health (their PREPFIX)", 330), ("timetables", "Timetables", 430), ("last", "Last published", 170)):
+        for c, t, w in (("school", "School", 220), ("registered", "Registered", 150), ("term", "Term", 100), ("paid", "Paid until", 110), ("left", "Days left", 120), ("status", "Status", 110), ("phones", "Phones signed in", 230), ("health", "School health (their PREPFIX)", 270), ("timetables", "Timetables published", 250), ("last", "Last published", 140)):
             self.sch_tree.heading(c, text=t)
-            self.sch_tree.column(c, width=w, anchor="w")
+            self.sch_tree.column(c, width=w, minwidth=70, anchor="w", stretch=False)
+        # the published timetables come straight after the school's name, so they are always in sight
+        self.sch_tree["displaycolumns"] = ("school", "timetables", "last", "status", "left", "paid", "phones", "health",
+                                           "registered", "term")
         sb = ttk.Scrollbar(tw, orient="vertical", command=self.sch_tree.yview)
-        self.sch_tree.configure(yscrollcommand=sb.set)
+        sbx = ttk.Scrollbar(tw, orient="horizontal", command=self.sch_tree.xview)   # wide list: slide sideways
+        self.sch_tree.configure(yscrollcommand=sb.set, xscrollcommand=sbx.set)
+        sbx.pack(side="bottom", fill="x")
         sb.pack(side="right", fill="y")
         self.sch_tree.pack(side="left", fill="both", expand=True)
         self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
         self.sch_tree.bind("<Button-1>", self._sch_click, add="+")
+        self.sch_tree.bind("<Button-3>", self._sch_rclick)
+        self.sch_tree.bind("<<TreeviewSelect>>", self._sch_sel_text, add="+")
         self.sch_tree.bind("<<TreeviewOpen>>", lambda e: self.root.after(1, self._sch_fold_text))
         self.sch_tree.bind("<<TreeviewClose>>", lambda e: self.root.after(1, self._sch_fold_text))
         U.hover_rows(self.sch_tree)
 
-        U.title_label(f, text="Activity — everything that happened, newest first", style="H.TLabel").pack(anchor="w", pady=(10, 2))
-        self.act_tree = ttk.Treeview(f, columns=("when", "school", "tt", "what", "note"), show="headings", height=6)
+        self._act_open = tk.BooleanVar(value=False)            # folded at first: the schools get the room
+        abar = ttk.Frame(f, style="Card.TFrame")
+        abar.pack(fill="x", pady=(8, 2))
+        self._act_btn = ttk.Button(abar, text="▸  Activity — everything that happened (click to show)",
+                                   command=self._toggle_activity)
+        self._act_btn.pack(side="left")
+        self._act_wrap = ttk.Frame(f, style="Card.TFrame")
+        self.act_tree = ttk.Treeview(self._act_wrap, columns=("when", "school", "tt", "what", "note"), show="headings", height=6)
         for c, t, w in (("when", "When", 150), ("school", "School", 250), ("tt", "Timetable", 190),
                         ("what", "What happened", 170), ("note", "Message to teachers", 200)):
             self.act_tree.heading(c, text=t)
             self.act_tree.column(c, width=w, anchor="w")
         self.act_tree.pack(fill="x")
         self.sch_loaded = False
+
+    def _toggle_activity(self):
+        on = not self._act_open.get()
+        self._act_open.set(on)
+        if on:
+            self._act_wrap.pack(fill="x")
+        else:
+            self._act_wrap.pack_forget()
+        self._act_btn.configure(text=("▾  Activity — everything that happened (click to hide)" if on else
+                                      "▸  Activity — everything that happened (click to show)"))
 
     def on_tab(self):
         if self.nb.select() != str(self.tab_move):
@@ -660,7 +715,7 @@ class App:
             self.con.refresh()
         if self.nb.select() == str(self.tab_move):
             self.move.refresh()
-        if self.nb.select() == str(self.tab_sch):
+        if self.nb.select() in (str(self.tab_sch), str(getattr(self, "tab_list", ""))):
             self.fill_schools_local()
             self.root.after(200, self.refresh_send_state)
             if self.pub.ready:
@@ -707,11 +762,38 @@ class App:
             return d.year == int(y) and self._term_of(d) == int(t)
         return d.strftime("%B %Y") == p
 
+    def _sch_sel_text(self, e=None):
+        try:
+            code = self.selected_code()
+            sch = self.pub.school(code) if code else None
+            if hasattr(self, "sel_lbl"):
+                self.sel_lbl.configure(text=(f"Selected: {sch['name']} — the buttons above act on it." if sch else
+                                             "No school selected yet — the buttons above act on the school you click in the list."))
+        except Exception:
+            pass
+
+    def _sch_rclick(self, e):
+        """Right-click a school: it is selected and every action for it is in the menu."""
+        try:
+            row = self.sch_tree.identify_row(e.y)
+            if not row:
+                return
+            top = self.sch_tree.parent(row) or row
+            self.sch_tree.selection_set(top)
+            self.sch_tree.focus(top)
+            self.sch_tree.event_generate("<<TreeviewSelect>>")
+            self._sch_menu.tk_popup(e.x_root, e.y_root)
+        finally:
+            try:
+                self._sch_menu.grab_release()
+            except Exception:
+                pass
+
     def _sch_click(self, e):
         """A click on a school's 'N timetables published' opens / folds the list of their names."""
         try:
             row, col = self.sch_tree.identify_row(e.y), self.sch_tree.identify_column(e.x)
-            if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col == "#9":
+            if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col and col != "#0" and self.sch_tree.column(col, "id") == "timetables":
                 self.sch_tree.item(row, open=not self.sch_tree.item(row, "open"))
                 self._sch_fold_text()
         except Exception:
@@ -723,8 +805,9 @@ class App:
             for i in self.sch_tree.get_children():
                 n = len(self.sch_tree.get_children(i))
                 if n:
-                    self.sch_tree.set(i, "timetables", f"{n} timetable{'s' if n != 1 else ''} published  "
-                                      + ("▾ click to fold" if self.sch_tree.item(i, "open") else "▸ click to see them"))
+                    self.sch_tree.set(i, "timetables", ("▾ " if self.sch_tree.item(i, "open") else "▸ ")
+                                      + f"{n} timetable{'s' if n != 1 else ''}"
+                                      + (" · click to fold" if self.sch_tree.item(i, "open") else " · click to see"))
         except Exception:
             pass
 
@@ -778,7 +861,7 @@ class App:
                 s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
                 (("⛔ Trial ended" if s.get("trial") else "⛔ Not paid") if dl is not None and dl < 0 else
                  "🧪 TRIAL" if s.get("trial") else "✔ Active"), self._phones_text(s), self._health_text(s)[0],
-                (f"{len(names)} timetable{'s' if len(names) != 1 else ''} published  ▸ click to see them" if names else "— none yet —"),
+                (f"▸ {len(names)} timetable{'s' if len(names) != 1 else ''} · click to see" if names else "— none yet —"),
                 when(last) if last else "—"), open=s["code"] in opened)
             for k, nm in enumerate(names, 1):              # one line each, by name, under the school (folded at first)
                 dt = dates[k - 1] if k - 1 < len(dates) else ""
@@ -967,6 +1050,15 @@ class App:
                                          + " on your owner page.")
                     except Exception:
                         pass
+                    try:                                       # what you asked from your PHONE: done here now
+                        res = self.pub.phone_jobs(d)
+                        for txt, ok in res:
+                            self.run.log(("✔ " if ok else "⚠ ") + txt)
+                        if res:
+                            d = self.pub.remote_directory()
+                            self.run.ui(lambda: self._safe_ui(lambda: (self.reload_schools(), self.apply_edition())))
+                    except Exception:
+                        pass
                     wm = {}
                     for sc in self.pub.schools():
                         try:
@@ -1014,6 +1106,16 @@ class App:
         if locked:
             self.run.log(f"🔒 {locked} school(s) now open only for the teachers they register. Give them their "
                          "updated copy (FOR_SCHOOLS).")
+        try:                                               # your phone gets what it needs for owner controls
+            if self.pub.ensure_owner_keys():
+                self.run.log("📱 Owner controls on your phone are ready (open the app → My schools).")
+        except Exception:
+            pass
+        try:                                               # requests made from the owner phone while this PC was off
+            for txt, ok in self.pub.phone_jobs():
+                self.run.log(("✔ " if ok else "⚠ ") + txt)
+        except Exception:
+            pass
         made = self.pub.ensure_school_copies()
         if made:
             self.run.log(f"✔ {made} school cop{'y' if made == 1 else 'ies'} made in FOR_SCHOOLS (one for every "
@@ -2669,6 +2771,12 @@ class App:
                 pass
             self.root.after(250, self.browser_preview)       # preview opens full screen; print from there
         return True
+
+    def _safe_ui(self, fn):
+        try:
+            fn()
+        except Exception:
+            pass
 
     def _safe(self, fn, tries=3):
         try:
