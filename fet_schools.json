@@ -1,5 +1,6 @@
 {
  "title": "Schools using FET Timetable Program",
+ "note": "Kept by Cyrus Ireri in PREPFIX (Schools tab -> Schools using FET). Teachers see it in the app.",
  "schools": [
   "Gaichanjiru High School",
   "Kirwara High School",
@@ -27,7 +28,6 @@
   "Chomo Secondary School",
   "Kaharati Secondary School",
   "Gatanga Girls (brown)",
-  "Nginda Girls",
   "Gatura Girls",
   "Ichagaki Boys",
   "Rwathia Girls",
@@ -48,7 +48,7 @@
   "Kagumo Girls"
  ],
  "features": [
-  "FET Timetabling Software takes care of::",
+  "FET Timetabling Software takes care of:",
   "Maximum and minimum lessons a teacher can have in a day",
   "Maximum lessons a teacher can have continuously",
   "Maximum gaps between a teacher's lessons",
@@ -63,7 +63,5 @@
   "Remedial, tuition and exam timetables",
   "Annual subscription charges",
   "Special requests of teachers, etc."
- ],
- "note": "Kept by Cyrus Ireri (PREPFIX / owner phone). Teachers see it in the app.",
- "updated": "2026-12-24T06:04:21.539Z"
+ ]
 }
