@@ -869,11 +869,13 @@ const own = isOwner();
     }
     return M[t.code] || { classes: new Set(), subjects: new Set() };
   }
-  function coverTag(t, d, cls, subj) {
-    const solo = soloOf(t), knows = cls.some(x => solo.classes.has(x)), same = !!subj && solo.subjects.has(subj);
+  // "Same subject first": any lesson in that subject counts, shared ones too.
+  const teachesSubj = (t, subj) => (t.grid || []).some(row => (row || []).some(c => isLesson(c) && !isXL(c) && c.s && baseSubj(c.s) === subj));
+  function coverTag(t, d, cls, subj, team) {
+    const solo = soloOf(t), knows = cls.some(x => solo.classes.has(x)), same = !!subj && (team ? teachesSubj(t, subj) : solo.subjects.has(subj));
     const m = meetsToday(t, d, cls);
     const tier = !knows && !same ? 4 : m.n >= 2 ? 3 : knows ? m.n : 2;
-    return { t, knows, same, seen: m.n, seenAt: m.at, tier, load: lessonsOnDay(t, d) };
+    return { t, knows, same, team: !!team, seen: m.n, seenAt: m.at, tier, load: lessonsOnDay(t, d) };
   }
   // Teachers 1-3 (mostly administrators) are never given lessons to cover. A teacher with 7 or more lessons that day
   // comes after everyone else: fewest lessons first within each group.
@@ -882,7 +884,8 @@ const own = isOwner();
   // order: teachers of the class first (then the subject's), FEWEST LESSONS THAT DAY FIRST; with equal lessons, one who is
   // not with the class that day comes before one who is. 7+ lessons that day: after everyone else.
   const grpOf = x => x.tier <= 1 ? 0 : x.tier === 2 ? 1 : x.tier;
-  const byTier = (a, b) => ((a.load >= HEAVY) - (b.load >= HEAVY)) || (grpOf(a) - grpOf(b)) || (a.load - b.load) || (a.tier - b.tier) || natural(a.t.code, b.t.code);
+  const subjFirst = x => x.team && x.same ? 0 : 1;
+  const byTier = (a, b) => ((a.load >= HEAVY) - (b.load >= HEAVY)) || (subjFirst(a) - subjFirst(b)) || (grpOf(a) - grpOf(b)) || (a.load - b.load) || (a.tier - b.tier) || natural(a.t.code, b.t.code);
   const tierBadge = (x, cl) => x.tier === 0 ? `<i class="bd g">Not with ${esc(cl)} today</i>` : x.tier === 1 ? `<i class="bd y">With ${esc(cl)} today · ${esc(x.seenAt.join(', '))}</i>`
     : x.tier === 3 ? `<i class="bd r">Already ${x.seen} lessons with ${esc(cl)} today</i>` : '';
 
@@ -2471,6 +2474,8 @@ const own = isOwner();
       ]],
       ['More', [
         ...(isOwner() ? [['schools', 'grid', 'My schools', 'All links', 'schools']] : []),
+        ['cal', 'clock', 'Calendar', 'Add your events', '@calOpen'],
+        ['review', 'star', 'Reviews', 'Read or give one', '@review'],
         ['easy', 'info', 'Bigger text and sound', 'Size & colours', '@easy'],
         ['print', 'print', 'Print', 'View or print all', '@printSheet'],
       ]],
@@ -2791,7 +2796,7 @@ const own = isOwner();
         </div>
         ${layout === 'day' ? dayTabs(state.vday) : ''}
       </div>
-      ${covAny() ? `<div class="covbanner${covViewOn() ? '' : ' off'}">${covViewOn() ? '📅 <b>With cover</b> · ' + esc(untilTxt(covUntilAll())) : 'Normal timetable (a cover timetable is on this phone)'}<button class="btn small ghost" data-act="${covViewOn() ? 'covNormal' : 'covUse'}">${covViewOn() ? 'See the normal one' : 'See with cover'}</button></div>` : ''}
+      ${kind === 'teachers' && covFor(item0.code).some(x => covStarted(x) && (x.e || []).length) ? `<div class="covbanner${covViewOn() ? '' : ' off'}">${covViewOn() ? '📅 <b>With cover</b> · ' + esc(untilTxt(covUntilAll())) : 'Normal timetable (a cover timetable is on this phone)'}<button class="btn small ghost" data-act="${covViewOn() ? 'covNormal' : 'covUse'}">${covViewOn() ? 'See the normal one' : 'See with cover'}</button></div>` : ''}
       ${false && covE.length ? `<div class="covbanner">★ Cover / swap lessons shown in gold · ${esc(untilTxt(covFor(item0.code).filter(x => x.on !== false).map(x => x.u).sort().pop()))}<button class="btn small ghost" data-covall="${esc(item0.code)}|0">It is over · normal timetable</button></div>`
         : false && kind === 'teachers' && covFor(item0.code).length ? `<div class="covbanner off">Normal timetable (cover / swap not in use)<button class="btn small ghost" data-covall="${esc(item0.code)}|1">Use cover / swap</button></div>` : ''}
       <main class="tt" id="tt">${layout === 'day' ? dayView(item) : weekGrid(item)}${tcls.length ? lessonSummary(item) : ''}${notesHTML(item)}<div class="instfoot">${instBlock('small slimv', ownerLine(kind, item))}</div></main>
@@ -3179,6 +3184,18 @@ const own = isOwner();
     const absIds = abs.map(a => a.id), away = {}; abs.forEach(a => { away[a.id] = a.slots; });
     const awayAt = (tid, ks) => !!away[tid] && ks.some(k => away[tid].has(k));
     const absent = { has: tid => !!away[tid] }, items = {}, P = IDX.P;
+    const first = {}; abs.forEach(a => { first[a.id] = a.subj || []; });
+    // NO COLLISIONS with cover / swaps already saved on this phone for any of the same dates
+    const codes = new Set(abs.map(a => String(IDX.byId[a.id].code))), from = cpFrom(), to = cpUntil();
+    const kept = covAll().filter(x => covHere(x) && x.on !== false && x.u >= from && (!x.f || x.f <= to));
+    const hits = (e, ks) => e.d === d && ks.some(k => k >= e.j && k < e.j + (e.span || 1));
+    const taken = (t, ks) => kept.some(x => (x.e || []).some(e => {
+      if (e.del || !hits(e, ks)) return false;
+      if (x.kind === 'away') return !codes.has(String(x.k)) && (String(x.k) === String(t.code) || String(e.by || '').split(/\s*,\s*/).includes(String(t.code)));
+      if (String(x.k) !== String(t.code)) return false;
+      const f = String(e.f || '').split(/\s*,\s*/).filter(Boolean);
+      return !(x.kind === 'cover' && f.length && f.every(c => codes.has(c)));   // the same absence planned again
+    }));
     abs.map(a => IDX.byId[a.id]).forEach(t => IDX.lessons.forEach(j => {
       const c = cellAt(t, d, j); if (!isLesson(c) || isCont(t, d, j) || isXL(c)) return;
       let span = 1; while ((t.grid[d] || [])[j + span] === '^') span++;
@@ -3195,7 +3212,7 @@ const own = isOwner();
       it.subj = subj; it.cls = cls;
       it.co = tokS(it.c.t).map(cd => IDX.tByCode[cd]).filter(t => t && !awayAt(t.id, it.slots));   // a teacher of this lesson who is here
       it.shared = tokS(it.c.t).length > 1;                       // taught by several teachers together: no cover, no swap
-      const freeAt = ks => B.teachers.filter(t => !awayAt(t.id, ks) && !isAdminCode(t) && ks.every(k => isFree(t, d, k))).map(t => coverTag(t, d, cls, subj));
+      const freeAt = ks => B.teachers.filter(t => !awayAt(t.id, ks) && !isAdminCode(t) && ks.every(k => isFree(t, d, k)) && !taken(t, ks)).map(t => coverTag(t, d, cls, subj, it.abs.some(a => first[a.id].includes(subj))));
       const all = freeAt(it.slots);
       it.good = all.filter(x => x.tier <= 2).sort(byTier);            // the class's own teachers first, then the subject's
       it.avoid = [];                                                   // with the class twice today on their own: never given it
@@ -3218,7 +3235,7 @@ const own = isOwner();
     order1.forEach(job => {
       // with equal suitability, a teacher with no cover yet on the other days chosen comes first (shared out fairly)
       const ok = job.good.filter(x => !isBusy(x.t.id, job.slots) && !count[x.t.id] && room(x))
-        .sort((a, b) => ((a.load >= HEAVY) - (b.load >= HEAVY)) || (grpOf(a) - grpOf(b)) || ((prior[a.t.id] || 0) - (prior[b.t.id] || 0)) || byTier(a, b));
+        .sort((a, b) => ((a.load >= HEAVY) - (b.load >= HEAVY)) || (subjFirst(a) - subjFirst(b)) || (grpOf(a) - grpOf(b)) || ((prior[a.t.id] || 0) - (prior[b.t.id] || 0)) || byTier(a, b));
       if (ok.length) take(job, ok[0]);
     });
     // still nobody? any other free teacher who has no cover lesson yet (fewest lessons first) before anyone gets a 2nd
@@ -3295,7 +3312,7 @@ const own = isOwner();
     const A = cpAbsGet(), all = new Set(cpDaysG()); A.forEach(a => cpTeachDays(a).forEach(d => all.add(d)));
     const days = [...all].sort((a, b) => a - b), prior = {}, out = [];
     days.forEach(d => {
-      const abs = A.filter(a => cpTeachDays(a).includes(d)).map(a => ({ id: a.id, slots: new Set(cpSlots(a.les)) }));
+      const abs = A.filter(a => cpTeachDays(a).includes(d)).map(a => ({ id: a.id, slots: new Set(cpSlots(a.les)), subj: Array.isArray(a.subj) ? a.subj : [] }));
       const R = abs.length ? cpPlan(d, abs, prior) : null;
       if (R) R.jobs.forEach(j => { if (j.got) prior[j.got.t.id] = (prior[j.got.t.id] || 0) + 1; });
       out.push({ d, R });
@@ -3303,6 +3320,13 @@ const own = isOwner();
     return { A, days, out, cnt: prior };
   }
   // the cover lessons each teacher would take: [{d, j, span, s, c, r, f (teachers away)}]
+  // one switch for each subject the absent teacher has on the days (and lessons) chosen
+  function subjSwitches(a, t) {
+    const slots = cpSlots(a.les), on = Array.isArray(a.subj) ? a.subj : [], subs = new Set();
+    cpTeachDays(a).forEach(d => slots.forEach(j => { const c = cellAt(t, d, j); if (isLesson(c) && !isXL(c) && c.s) subs.add(baseSubj(c.s)); }));
+    if (!subs.size) return '';
+    return `<div style="margin-top:12px;text-align:left"><small><b>${esc(t.code)}</b> · same subject first for:</small><div style="display:flex;flex-wrap:wrap;gap:6px">${[...subs].sort(natural).map(x => `<button class="btn small${on.includes(x) ? '' : ' ghost'}" role="switch" aria-checked="${on.includes(x)}" data-act="cpSubj" data-id="${esc(a.id)}" data-s="${esc(x)}">${esc(x)}: <b>${on.includes(x) ? 'ON' : 'OFF'}</b></button>`).join('')}</div></div>`;
+  }
   function cpCoverMap(P) {
     const m = {};
     P.out.forEach(({ d, R }) => R && R.jobs.forEach(j => { if (!j.got) return;
@@ -3563,7 +3587,7 @@ const own = isOwner();
       const st = !les ? '' : left > 0 ? (done ? 'part' : 'no') : 'ok';
       const days = rows.map(r => { const k = a.id + '|' + r.d, l = r.les - r.done - r.sh;
         return `<details class="cpfd" data-cpk="${esc(k)}"${OPEN[k] ? ' open' : ''}><summary class="dc${r.d % 5}"><b>${esc(dayLabel(r.d))}</b>${cpDatesTxt(r.d) ? `<small class="cpdt">${esc(cpDatesTxt(r.d))}</small>` : ''}<span class="cpct${l > 0 ? ' r' : ''}">${plural(r.les, 'lesson')} · ${r.done} covered${l > 0 ? ` · ${l} not` : ''}</span></summary>${r.body}</details>`; }).join('');
-      return `<details class="cpft ${st}" data-cpk="${esc(a.id)}"${OPEN[a.id] ? ' open' : ''}><summary><span class="cpn">${n + 1}</span><span class="cpnm"><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b><small>${rows.length ? esc(cpDaysTxt(rows.map(r => r.d))) + ' · ' : ''}${a.les !== 'all' ? esc(cpLesTxt(a.les)) + ' · ' : ''}${les ? `${plural(les, 'lesson')} · ${done} covered${left > 0 ? ` · <em>${left} not</em>` : ''}` : 'no lessons then'}</small></span><i class="cpar">▾</i></summary>${days || '<p class="muted small">No lessons at those times.</p>'}</details>`;
+      return `${subjSwitches(a, t)}<details class="cpft ${st}" data-cpk="${esc(a.id)}"${OPEN[a.id] ? ' open' : ''}><summary><span class="cpn">${n + 1}</span><span class="cpnm"><b>${esc(t.code)} · ${esc(teacherLabel(t))}</b><small>${rows.length ? esc(cpDaysTxt(rows.map(r => r.d))) + ' · ' : ''}${a.les !== 'all' ? esc(cpLesTxt(a.les)) + ' · ' : ''}${les ? `${plural(les, 'lesson')} · ${done} covered${left > 0 ? ` · <em>${left} not</em>` : ''}` : 'no lessons then'}</small></span><i class="cpar">▾</i></summary>${days || '<p class="muted small">No lessons at those times.</p>'}</details>`;
     }).join('');
     const html = folds && `<div class="cpfbar"><span class="muted small">Tap a teacher to open their days · tap a day for its lessons</span><button class="btn small ghost" data-act="cpOpenAll">Open all</button><button class="btn small ghost" data-act="cpCloseAll">Fold all</button></div>${folds}`;
     const T = P.out.reduce((s, o) => { if (!o.R) return s; s.l += o.R.n.lessons; s.c += o.R.n.done + o.R.list.filter(i => i.co.length && !i.shared).length; s.x += o.R.n.need - o.R.n.done; s.sh += o.R.list.filter(i => i.shared).length; return s; }, { l: 0, c: 0, x: 0, sh: 0 });
@@ -5718,6 +5742,119 @@ const own = isOwner();
   }
 
   // ------------------------------------------------------------------ sheets: menu, share, poster
+  // REVIEWS shared by all schools (Cloudflare Worker: reviews-worker.js). Put the Worker's address here.
+  const RV_URL = '';   // e.g. https://reviews.yourname.workers.dev   (no / at the end)
+  let rvPass = '';     // owner's password: kept only while the app is open
+  async function rvCall(path, body) {
+    const r = await fetch(RV_URL + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }
+  async function reviewsSheet() {
+    if (!RV_URL) return toast('Reviews are not set up yet', 3000);
+    let list;
+    try { list = rvPass ? await rvCall('/owner', { p: rvPass }) : await rvCall('/reviews'); }
+    catch { const wrong = !!rvPass; rvPass = ''; return toast(wrong ? 'Could not open: check the password and the internet' : 'Could not load reviews. Check the internet', 3500); }
+    const box = 'width:100%;font-size:16px';
+    const cards = list.map(r => `<div style="border:2px solid #12284C;border-radius:12px;padding:10px;margin:8px 0;text-align:left">
+      <b>${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</b> <small>${esc(niceDate(String(r.created_at).slice(0, 10)))}${rvPass ? ' · <b>' + esc(r.school) + '</b>' : ''}</small>
+      <p style="margin:6px 0;white-space:pre-wrap">${esc(r.body)}</p>
+      ${rvPass ? `<textarea id="rvR${r.id}" rows="2" maxlength="600" style="${box}" placeholder="Your reply">${esc(r.reply || '')}</textarea><div class="btnrow"><button class="btn small" data-act="reviewReply" data-id="${r.id}">Save reply</button><button class="btn small ghost" data-act="reviewDel" data-id="${r.id}">Delete</button></div>`
+        : r.reply ? `<p style="margin:6px 0 0 12px;white-space:pre-wrap"><b>Reply:</b> ${esc(r.reply)}</p>` : ''}</div>`).join('');
+    const form = `<select id="rvStars" style="${box};min-height:48px"><option value="5">★★★★★ Very good</option><option value="4">★★★★☆ Good</option><option value="3">★★★☆☆ Fair</option><option value="2">★★☆☆☆ Poor</option><option value="1">★☆☆☆☆ Very poor</option></select>
+      <textarea id="rvText" rows="3" maxlength="600" style="${box}" placeholder="What do you like? What should change?"></textarea>
+      <p><small>Everyone using the app can read your review. Your name and school are not shown to them. The app owner can see which school it came from. Do not write names.</small></p>
+      <button class="btn wide" data-act="reviewSend">Post review</button>`;
+    openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3>${rvPass ? '' : form}${cards || '<p>No reviews yet.</p>'}
+      ${isOwner() && !rvPass ? `<input id="rvPass" type="password" placeholder="Owner password" style="${box};min-height:44px"><button class="btn ghost wide" data-act="reviewOwner">Open owner view</button>` : ''}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  async function reviewSend() {
+    const body = (($('#rvText') || {}).value || '').trim(), stars = +($('#rvStars') || {}).value || 5;
+    if (!body) return toast('Write a short comment first', 2500);
+    if (reviewSend.busy) return; reviewSend.busy = true;
+    try { await rvCall('/reviews', { stars, body, school: String((state.data.school || {}).name || '').slice(0, 150) }); toast('✓ Review posted', 2500); await reviewsSheet(); }
+    catch { toast('Not sent. Check the internet and try again', 3500); }
+    reviewSend.busy = false;
+  }
+  async function reviewReply(id, del) {
+    const txt = (($('#rvR' + id) || {}).value || '').trim();
+    try { await rvCall('/reply', { p: rvPass, id: +id, txt, del }); toast(del ? 'Deleted' : '✓ Reply saved', 2500); await reviewsSheet(); }
+    catch { toast('Not saved. Check the internet', 3000); }
+  }
+  // CALENDAR: the teacher's own events, kept on this phone
+  let calMonth = '', calDay = '';
+  const calAll = () => (store.get('myEvents', []) || []).filter(x => x && x.d && x.t);
+  const calNum = id => Math.max(0, Math.floor(+($('#' + id) || {}).value || 0));
+  const calMins = x => x.r == null ? 30 : x.r;
+  const calBefore = x => { const r = calMins(x), p = [[Math.floor(r / 1440), 'day'], [Math.floor(r % 1440 / 60), 'hour'], [r % 60, 'minute']].filter(a => a[0]).map(([n, u]) => n + ' ' + u + (n > 1 ? 's' : '')); return p.length ? p.join(', ') + ' before' : 'at the time'; };
+  // while the app is open: tell the teacher when a reminder is due (an event with no time counts as 8:00)
+  function calCheck() {
+    const now = Date.now(), all = calAll(); let due = null;
+    for (const x of all) {
+      const start = new Date(x.d + 'T' + (x.h || '08:00')).getTime();
+      if (!x.done && now >= start - calMins(x) * 60000 && now < start + 3600000) { due = x; break; }
+    }
+    if (!due) return;
+    due.done = true; store.set('myEvents', all);
+    toast('⏰ ' + due.t + ' · ' + niceDate(due.d) + (due.h ? ' · ' + due.h : ''), 10000);
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  }
+  setInterval(calCheck, 30000); setTimeout(calCheck, 5000);
+  const calSorted = () => calAll().sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h));
+  const calRow = x => `<div style="border:2px solid #F5B83D;border-radius:12px;padding:10px;margin:8px 0;text-align:left"><b>${esc(x.t)}</b><br><small>${esc(niceDate(x.d))}${x.h ? ' · ' + esc(x.h) : ''}<br>⏰ ${calBefore(x)}</small>
+    <div class="btnrow"><button class="btn small ghost" data-act="calPhone" data-id="${x.id}">Add to phone calendar</button><button class="btn small ghost" data-act="calDel" data-id="${x.id}">Delete</button></div></div>`;
+  // the month: dark card with a gold border; tap a day to add an event
+  function calSheet() {
+    const [y, m] = calMonth.split('-').map(Number), all = calSorted(), today = isoDay(new Date());
+    const blanks = (new Date(y, m - 1, 1).getDay() + 6) % 7, days = new Date(y, m, 0).getDate();
+    let cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<b style="text-align:center;font-size:18px">${x}</b>`).join('') + '<span></span>'.repeat(blanks);
+    for (let n = 1; n <= days; n++) {
+      const d = isoDay(new Date(y, m - 1, n)), has = all.some(x => x.d === d);
+      cells += `<button data-act="calPick" data-d="${d}" aria-label="${esc(niceDate(d))}${has ? ', has events' : ''}" style="aspect-ratio:1;min-width:0;padding:0;font-size:17px;cursor:pointer;border-radius:12px;border:${d === today ? '3px solid #4CD07D' : '1px solid #4A4A4A'};background:${has ? '#F5B83D' : '#1F1F1F'};color:${has ? '#141414' : '#fff'};font-weight:${has ? 800 : 400}">${n}</button>`;
+    }
+    const arrow = 'background:none;border:0;color:#fff;font-size:30px;min-width:44px;min-height:44px;cursor:pointer';
+    const next = all.filter(x => x.d >= today).slice(0, 10);
+    openSheet(`<div class="grab"></div>
+      <div style="background:#141414;color:#fff;border:3px solid #F5B83D;border-radius:20px;padding:10px">
+        <div style="display:flex;align-items:center;justify-content:space-between"><button style="${arrow}" data-act="calMove" data-n="-1" aria-label="Previous month">‹</button><b style="font-size:22px">${esc(new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</b><button style="${arrow}" data-act="calMove" data-n="1" aria-label="Next month">›</button></div>
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px">${cells}</div>
+      </div>
+      <p><small>Tap a day to add an event.</small></p>
+      <label style="display:block;text-align:left"><b>📝 Notepad</b> <small id="calNoteSaved">Saves as you type</small>
+        <textarea id="calNote" rows="5" style="width:100%;font-size:16px;margin-top:4px;padding:10px;border:3px solid #F5B83D;border-radius:14px;background:#141414;color:#fff" placeholder="Note something here…">${esc(store.get('myNote', ''))}</textarea></label>
+      ${next.length ? '<p><b>Coming up</b></p>' + next.map(calRow).join('') : ''}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const note = $('#calNote');
+    if (note) note.oninput = () => { store.set('myNote', note.value); $('#calNoteSaved').textContent = '✓ Saved'; };
+  }
+  function calDaySheet() {
+    const mine = calSorted().filter(x => x.d === calDay), box = 'width:100%;min-height:44px;font-size:16px;margin:4px 0';
+    openSheet(`<div class="grab"></div><h3>📅 ${esc(niceDate(calDay))}</h3>
+      <input id="calTitle" maxlength="100" placeholder="Event, e.g. Parents meeting" style="${box}">
+      <label style="display:block;text-align:left">Time (optional)<input id="calTime" type="time" style="${box}"></label>
+      <p style="text-align:left;margin:8px 0 2px"><b>⏰ Remind me before</b></p>
+      <div style="display:flex;gap:8px">${[['calRD', 'Days', 0, 365], ['calRH', 'Hours', 0, 23], ['calRM', 'Minutes', 30, 59]].map(([i, n, v, max]) => `<label style="flex:1;min-width:0">${n}<input id="${i}" type="number" inputmode="numeric" min="0" max="${max}" value="${v}" style="${box}"></label>`).join('')}</div>
+      <button class="btn wide" data-act="calAdd">Add event</button>
+      ${mine.map(calRow).join('')}
+      <button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`);
+  }
+  function calAdd() {
+    const t = (($('#calTitle') || {}).value || '').trim(), h = ($('#calTime') || {}).value || '';
+    if (!t) return toast('Type the event name first', 2500);
+    store.set('myEvents', calAll().concat({ id: Math.random().toString(36).slice(2, 10), d: calDay, h, t, r: calNum('calRD') * 1440 + calNum('calRH') * 60 + calNum('calRM') })); toast('✓ Event added', 2000); calDaySheet();
+  }
+  // a calendar file: the phone's own calendar opens it and can remind the teacher
+  function calPhone(id) {
+    const x = calAll().find(e => e.id === id); if (!x) return;
+    const mins = calMins(x) - (x.h ? 0 : 480);   // no time: counted from 8:00 that day
+    const day = x.d.replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PREPFIX//Timetable//EN', 'BEGIN:VEVENT', 'UID:' + x.id + '@prepfix', 'DTSTAMP:' + stamp,
+      x.h ? 'DTSTART:' + day + 'T' + x.h.replace(':', '') + '00' : 'DTSTART;VALUE=DATE:' + day, 'SUMMARY:' + x.t.replace(/([\\,;])/g, '\\$1'),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', 'TRIGGER:' + (mins < 0 ? '' : '-') + 'PT' + Math.abs(mins) + 'M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'event.ics';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
   function openSheet(html) {
     closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
     const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
@@ -6077,6 +6214,7 @@ const own = isOwner();
       case 'covOff': { const code = ds.code; store.set('covTT', (store.get('covTT', []) || []).filter(x => x && String(x.k) !== String(code))); toast('Cover lessons removed — normal timetable'); render(); break; }
       case 'cpPrint': cpPrint(); break;
       case 'cpCopy': { const t = cpText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied. Paste it in WhatsApp.'), () => { openSheet(`<div class="grab"></div><h3>Copy this</h3><textarea class="cptext" readonly>${esc(t)}</textarea><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }); break; }
+      case 'cpSubj': { const A = cpAbsGet(), a = A.find(x => x.id === ds.id); if (a) { const on = Array.isArray(a.subj) ? a.subj : []; a.subj = on.includes(ds.s) ? on.filter(x => x !== ds.s) : on.concat(ds.s); cpAbsSet(A); render(); } break; }
       case 'cpReset': state.cpPick = {}; render(); break;
       case 'bdHiOff': state.bdHi = null; state.bdTurn = Date.now(); render(); break;
       case 'bdSecs': { const opts = [5, 10, 15, 20, 30, 60], cur0 = store.get('bdSecs', 10); store.set('bdSecs', opts[(opts.indexOf(cur0) + 1) % opts.length]); state.bdTurn = Date.now(); render(); toast(`Each page stays ${store.get('bdSecs', 10)} seconds`); break; }
@@ -6166,6 +6304,18 @@ const own = isOwner();
       case 'contact': openContact(); break;
       case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode' })[t]); break; }
       case 'easy': closeRail(); openEasy(); break;
+      case 'review': reviewsSheet(); break;
+      case 'reviewSend': reviewSend(); break;
+      case 'reviewOwner': { const v = (($('#rvPass') || {}).value || '').trim(); if (v) { rvPass = v; reviewsSheet(); } break; }
+      case 'reviewReply': reviewReply(ds.id, false); break;
+      case 'reviewDel': if (ds.sure) reviewReply(ds.id, true); else { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; } break;
+      case 'calOpen': calMonth = calDay = isoDay(new Date()); calSheet(); break;
+      case 'calPick': calDay = ds.d; calDaySheet(); break;
+      case 'calBack': calSheet(); break;
+      case 'calMove': { const [y, m] = calMonth.split('-').map(Number); calMonth = calDay = isoDay(new Date(y, m - 1 + Number(ds.n), 1)); calSheet(); break; }
+      case 'calAdd': calAdd(); break;
+      case 'calDel': if (ds.sure) { store.set('myEvents', calAll().filter(x => x.id !== ds.id)); calDaySheet(); } else { b.dataset.sure = '1'; b.textContent = 'Tap again'; } break;
+      case 'calPhone': calPhone(ds.id); break;
       case 'askOpen': closeRail(); openAsk(); break;
       case 'tapRead': toggleTap(); break;
       case 'getapp': openGetApp(); break;
