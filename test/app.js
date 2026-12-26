@@ -2687,6 +2687,29 @@ const own = isOwner();
   function gradeChips() {
     return IDX.grades.length > 1 ? `<div class="chips" id="chips">${['all', ...IDX.grades].map(g => `<button class="chip ${state.grade === g ? 'on' : ''}" data-grade="${esc(g)}">${g === 'all' ? 'All' : esc(gradeName(g))}</button>`).join('')}</div>` : '';
   }
+  // TEACHERS page: everyone affected by cover, in one place - no need to open each teacher
+  function teachersCover() {
+    const by = {};
+    covAll().filter(covHere).forEach(x => (x.e || []).forEach(e => {
+      const t = IDX.tByCode[x.k]; if (!t || e.del) return;
+      const c = cellAt(t, e.d, e.j), cls = e.c || (c && c.c) || '', sj = e.s || (c && c.s) || '';
+      const what = x.kind === 'swap' ? 'Swap: now takes this lesson' : x.kind === 'away'
+        ? (e.sh ? 'Shared lesson' : e.nc ? '<b style="color:#B3261E">NOT COVERED</b>' : 'Covered by <b>' + esc(byTxt(e.by)) + '</b>')
+        : 'Covers for <b>' + esc(byTxt(e.f)) + '</b>';
+      const last = IDX.P[e.j + (e.span || 1) - 1];
+      const when = dayLabel(e.d) + ' · ' + IDX.P[e.j].label + ((e.span || 1) > 1 && last ? '–' + last.label : '');
+      const dates = (x.f && x.f > isoDay(new Date()) ? 'from ' + niceDate(x.f) + ' ' : '') + untilTxt(x.u);
+      const g = by[t.id] || (by[t.id] = { t, rows: new Map() });
+      g.rows.set([e.d, e.j, x.kind, what, dates].join('|'), { d: e.d, j: e.j, html: `<li style="margin:4px 0"><b>${esc(when)}</b> ${esc([classesText(cls), sj].filter(Boolean).join(' '))}<br>${what} <small>· ${esc(dates)}</small></li>` });
+    }));
+    const all = Object.values(by).sort((a, b) => natural(a.t.code, b.t.code));
+    if (!all.length) return '';
+    return `<details open style="margin:8px 0;border:3px solid #12284C;border-radius:14px;padding:8px 10px;background:#FFF4CC;color:#12284C">
+      <summary style="min-height:40px;cursor:pointer;font-weight:800">Cover: ${all.length} teacher${all.length > 1 ? 's' : ''} affected</summary>
+      ${all.map(g => `<div style="background:#fff;border:2px solid #12284C;border-radius:10px;padding:8px;margin-top:8px"><button data-go="view/${esc(g.t.id)}" style="background:none;border:0;padding:0;font-weight:800;font-size:16px;color:#12284C;cursor:pointer">${esc(g.t.code)} · ${esc(teacherLabel(g.t))} ›</button>
+        <ul style="margin:4px 0 0;padding-left:18px">${[...g.rows.values()].sort((a, b) => a.d - b.d || a.j - b.j).map(r => r.html).join('')}</ul></div>`).join('')}
+    </details>`;
+  }
   function renderList(kind, pick) {
     const k = KIND[kind] || KIND.teachers;
     app.innerHTML = `${topBar(pick ? 'Choose your timetable' : k.title, `${(B[kind] || []).length} timetables`)}
@@ -2694,6 +2717,7 @@ const own = isOwner();
         ${pick ? '<p class="hint-box">Tap <b>your name</b>. It becomes your timetable and shows the lesson going on now and the rest of your day.</p>' : ''}
         <div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="${esc(k.ph)}" value="${esc(state.query[kind] || '')}"></div>
         ${kind === 'classes' ? gradeChips() : ''}
+        ${kind === 'teachers' && !pick ? teachersCover() : ''}
         <ul class="list" id="list"></ul>
       </main>`;
     const last = store.get('last:' + kind, '');
@@ -3607,7 +3631,7 @@ const own = isOwner();
         <div class="cpabs">${abs.map(a => { const t = IDX.byId[a.id]; return `<span class="cpa"><b>${esc(t.code)}</b> ${esc(teacherLabel(t))} <span class="cpw">${esc(cpDaysTxt(cpTeachDays(a)))} · ${esc(cpLesTxt(a.les))}</span><button class="cped" data-cpedit="${esc(a.id)}" aria-label="Change days and lessons">✎ When</button><button data-cpdel="${esc(a.id)}" aria-label="Remove">✕</button></span>`; }).join('')}<button class="btn small" data-act="cpAdd">＋ Add a teacher who is away</button></div>
         ${abs.length ? `<p class="muted small">Tap <b>✎ When</b> to choose a teacher's own days, or only the morning, the afternoon or certain lessons.</p>
           <h3 class="sect">3. Their lessons and who can be there</h3>${sum}
-          <div class="btnrow cpbtns"><button class="btn" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
+          <div class="btnrow cpbtns"><button class="btn" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button><button class="btn" data-act="cpPublish">Publish to all teachers (PIN)</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
           ${html || `<p class="hint-box">They have no lessons at those times.</p>`}
           ${ttList}
           <p class="muted small">One teacher for every lesson. Nobody gets two lessons at the same time or more than 2 cover lessons, so the teachers share them.</p>`
@@ -5855,6 +5879,55 @@ const own = isOwner();
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'event.ics';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
+  // PUBLISHED COVER: sent with the admin's cover PIN to the Cloudflare Worker; every teacher's phone picks it up
+  const coverSchool = () => String((state.data && state.data.school || {}).name || '').slice(0, 150);
+  // keep the phone's copy of the published cover up to date (cover kept only on this phone is left alone)
+  function pubApply(list) {
+    const school = coverSchool(), old = store.get('covTT', []) || [];
+    const same = (a, b) => a && a.tt === b.tt && String(a.k) === String(b.k) && a.kind === b.kind && a.f <= b.u && a.u >= b.f;
+    const next = old.filter(x => x && x.pub !== school && !list.some(y => same(x, y))).concat(list.map(x => ({ ...x, pub: school, on: true })));
+    if (JSON.stringify(next) === JSON.stringify(old)) return false;
+    store.set('covTT', next); return true;
+  }
+  async function pubLoad() {
+    if (!RV_URL || !coverSchool()) return;
+    try { if (pubApply(await rvCall('/cover?school=' + encodeURIComponent(coverSchool()))) && !document.querySelector('#rvPass,#calNote,#cpPin') && /^#?(view|list\/teachers|home|$)/.test(location.hash.replace('#', ''))) render(); } catch { }
+  }
+  setTimeout(pubLoad, 3000); setInterval(pubLoad, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pubLoad(); });
+  function pubSheet() {
+    if (!RV_URL) return toast('Publishing is not set up yet (Worker address missing)', 4000);
+    openSheet(`<div class="grab"></div><h3>Publish cover to all teachers</h3><p><b>${esc(cpRangeTxt())}</b></p>
+      <input id="cpPin" type="password" inputmode="numeric" maxlength="12" placeholder="Cover PIN" aria-label="Cover PIN" style="width:100%;min-height:48px;font-size:20px;text-align:center">
+      <p class="joinmsg" id="cpPinMsg"></p>
+      <button class="btn wide" data-act="cpPublishGo">Publish</button>
+      <button class="btn ghost wide" data-act="cpUnpublish">Remove published cover</button>
+      <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  async function pubSend(clear) {
+    const msg = $('#cpPinMsg'), pin = (($('#cpPin') || {}).value || '').trim(), P = state.cpLast && state.cpLast.P;
+    if (!pin) { msg.textContent = 'Type the cover PIN.'; return; }
+    const tt = state.data.tt, f = cpFrom(), u = cpUntil(), entries = [], absent = [];
+    if (!clear) {
+      if (!P) { msg.textContent = 'Choose the days and teachers first.'; return; }
+      [['cover', cpCoverMap(P)], ['away', cpAwayMap(P)]].forEach(([kind, m]) => Object.keys(m).forEach(id => {
+        const t = IDX.byId[id]; if (!t || !m[id].length) return;
+        entries.push({ id: Math.random().toString(36).slice(2, 10), kind, tt, k: t.code, f, u, e: m[id] });
+      }));
+      P.A.forEach(a => absent.push(String(IDX.byId[a.id].code)));
+      if (!entries.length) { msg.textContent = 'There is no cover to publish.'; return; }
+    }
+    if (pubSend.busy) return; pubSend.busy = true; msg.textContent = 'Sending…';
+    try {
+      const r = await fetch(RV_URL + '/cover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school: coverSchool(), pin, tt, f, u, absent, entries, clear }) });
+      const j = await r.json();
+      if (r.ok) { pubApply(j.list); closeSheet(); render(); toast(clear ? 'Published cover removed' : '✓ Published. Teachers see it when their phone is online', 4000); }
+      else msg.textContent = r.status === 401 ? 'Wrong PIN.' : r.status === 429 ? 'Too many wrong tries. Wait an hour.'
+        : j.error === 'clash' ? 'Not published: teacher ' + j.code + ' already has published cover or is away at that time. Close, wait a moment and arrange again.' : 'Not published. Try again.';
+      if (j.error === 'clash') pubLoad();
+    } catch { msg.textContent = 'Not published. Check the internet.'; }
+    pubSend.busy = false;
+  }
   function openSheet(html) {
     closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
     const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
@@ -6215,6 +6288,9 @@ const own = isOwner();
       case 'cpPrint': cpPrint(); break;
       case 'cpCopy': { const t = cpText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied. Paste it in WhatsApp.'), () => { openSheet(`<div class="grab"></div><h3>Copy this</h3><textarea class="cptext" readonly>${esc(t)}</textarea><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }); break; }
       case 'cpSubj': { const A = cpAbsGet(), a = A.find(x => x.id === ds.id); if (a) { const on = Array.isArray(a.subj) ? a.subj : []; a.subj = on.includes(ds.s) ? on.filter(x => x !== ds.s) : on.concat(ds.s); cpAbsSet(A); render(); } break; }
+      case 'cpPublish': pubSheet(); break;
+      case 'cpPublishGo': pubSend(false); break;
+      case 'cpUnpublish': if (ds.sure) pubSend(true); else { b.dataset.sure = '1'; b.textContent = 'Tap again to remove all published cover'; } break;
       case 'cpReset': state.cpPick = {}; render(); break;
       case 'bdHiOff': state.bdHi = null; state.bdTurn = Date.now(); render(); break;
       case 'bdSecs': { const opts = [5, 10, 15, 20, 30, 60], cur0 = store.get('bdSecs', 10); store.set('bdSecs', opts[(opts.indexOf(cur0) + 1) % opts.length]); state.bdTurn = Date.now(); render(); toast(`Each page stays ${store.get('bdSecs', 10)} seconds`); break; }
