@@ -187,10 +187,13 @@ class App:
         # Four tabs, in the order the work is done. Rules and moving lessons are steps of the paths on
         # "Import & Run" and open in their own windows, so they are not tabs any more.
         # A school's own copy (set up by Cyrus Ireri, publishing through his service) has no Setup page: only Cyrus's
-        # toolkit shows it. The school's backup and password buttons are at the foot of the Publish tab instead.
+        # toolkit shows it. The school's backup and password have their own tab instead.
         self.no_setup = bool(self.pub.is_school and self.pub.relay)
         tabs = ([] if self.no_setup else [(self.tab_set, "Setup (once)")]) + ([] if self.pub.is_school else [(self.tab_sch, "Schools"), (self.tab_list, "Schools list")]) + \
                [(self.tab_imp, "Import & Run"), (self.tab_pub, "Publish")]
+        if self.no_setup:                            # a school's copy: its own tab, never hidden under a long list
+            self.tab_bak = ttk.Frame(nb, padding=(0, 10, 0, 0))
+            tabs.append((self.tab_bak, "Backup & password"))
         for i, (t, name) in enumerate(tabs, 1):
             nb.add(t, text=f"  {i} · {name}  ")
         # the RULES window: 1. the rules in operation (read from FET; kept on every move)  2. extra checks (optional)
@@ -228,6 +231,8 @@ class App:
                                                            # moving opens straight into its full screen
         self.build_setup()
         self.build_publish()
+        if self.no_setup:
+            self.build_backup()
         self.con = CU.ConstraintsTab(self, self.tab_con)
         self.move = MV.MoveTab(self, self.tab_move)
         self.my = MR.MyRules(self)                         # MY RULES: written in my own words, run when I want
@@ -314,6 +319,52 @@ class App:
             inner.bind_all(seq, lambda e: wheel(e) if str(self.nb.select()) == str(outer) else None, add="+")
         return inner
 
+    def build_backup(self):
+        """A school's copy, tab 3: each button big, with what it does beside it."""
+        f = self.scrollable(self.tab_bak)
+        c = ttk.Frame(f, style="Card.TFrame", padding=18)
+        c.pack(fill="x")
+
+        def line(text, cmd, says, style="TButton"):
+            r = ttk.Frame(c, style="Card.TFrame")
+            r.pack(fill="x", pady=5)
+            h = ttk.Frame(r, style="Card.TFrame", width=330, height=48)
+            h.pack(side="left")
+            h.pack_propagate(False)
+            ttk.Button(h, text=text, style=style, command=cmd).pack(fill="both", expand=True)
+            ttk.Label(r, text=says, style="Card.TLabel", wraplength=700, justify="left").pack(side="left", padx=16)
+        U.title_label(c, text="Backup", style="H.TLabel").pack(anchor="w", pady=(0, 4))
+        self.bak_lbl = tk.Label(c, text="", bg="white", fg=U.NAVY, font=("Segoe UI Semibold", 11), justify="left", wraplength=1000)
+        self.bak_lbl.pack(anchor="w", pady=(0, 6))
+        line("💾  Save backup now", self.save_now, "Keeps your timetables, teachers' list and notes in your backup folder.", "Accent.TButton")
+        line("📁  Backup folder…", self.choose_save_folder, "Choose where the backup is kept. A flash disk is best: it is safe if this computer spoils.")
+        line("📂  Import a saved folder…", self.import_folder, "New computer? Bring everything back from your backup.")
+        U.title_label(c, text="Password", style="H.TLabel").pack(anchor="w", pady=(18, 4))
+        line("🔑  Change PREPFIX password", self.change_tk_password, "The password that opens PREPFIX on this computer.")
+        if getattr(SEC, "ENABLED", True):
+            line("🛡  Security Centre", self.open_security, "Security settings.")
+        if os.name == "nt":                          # (Windows guards the copy while PREPFIX is closed)
+            U.title_label(c, text="Folder protection", style="H.TLabel").pack(anchor="w", pady=(18, 4))
+            line("🔓  Unlock the folder…", self.unlock_with_code, "The folder can be copied but not deleted. To move or remove it, "
+                 f"ask Cyrus Ireri, {core.LOCKED_CONTACT}, for today's code.")
+        self.show_backup()
+
+    def show_backup(self):
+        """When the last backup was made, read from the backup itself."""
+        if not hasattr(self, "bak_lbl"):
+            return
+        d = self.pub.s.get("save_folder")
+        if not d:
+            t, col = "No backup yet. Press “Save backup now” and choose a place, such as a flash disk.", "#B5463A"
+        else:
+            try:
+                at = next(core.json.loads(p.read_text("utf-8")).get("saved", "") for p in
+                          (Path(d) / core.SCHOOL_BACKUP, Path(d) / core.SETUP_FILE) if p.is_file())      # (or an older backup)
+                t, col = f"✓ Last backup: {when(at)}\nKept in: {d}", "#1E7F5C"
+            except Exception:
+                t, col = f"No backup found in: {d}\nIf it is on a flash disk, put the flash disk in. Or press “Save backup now”.", "#8A5A12"
+        self.bak_lbl.configure(text=t, fg=col)
+
     def build_publish(self):
         f = self.scrollable(self.tab_imp)                    # Import & Run: scrolls when the screen is small
         g = self.scrollable(self.tab_pub)                    # tab 4: Timetable name, link, Publish (scrolls, so the published list is never squeezed out of sight)
@@ -354,13 +405,16 @@ class App:
         r2.pack(fill="x", pady=(10, 0))
         ttk.Label(r2, text="Teachers' link:", style="Card.TLabel", width=14).pack(side="left")
         self.link_var = tk.StringVar()
-        ttk.Entry(r2, textvariable=self.link_var, state="readonly", width=52).pack(side="left", padx=8)
-        ttk.Button(r2, text="Copy", command=self.copy_link).pack(side="left")
-        ttk.Button(r2, text="Open", command=lambda: self.open_link("")).pack(side="left", padx=4)
-        ttk.Button(r2, text="QR poster", command=lambda: self.open_link("?poster=1")).pack(side="left")
+        link_box = ttk.Entry(r2, textvariable=self.link_var, state="readonly", width=20)      # placed last: it takes what is left
+        link_btns = ttk.Frame(r2, style="Card.TFrame")
+        ttk.Button(link_btns, text="Copy", command=self.copy_link).pack(side="left")
+        ttk.Button(link_btns, text="Open", command=lambda: self.open_link("")).pack(side="left", padx=4)
+        ttk.Button(link_btns, text="QR poster", command=lambda: self.open_link("?poster=1")).pack(side="left")
         if self.pub.is_school:                        # a school copy has no Schools tab: its teachers' list is here
             ttk.Button(r2, text="👥  Teachers & phones…", style="Accent.TButton",
-                       command=self.open_phones).pack(side="left", padx=(14, 0))
+                       command=self.open_phones).pack(side="right", padx=(14, 0))
+        link_btns.pack(side="right")
+        link_box.pack(side="left", padx=8, fill="x", expand=True)
 
         s2 = ttk.Frame(g, style="Card.TFrame", padding=14)
         s2.pack(fill="x", pady=(10, 0))
@@ -449,16 +503,15 @@ class App:
         self.btn_pub = ttk.Button(b, text="🚀  Publish", style="Accent.TButton", command=self.publish, state="disabled")
         self.btn_pub.pack(side="right")
         ttk.Button(b, text="↶  Undo last publish of this timetable", command=self.undo).pack(side="right", padx=8)
-        ttk.Button(b, text="☁  Restore an earlier version…", command=self.sheet_restore).pack(side="right")
 
         s4 = ttk.Frame(g, style="Card.TFrame", padding=14)             # what is on teachers' phones now - delete
         s4.pack(fill="both", expand=True, pady=(10, 0))
         h4 = ttk.Frame(s4, style="Card.TFrame")
         h4.pack(fill="x")
-        U.title_label(h4, text="Published timetables of this school — first published at the top, the newest last (on teachers' phones now)", style="H.TLabel").pack(side="left")
-        ttk.Button(h4, text="🗑  Delete…", command=lambda: self._pub_action("delete")).pack(side="right")
-        ttk.Button(h4, text="⛔  Withdraw from phones…", command=self.delete_timetable).pack(side="right", padx=8)
-        ttk.Button(h4, text="↻  Republish…", command=lambda: self._pub_action("republish")).pack(side="right")
+        U.title_label(h4, text="On teachers' phones now", style="H.TLabel").pack(side="left")
+        # each job has ONE button on this tab: here = take off phones / delete; uploads below = open / put on phones
+        ttk.Button(h4, text="🗑  Delete timetable…", command=self.delete_published).pack(side="right")
+        ttk.Button(h4, text="⛔  Take off phones…", command=self.delete_timetable).pack(side="right", padx=8)
         self.pub_tree = ttk.Treeview(s4, columns=("no", "name", "first", "updated", "times", "size"), show="headings", height=6,
                                      selectmode="browse")
         for c, t, w in (("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
@@ -466,47 +519,37 @@ class App:
             self.pub_tree.heading(c, text=t)
             self.pub_tree.column(c, width=w, anchor="w")
         self.pub_tree.pack(fill="both", expand=True, pady=(6, 0))
-        for ev in ("<ButtonRelease-1>", "<Button-3>"):
-            self.pub_tree.bind(ev, self._pub_menu)
-        ttk.Label(s4, text="👆 Click a timetable for options",
+        ttk.Label(s4, text="👆 Click a timetable, then a button. Taken off phones, it stays in the uploads below.",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
-        if getattr(self, "no_setup", False):                           # a school's copy: backup & password here
-            sb = ttk.Frame(g, style="Card.TFrame", padding=(14, 8))
-            sb.pack(fill="x", side="bottom")
-            U.title_label(sb, text="Backup & password:", style="H.TLabel").pack(side="left")
-            ttk.Button(sb, text="💾 Save backup now", command=self.save_now).pack(side="left", padx=6)
-            ttk.Button(sb, text="Backup folder…", command=self.choose_save_folder).pack(side="left")
-            ttk.Button(sb, text="📂 Import a saved folder…", command=self.import_folder).pack(side="left", padx=6)
-            ttk.Button(sb, text="🔑 Change PREPFIX password", command=self.change_tk_password).pack(side="left")
-            if getattr(SEC, "ENABLED", True):
-                ttk.Button(sb, text="🛡 Security Centre", command=self.open_security).pack(side="left", padx=6)
         s5 = ttk.Frame(g, style="Card.TFrame", padding=14)             # every upload, newest first
         s5.pack(fill="both", expand=True, pady=(10, 0))
         h5 = ttk.Frame(s5, style="Card.TFrame")
         h5.pack(fill="x")
-        U.title_label(h5, text="Upload record — everything ever published, newest first (you decide what to keep)", style="H.TLabel").pack(
+        U.title_label(h5, text="All uploads, newest first", style="H.TLabel").pack(
             side="left")
         self.rec_all = tk.BooleanVar(value=False)
-        ttk.Checkbutton(h5, text="All schools", variable=self.rec_all, command=lambda: self.fill_record()).pack(side="left", padx=12)
+        if not self.pub.is_school:                       # a school's copy has only its own school
+            ttk.Checkbutton(h5, text="All schools", variable=self.rec_all, command=lambda: self.fill_record()).pack(side="left", padx=12)
         self.rec_note = ttk.Label(h5, text="", style="CardMuted.TLabel")
         self.rec_note.pack(side="left")
-        ttk.Button(h5, text="↻  Republish selected…", style="Accent.TButton", command=self.republish_selected).pack(
-            side="right")
-        ttk.Button(h5, text="📂  Open in PREPFIX", command=self.open_recorded).pack(side="right", padx=8)
+        self.btn_del_up = ttk.Button(h5, text="🗑  Delete upload…", command=self.delete_upload)
+        self.btn_del_up.pack(side="right")
+        ttk.Button(h5, text="↻  Put on phones…", style="Accent.TButton", command=self.republish_selected).pack(side="right", padx=8)
+        ttk.Button(h5, text="📂  Open", command=self.open_recorded).pack(side="right")
         self.rec_tree = ttk.Treeview(s5, columns=("when", "school", "name", "what", "src", "size", "now"), show="headings",
                                      height=9, selectmode="browse")
         for c, t, w in (("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("what", "What happened", 150),
                         ("src", "Published from", 170), ("size", "Teachers · Classes", 120), ("now", "On phones now?", 120)):
             self.rec_tree.heading(c, text=t)
             self.rec_tree.column(c, width=w, anchor="w")
+        if self.pub.is_school:
+            self.rec_tree.configure(displaycolumns=("when", "name", "what", "src", "size", "now"))
         self.rec_tree.tag_configure("off", foreground="#8A8F99")
         self.rec_tree.tag_configure("wd", foreground="#B5463A")
         self.rec_tree.pack(fill="both", expand=True, pady=(6, 0))
-        for ev in ("<ButtonRelease-1>", "<Button-3>"):
-            self.rec_tree.bind(ev, self._rec_menu)
-        ttk.Label(s5, text="👆 Click an upload to choose: restore it on phones, open it, unpublish or delete it. Republish puts the chosen upload back on teachers' phones (with its own name). Open in "
-                           "PREPFIX loads it here to preview, print, change or publish under another name.",
+        ttk.Label(s5, text="👆 Click an upload, then a button. Open = preview and print it here. Put on phones = teachers get that one "
+                           "again (an older upload too).",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
         # ---- NOTES under the timetables: paste or type, choose who it is for (own window, opened from Import & Run
@@ -569,8 +612,7 @@ class App:
         row = ttk.Frame(f, style="Card.TFrame")
         row.pack(fill="x", pady=(6, 6))
         ttk.Button(row, text="+ Register a school…", command=self.new_school).pack(side="left")
-        ttk.Button(row, text="📂  Open FOR_SCHOOLS", command=self.open_for_schools).pack(side="left", padx=6)
-        ttk.Button(row, text="📦  Update school copy", command=self.make_copy).pack(side="left")
+        ttk.Button(row, text="📦  Update school copy", command=self.make_copy).pack(side="left", padx=(6, 0))
         ttk.Button(row, text="Open school's app", command=self.open_selected_school).pack(side="left", padx=6)
         ttk.Button(row, text="✏  Edit name…", command=self.rename_school).pack(side="left")
         more = ttk.Menubutton(row, text="More…")
@@ -607,6 +649,8 @@ class App:
         row3 = ttk.Frame(f, style="Card.TFrame")              # the school's account: its own row, so no button is cut off
         row3.pack(fill="x", pady=(0, 8))
         ttk.Button(row3, text="📱  Who has the app…", command=self.open_phones).pack(side="left", padx=(0, 6))
+        ttk.Button(row3, text="📂  Open FOR_SCHOOLS", command=self.open_for_schools).pack(side="right")
+        ttk.Button(row3, text="📨  Zip to share…", style="Gold.TButton", command=self.make_zip).pack(side="right", padx=6)
         ttk.Button(row3, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
         ttk.Button(row3, text="🩺  School health…", command=self.show_health).pack(side="left", padx=6)
         ttk.Button(row3, text="🧪  Start trial…", command=self.trial_school).pack(side="left")
@@ -637,7 +681,7 @@ class App:
                         (None, None), ("📱  Who has the app…", self.open_phones), ("🩺  School health…", self.show_health),
                         (None, None), ("🔄  Renew 1 year…", self.renew_school), ("🧪  Start trial…", self.trial_school),
                         ("⏸  Suspend…", lambda: self.suspend_school(True)), ("▶  Restore", lambda: self.suspend_school(False)),
-                        (None, None), ("📦  Update school copy", self.make_copy), ("📂  Open FOR_SCHOOLS", self.open_for_schools),
+                        (None, None), ("📦  Update school copy", self.make_copy), ("📨  Zip to share…", self.make_zip), ("📂  Open FOR_SCHOOLS", self.open_for_schools),
                         ("✏  Edit name…", self.rename_school), ("🔑  Password reset code…", self.show_reset_code),
                         (None, None), ("🗑  Delete school…", self.delete_school)):
             am.add_separator() if lab is None else am.add_command(label=lab, command=fn)
@@ -714,6 +758,8 @@ class App:
                                       "▸  Activity — everything that happened (click to show)"))
 
     def on_tab(self):
+        if self.nb.select() == str(getattr(self, "tab_bak", "")):
+            self.show_backup()
         if self.nb.select() != str(self.tab_move):
             self.move.want_open = False                    # a load started from "Move lessons" was abandoned
         if self.nb.select() == str(self.tab_con):
@@ -1253,8 +1299,75 @@ class App:
                 "improvements by itself when you press Send PREPFIX to schools.")))
         self.run.run(go)
 
+    def make_zip(self):
+        """The school's PREPFIX as one small .zip to send on WhatsApp, like the phone makes."""
+        if not self.pub.ready:
+            messagebox.showinfo("Setup", "Finish the Setup first.")
+            return
+        code = self.selected_code()
+        sch = self.pub.school(code) if code else None
+        if not sch:
+            messagebox.showinfo("Zip to share", "First click the school in the list.")
+            return
+
+        def go():
+            f = self.pub.make_school_zip(code)
+            self.run.ui(lambda: (self.fill_schools_local(), self.zip_ready(sch["name"], f)))
+        self.run.run(go)
+
+    def zip_ready(self, name, f):
+        w = tk.Toplevel(self.root)
+        w.title(f"Zip to share — {name}")
+        w.configure(bg=U.CREAM)
+        w.resizable(False, False)
+        w.transient(self.root)
+        tk.Label(w, text=f"✓ Ready: {f.name}   ({f.stat().st_size / 1048576:.1f} MB)", bg=U.CREAM, fg=U.GREEN, font=("Segoe UI Semibold", 13),
+                 wraplength=560, justify="left").pack(anchor="w", padx=18, pady=(16, 8))
+        note = tk.Label(w, text="Give it only to this school: it carries the school's own licence.", bg=U.CREAM, fg="#667085", font=("Segoe UI", 10),
+                        wraplength=560, justify="left")
+        text = (f"*{name}*\nThis is your school's own PREPFIX Timetable Toolkit (the file comes next).\n\n1. Save the file on the school's computer "
+                "(Windows).\n2. Right-click it → Extract All.\n3. Open the folder → double-click *Start PREPFIX*. The first start needs internet.\n\n"
+                f"Please do not share it: it carries your school's own licence.\n\nCyrus Ireri, {core.LOCKED_CONTACT}")
+
+        def whatsapp():
+            from urllib.parse import quote
+            webbrowser.open("https://wa.me/?text=" + quote(text))
+            note.configure(text="Choose the school and send the message. Then come back for step 2.", fg="#1E7F5C")
+
+        def copy():
+            import subprocess
+            try:                                         # the FILE itself goes on the clipboard, like Ctrl+C in a folder
+                subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -LiteralPath $env:PREPFIX_ZIP"], check=True, timeout=20,
+                               env={**os.environ, "PREPFIX_ZIP": str(f)}, creationflags=0x08000000 if os.name == "nt" else 0)
+                note.configure(text="Copied. Click in the school's chat and press Ctrl + V, then send.", fg="#1E7F5C")
+            except Exception:
+                note.configure(text="Could not copy it. Press “Show the file” and drag it into the chat.", fg="#B5463A")
+
+        def show():
+            import subprocess
+            try:
+                subprocess.Popen(f'explorer /select,"{f}"')
+            except Exception:
+                self.open_for_schools()
+        for t, c, st in (("1.  💬  Open WhatsApp with the message", whatsapp, "TButton"), ("2.  📋  Copy the zip, then paste it in the chat (Ctrl + V)", copy, "Accent.TButton"),
+                         ("📂  Show the file (flash disk, Google Drive…)", show, "TButton")):
+            ttk.Button(w, text=t, command=c, style=st).pack(fill="x", padx=18, pady=4)
+        note.pack(anchor="w", padx=18, pady=(8, 4))
+        ttk.Button(w, text="Close", command=w.destroy).pack(anchor="e", padx=18, pady=(4, 14))
+        w.bind("<Escape>", lambda e: w.destroy())
+        w.focus_force()
+
+    def free_old_copies(self):
+        """Copies in FOR_SCHOOLS whose school is no longer registered: their protection is lifted, so they can be deleted."""
+        mine = {self.pub.copy_folder_name(s["name"]) for s in self.pub.schools()} | {(s.get("copy") or {}).get("folder") for s in self.pub.schools()}
+        for d in core.FOR_SCHOOLS_DIR.iterdir() if core.FOR_SCHOOLS_DIR.is_dir() else []:
+            if d.is_dir() and d.name.startswith("PREPFIX - ") and d.name not in mine and core.folder_locked(d / "program"):
+                core.unlock_folder(d / "program")
+                self.run.log(f"🔓 {d.name}: no longer a registered school - its folder can be deleted now.")
+
     def open_for_schools(self):
         core.FOR_SCHOOLS_DIR.mkdir(exist_ok=True)
+        threading.Thread(target=self.free_old_copies, daemon=True).start()
         try:
             os.startfile(str(core.FOR_SCHOOLS_DIR))          # Windows: open the folder
         except Exception:
@@ -1980,8 +2093,10 @@ class App:
 
         def go():
             name = self.pub.delete_school(code, typed)
+            self.free_old_copies()
             self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools(),
-                                 messagebox.showinfo("Deleted", f"{name} has been deleted.")))
+                                 messagebox.showinfo("Deleted", f"{name} has been deleted.\n\nIts PREPFIX folder is still in FOR_SCHOOLS; "
+                                                                "you can delete it there.")))
         self.run.run(go)
 
     def choose_save_folder(self, ask=True):
@@ -2005,7 +2120,11 @@ class App:
         if not self.pub.s.get("save_folder"):
             self.choose_save_folder()
             return
-        self.run.run(lambda: self.pub.save_folder())
+
+        def go():
+            self.pub.save_folder()
+            self.run.ui(self.show_backup)
+        self.run.run(go)
 
     def selected_code(self):
         sel = self.sch_tree.selection()
@@ -2593,77 +2712,34 @@ class App:
             src = (f"☁ Earlier upload{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
             self.rec_tree.insert("", "end", iid=str(i), tags=tag, values=(
                 when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
-                                                 "withdrawn": "⛔ Withdrawn", "republished": "↻ Republished",
+                                                 "withdrawn": "⛔ Taken off phones", "republished": "↻ Put on phones again",
                                                  "restored": "↶ Put back"}.get(e["action"], str(e["action"]).capitalize()),
                 src, size, now))
 
-    # ---- click a timetable: a short menu of what can be done with it
-    def _popup(self, ev, items):
+    def delete_published(self):
+        """The timetable clicked in "On teachers' phones now": off phones and out of the uploads."""
+        sch, sel = self.current_school(), self.pub_tree.selection()
+        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == sel[0]), None) if sch and sel else None
+        if not t:
+            messagebox.showinfo("Delete timetable", "Click a timetable in the list first.")
+            return
+        self.delete_forever(sch, t["id"], t["name"])
+
+    def delete_upload(self):
+        """The upload clicked in "All uploads": just that one - or, if it is not on phones, all of that timetable's."""
+        e = self._rec_selected("Delete upload")
+        if not e:
+            return
+        can = not (self.pub.is_school and e.get("src") == "sheet")       # kept by Cyrus Ireri: a school cannot delete it
         m = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 11))
-        for it in items:
-            if it is None:
-                m.add_separator()
-            else:
-                m.add_command(label=it[0], command=it[1], state=it[2] if len(it) > 2 else "normal")
+        m.add_command(label=f"Only this upload ({when(e['when'])})…", command=lambda: self.forget_upload(e), state="normal" if can else "disabled")
+        if not e["live"]:                                # (on phones now: its own button in the list above)
+            m.add_command(label=f"Every upload of “{e['name']}”…", command=lambda: self.delete_forever(self.pub.school(e["code"]), e["tid"], e["name"]))
+        b = self.btn_del_up
         try:
-            m.tk_popup(ev.x_root, ev.y_root)
+            m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
         finally:
             m.grab_release()
-
-    def _pub_menu(self, ev):
-        iid = self.pub_tree.identify_row(ev.y)
-        if not iid:
-            return
-        self.pub_tree.selection_set(iid)
-        sch = self.current_school()
-        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == iid), None) if sch else None
-        if not t:
-            return
-        rec = next((e for e in self.pub.upload_record(sch["code"]) if e["tid"] == iid and e.get("file")), None)
-        self._popup(ev, [
-            (f"“{t['name']}”  —  on teachers' phones", None, "disabled"), None,
-            ("📂  Open in PREPFIX (preview / print)", lambda: rec and self.open_recorded(rec), "normal" if rec else "disabled"),
-            ("↻  Republish (put it on phones again)", lambda: self._pub_action("republish"), "normal" if rec else "disabled"),
-            ("⛔  Unpublish (take off phones, keep in the record)", lambda: self.delete_timetable(sch, iid)),
-            ("↶  Restore the previous version", lambda: self._undo_tid(sch, t),
-             "normal" if self.pub.can_undo(sch["code"], iid) else "disabled"),
-            ("☁  Restore an earlier version…", self.sheet_restore), None,
-            ("🗑  Delete (off phones AND out of the record)…", lambda: self.delete_forever(sch, iid, t["name"])),
-        ])
-
-    def _rec_menu(self, ev):
-        iid = self.rec_tree.identify_row(ev.y)
-        if not iid:
-            return
-        self.rec_tree.selection_set(iid)
-        e = self._rec[int(iid)]
-        sch = self.pub.school(e["code"])
-        live = e["live"]
-        sheet = e.get("src") == "sheet"
-        owner = not self.pub.is_school
-        self._popup(ev, [
-            (f"“{e['name']}”  —  {e.get('school', '')}  —  {when(e['when'])}", None, "disabled"), None,
-            ("↻  Restore: put this on teachers' phones", self.republish_selected),
-            ("📂  Open in PREPFIX (preview / print)", lambda: self.open_recorded(e)),
-            ("⛔  Unpublish (take off phones)", lambda: self.delete_timetable(sch, e["tid"]), "normal" if live else "disabled"),
-            None,
-            ("🗑  Delete this upload from the record…",
-             lambda: self.forget_upload(e), "normal" if (owner or not sheet) else "disabled"),
-            ("🗑  Delete this timetable completely…", lambda: self.delete_forever(sch, e["tid"], e["name"])),
-        ])
-
-    def _undo_tid(self, sch, t):
-        if not messagebox.askyesno("Restore the previous version", f"Put back the PREVIOUS version of “{t['name']}”?\n\n"
-                                   "(Doing it again switches back to the newer one.)"):
-            return
-        if not self.need_pw("Restore the previous version of a timetable."):
-            return
-
-        def go():
-            self.pub.undo(sch["code"], t["id"], progress=self.run.progress)
-            self.run.log(f"✅ Previous version of “{t['name']}” restored.")
-            self.run.ui(self.school_changed)
-        self.run.run(go)
 
     def forget_upload(self, e):
         if e.get("src") == "sheet":                           # kept in the Google Sheet (published from the school's copy)
@@ -2681,7 +2757,7 @@ class App:
             self.run.run(go)
             return
         if not messagebox.askyesno("Delete from the record", f"Delete this upload of “{e['name']}” ({when(e['when'])}) "
-                                   "from the upload record?\n\nIts kept copy is deleted too. Teachers' phones do not change.",
+                                   "from “All uploads”?\n\nIts kept copy is deleted too. Teachers' phones do not change.",
                                    icon="warning", default="no"):
             return
         if not self.need_pw("Delete an upload from the record."):
@@ -2696,9 +2772,9 @@ class App:
             return
         if not messagebox.askyesno("Delete completely?", f"DELETE “{name}” of {sch['name']} COMPLETELY?\n\n"
                                    "• It is taken off the website and teachers' phones.\n"
-                                   "• Every upload of it is deleted from the upload record.\n\n"
+                                   "• Every upload of it is deleted from “All uploads”.\n\n"
                                    "It cannot be republished from PREPFIX afterwards (the Google Sheet backup stays).\n\n"
-                                   "To only take it off phones, choose Unpublish instead.", icon="warning", default="no"):
+                                   "To only take it off phones, choose “Take off phones” instead.", icon="warning", default="no"):
             return
         if not self.need_pw("Delete a timetable completely."):
             return
@@ -2724,60 +2800,40 @@ class App:
     def _rec_selected(self, what):
         sel = self.rec_tree.selection() if hasattr(self, "rec_tree") else ()
         if not sel:
-            messagebox.showinfo(what, "Click an upload in the upload record first.")
+            messagebox.showinfo(what, "Click an upload in the list first.")
             return None
         return self._rec[int(sel[0])]
 
-    def _pub_action(self, what):
-        """Buttons under 'Published timetables': act on the timetable clicked in that list."""
-        sel = self.pub_tree.selection() if hasattr(self, "pub_tree") else ()
-        sch = self.current_school()
-        if not sel or not sch:
-            messagebox.showinfo("Published timetables", "Click a timetable in the list first.")
-            return
-        iid = sel[0]
-        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == iid), None)
-        if not t:
-            return
-        if what == "delete":
-            self.delete_forever(sch, iid, t["name"])
-            return
-        rec = next((e for e in self.pub.upload_record(sch["code"]) if e["tid"] == iid and e.get("file") and e.get("action") != "withdrawn"), None)
-        if not rec:
-            messagebox.showerror("Republish", "No kept copy of this timetable is on this computer, so it cannot be republished from here.")
-            return
-        self.republish_selected(rec)
-
     def republish_selected(self, e=None):
-        e = e or self._rec_selected("Republish")
+        e = e or self._rec_selected("Put on phones")
         if not e:
             return
         sch = self.pub.school(e["code"])
         if not sch or not self.pub.ready:
-            messagebox.showinfo("Republish", "Do the one-time Setup first.")
+            messagebox.showinfo("Put on phones", "Do the one-time Setup first.")
             return
         if not self.pub.record_doc(e):
-            messagebox.showerror("Republish", "The copy of this timetable is no longer on this computer.")
+            messagebox.showerror("Put on phones", "The copy of this timetable is no longer on this computer.")
             return
         live = next((t for t in self.pub.timetables(e["code"]) if t["id"] == e["tid"]), None)
-        if not messagebox.askyesno("Republish", f"Put “{e['name']}” of {when(e['when'])} on teachers' phones again?\n\n"
+        if not messagebox.askyesno("Put on phones", f"Put “{e['name']}” of {when(e['when'])} on teachers' phones again?\n\n"
                                    + (f"It REPLACES the “{live['name']}” teachers see now." if live else
                                       "It comes back as one of the school's timetables."), default="yes"):
             return
-        if not self.need_pw("Republish (restore) a timetable."):
+        if not self.need_pw("Put an upload on teachers' phones."):
             return
 
         def go():
             res = self.pub.republish(e, progress=self.run.progress)
             self.run.log(f"✅ “{res['timetable']}” republished for {sch['name']}. Link: {res['link']}")
             self.run.ui(lambda: (self.school_changed(), messagebox.showinfo(
-                "Republished", f"“{res['timetable']}” is on the website for {sch['name']} again.\n\nTeachers see it "
+                "On phones again", f"“{res['timetable']}” is on the website for {sch['name']} again.\n\nTeachers see it "
                                "the next time they open the app.")))
         self.run.run(go)
 
     def open_recorded(self, e=None, quiet=False):
         """Load an upload from the record into PREPFIX (to preview, print, change or publish again)."""
-        e = e or self._rec_selected("Open in PREPFIX")
+        e = e or self._rec_selected("Open")
         if not e:
             return False
         doc = self.pub.record_doc(e)
@@ -2789,7 +2845,7 @@ class App:
         data = dict(doc.get("bundle", {}))
         what = {"withdrawn": "withdrawn", "republished": "republished"}.get(e["action"], "uploaded")
         lines = [f"School: {sch['name']}", f"Timetable: {e['name']}",
-                 f"From the upload record: {what} on {when(e['when'])}" + (" — on teachers' phones now." if e["live"]
+                 f"From “All uploads”: {what} on {when(e['when'])}" + (" — on teachers' phones now." if e["live"]
                                                                           else " — not on teachers' phones now."),
                  "", "You can preview, print, change it, or publish it again."]
         self.folder = None
@@ -2829,18 +2885,18 @@ class App:
         e = self.pub.last_upload(s["code"])
         if e and self.open_recorded(e, quiet=True):
             self.run.log(f"📂 Last upload loaded: “{e['name']}” ({when(e['when'])}). Preview it, or see every upload on "
-                         "the Publish tab (Upload record).")
+                         "the Publish tab (All uploads).")
 
     def delete_timetable(self, sch=None, tid=None):
         """Remove a published timetable from the website (teachers' phones). The school's other timetables stay."""
         sch = sch or self.current_school()
         if not sch:
-            messagebox.showinfo("Withdraw a timetable", "Choose the school first.")
+            messagebox.showinfo("Take off phones", "Choose the school first.")
             return
         if tid is None:
             sel = self.pub_tree.selection() if hasattr(self, "pub_tree") else ()
             if not sel:
-                messagebox.showinfo("Withdraw a timetable", "Click the timetable in the list first.")
+                messagebox.showinfo("Take off phones", "Click the timetable in the list first.")
                 return
             tid = sel[0]
         t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == tid), None)
@@ -2850,21 +2906,21 @@ class App:
             messagebox.showinfo("Setup", "Do the one-time Setup first.")
             return
         if not messagebox.askyesno(
-                "Withdraw this timetable?",
-                f"WITHDRAW “{t['name']}” of {sch['name']}?\n(last published {when(t.get('updated', ''))})\n\n"
+                "Take off phones?",
+                f"TAKE OFF PHONES “{t['name']}” of {sch['name']}?\n(last published {when(t.get('updated', ''))})\n\n"
                 "It is taken off the website and teachers' phones (they see the school's other timetables, if any; with "
-                "none, the app says no timetable is published now).\n\nIt stays in the upload record, so you can "
-                "republish it any time.\n\nWithdraw it?", icon="warning", default="no"):
+                "none, the app says no timetable is published now).\n\nIt stays in “All uploads”, so you can "
+                "put it back any time.\n\nTake it off phones?", icon="warning", default="no"):
             return
-        if not self.need_pw("Unpublish (withdraw) a timetable."):
+        if not self.need_pw("Take a timetable off teachers' phones."):
             return
 
         def go():
             self.pub.delete_timetable(sch["code"], tid, progress=self.run.progress)
-            self.run.log(f"⛔ “{t['name']}” withdrawn for {sch['name']} (kept in the upload record).")
+            self.run.log(f"⛔ “{t['name']}” taken off phones for {sch['name']} (kept in “All uploads”).")
             self.run.ui(lambda: (self.school_changed(), self.fill_schools_local() if hasattr(self, "sch_tree") else None,
-                                 messagebox.showinfo("Withdrawn", f"“{t['name']}” is no longer on teachers' phones.\n\n"
-                                                     "To bring it back: Upload record → Republish selected.")))
+                                 messagebox.showinfo("Taken off phones", f"“{t['name']}” is no longer on teachers' phones.\n\n"
+                                                     "To bring it back: click it in “All uploads”, then “Put on phones”.")))
         self.run.run(go)
 
     def delete_timetable_picker(self):
@@ -5251,61 +5307,6 @@ class App:
             self.run.ui(self.school_changed)
         self.run.run(go)
 
-    def sheet_restore(self):
-        """Every published version (all of them, until you delete one) is kept in the Google Sheet: pick one to put back."""
-        sch = self.current_school()
-        if not sch:
-            messagebox.showinfo("Restore", "Choose the school first.")
-            return
-        box = []
-
-        def fetch():
-            box.extend(self.pub.sheet_versions(sch["code"]))
-            self.run.ui(show)
-
-        def show():
-            if not box:
-                messagebox.showinfo("Restore", f"No versions of {sch['name']} are in the Google Sheet yet.\n\n"
-                                    "Each publish from now on is kept there.")
-                return
-            win = tk.Toplevel(self.root)
-            win.title(f"Earlier versions – {sch['name']}")
-            win.geometry("760x460")
-            win.configure(bg=U.CREAM)
-            win.transient(self.root)
-            tk.Label(win, text="Newest first. Choose a version and press Put it back: it goes on the website and "
-                               "teachers' phones again (the one there now is kept too).", bg=U.CREAM, fg=U.NAVY,
-                     wraplength=720, justify="left", font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(12, 6))
-            lb = tk.Listbox(win, font=("Consolas", 10), activestyle="dotbox")
-            lb.pack(fill="both", expand=True, padx=14)
-            for v in box:
-                when = str(v.get("at", ""))[:16].replace("T", " ")
-                lb.insert("end", f"{when}   {v.get('name', '')[:28]:<28}  {v.get('what', '')[:22]:<22} {v.get('by', '')[:22]}")
-            bar = tk.Frame(win, bg=U.CREAM)
-            bar.pack(fill="x", padx=14, pady=10)
-
-            def go_back():
-                sel = lb.curselection()
-                if not sel:
-                    return
-                v = box[sel[0]]
-                if not messagebox.askyesno("Put it back", f"Put back “{v.get('name')}” saved on "
-                                           f"{str(v.get('at', ''))[:16].replace('T', ' ')}?\n\nIt replaces the one teachers "
-                                           "see now (that one stays saved too).", parent=win):
-                    return
-                if not self.need_pw("Restore an earlier version of a timetable."):
-                    return
-                win.destroy()
-
-                def go():
-                    res = self.pub.restore_from_sheet(sch["code"], v["tid"], v["version"], progress=self.run.progress)
-                    self.run.log(f"✅ “{res['timetable']}” put back from the Google Sheet for {sch['name']}.")
-                    self.run.ui(self.school_changed)
-                self.run.run(go)
-            ttk.Button(bar, text="Close", command=win.destroy).pack(side="right")
-            ttk.Button(bar, text="↶  Put it back", style="Accent.TButton", command=go_back).pack(side="right", padx=8)
-        self.run.run(fetch)
-
     def export_site(self):
         d = filedialog.askdirectory(title="Choose where to save the site folder (back-up)")
         if not d:
@@ -5361,6 +5362,7 @@ def main():
                 pass
             import atexit
             atexit.register(core.lock_folder)          # … and put it back when PREPFIX closes
+            core.guard_open_folder()                   # from the very first opening: the folder itself cannot be deleted
     except Exception:
         pass
     try:
