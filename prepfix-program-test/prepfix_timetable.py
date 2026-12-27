@@ -654,6 +654,7 @@ class App:
         ttk.Button(row3, text="🔄  Renew 1 year…", command=self.renew_school).pack(side="left")
         ttk.Button(row3, text="🩺  School health…", command=self.show_health).pack(side="left", padx=6)
         ttk.Button(row3, text="🧪  Start trial…", command=self.trial_school).pack(side="left")
+        ttk.Button(row3, text="👁  On trial…", command=self.who_on_trial).pack(side="left", padx=6)
 
         tk.Label(f, text="📋  The list of schools is on its own tab — “Schools list” — with the whole screen for it. Click a school "
                          "there (or right-click it for everything you can do), then use the buttons here or there.",
@@ -911,7 +912,7 @@ class App:
             self.sch_tree.insert("", "end", iid=s["code"], tags=tag, text=f"{ri + 1}.", values=(
                 s["name"], when(s.get("registered", "")), term, paid, left, "⏸ Suspended" if s.get("suspended") else
                 (("⛔ Trial ended" if s.get("trial") else "⛔ Not paid") if dl is not None and dl < 0 else
-                 "🧪 TRIAL" if s.get("trial") else "✔ Active"), self._phones_text(s), self._health_text(s)[0],
+                 ("🧪 TRIAL · website" if s.get("self") else "🧪 TRIAL") if s.get("trial") else "✔ Active"), self._phones_text(s), self._health_text(s)[0],
                 (f"▸ {len(names)} timetable{'s' if len(names) != 1 else ''} · click to see" if names else "— none yet —"),
                 when(last) if last else "—"), open=s["code"] in opened)
             for k, nm in enumerate(names, 1):              # one line each, by name, under the school (folded at first)
@@ -1147,7 +1148,9 @@ class App:
         d = self.pub.remote_directory()
         try:                                               # registered and finished on your phone: taken over first
             for name, _ok in ([] if self.pub.is_school else self.pub.adopt_phone_schools(d, copies=True)):
-                self.run.log(f"✔ 📱 {name} was registered on your phone — now on this computer too.")
+                own = any(s["name"] == name and s.get("self") for s in self.pub.schools())
+                self.run.log(f"🧪 NEW TRIAL: {name} started its free 14 days on your website." if own else
+                             f"✔ 📱 {name} was registered on your phone — now on this computer too.")
         except Exception:
             pass
         added = self.pub._merge_register(d.get("register") or d.get("schools", []))
@@ -1868,6 +1871,45 @@ class App:
             self.run.ui(lambda: (self.fill_schools_local(), self.reload_schools()))
         self.run.run(go)
 
+    def who_on_trial(self):
+        """Every school on a free trial - started here or by the school itself on the website - soonest to end first."""
+        w = tk.Toplevel(self.root)
+        w.title("PREPFIX — schools on trial")
+        w.geometry("980x460")
+        w.configure(bg=U.CREAM)
+        L = sorted((s for s in self.pub.schools() if s.get("trial")), key=lambda s: core.sub_until(s) or "")
+        run = [s for s in L if (core.days_left(core.sub_until(s)) or 0) >= 0]
+        U.title_label(w, text=f"On trial: {len(run)}     Ended: {len(L) - len(run)}", style="H.TLabel", background=U.CREAM).pack(anchor="w", padx=14, pady=(12, 6))
+        tv = ttk.Treeview(w, columns=("name", "from", "start", "end", "left", "used"), show="headings", selectmode="browse")
+        for c, t, n in (("name", "School", 290), ("from", "Started", 120), ("start", "On", 110), ("end", "Last day", 110), ("left", "Left", 110),
+                        ("used", "PREPFIX opened", 200)):
+            tv.heading(c, text=t)
+            tv.column(c, width=n, anchor="w")
+        tv.tag_configure("end", foreground="#B5463A")
+        for s in L:
+            u = core.sub_until(s)
+            dl = core.days_left(u)
+            tv.insert("", "end", iid=s["code"], tags=("end",) if dl is not None and dl < 0 else (), values=(
+                s["name"], "on the website" if s.get("self") else "by you", core.nice_day(str(s.get("registered") or "")[:10]), core.nice_day(u),
+                "ended" if dl is not None and dl < 0 else "last day" if dl == 0 else f"{(dl or 0) + 1} days",
+                self._health_text(s)[0] if s["code"] in (getattr(self, "health", {}) or {}) else "not yet"))
+        b = tk.Frame(w, bg=U.CREAM)
+        b.pack(side="bottom", fill="x", padx=14, pady=10)
+        tv.pack(fill="both", expand=True, padx=14)
+
+        def paid():
+            if not tv.selection():
+                messagebox.showinfo("On trial", "Click a school in the list first.", parent=w)
+                return
+            code = tv.selection()[0]
+            w.destroy()
+            self._select_school_row(code)
+            self.renew_school()
+        ttk.Button(b, text="🔄  It paid: 1 year…", style="Accent.TButton", command=paid).pack(side="left")
+        tk.Label(b, text="When it pays, also send it its new copy (📨 Zip to share).", bg=U.CREAM, fg="#667085", font=("Segoe UI", 10)).pack(side="left", padx=12)
+        ttk.Button(b, text="Close", command=w.destroy).pack(side="right")
+        w.focus_force()
+
     def trial_school(self):
         """Owner: let the selected school TRY the app for some days (free). It ends by itself; Renew makes it paid."""
         code = self.selected_code()
@@ -2000,7 +2042,9 @@ class App:
         if suspended:
             head, text = "PREPFIX is suspended", f"{name}'s PREPFIX service has been suspended by Cyrus Ireri."
         else:
-            head, text = "PREPFIX subscription has ended", f"{name}'s subscription ended on {core.nice_day(until)}."
+            tr = bool(self.pub.s.get("sub_trial"))
+            head, text = ("Your free trial has ended" if tr else "PREPFIX subscription has ended",
+                          f"{name}'s " + ("free trial" if tr else "subscription") + f" ended on {core.nice_day(until)}.")
         PS.CLOSED["msg"] = text + f" Contact Cyrus Ireri, {core.LOCKED_CONTACT}."
         try:
             PS.close_window()                              # an open preview closes too
@@ -2024,7 +2068,7 @@ class App:
         tk.Label(inner, text="⛔", bg=bg, fg="#F2C14E", font=("Segoe UI", 40)).pack()
         tk.Label(inner, text=head, bg=bg, fg="white", font=("Segoe UI", 20, "bold")).pack(pady=(4, 8))
         tk.Label(inner, text=text + "\nPREPFIX, the preview and the teachers' phones stay closed until it is "
-                 + ("switched back on" if suspended else "renewed") + ".\n"
+                 + ("switched back on" if suspended else "paid for" if self.pub.s.get("sub_trial") else "renewed") + ".\n"
                  "Your timetables and teachers' list are kept safely.\n\n"
                  f"Contact Cyrus Ireri, {core.LOCKED_CONTACT}.", bg=bg, fg="#D7DEEA",
                  font=("Segoe UI", 12), justify="center").pack()

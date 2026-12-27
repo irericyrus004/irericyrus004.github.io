@@ -962,7 +962,7 @@ class Publisher:
             return None
         L = self.licence
         return {"code": L["code"], "name": L["name"], "registered": L.get("registered", ""), "github": L["github"],
-                "lock": bool(L.get("lock"))}
+                "lock": bool(L.get("lock")), **({"trial": True, "until": L["until"]} if L.get("trial") and L.get("until") else {})}
 
     def verify_licence(self):
         """School copies: check the licence against Cyrus Ireri's website."""
@@ -1484,6 +1484,7 @@ class Publisher:
                 **({"renamed": sch["renamed"]} if sch.get("renamed") else {}),
                 **({"suspended": True} if sch.get("suspended") else {}),
                 **({"trial": True} if sch.get("trial") else {}),
+                **({"self": True} if sch.get("self") else {}),
                 "until": str(sch.get("until") or e.get("until") or sub_until(sch))[:10],
                 "mobile": self.mobile_on(sch),
                 "timetables": [t["name"] for t in tts] if tts else (sch.get("remote") or {}).get("timetables") or e.get("timetables", []),
@@ -1659,7 +1660,9 @@ class Publisher:
             if bool(me.get("suspended")) != bool(self.s.get("sub_susp")):
                 self.s.set("sub_susp", bool(me.get("suspended")))
         else:
-            u = self.s.get("sub_until") or sub_until(self.bound_school or {})
+            u = self.s.get("sub_until") or sub_until(self.bound_school or {})      # (a trial's last day is in its licence)
+            if self.s.get("sub_trial") is None and (self.licence or {}).get("trial"):
+                self.s.set("sub_trial", True)
         today = max(datetime.now().strftime("%Y-%m-%d"), str(self.s.get("sub_seen") or ""))
         if today != self.s.get("sub_seen"):
             self.s.set("sub_seen", today)
@@ -1732,14 +1735,17 @@ class Publisher:
         keys, mine, got = dict(self.s.get("lock_keys", {}) or {}), list(self.s.get("schools", [])), []
         for x in new:
             key = ring.get(x["code"])
-            if not key:
+            if key:
+                keys[x["code"]] = key
+            elif not (x.get("self") and x.get("trial")):         # (a trial started on the website is open: it has no key yet)
                 continue
-            keys[x["code"]] = key
             sch = {"code": x["code"], "name": x["name"], "registered": x.get("registered") or now_iso(),
                    "copy_id": self.copy_id, "mobile": x.get("mobile") is not False, "lock": not x.get("trial"),
                    "until": str(x.get("until") or "")[:10] or plus_years(datetime.now().strftime("%Y-%m-%d"))}
             if x.get("trial"):
                 sch["trial"] = True
+            if x.get("self"):
+                sch["self"] = True                               # started by the school itself, on the website
             mine.append(sch)
             got.append(sch)
         if not got:
@@ -1749,7 +1755,7 @@ class Publisher:
         out = []
         for sch in got:
             ok = False
-            if copies:
+            if copies and not sch.get("self"):                   # (it already has its copy, from the website)
                 try:
                     self.make_school_copy(sch["code"])
                     ok = True
@@ -2515,6 +2521,7 @@ class Publisher:
                                   "registered": sch.get("registered", ""), "issued": now_iso(),
                                   "owner_site": OWNER_SITE or self.site_url, "push": self.s.get("push_url", ""),
                                   "brand": LOCKED_BRAND, "contact": LOCKED_CONTACT,
+                                  **({"trial": True, "until": sub_until(sch)} if sch.get("trial") else {}),   # ends offline too
                                   **({"lock": self.lock_key(sch["code"])} if self.lock_key(sch["code"]) else {}),
                                   **({"skey": self.school_key(sch["code"])} if self.school_manages(sch["code"]) else {})}, key)
         dest = Path(dest) if dest else FOR_SCHOOLS_DIR
@@ -2679,6 +2686,8 @@ class Publisher:
         n = 0
         for sch in self.schools():
             cp = self.copy_path(sch)
+            if sch.get("self") and sch.get("trial"):
+                continue                                  # a website trial made its own copy; made here once it is paid
             if self.has_copy(sch) and (cp / "program").is_dir():
                 continue                                  # (a copy in the old, untidy layout is made again, tidy)
             try:

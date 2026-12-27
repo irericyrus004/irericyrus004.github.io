@@ -297,109 +297,152 @@ const own = isOwner();
     if (route().name !== 'fet') return;
     app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · features and schools')}<main class="page wide fetpg">${F.html}</main>`;
   }
-  // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): PREPFIX Timetable Toolkit, from importing to teachers' phones
+  // A ZIP of ready files (stored, not squeezed: PDFs are already small). Opens on every phone and computer.
+  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zipStore(files) {
+    const te = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+    for (const f of files) {
+      const nm = te.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true);
+      h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+      parts.push(new Uint8Array(h.buffer), nm, f.data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, dt, true); c.setUint16(14, dd, true); c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true);
+      c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      cen.push(new Uint8Array(c.buffer), nm);
+      off += 30 + nm.length + sz;
+    }
+    const cs = cen.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: 'application/zip' });
+  }
+  // A SCHOOL'S OWN PREPFIX COPY as one .zip: the newest signed program from the website + the school's signed licence
+  async function programZip(lic, step) {
+    const E = new TextEncoder(), home = location.origin;
+    const man = await (await fetch(`${home}/prepfix-program/manifest.json?u=${Date.now()}`, { cache: 'no-store' })).json(), names = Object.keys(man.files || {});
+    if (names.length < 20) throw new Error('the program is not on the website yet: use “Send PREPFIX to schools” once');
+    const root = 'PREPFIX - ' + lic.name.replace(/[^A-Za-z0-9 .-]+/g, '').trim().slice(0, 60).trim(), got = {}; let n = 0;
+    const one = async f => { for (let k = 0; ; k++) { try {
+      const r = await fetch(`${home}/prepfix-program/${f.split('/').map(encodeURIComponent).join('/')}?v=${man.version || ''}`, { cache: 'no-store' }); if (!r.ok) throw new Error(f);
+      const u = new Uint8Array(await r.arrayBuffer()), h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u)), b => b.toString(16).padStart(2, '0')).join('');
+      if (h !== man.files[f]) throw new Error(f); got[f] = u; step && step(++n, names.length); return;
+    } catch (e) { if (k >= 2) throw new Error('a file did not arrive (' + f + '): try again'); } } };
+    const Q = names.slice(); await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (Q.length) await one(Q.shift()); }));
+    const guide = new TextDecoder().decode(got['HOW TO USE.html'] || new Uint8Array()).split('PREPFIX Timetable Toolkit V1').join(esc(lic.name));
+    const top = '@echo off\r\nrem PREPFIX Timetable Toolkit - double-click this file (or the PREPFIX icon on the desktop).\r\nrem The program itself is in the "program" folder: nothing there needs to be opened.\r\ncall "%~dp0program\\Start PREPFIX.bat"\r\n';
+    const zipped = zipStore([[`${root}/Start PREPFIX.bat`, E.encode(top)], [`${root}/HOW TO USE.html`, E.encode(guide)],
+      ...names.map(f => [`${root}/program/${f}`, got[f]]), [`${root}/program/prepfix-licence.json`, E.encode(JSON.stringify(lic, null, 2))]].map(([name, data]) => ({ name, data })));
+    const blob = zipped instanceof Blob ? zipped : new Blob([zipped], { type: 'application/zip' });
+    return new File([blob], root + '.zip', { type: 'application/zip' });
+  }
+  // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): what PREPFIX is, in five steps, and a free 14-day trial.
+  // THE TRIAL: a visitor types only the school's name. The timetable service registers it for 14 days (once for each
+  // name) and gives its signed licence; the school's own PREPFIX is then put together here as one .zip. Cyrus sees it
+  // in My schools (on trial) and in PREPFIX on his computer. A private link brings it back on the school's computer.
+  async function trialCall(body) {
+    const r = await fetch('https://script.google.com/macros/s/AKfycbz4z0AErsZPVRB7z9XPRZL23x2MxJ5Z45wI6Ye347ZeTPYkACW-b-YZUYI6lag60GQVeA/exec', { method: 'POST', body: JSON.stringify({ action: 'ttTrial', ...body }) });
+    return await r.json();
+  }
   async function renderRootDirectory() {
-    const el0 = document.getElementById('app');
+    const el0 = document.getElementById('app'), CALL = 'Call or WhatsApp Cyrus Ireri, ' + LOCKED_CONTACT + '.';
     document.title = 'PREPFIX Timetable Toolkit — school timetables on every teacher’s phone';
-    el0.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>PREPFIX Timetable Toolkit</h2><p>Loading…</p></div>`;
-    const F = await fetPageHTML();
     const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
     const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like PREPFIX timetables for my school.')}`;
-    const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" data-gone="fig"><figcaption>${esc(alt)}</figcaption></figure>`;
-    const contact = `<section class="lcontact"><h2>Interested? Talk to Cyrus Ireri</h2>
-      <p>Timetables for your school — made, printed and on every teacher’s phone.</p>
-      <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
-        <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a>
-        <a class="btn ghost" href="sms:+${tel}">💬 SMS</a></div>
-      <p class="muted small">Ireri Venture · PREPFIX Timetable Toolkit · ${esc(LOCKED_BRAND)}</p></section>`;
-    const TABS = [
-      ['home', '🏠 Home', `
-        <section class="lhero">
-          <p class="lstory">This website was first made for <b>CBC revision materials</b> (CBC Revision Hub). It has now been turned into the home of <b>timetabling solutions</b>: the PREPFIX Timetable Toolkit.</p>
-          <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
-          <h1>From the timetable program to every teacher’s phone</h1>
-          <p class="lsub">PREPFIX takes a school’s timetable — from FET, aSc or a PDF, Excel or Word file — checks it, prints it beautifully on A4 and puts it on every teacher’s phone, always up to date.</p>
-          <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a>
-            <a class="btn ghost lcall" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a>
-            <button type="button" class="btn ghost" data-ltab="how">How it works →</button></div>
-          <p class="lteach">👩‍🏫 <b>Teacher?</b> Open your school’s timetables with the link or QR code from your school.</p>
-        </section>
-        <div class="lduo">${img('phone-home', 'The teachers’ app: what is on now and next', 'ph')}${img('pc-week', 'A teacher’s week on a computer')}</div>
-        <section class="lfeat">${[
-          ['📥', 'Imports any timetable', 'FET folder, aSc PDF, or the school’s own PDF, Excel or Word file.'],
-          ['🔍', 'Finds the mistakes', 'Teachers in two places, double + single of a subject on one day, too many of a subject in a day.'],
-          ['🖨️', 'Prints on A4', 'Teachers, classes, master, labs, free teachers — colour or black & white.'],
-          ['📱', 'On every phone', 'Always the latest timetable, works without internet once opened.'],
-          ['⏰', 'Lesson reminders', 'An alarm before each lesson, with the sound the teacher chooses.'],
-          ['🎤', 'Ask by voice', '“Where is Mr Kamau?” “What is my next class?” — answered on screen and aloud.'],
-          ['🔒', 'Only your teachers', 'Locked: opens only on phones the school registers.'],
-          ['💸', 'No extra cost', 'Nothing more to pay for teachers’ phones.']].map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</section>`],
-      ['how', '⚙️ How it works', `
-        <h2 class="lh">Five steps, from the timetable program to teachers’ phones</h2>
-        <ol class="lsteps">
-          <li><div><b>1 · Import</b><p>Open the FET folder, the aSc PDF printouts, or any timetable in PDF, Excel or Word. PREPFIX reads the classes, teachers, subjects, rooms, times and breaks by itself, with a progress bar.</p></div>${img('desk-import', 'PREPFIX on the computer: Import & Run')}</li>
-          <li><div><b>2 · Check</b><p>Every problem is listed and marked in colour: a teacher in two classes at once, a double and a single of the same subject on one day, a subject with more than 5 lessons that is not 1–2 every day. Nothing is changed by PREPFIX — the school decides.</p></div>${img('pc-collisions', 'Collisions marked in the preview (never printed)')}</li>
-          <li><div><b>3 · Preview & print</b><p>See every teacher, class and the master timetable exactly as they print on A4 — in colour or black & white, with the school’s name and notes.</p></div>${img('print-teacher', 'A teacher’s timetable on A4')}</li>
-          <li><div><b>4 · Publish</b><p>One click puts it on the school’s page. Every upload is kept: withdraw it, restore it or republish it any time — each with a password.</p></div>${img('desk-publish', 'PREPFIX: Publish to teachers’ phones')}</li>
-          <li><div><b>5 · Teachers’ phones</b><p>Teachers open the school’s link or QR code once and sign in with their number and own PIN. From then on the newest timetable is always there.</p></div>${img('phone-day', 'My timetable on the phone: the current lesson highlighted', 'ph')}</li>
-        </ol>`],
-      ['app', '📱 Teachers’ app', `
-        <h2 class="lh">Everything a teacher needs, in the pocket</h2>
-        <div class="lgrid ph">${img('phone-home', 'Now and next lesson, reminders', 'ph')}${img('phone-day', 'My day, lesson by lesson', 'ph')}${img('phone-free', 'Who is free now — find cover', 'ph')}
-          ${img('phone-ask', 'Ask by voice or typing', 'ph')}${img('phone-easy', 'Easy reading: bigger text, clear font, contrast, read aloud', 'ph')}${img('phone-sound', 'Choose the reminder sound', 'ph')}${img('phone-dark-large', 'Dark mode and large text', 'ph')}</div>
-        <ul class="ltick"><li>Teachers, classes, master, labs & fields</li><li>Day and week view, rotate for the whole week</li><li>Free teachers, free afternoons, find cover, meeting finder, where is…?</li>
-          <li>Lesson reminders with a choice of sounds</li><li>Ask by voice: where is a teacher, my next class, what a class is having, when teachers can meet</li>
-          <li>Normal, large and extra-large text, easy-read font, strong contrast, dark mode, read aloud on touch</li><li>Works without internet once opened · Android, iPhone and computer</li></ul>`],
-      ['desk', '💻 Computer', `
-        <h2 class="lh">PREPFIX on the computer</h2>
-        <div class="lgrid">${img('desk-import', 'Import & Run: any timetable, read by itself')}${img('desk-publish', 'Publish, withdraw, restore — with a password')}
-          ${img('pc-week', 'A teacher’s week — fills the whole screen')}${img('pc-master', 'Master timetable: every class, day by day')}${img('pc-analysis', 'Staff analysis: lessons per teacher and subject')}${img('pc-home', 'The dashboard on a computer')}</div>
-        <ul class="ltick"><li>Reads FET, aSc PDF and the school’s own PDF, Excel or Word timetables</li><li>Lists collisions and subject errors — never blocks, never changes a lesson</li>
-          <li>Upload record: see what was uploaded, withdraw, restore, republish or delete</li><li>Teachers & phones: who is registered and who has the app</li><li>Password for every change teachers would see</li></ul>`],
-      ['print', '🖨️ Printing', `
-        <h2 class="lh">Beautiful A4 printouts, ready for the staffroom</h2>
-        <div class="lgrid">${img('print-teacher', 'Teacher — with the total lessons')}${img('print-class', 'Class — subject and teacher number')}${img('print-master', 'Master — all classes, one page per day')}
-          ${img('print-free', 'Free teachers at every lesson, Monday to Friday')}${img('print-afternoons', 'Free afternoons')}</div>
-        <p class="lnote">One PDF for everything, or straight to the printer · colour or black & white.</p>`],
-      ['safe', '🔒 Safe & free', `
-        <h2 class="lh">Safe for the school, free for teachers</h2>
-        <div class="lfeat">${[
-          ['🔐', 'Locked timetables', 'Each school’s timetable is locked with its own key; only registered teachers’ phones can open it.'],
-          ['📞', 'One phone per number', 'A teacher signs in with their number and own PIN; the admin can remove a sign-in.'],
-          ['🔑', 'Password for changes', 'Unpublishing, restoring, deleting and changing teachers need the PREPFIX password.'],
-          ['✍️', 'Signed updates', 'Program updates carry Cyrus Ireri’s signature, so a changed copy is refused.'],
-          ['💾', 'Every version kept', 'Every published timetable is backed up and can be put back.'],
-          ['💸', 'No extra cost', 'Teachers and the school pay nothing more for the app, reminders or voice.']].map(([i, t, d]) => `<div class="lf"><i>${i}</i><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</div>`],
-      ['schools', `🏫 Schools <small>${F.n}</small>`, `<section class="lschools"><h2>Schools we serve <small>${F.n}</small></h2>${F.html}</section>`],
-      ['contact', '📞 Contact', ''],
-    ];
+    const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" data-gone="fig"></figure>`;
+    const day = iso => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
+    const step = (n, t, d, pic) => `<li><div><i>${n}</i><b>${t}</b><p>${d}</p></div>${pic}</li>`;
+    document.body.classList.add('landpg');
     el0.innerHTML = `<main class="land">
-      <nav class="ltabs" role="tablist">${TABS.map(([k, l], i) => `<button type="button" role="tab" data-ltab="${k}" class="${i ? '' : 'on'}" aria-selected="${!i}">${l}</button>`).join('')}</nav>
-      ${TABS.map(([k, , h], i) => `<div class="lpane" data-lpane="${k}" ${i ? 'hidden' : ''}>${h}${contact}</div>`).join('')}
+      <section class="lhero">
+        <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
+        <h1>Your school’s timetable on every teacher’s phone</h1>
+        <p class="lsub">Made it in FET, aSc, Excel, Word or PDF? PREPFIX shows it clearly, prints it on A4 and puts it on teachers’ phones.</p>
+        <div class="lcta"><button type="button" class="btn lgo" data-lgo="trial">Try it free for 14 days</button>
+          <button type="button" class="btn ghost" data-lgo="how">See how it works</button></div>
+      </section>
+      <section class="ltrial" id="trial"></section>
+      <h2 class="lh" id="how">How it works</h2>
+      <ol class="lsteps">
+        ${step(1, 'Install', 'Download your school’s PREPFIX on a Windows computer, open the folder and double-click <b>Start PREPFIX</b>. The first start needs internet.', img('desk-start', 'PREPFIX opening with the school’s name'))}
+        ${step(2, 'Import', 'Choose your timetable: a FET folder, aSc PDF, PDF, Excel or Word. PREPFIX reads it by itself and changes nothing.', img('desk-import', 'PREPFIX: importing a timetable'))}
+        ${step(3, 'Preview', 'See every teacher, class and the master timetable as they will look, then print them on A4, in colour or black and white.', img('print-teacher', 'A teacher’s timetable on A4'))}
+        ${step(4, 'Publish', 'One button sends it to teachers. A new version replaces the old one, and earlier versions are kept.', img('desk-publish', 'PREPFIX: publishing to teachers’ phones'))}
+        ${step(5, 'On teachers’ phones', 'Teachers open your school’s link and see their lessons, who is free, who can cover, and get a reminder before each lesson. It works without internet once opened.',
+          `<div class="lphones">${img('phone-home', 'The teachers’ app: now and next', 'ph')}${img('phone-day', 'A teacher’s day', 'ph')}</div>`)}
+      </ol>
+      <details class="lschools" id="lfet"><summary>Schools using FET Timetable</summary><p class="muted">Loading…</p></details>
+      <section class="lcontact"><h2>Talk to Cyrus Ireri</h2>
+        <p>For your school’s timetable, or to keep PREPFIX after the trial.</p>
+        <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
+          <a class="btn ghost lcall" href="tel:+${tel}">Call ${esc(LOCKED_CONTACT)}</a></div></section>
+      <p class="lteach">Teacher? Open your timetable with the link or QR code from your school.</p>
       <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>
       <div class="lbox" id="lbox" hidden><img alt=""><button type="button" aria-label="Close">✕</button></div>`;
-    F.wire();
-    const show = k => { $$('[data-ltab]').forEach(b => { if (b.closest('.ltabs')) { const on = b.dataset.ltab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); } });
-      $$('[data-lpane]').forEach(p => p.hidden = p.dataset.lpane !== k); window.scrollTo({ top: 0 });
-      try { history.replaceState(null, '', k === 'home' ? location.pathname : '#' + k); } catch { } };
+    const go = id => { const t = document.getElementById(id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (id === 'trial') { const b = $('#tname'); if (b) b.focus({ preventScroll: true }); } };
     el0.addEventListener('click', e => {
-      const t = e.target.closest('[data-ltab]'); if (t) { show(t.dataset.ltab); return; }
+      const g = e.target.closest('[data-lgo]'); if (g) return go(g.dataset.lgo);
       const im = e.target.closest('.lshot img'); if (im) { const bx = $('#lbox'); bx.querySelector('img').src = im.dataset.full; bx.querySelector('img').alt = im.alt; bx.hidden = false; }
     });
     $('#lbox').addEventListener('click', () => { $('#lbox').hidden = true; });
-    const start = (location.hash || '').slice(1); if (TABS.some(t => t[0] === start)) show(start);
-  }
-  async function renderRootDirectoryOld() {
-    const el = document.getElementById('app');
-    el.innerHTML = `<div class="splash"><div class="splash-logo"></div><h2>School timetables</h2><p>Loading schools…</p></div>`;
-    const j = await fetchSchools();
-    const n = j && j.schools ? j.schools.length : 0;
-    el.innerHTML = `<header class="top"><div class="brandrow"><div class="logo" aria-hidden="true"></div><div class="titles"><h1>PREPFIX Timetables</h1><p class="sub">${n} school${n === 1 ? '' : 's'} using this app</p></div></div></header>
-      <main class="page wide"><p class="hint-box">Schools using PREPFIX Timetables. To open your school's timetables, use the link or QR code from your school.</p>
-      <div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search for your school…"></div>
-      <div id="slist">${schoolsListHTML(j, null, '')}</div>
-      <footer class="foot">${esc(BRAND_LINE)}</footer></main>`;
-    wireSchoolSearch(j, null);
+    $('#lfet').addEventListener('toggle', async () => { const D = $('#lfet'); if (!D.open || D.dataset.ok) return; D.dataset.ok = 1; const F = await fetPageHTML(); D.innerHTML = `<summary>Schools using FET Timetable (${F.n})</summary>${F.html}`; F.wire(); });
+
+    // ---- the trial box
+    const T = $('#trial'), mine = { get: () => { try { return JSON.parse(localStorage.getItem('pf:trial') || 'null'); } catch { return null; } }, set: v => { try { v ? localStorage.setItem('pf:trial', JSON.stringify(v)) : localStorage.removeItem('pf:trial'); } catch { } } };
+    const win = /windows/i.test(navigator.userAgent), pick = t => `${location.origin}/#t=${t.code}.${t.tok}`;
+    const ask = msg => {
+      T.innerHTML = `<h2>Try it free for 14 days</h2><p>Type your school’s name. That is all: no payment, no phone number.</p>
+        <form id="tform" autocomplete="off"><label for="tname">Name of your school</label>
+          <input id="tname" maxlength="80" placeholder="MAKINI SENIOR SCHOOL" autocapitalize="characters" required aria-describedby="tmsg">
+          <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="lhide">
+          <button class="btn lgo" type="submit">Start free trial</button></form>
+        <p class="tmsg" id="tmsg" role="alert">${esc(msg || '')}</p>
+        <p class="muted small">Write it exactly as it is on your timetable: PREPFIX opens only timetables with this name.</p>`;
+      $('#tform').addEventListener('submit', async e => {
+        e.preventDefault(); const nm = $('#tname').value.replace(/\s+/g, ' ').trim().toUpperCase(), b = e.target.querySelector('button'), m = $('#tmsg');
+        if (nm.length < 6) { m.textContent = 'Type the full name of your school.'; return $('#tname').focus(); }
+        b.disabled = true; b.textContent = 'Starting…'; m.textContent = `Preparing PREPFIX for ${nm}. This takes about half a minute.`;
+        let r = null; try { r = await trialCall({ name: nm, website: e.target.website.value }); } catch { }
+        if (r && r.ok) { const t = { code: r.code, tok: r.tok, name: r.name, until: r.until }; mine.set(t); return ready(t, r.licence); }
+        b.disabled = false; b.textContent = 'Start free trial'; m.textContent = (r && r.say) || 'It did not go through. Check the internet and try again.'; $('#tname').focus();
+      });
+    };
+    const ready = (t, lic) => {
+      const link = schoolShareLink({ code: t.code }, []), send = `PREPFIX for ${t.name} (free until ${day(t.until)}).\nOpen this on the school's Windows computer to download it:\n${pick(t)}`;
+      const dl = `<button type="button" class="btn ${win ? 'lgo' : 'ghost'}" id="tdl">Download PREPFIX (about 5 MB)</button>`;
+      T.innerHTML = `<h2>${esc(t.name)}</h2><p><b>Free until ${esc(day(t.until))}.</b> ${win ? 'Your PREPFIX is ready.' : 'PREPFIX runs on a Windows computer. Send yourself the link and open it there.'}</p>
+        <div class="lcta">${win ? dl : `<a class="btn lwa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(send)}">${icon('wa')} Send me the link</a><button type="button" class="btn ghost" id="tcopy">Copy the link</button>`}</div>
+        <p class="tmsg" id="tmsg" role="status"></p>
+        <ol class="tnext"><li>Save the file, right-click it and choose <b>Extract All</b>.</li><li>Open the folder and double-click <b>Start PREPFIX</b>. If Windows asks, choose <b>More info</b>, then <b>Run anyway</b>.</li><li>Make a password, import your timetable, preview it and publish.</li>
+          <li>Teachers then open <b>${esc(link.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</b></li></ol>
+        ${win ? '' : `<p>${dl}</p>`}<p class="muted small">Keep this for your school only. ${esc(CALL)}</p>
+        <p><button type="button" class="btn small ghost" id="tother">Another school</button></p>`;
+      const m = $('#tmsg');
+      $('#tdl').addEventListener('click', async ev => {
+        const b = ev.currentTarget; b.disabled = true;
+        try {
+          if (!lic) { b.textContent = 'Getting your copy…'; const r = await trialCall({ code: t.code, tok: t.tok }); if (!r.ok) { m.textContent = r.say || 'Try again in a minute.'; b.textContent = 'Try again'; b.disabled = false; return; } lic = r.licence; }
+          const f = await programZip(lic, (n, all) => { b.textContent = `Preparing ${Math.round(n / all * 100)} %`; });
+          const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+          m.textContent = `Saved in Downloads: ${f.name}`; b.textContent = 'Download again';
+        } catch { m.textContent = 'The download stopped. Check the internet and try again.'; b.textContent = 'Try again'; }
+        b.disabled = false;
+      });
+      if ($('#tcopy')) $('#tcopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(pick(t)); m.textContent = 'Link copied. Open it on the school’s computer.'; } catch { m.textContent = pick(t); } });
+      $('#tother').addEventListener('click', () => { mine.set(null); ask(); $('#tname').focus(); });
+    };
+    const hash = (location.hash || '').slice(1), q = hash.match(/^t=([a-z0-9-]{3,80})\.([0-9a-f]{24})$/), was = mine.get();
+    if (q) {                                             // the private link, opened on the school's computer
+      T.innerHTML = '<h2>Your free trial</h2><p>Getting your school’s PREPFIX…</p>'; go('trial');
+      let r = null; try { r = await trialCall({ code: q[1], tok: q[2] }); } catch { }
+      if (r && r.ok) { const t = { code: r.code, tok: r.tok, name: r.name, until: r.until }; mine.set(t); ready(t, r.licence); }
+      else ask((r && r.say) || 'Could not open your trial. Check the internet and open the link again.');
+      go('trial');
+    } else { if (was && was.code && was.tok) ready(was); else ask(); if (hash === 'trial') setTimeout(() => go('trial'), 300); }
   }
 
   // ------------------------------------------------------------------ routing / storage
@@ -414,7 +457,7 @@ const own = isOwner();
   };
   if (!CODE) {
     let last = null; try { last = localStorage.getItem('ireri:last'); } catch { }
-    if (last) {                                          // the school opened last - if it is still there (with no internet: go, it is kept on the phone)
+    if (last && !/^#(home|trial|t=)/.test(location.hash)) {      // the school opened last - if it is still there (with no internet: go, it is kept on the phone)
       const go = () => location.replace(`/s/${encodeURIComponent(last)}/`);
       fetch(`/s/${encodeURIComponent(last)}/meta.json?x=${Date.now()}`, { cache: 'no-store' }).then(r => {
         if (r.status !== 404) return go();
@@ -4357,18 +4400,24 @@ const own = isOwner();
     state.oSchools = (j && j.schools) || []; state.oJobs = (j && j.jobs) || []; state.oDone = (j && j.jobs_done) || [];
     const list = ((j && j.schools) || []).slice().sort((a, b) => String(a.registered || '').localeCompare(String(b.registered || '')) || natural(a.name, b.name));
     const sum = k => list.reduce((a, x) => a + (Number.isFinite(x[k]) ? x[k] : 0), 0);
+    const today = isoDay(new Date()), left = x => { const u = String(x.until || '').slice(0, 10); return u ? Math.round((Date.parse(u) - Date.parse(today)) / 864e5) + 1 : null; };      // a trial counts today too
+    const over = x => { const n = left(x); return n != null && n < 1; }, onT = list.filter(x => x.trial && !over(x)), offT = list.filter(x => x.trial && over(x));
+    const trialTag = x => { const n = left(x); return over(x) ? ` <i class="me-tag bad">Trial ended ${esc(niceDate(String(x.until).slice(0, 10)))}</i>` : ` <i class="me-tag">🧪 Trial · ${n == null ? '' : n === 1 ? 'last day' : n + ' days left'}</i>`; };
+    if (!state.oFilt || (state.oFilt === 'on' && !onT.length) || (state.oFilt === 'off' && !offT.length)) state.oFilt = 'all';
     const draw = (C, done) => {
-      const no = done ? '–' : '…';
+      const no = done ? '–' : '…', F = state.oFilt;
+      $$('#ofilt button').forEach(b => b.classList.toggle('on', b.dataset.v === F));
       const q = (($('#sq') || {}).value || '').toLowerCase();
       const dev = x => { const c = C && C[x.code]; return c ? { n: (c.phones || 0) + (c.laptops || 0), trial: !!c.trial } : null; };   // one number = 1, on however many phones
       const tot = C ? list.reduce((a, x) => { const d = dev(x); return a + (d && !d.trial ? d.n : 0); }, 0) : null;
       $('#ototals').innerHTML = `<div><b>${list.length}</b><small>schools</small></div><div><b>${sum('teachers')}</b><small>teachers</small></div><div><b>${sum('classes')}</b><small>classes</small></div>
         <div><b>${tot != null ? tot : no}</b><small>signed in</small></div>`;
-      $('#olist').innerHTML = list.map((x, i) => ({ x, i })).filter(({ x }) => !q || String(x.name).toLowerCase().includes(q)).map(({ x, i }) => {
+      $('#olist').innerHTML = list.map((x, i) => ({ x, i })).filter(({ x }) => (!q || String(x.name).toLowerCase().includes(q)) && (F === 'all' || (x.trial && over(x) === (F === 'off'))))
+        .sort((a, b) => F === 'all' ? 0 : String(a.x.until || '').localeCompare(String(b.x.until || ''))).map(({ x, i }) => {
         const d = dev(x), href = schoolHref(x), same = !x.site || x.site.replace(/\/$/, '') === location.origin;
         return `<li class="orow${x.code === CODE ? ' mine' : ''}"><span class="ono">${i + 1}.</span>
-          <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? ' <i class="me-tag">Trial</i>' : ''}
-          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes · <span class="odev">📱 ${d ? d.n : (C ? 0 : no)} ${d && d.trial ? 'opened it' : 'signed in'}</span></small>${healthTag(x)}</span>
+          <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? trialTag(x) : ''}
+          <small>${x.trial ? (x.self ? 'Started on the website ' : 'Started ') + esc(niceDate(String(x.registered || '').slice(0, 10))) + ' · ' : ''}${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes · <span class="odev">📱 ${d ? d.n : (C ? 0 : no)} ${d && d.trial ? 'opened it' : 'signed in'}</span></small>${healthTag(x)}</span>
           <span class="obtns"><a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a>${canDo ? `<button class="btn small ghost" data-act="oManage" data-code="${esc(x.code)}">⚙ Manage</button>` : ''}</span></li>`; }).join('') || '<li class="empty">No school matches.</li>';
     };
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
@@ -4377,11 +4426,13 @@ const own = isOwner();
           : '<p class="hint-box">To register and manage schools from this phone: open PREPFIX on your computer once (it gets your phone ready), then turn owner mode on again here.</p>'}
         <div class="stats otot" id="ototals"></div>
         ${list.length > 8 ? `<div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>` : ''}
+        ${onT.length + offT.length ? `<div class="seg wide-seg" id="ofilt"><button type="button" data-v="all">All ${list.length}</button>${onT.length ? `<button type="button" data-v="on">On trial ${onT.length}</button>` : ''}${offT.length ? `<button type="button" data-v="off">Trial ended ${offT.length}</button>` : ''}</div>` : ''}
         <ol class="olist" id="olist"></ol>
         <p class="muted small">📱 teachers signed in: a number counts once, even on several phones. A trial school has no sign-in, so it shows the phones that opened it. New schools appear here by themselves.</p>
       </main>`;
     draw(null);
     if ($('#sq')) $('#sq').addEventListener('input', () => draw(state.oCounts || null, true));
+    if ($('#ofilt')) $('#ofilt').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.oFilt = b.dataset.v; draw(state.oCounts || null, true); } });
     state.oCounts = await ownerCounts();
     if (route().name === 'schools') draw(state.oCounts || null, true);
     if (canDo && !state.oHealth) { const h = await ownerCall({ op: 'health', push: CFG.push || '' }).catch(() => null); state.oHealth = (h && h.ok && h.schools) || {}; if (route().name === 'schools') draw(state.oCounts || null, true); }
@@ -4573,30 +4624,15 @@ const own = isOwner();
   async function oCopyGo(btn) {
     const code = btn.dataset.code; if (!(await ownerPwCheck())) return;
     oBtn(btn, 'Getting the licence…', true);
-    const E = new TextEncoder(), home = location.origin;
     try {
       const o = await ownerBox(); if (!o) throw new Error('turn owner mode on again');
       const L = await ownerCall({ op: 'licence', code, lock: (o.keys || {})[code] || '' });
       if (!L || !L.ok) throw new Error((L && L.error) || 'no answer');
-      const man = await (await fetch(`${home}/prepfix-program/manifest.json?u=${Date.now()}`, { cache: 'no-store' })).json(), names = Object.keys(man.files || {});
-      if (names.length < 20) throw new Error('the program is not on the website yet: use “Send PREPFIX to schools” once');
-      const lic = L.licence, root = 'PREPFIX - ' + lic.name.replace(/[^A-Za-z0-9 .-]+/g, '').trim().slice(0, 60).trim(), got = {}; let n = 0;
-      const one = async f => { for (let k = 0; ; k++) { try {
-        const r = await fetch(`${home}/prepfix-program/${f.split('/').map(encodeURIComponent).join('/')}?v=${man.version || ''}`, { cache: 'no-store' }); if (!r.ok) throw new Error(f);
-        const u = new Uint8Array(await r.arrayBuffer()), h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u)), b => b.toString(16).padStart(2, '0')).join('');
-        if (h !== man.files[f]) throw new Error(f); got[f] = u; oBtn(btn, `Program: ${++n} of ${names.length}…`, true); return;
-      } catch (e) { if (k >= 2) throw new Error('a file did not arrive (' + f + '): try again'); } } };
-      const Q = names.slice(); await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (Q.length) await one(Q.shift()); }));
-      const guide = new TextDecoder().decode(got['HOW TO USE.html'] || new Uint8Array()).split('PREPFIX Timetable Toolkit V1').join(esc(lic.name));
-      const top = '@echo off\r\nrem PREPFIX Timetable Toolkit - double-click this file (or the PREPFIX icon on the desktop).\r\nrem The program itself is in the "program" folder: nothing there needs to be opened.\r\ncall "%~dp0program\\Start PREPFIX.bat"\r\n';
-      const zipped = zipStore([[`${root}/Start PREPFIX.bat`, E.encode(top)], [`${root}/HOW TO USE.html`, E.encode(guide)],
-        ...names.map(f => [`${root}/program/${f}`, got[f]]), [`${root}/program/prepfix-licence.json`, E.encode(JSON.stringify(lic, null, 2))]].map(([name, data]) => ({ name, data })));
-      const blob = zipped instanceof Blob ? zipped : new Blob([zipped], { type: 'application/zip' });
-      const file = new File([blob], root + '.zip', { type: 'application/zip' });      // (phones refuse to pass a .zip from a web app to WhatsApp: save it, then attach it there)
+      const file = await programZip(L.licence, (n, all) => oBtn(btn, `Program: ${n} of ${all}…`, true));      // (phones refuse to pass a .zip from a web app to WhatsApp: save it, then attach it there)
       state.oZip = file; btn.hidden = true;
-      $('#ocopy').innerHTML = `<p class="center-t"><b>✓ Ready</b> <small class="muted">${esc(file.name)} · ${(blob.size / 1048576).toFixed(1)} MB</small></p>
+      $('#ocopy').innerHTML = `<p class="center-t"><b>✓ Ready</b> <small class="muted">${esc(file.name)} · ${(file.size / 1048576).toFixed(1)} MB</small></p>
         <button class="btn wide" data-act="oZipSave">1. Save it on this phone</button>
-        <a class="btn wide" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(copyText(lic.name))}">2. Open WhatsApp</a>
+        <a class="btn wide" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(copyText(L.licence.name))}">2. Open WhatsApp</a>
         <p class="muted small">Choose the school and send the message. Then in the same chat tap 📎 → <b>Document</b> → choose <b>${esc(file.name)}</b> → send.<br>Do not use email: Gmail refuses this kind of file. Google Drive or a flash disk also works.</p>`;
     } catch (e) { toast('Not made: ' + (e.message || 'no internet'), 5500); oBtn(btn, 'Try again'); }
   }
@@ -5851,30 +5887,6 @@ const own = isOwner();
       return;
     }
     deliverFile(pdfFromPages(pages, name), name + '.pdf', name);
-  }
-  // A ZIP of ready files (stored, not squeezed: PDFs are already small). Opens on every phone and computer.
-  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
-  function zipStore(files) {
-    const te = new TextEncoder(), parts = [], cen = []; let off = 0;
-    const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
-    for (const f of files) {
-      const nm = te.encode(f.name), crc = crc32(f.data), sz = f.data.length;
-      const h = new DataView(new ArrayBuffer(30));
-      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
-      h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true);
-      h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
-      parts.push(new Uint8Array(h.buffer), nm, f.data);
-      const c = new DataView(new ArrayBuffer(46));
-      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
-      c.setUint16(12, dt, true); c.setUint16(14, dd, true); c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true);
-      c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
-      cen.push(new Uint8Array(c.buffer), nm);
-      off += 30 + nm.length + sz;
-    }
-    const cs = cen.reduce((a, x) => a + x.length, 0), e = new DataView(new ArrayBuffer(22));
-    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
-    return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: 'application/zip' });
   }
   // the USUAL timetable page with the cover marks on it (one copy per teacher): the covering teacher's cover lessons
   // in gold, or — for the teacher who is away — "COVERED BY …" / "NOT COVERED" on each of their lessons
