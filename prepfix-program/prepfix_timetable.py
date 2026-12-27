@@ -84,7 +84,8 @@ def when(iso):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title(core.PRODUCT_NAME + " " + core.PRODUCT_VERSION)
+        school = U.school_name()                           # a school's copy: its name first, also on the taskbar
+        root.title((school + " — " if school else "") + "PREPFIX " + core.PRODUCT_NAME + " " + core.PRODUCT_VERSION)
         root.geometry("1040x860")
         root.minsize(900, 680)
         try:                                               # opens full screen (maximised, taskbar still visible)
@@ -4489,6 +4490,10 @@ class App:
         d.configure(bg=U.CREAM)
         d.resizable(False, False)
         res = {"v": None}
+        school = U.school_name()
+        if school:                                       # a school's copy says whose it is before the password too
+            tk.Label(d, text=school, bg=U.CREAM, fg=U.GREEN, font=("Segoe UI Black", 15), justify="left", wraplength=380).pack(
+                anchor="w", padx=18, pady=(16, 0))
         tk.Label(d, text=lines, bg=U.CREAM, font=("Segoe UI", 11), justify="left", wraplength=380).pack(
             anchor="w", padx=18, pady=(16, 8))
         if err:
