@@ -2343,6 +2343,24 @@ class Publisher:
         self.s.set("tk_pw_salt", salt)
         self.s.set("tk_pw_hash", self._tk_hash(pw, salt))
 
+    def send_cover_pw(self) -> bool:
+        """School copy: the app's Cover list is changed only with this password. The service gets a scramble to check it with
+        (never the password). Sent once, and again whenever the password changes."""
+        h, salt, code = self.s.get("tk_pw_hash"), self.s.get("tk_pw_salt"), (self.licence or {}).get("code", "")
+        auth = self._sheet_auth(code) if self.is_school and h and salt and code else None
+        if not auth:
+            return False
+        v = hashlib.sha256(h.encode()).hexdigest()
+        if self.s.get("cover_pw_sent") == v:
+            return True
+        try:
+            ok = bool(self._sheet(dict(auth, action="ttCoverPw", school=code, salt=salt, v=v)).get("ok"))
+        except Exception:
+            ok = False                                   # no internet: at the next start
+        if ok:
+            self.s.set("cover_pw_sent", v)
+        return ok
+
     # The admin's phone number, typed when the password is made: "Forgot password?" asks for it and lets the admin
     # make a new password at once (no code from Cyrus). Kept only scrambled, like the password.
     def has_tk_phone(self) -> bool:
@@ -3824,6 +3842,16 @@ class Publisher:
         if not j.get("ok"):
             raise PublishError("The Google Sheet said: " + str(j.get("error")))
         return int(j.get("deleted", 0))
+
+    def reviews(self, op="reviews", **more):
+        """Owner only: teachers' reviews (the school is named, never the teacher), and Cyrus's reply or delete."""
+        ok = self.owner_key()
+        if self.is_school or not ok:
+            raise PublishError("Type your owner key in Setup first.")
+        j = self._sheet(dict(more, action="ttOwner", key=ok, op=op))
+        if not j.get("ok"):
+            raise PublishError("The timetable service said: " + str(j.get("error")))
+        return j.get("reviews", [])
 
     def restore_from_sheet(self, code: str, tid: str, version: str, progress=lambda p: None) -> dict:
         """Put a version kept in the Google Sheet back on the website (and on teachers' phones)."""

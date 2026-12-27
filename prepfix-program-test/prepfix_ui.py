@@ -668,6 +668,187 @@ def set_icon(root):
             pass
 
 
+class Guide:
+    """STEP BY STEP for a new person: a line at the top says what to do now, and a moving arrow with a gold frame shows
+    the button. ask() -> dict(step, say, at=button or None, tab=its tab, skip=text or None) - asked again and again, so
+    the guide always follows what the person has really done. Off and on at any time."""
+    NAMES = ("Import", "Preview", "Publish", "Teachers")
+
+    def __init__(self, root, nb, ask, off, skip):
+        self.root, self.nb, self.ask, self.off_cb, self.skip_cb = root, nb, ask, off, skip
+        self.on, self.key, self.t, self.spot = False, None, 0, None
+        self.bar = tk.Frame(root, bg="#FFF3CC", highlightthickness=1, highlightbackground=GOLD)
+        ttk.Button(self.bar, text="Turn off the guide", command=self.off_cb).pack(side="right", padx=(6, 10), pady=5)
+        self.b_skip = ttk.Button(self.bar, text="Skip", command=self.skip_cb)
+        self.b_show = ttk.Button(self.bar, text="Show me", style="Accent.TButton", command=self.show)
+        self.b_show.pack(side="right", pady=5)
+        self.chips = []
+        for i, n in enumerate(self.NAMES, 1):
+            c = tk.Label(self.bar, text=f" {i} {n} ", font=("Segoe UI Semibold", 10), bg="#FFF3CC", fg=MUTED, padx=6, pady=3)
+            c.pack(side="left", padx=(10 if i == 1 else 2, 0), pady=6)
+            self.chips.append(c)
+        self.say = tk.Label(self.bar, text="", bg="#FFF3CC", fg=NAVY2, font=("Segoe UI Semibold", 11), anchor="w", justify="left")
+        self.say.pack(side="left", fill="x", expand=True, padx=12)
+        self.bar.bind("<Configure>", lambda e: self.say.configure(wraplength=max(200, self.say.winfo_width() - 8)))
+        self.parts = []
+
+    def start(self):
+        if not self.on:
+            self.on, self.key = True, None
+            self.bar.pack(fill="x", side="top", padx=12, pady=(8, 0), before=self.nb)
+            self._look()
+            self._move()
+
+    def stop(self):
+        self.on = False
+        self.bar.pack_forget()
+        self._clear()
+
+    def _clear(self):
+        for w in self.parts:
+            try:
+                w.destroy()
+            except tk.TclError:
+                pass
+        self.parts, self.spot = [], None
+
+    def _look(self):
+        """What is next? (twice a second)"""
+        if not self.on:
+            return
+        try:
+            n = self.ask()
+            at, tab = n.get("at"), n.get("tab")
+            here = tab is None or str(self.nb.select()) == str(tab)
+            key = (n["step"], n["say"], str(at), here)
+            if key != self.key:
+                new_step = self.key is None or self.key[0] != n["step"] or self.key[2] != str(at)
+                self.key, self.now = key, n
+                for i, c in enumerate(self.chips, 1):
+                    done, cur = i < n["step"], i == n["step"]
+                    c.configure(text=f" {'✓' if done else i} {self.NAMES[i - 1]} ", bg=GREEN if done else NAVY if cur else "#FFF3CC",
+                                fg="white" if done or cur else MUTED)
+                self.say.configure(text=n["say"])
+                (self.b_skip.configure(text=n["skip"]), self.b_skip.pack(side="right", padx=6, pady=5, before=self.chips[0])) if n.get("skip") else self.b_skip.pack_forget()
+                self.b_show.pack(side="right", pady=5, before=self.chips[0]) if at is not None and not here else self.b_show.pack_forget()
+                self._clear()
+                # a tab's name is shown from above: a little room is made for the arrow
+                self.bar.pack_configure(pady=(8, 78 if isinstance(at, tuple) else 0))
+                if at is not None and here:
+                    self.root.after(60, lambda: self._point(at, scroll=new_step))
+            elif self.spot is not None and self._box(self.spot["at"]) != self.spot["box"]:      # the window changed: point again
+                self._point(self.spot["at"])
+        except (tk.TclError, KeyError):
+            pass
+        self.root.after(500, self._look)
+
+    def show(self):
+        n = getattr(self, "now", {})
+        if n.get("tab") is not None:
+            self.nb.select(n["tab"])
+        self.key = None
+
+    @staticmethod
+    def _home(w):
+        """(the frame the button scrolls with, its scrolling canvas)"""
+        p = w
+        while p is not None and p.master is not None:
+            if isinstance(p.master, tk.Canvas):
+                return p, p.master
+            p = p.master
+        return w.winfo_toplevel(), None
+
+    def _tab_box(self, tab):
+        """Where a tab's name stands on the notebook: (left, top, width, height)."""
+        nb, want = self.nb, str(self.nb.index(tab))
+
+        def at(x, y):
+            try:
+                return str(nb.tk.call(nb._w, "index", f"@{x},{y}")) == want
+            except tk.TclError:
+                return False
+        xs = [x for x in range(0, nb.winfo_width(), 3) if at(x, 18)]
+        if not xs:
+            return None
+        ys = [y for y in range(0, 80) if at(xs[len(xs) // 2], y)]
+        return (nb.winfo_x() + xs[0], nb.winfo_y() + ys[0], xs[-1] - xs[0] + 3, len(ys))
+
+    def _box(self, w):
+        if isinstance(w, tuple):
+            return self._tab_box(w[1])
+        h = self._home(w)[0]
+        return (w.winfo_rootx() - h.winfo_rootx(), w.winfo_rooty() - h.winfo_rooty(), w.winfo_width(), w.winfo_height())
+
+    def _point(self, at, scroll=False):
+        self._clear()
+        is_tab = isinstance(at, tuple)
+        if not self.on or not (is_tab or at.winfo_ismapped()):
+            return
+        self.root.update_idletasks()
+        home, cv = (self.nb.master, None) if is_tab else self._home(at)
+        b = self._box(at)
+        if b is None:
+            return
+        x, y, w, h = b
+        if cv is not None and scroll:                    # the button may be further down: bring it into sight
+            H, V, top = max(1, home.winfo_height()), cv.winfo_height(), cv.canvasy(0)
+            if y < top + 10 or y + h > top + V - 60:
+                cv.yview_moveto(max(0, min(1, (y - V * 0.45) / H)))
+        taken = []                                       # words and buttons the arrow must not cover
+
+        def walk(p):
+            for c in p.winfo_children():
+                if c.winfo_ismapped():
+                    if c.winfo_children() and c.winfo_class() in ("TFrame", "Frame", "SectionTitle"):
+                        walk(c)
+                    elif c.winfo_class() not in ("TFrame", "Frame"):
+                        taken.append((c.winfo_rootx() - home.winfo_rootx(), c.winfo_rooty() - home.winfo_rooty(), c.winfo_width(), c.winfo_height()))
+        walk(home)
+        L, W = 74, 40
+        spots = [("right", x + w + 8, y + (h - W) // 2, L, W), ("left", x - L - 8, y + (h - W) // 2, L, W),
+                 ("below", x + w // 2 - W // 2, y + h + 6, W, L), ("above", x + w // 2 - W // 2, y - L - 6, W, L)]
+
+        def free(s):
+            _, a, c, sw, sh = s
+            return a >= 0 and c >= 0 and a + sw <= home.winfo_width() and not any(
+                a < tx + tw and tx < a + sw and c < ty + th and ty < c + sh for tx, ty, tw, th in taken)
+        s = spots[3] if is_tab else next((s for s in spots if free(s)), None)
+        for fx, fy, fw, fh in ((x - 5, y - 5, w + 10, 4), (x - 5, y + h + 1, w + 10, 4), (x - 5, y - 5, 4, h + 10), (x + w + 1, y - 5, 4, h + 10)):
+            f = tk.Frame(home, bg="#F5B400")
+            f.place(x=fx, y=fy, width=fw, height=fh)
+            f.lift()
+            self.parts.append(f)
+        arrow = None
+        if s:
+            side, a, c, sw, sh = s
+            arrow = tk.Canvas(home, width=sw, height=sh, bg=CREAM if is_tab else "white", highlightthickness=0, bd=0)
+            pts = [(0, 14), (40, 14), (40, 0), (66, 20), (40, 40), (40, 26), (0, 26)]       # pointing right
+            pts = {"left": pts, "right": [(L - 8 - px, py) for px, py in pts], "above": [(py, px) for px, py in pts],
+                   "below": [(py, L - 8 - px) for px, py in pts]}[side]
+            self._pts = pts
+            arrow.create_polygon([v for p in pts for v in p], fill="#F5B400", outline=NAVY2, width=2, tags="a")
+            arrow.place(x=a, y=c)
+            arrow.bind("<Button-1>", lambda e: self.nb.select(at[1]) if is_tab else at.invoke() if hasattr(at, "invoke") else None)
+            self.parts.append(arrow)
+        self.spot = {"at": at, "box": b, "arrow": arrow, "side": s[0] if s else ""}
+
+    def _move(self):
+        """The arrow goes to and fro, towards the button."""
+        if not self.on:
+            return
+        self.t += 1
+        sp = self.spot
+        if sp and sp["arrow"] is not None:
+            try:
+                import math
+                k = 4 + 4 * math.sin(self.t / 4.0)
+                dx, dy = {"left": (k, 0), "right": (8 - k, 0), "above": (0, k), "below": (0, 8 - k)}[sp["side"]]
+                sp["arrow"].coords("a", *[v + (dx if i % 2 == 0 else dy) for i, v in enumerate(v for p in self._pts for v in p)])
+            except tk.TclError:
+                pass
+        self.root.after(45, self._move)
+
+
 class Splash:
     """The opening screen: full screen, the PREPFIX logo with TIMETABLE TOOLKIT and the slogan, big. The logo rises
     in, a timetable fills itself in cell by cell, a gold bar runs while PREPFIX loads, then it fades into the app."""
