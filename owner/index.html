@@ -22,7 +22,7 @@ header{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset
 .hrow h1 small{display:block;font-size:12.5px;font-weight:400;font-stretch:100%;color:#B9C5DA;letter-spacing:0}
 .ib{background:transparent;border:1px solid #3A5584;color:#fff;border-radius:10px;height:38px;min-width:38px;padding:0 10px;cursor:pointer}
 .ib:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,.row:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.tot{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#2B4675;border-radius:12px;overflow:hidden;margin-top:12px}
+.tot{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#2B4675;border-radius:12px;overflow:hidden;margin-top:12px}
 .tot div{background:var(--navy2);padding:9px 8px}
 .tot b{display:block;font-size:22px;font-weight:800;font-stretch:118%;line-height:1.05;font-variant-numeric:tabular-nums}
 .tot span{font-size:11.5px;color:#C4CEE0;line-height:1.2;display:block}
@@ -128,7 +128,7 @@ async function post(url, body) {
 async function loadSchools() {
   errS = '';
   try {
-    const dir = await fetch('/schools.json?t=' + Date.now()).then(r => r.json()).catch(() => ({ schools: [] }));
+    const dir = await fetch('/schools.json?t=' + Date.now()).then(r => r.json()).catch(() => (S && S.dir) || { schools: [] });
     let use = null;
     if (WORKER) {                 // phones and laptops signed in per school (the owner key never goes in a web address)
       const t = (await hex('prepfix-counts|' + KEY)).slice(0, 32);
@@ -177,16 +177,17 @@ function schoolRows() {
   const dir = (S && S.dir && S.dir.schools) || [], use = (S && S.use && S.use.schools) || [];
   const U = Object.fromEntries(use.map(r => [r.code, r]));
   const rows = dir.map(s => ({ s, u: U[s.code] || null }));
-  use.filter(r => !dir.some(s => s.code === r.code)).forEach(u => rows.push({ s: { code: u.code, name: u.code || '(no school)' }, u }));
+  // only schools on the list: the counter also remembers deleted ones, and those are not shown or counted
   rows.forEach(r => { const u = r.u || {}; r.state = r.s.suspended ? 'bad' : r.s.mobile === false ? 'off' : (u.active7 || u.devices) ? 'ok' : 'idle'; });
   return rows.sort((a, b) => ((b.u && b.u.last) || '').localeCompare((a.u && a.u.last) || '') || a.s.name.localeCompare(b.s.name));
 }
 function viewSchools() {
-  const t = (S && S.use && S.use.totals) || {}, rows = schoolRows().filter(r => !q || r.s.name.toLowerCase().includes(q));
+  const all = schoolRows(), add = k => all.reduce((a, r) => a + ((r.u && !r.u.trial && r.u[k]) || 0), 0);
+  const t = S && S.use ? { ...S.use.totals, schools: all.filter(r => r.u && r.u.devices).length, devices: add('phones'), laptops: add('laptops') } : {}, rows = all.filter(r => !q || r.s.name.toLowerCase().includes(q));
   const daily = (S && S.use && S.use.daily) || [], mx = Math.max(1, ...daily.map(d => d.opens));
   const reg = ((S && S.dir && S.dir.schools) || []).length;
   return { head: `<div class="tot"><div><b>${reg}</b><span>registered</span></div><div><b>${t.schools || 0}</b><span>using the app</span></div>
-    <div><b>${t.devices || 0}</b><span>phones</span></div><div><b>${t.laptops != null ? t.laptops : (t.active7 || 0)}</b><span>${t.laptops != null ? 'laptops' : 'active this week'}</span></div></div>
+    <div><b>${(t.devices || 0) + (t.laptops || 0)}</b><span>teachers signed in</span></div></div>
     ${daily.length ? `<div class="spark" aria-label="App opens per day, last 14 days">${daily.map(d => `<i title="${esc(d.day)}: ${d.opens} opens" style="height:${Math.max(6, Math.round(100 * d.opens / mx))}%"></i>`).join('')}</div>
     <div class="spark-l"><span>${esc(daily[0].day.slice(5))}</span><span>opens per day</span><span>${esc(daily[daily.length - 1].day.slice(5))}</span></div>` : ''}`,
     body: `${errS ? `<div class="err">${esc(errS)}</div>` : ''}
@@ -196,14 +197,14 @@ function viewSchools() {
       const tags = (r.s.suspended ? '<span class="tag t-bad">Suspended</span>' : '') + (r.s.mobile === false ? '<span class="tag t-off">PC only</span>' : '') +
         (dl == null ? '' : dl < 0 ? '<span class="tag t-bad">Not paid</span>' : dl <= 30 ? `<span class="tag t-warn">Renew in ${dl} d</span>` : '');
       return `<button class="row" data-s="${i}"><span class="rail ${r.state}"></span><span><div class="nm">${esc(r.s.name)}</div>
-        <div class="sub">${tags}${u.devices != null && u.active7 == null ? (u.devices ? `📱 ${u.phones} · 💻 ${u.laptops}${u.trial ? ' (trial: opened)' : ' signed in'}` : 'No phone signed in yet') : u.last ? 'Last opened ' + esc(ago(u.last)) : 'No phone has opened it yet'}</div></span>
-        <span class="fig"><b>${u.active7 == null ? (u.devices || 0) : (u.active7 || 0)}</b><span>${u.active7 == null ? 'devices' : 'active / ' + (u.devices || 0)}</span></span></button>`; }).join('') || '<div class="empty">No schools yet. Register one in PREPFIX on the computer.</div>'}</div>
+        <div class="sub">${tags}${u.devices != null && u.active7 == null ? (u.devices ? `📱 ${u.devices} ${u.trial ? 'opened it (trial)' : 'signed in'}` : 'No phone signed in yet') : u.last ? 'Last opened ' + esc(ago(u.last)) : 'No phone has opened it yet'}</div></span>
+        <span class="fig"><b>${u.active7 == null ? (u.devices || 0) : (u.active7 || 0)}</b><span>${u.active7 == null ? (u.trial ? 'phones' : u.devices === 1 ? 'teacher' : 'teachers') : 'active / ' + (u.devices || 0)}</span></span></button>`; }).join('') || '<div class="empty">No schools yet. Register one in PREPFIX on the computer.</div>'}</div>
     <p class="note">Green: phones signed in · amber: none yet · red: suspended · grey: PC only. Tap a school to see its days left, renew it, suspend or restore it, copy its link, get its password reset code or let a teacher use a new phone. Register or delete schools in PREPFIX on the computer.</p>` , rows };
 }
 async function openSchool(r) {
   const u = r.u || {}, s = r.s, d = $('#dlg');
   d.innerHTML = `<div class="dh"><h2>${esc(s.name)}</h2><button class="ib" style="border-color:var(--line);color:var(--navy)" id="x" aria-label="Close">✕</button></div><div class="db">
-    <div class="kv"><div><b>${u.devices || 0}</b><span>phones</span></div><div><b>${u.installed || 0}</b><span>installed</span></div>
+    <div class="kv"><div><b>${u.devices || 0}</b><span>${u.trial ? 'opened it' : 'signed in'}</span></div><div><b>${u.installed || 0}</b><span>installed</span></div>
     <div><b>${u.active7 || 0}</b><span>active this week</span></div><div><b>${u.o7 || 0} / ${u.o30 || 0}</b><span>opens 7 / 30 days</span></div>
     <div><b>${u.rem || 0}</b><span>lesson reminders on</span></div><div><b>${esc(ago(u.last))}</b><span>last opened</span></div></div>
     ${(u.top || []).length ? `<h3>Most used (30 days)</h3><div class="pills">${u.top.map(x => `<span class="pill">${esc(x)}</span>`).join('')}</div>` : ''}
@@ -225,7 +226,9 @@ async function openSchool(r) {
     <p class="sub" id="out" role="status"></p>
     <h3>Teachers on the list</h3><div id="ppl" class="sub">Loading…</div></div>`;
   d.showModal(); $('#x').onclick = () => d.close();
-  const link = (s.site || location.origin).replace(/\/$/, '') + '/s/' + s.code + '/';
+  const site = String(s.site || location.origin).replace(/\/$/, ''), nice = c => String(c).replace(/-[0-9a-f]{4}$/, '');
+  const twin = ((S && S.dir && S.dir.schools) || []).some(x => x.code !== s.code && nice(x.code) === nice(s.code));
+  const link = /\/\/(www\.)?cbcrevisionhub\.co\.ke$/.test(site) ? `https://${twin ? s.code : nice(s.code)}.cbcrevisionhub.co.ke/` : `${site}/s/${s.code}/`;   // starts with the school's name
   $('#lnk').onclick = async () => { try { if (navigator.share) await navigator.share({ title: s.name, url: link }); else { await navigator.clipboard.writeText(link); $('#lnk').textContent = '✓ Copied'; } } catch (e) {} };
   $('#rcb').onclick = async () => { $('#rc').innerHTML = 'Reset code for today: <b style="font-size:20px;letter-spacing:2px;color:var(--navy)">' + esc(await resetCode(s.code)) + '</b><br>The school types it after “Forgot?” on its PREPFIX, then chooses a new password.'; $('#rcb').hidden = true; };
   $('#renHow').onchange = () => { $('#renDate').hidden = $('#renHow').value !== 'date'; };
