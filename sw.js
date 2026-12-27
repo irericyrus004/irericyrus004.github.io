@@ -110,42 +110,53 @@ async function reminderPlans() {
   } catch (e) { }
   return out;
 }
+const NICON = { icon: '/icons/icon-192.png', badge: '/icons/badge-96.png' };
+const fmtMin = mm => { const h = Math.floor(mm / 60); return `${h > 12 ? h - 12 : h}:${String(mm % 60).padStart(2, '0')}`; };
+// what the service has for this phone (a new timetable, a test). It also tells the service that the alert arrived. Never waits long.
+async function askNotes(plan) {
+  const sub = plan && plan.push ? await self.registration.pushManager.getSubscription() : null; if (!sub) return [];
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 6000);
+  try { const r = await fetch(plan.push + '/what', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }), signal: stop.signal }); return ((await r.json()) || {}).notes || []; }
+  catch (e) { return []; } finally { clearTimeout(t); }
+}
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
     const plans = await reminderPlans(), plan = plans.find(p => p.push) || plans[0] || null;
-    // a NEW TIMETABLE alert? (the service keeps a short note for this phone; no note = a lesson reminder)
-    try {
-      const sub = await self.registration.pushManager.getSubscription();
-      if (plan && plan.push && sub) {
-        const r = await fetch(plan.push + '/what', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) });
-        const j = await r.json(), notes = (j && j.notes) || [];
-        if (notes.length) {
-          const names = [...new Set(notes.map(n => n.title).filter(Boolean))];
-          const p2 = plans.find(p => notes.some(n => n.school && n.school === p.code)) || plan;
-          await self.registration.showNotification(`🆕 New timetable published${p2.school ? ' · ' + p2.school : ''}`, {
-            body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it.`, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
-            tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: p2.url || '/' } });
-          try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'newtt' })); } catch (e) { }   // an open app updates at once
-          return;
-        }
-      }
-    } catch (e) { }
-    const now = new Date(), wd = now.getDay(), m = now.getHours() * 60 + now.getMinutes();
-    const fmt = mm => { const h = Math.floor(mm / 60); return `${h > 12 ? h - 12 : h}:${String(mm % 60).padStart(2, '0')}`; };
-    const due = [];
-    for (const p of plans) for (const x of (p.lessons || [])) if (x.wd === wd && x.start - m >= 1 && x.start - m <= 17) due.push({ L: x, p });
+    try { const c = await caches.open('prepfix-rem-log'); await c.put('/__lastpush', new Response(JSON.stringify({ at: Date.now() }))); } catch (e) { }
+    // 1. A LESSON that is about to start is shown AT ONCE, from the phone's own copy: no internet is needed for it
+    const now = new Date(), wd = now.getDay(), m = now.getHours() * 60 + now.getMinutes(), due = [];
+    for (const p of plans) for (const x of (p.lessons || [])) if (x.wd === wd && x.start - m >= 0 && x.start - m <= 17) due.push({ L: x, p });
     due.sort((a, b) => a.L.start - b.L.start);
-    if (!due.length) {
-      await self.registration.showNotification('⏰ Your next lesson starts soon', { body: 'Open PREPFIX Timetables to see it.', icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
-        tag: 'lesson-next', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
-      return;
-    }
-    const first = due[0].L.start, many = plans.filter(p => (p.lessons || []).length).length > 1;
-    for (const { L, p } of due.filter(d => d.L.start === first)) {
+    const many = plans.filter(p => (p.lessons || []).length).length > 1;
+    for (const { L, p } of due.filter(d => d.L.start === due[0].L.start)) {
       const mins = L.start - m;
-      await self.registration.showNotification(`⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${L.label} at ${fmt(L.start)}`, {
-        body: [L.title, L.body, many && p.school ? p.school : ''].filter(Boolean).join(' · '), icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
-        tag: `lesson-${p.code || ''}-${L.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: p.url || '/' } });
+      await self.registration.showNotification(mins < 1 ? `⏰ Lesson now — ${L.label}` : `⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${L.label} at ${fmtMin(L.start)}`, {
+        body: [L.title, L.body, many && p.school ? p.school : ''].filter(Boolean).join(' · '), ...NICON,
+        tag: `lesson-${L.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: p.url || '/' } });
     }
+    // 2. then a NEW TIMETABLE or a TEST, if the service has one for this phone
+    const notes = await askNotes(plan).catch(() => []), fresh = notes.filter(n => n.kind !== 'test');
+    if (notes.length > fresh.length) await self.registration.showNotification('✓ PREPFIX alerts work on this phone', { body: `This test arrived at ${fmtMin(m)}. Lesson alerts come the same way, 10 minutes before.`, ...NICON,
+      tag: 'prepfix-test', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
+    if (fresh.length) {
+      const names = [...new Set(fresh.map(n => n.title).filter(Boolean))], p2 = plans.find(p => fresh.some(n => n.school && n.school === p.code)) || plan || {};
+      await self.registration.showNotification(`🆕 New timetable published${p2.school ? ' · ' + p2.school : ''}`, { body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it.`, ...NICON,
+        tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: p2.url || '/' } });
+      try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'newtt' })); } catch (e) { }   // an open app updates at once
+    }
+    if (!due.length && !notes.length) await self.registration.showNotification('⏰ Your next lesson starts soon', { body: 'Open PREPFIX Timetables to see it.', ...NICON,
+      tag: 'lesson-next', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
+  })());
+});
+// The phone's push address was changed by the phone itself: register the new one at once, without waiting for the app to be opened
+self.addEventListener('pushsubscriptionchange', event => {
+  event.waitUntil((async () => {
+    const plans = (await reminderPlans()).filter(p => p.push); if (!plans.length) return;
+    try {
+      let sub = event.newSubscription || await self.registration.pushManager.getSubscription();
+      if (!sub) { const k = (await (await fetch(plans[0].push + '/vapid')).json()).key, s = (k + '='.repeat((4 - k.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+        sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(s), c => c.charCodeAt(0)) }); }
+      for (const p of plans) if (Array.isArray(p.alarms)) await fetch(p.push + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: p.alarms, school: p.code, teacher: p.who || '', news: p.news !== false }) }).catch(() => { });
+    } catch (e) { }
   })());
 });
