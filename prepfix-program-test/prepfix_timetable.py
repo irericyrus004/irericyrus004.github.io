@@ -1096,6 +1096,11 @@ class App:
 
     def bg_sync_register(self):
         d = self.pub.remote_directory()
+        try:                                               # registered and finished on your phone: taken over first
+            for name, _ok in ([] if self.pub.is_school else self.pub.adopt_phone_schools(d, copies=True)):
+                self.run.log(f"✔ 📱 {name} was registered on your phone — now on this computer too.")
+        except Exception:
+            pass
         added = self.pub._merge_register(d.get("register") or d.get("schools", []))
         if added:
             self.run.log(f"✔ {added} registered school(s) loaded from the website.")
@@ -1124,6 +1129,11 @@ class App:
         self.run.ui(lambda: (self.reload_schools(), self.apply_edition(), self.live_start()))
         if self.pub.sheet_link_website():                # at every start: schools publish through the Google Sheet
             self.run.log("✔ Timetable service ready: school copies can publish.")
+            try:
+                if self.pub.phone_ready():
+                    self.run.log("📱 Your phone can now register and finish a school by itself, even with this computer off.")
+            except Exception:
+                pass                                         # an older timetable service: nothing changes
         elif not self.pub.is_school:
             self.run.log("⚠ The timetable service is not ready - school copies cannot publish until it is: "
                          + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
@@ -1171,10 +1181,12 @@ class App:
         self.run.ui(lambda: messagebox.showwarning("Website key", msg))
 
     def import_folder(self):
-        if not self.setup_guard("Import a saved folder (this replaces the set-up on this computer)."):
+        if not self.setup_guard("Import your backup." if self.pub.is_school else
+                                "Import a saved folder (this replaces the set-up on this computer)."):
             return
-        d = filedialog.askdirectory(title="Choose your saved folder (the one with prepfix-setup.json and 'site', "
-                                          "or an older 'timetable-site' folder)")
+        d = filedialog.askdirectory(title="Choose the folder that has your PREPFIX backup" if self.pub.is_school else
+                                    "Choose your saved folder (the one with prepfix-setup.json and 'site', "
+                                    "or an older 'timetable-site' folder)")
         if not d:
             return
 
@@ -1186,7 +1198,15 @@ class App:
                 self.fill_schools_local()
                 self.reload_schools()
                 self.folder_var.set(self.pub.s.get("save_folder", ""))
-                if self.pub.ready:
+                if self.pub.is_school:
+                    self._protect_setup_now()
+                    if res["schools"] and messagebox.askyesno(
+                            "Backup brought back", "Your timetables, teachers' list and notes are back on this computer.\n\n"
+                                                   "Send the timetables to teachers' phones again too?"):
+                        self.run.run(lambda: (self.pub.upload_everything(self.run.progress),
+                                              self.run.log("✅ Teachers' phones have your timetables.")))
+                    self.nb.select(self.tab_imp)
+                elif self.pub.ready:
                     self._protect_setup_now()
                     if res["schools"] and messagebox.askyesno(
                             "Imported", f"Imported {res['schools']} school(s) with all their timetables.\n\n"
@@ -1957,13 +1977,16 @@ class App:
         self.run.run(go)
 
     def choose_save_folder(self, ask=True):
-        if ask and not self.setup_guard("Change where your saved folder is kept."):
+        if ask and not self.setup_guard("Change where your backup is kept."):
             return
-        d = filedialog.askdirectory(title="Where should your saved folder be kept? (e.g. Documents or a flash disk)")
+        d = filedialog.askdirectory(title="Where should your backup be kept? (e.g. Documents or a flash disk)")
         if not d:
             return
         target = Path(d)
-        if not (target / core.SETUP_FILE).exists() and not (target / core.OLD_SETUP_FILE).exists() and not (target / core.SITE_DIR).exists():
+        if self.pub.is_school:
+            if not (target / core.SCHOOL_BACKUP).exists() and not (target / core.SETUP_FILE).exists():
+                target = target / ("PREPFIX backup - " + (re.sub(r"[^A-Za-z0-9 .-]+", "", self.pub.bound_school["name"]).strip(" .")[:60] or "school"))
+        elif not (target / core.SETUP_FILE).exists() and not (target / core.OLD_SETUP_FILE).exists() and not (target / core.SITE_DIR).exists():
             target = target / "PREPFIX saved folder"
         self.pub.s.set("save_folder", str(target))
         self.folder_var.set(str(target))

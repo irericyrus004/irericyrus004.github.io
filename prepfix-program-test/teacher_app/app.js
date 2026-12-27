@@ -414,7 +414,15 @@ const own = isOwner();
   };
   if (!CODE) {
     let last = null; try { last = localStorage.getItem('ireri:last'); } catch { }
-    if (last) { location.replace(`/s/${encodeURIComponent(last)}/`); return; }
+    if (last) {                                          // the school opened last - if it is still there (with no internet: go, it is kept on the phone)
+      const go = () => location.replace(`/s/${encodeURIComponent(last)}/`);
+      fetch(`/s/${encodeURIComponent(last)}/meta.json?x=${Date.now()}`, { cache: 'no-store' }).then(r => {
+        if (r.status !== 404) return go();
+        try { localStorage.removeItem('ireri:last'); } catch { }     // removed: the front page instead of "not found"
+        renderRootDirectory();
+      }).catch(go);
+      return;
+    }
     renderRootDirectory();
     return;
   }
@@ -653,6 +661,7 @@ const own = isOwner();
       `.cpdates{display:flex;flex-wrap:wrap;gap:8px}.cpdates .cpuntil{flex:1 1 180px}.cprange{margin:6px 2px}.cpdays button .cpdt{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px}` +
       `.daytabs{display:flex!important;flex-wrap:nowrap;gap:6px!important;padding:6px!important}.daytabs>button{flex:1 0 auto;min-width:64px;border:1.5px solid #C3CCDD!important;border-bottom:4px solid var(--dc)!important;background:#fff;border-radius:10px!important;padding:7px 10px!important;line-height:1.2;white-space:normal;word-break:keep-all}.daytabs>button.on{border-color:var(--dc)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)}.daytabs .dtog{flex:0 0 auto;border:1.5px dashed #2E7D32!important;border-bottom:1.5px dashed #2E7D32!important;color:#1B5E20;background:#E8F5E9;font-weight:800;min-width:auto}html.theme-dark .daytabs>button{background:transparent}` +
       `.lessonpick button[data-fc]{background:var(--fb)!important;color:#000;border-color:rgba(0,0,0,.35)}.lessonpick button[data-fc] *{color:#000}.lessonpick button[data-fc].on{border-color:#E8590C!important}.lessonpick button[data-fc] .dbltag{color:#fff!important}` +
+      `.opw[hidden]{display:none!important}.oqr{display:flex;justify-content:center;margin:6px 0}.oqr svg{width:190px;height:190px;background:#fff;border-radius:12px;padding:8px}.olink{overflow-wrap:anywhere}.opl{list-style:none;margin:6px 0;padding:0;max-height:240px;overflow:auto}.opl li{padding:7px 2px;border-bottom:1px solid rgba(128,140,160,.35)}.opl label{display:flex;gap:8px;align-items:center}.opl small{margin-left:auto}.ohow{padding-left:20px;line-height:1.5}` +
       `.obar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.obar .btn{padding:8px 10px;font-size:13.5px;flex:1 1 auto;min-width:0}.obtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ohl{display:block;font-size:12px;color:#1E7F5C;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obtns{flex:0 0 auto;flex-direction:column;align-items:stretch;gap:4px!important}.olist .orow{align-items:center;padding:8px 8px}.olist .onm b{white-space:normal;overflow:visible;line-height:1.2}.olist .onm small .odev{font-size:12px;color:var(--navy);margin:0}.olist .obtns .btn.small{padding:5px 10px;font-size:13px;min-height:0}.ohl.bad{color:#B3261E;font-weight:700}` +
       `.ojobs{border:1.5px solid #C9A227;background:#FFF8E1;border-radius:12px;padding:8px 12px;margin:0 0 10px}.ojobs ul{margin:4px 0 0;padding-left:18px}.ojh{margin:0;font-weight:800;color:#8A5A12}.ojh small{font-weight:600;color:#5A4A2A}.ojd summary{cursor:pointer;font-weight:700;margin-top:4px}.ojd li.ok{color:#1E7F5C}.ojd li.bad{color:#B3261E}` +
       `.omgr{display:grid;gap:10px;margin:8px 0}.omgr section{border:1.5px solid #C3CCDD;border-radius:12px;padding:10px 12px}.omgr h4{margin:0 0 4px;font-size:15px}.opw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-weight:700}.opw input,.oin,.ota{flex:1;min-width:140px;padding:10px;border:1.5px solid #8A94A8;border-radius:10px;font:600 15px Poppins,Arial}.oin,.ota{width:100%;box-sizing:border-box;margin:6px 0}.btn.danger{background:#B3261E;color:#fff}` +
@@ -1381,6 +1390,18 @@ const own = isOwner();
     const z = await S.decrypt({ name: 'AES-CTR', counter: iv, length: 128 }, ek, ct);
     return JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).text());
   }
+  // the other way round: lock something with a key (the same box as PREPFIX makes on the computer)
+  const b64e = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); };
+  async function lockBox(key, obj) {
+    const k = b64d(key), S = crypto.subtle, iv = crypto.getRandomValues(new Uint8Array(16));
+    const mk = new Uint8Array(await S.digest('SHA-256', new Uint8Array([...k, ...new TextEncoder().encode('|mac')])));
+    const z = new Uint8Array(await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const ek = await S.importKey('raw', k, 'AES-CTR', false, ['encrypt']);
+    const ct = new Uint8Array(await S.encrypt({ name: 'AES-CTR', counter: iv, length: 128 }, ek, z));
+    const both = new Uint8Array(iv.length + ct.length); both.set(iv); both.set(ct, iv.length);
+    const hk = await S.importKey('raw', mk, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return { alg: 'A256CTR-HS256-Z1', iv: b64e(iv), ct: b64e(ct), mac: b64e(new Uint8Array(await S.sign('HMAC', hk, both))) };
+  }
   function normPhone(s) {
     const raw = String(s || '').trim(); let d = raw.replace(/\D/g, '');
     if (raw.startsWith('+') && d.length >= 9) return d.startsWith('2540') ? '254' + d.slice(4) : d;
@@ -1390,8 +1411,8 @@ const own = isOwner();
     if (d.length === 12 && d.startsWith('254') && '17'.includes(d[3])) return d;
     return '';
   }
-  async function phoneHash(n) {
-    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`prepfix|${CODE}|${n}`)));
+  async function phoneHash(n, code = CODE) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`prepfix|${code}|${n}`)));
     return Array.from(h, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
   }
   // still this number's phone? Asked when online: every time the app is opened or comes back to the screen, and every
@@ -1503,7 +1524,7 @@ const own = isOwner();
       <button class="btn" type="submit">Open the timetables</button></form>
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
       <p class="muted small">🔒 Your number is kept scrambled. We don't share or sell your details.</p>
-      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>2 devices</b> (e.g. your phone and your laptop): on the second one, type the <b>same PIN</b> you made on the first. New phone? If you added a recovery email, you will be offered a code by email. Forgot your PIN? On a signed-in device: menu ⋮ → Forgot your PIN?</p></details>
+      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. New phone? If you added a recovery email, you will be offered a code by email. Forgot your PIN? On a signed-in device: menu ⋮ → Forgot your PIN?</p></details>
       <details class="muted small"><summary>More about privacy</summary><p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></details></div>`;
     $('#joinf').addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -1531,7 +1552,7 @@ const own = isOwner();
           $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
         }
         if (j.error === 'in-use') {                  // 2 devices already: sign out on one, or a code by email frees the number
-          msg.innerHTML = 'This number is already signed in on 2 devices (the most allowed). Sign out on one of them (menu ⋮ → Sign out).' +
+          msg.innerHTML = 'This number was signed in before the PIN was used. Ask the timetable office to remove the old sign-in, then sign in again.' +
             '<br><button type="button" class="btn small" id="recbtn">📧 Lost a device? Get a code by email</button>' +
             '<br><span class="muted small">No email added? Ask the timetable office to remove the old sign-in.</span>';
           $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
@@ -2687,6 +2708,29 @@ const own = isOwner();
   function gradeChips() {
     return IDX.grades.length > 1 ? `<div class="chips" id="chips">${['all', ...IDX.grades].map(g => `<button class="chip ${state.grade === g ? 'on' : ''}" data-grade="${esc(g)}">${g === 'all' ? 'All' : esc(gradeName(g))}</button>`).join('')}</div>` : '';
   }
+  // TEACHERS page: everyone affected by cover, in one place - no need to open each teacher
+  function teachersCover() {
+    const by = {};
+    covAll().filter(covHere).forEach(x => (x.e || []).forEach(e => {
+      const t = IDX.tByCode[x.k]; if (!t || e.del) return;
+      const c = cellAt(t, e.d, e.j), cls = e.c || (c && c.c) || '', sj = e.s || (c && c.s) || '';
+      const what = x.kind === 'swap' ? 'Swap: now takes this lesson' : x.kind === 'away'
+        ? (e.sh ? 'Shared lesson' : e.nc ? '<b style="color:#B3261E">NOT COVERED</b>' : 'Covered by <b>' + esc(byTxt(e.by)) + '</b>')
+        : 'Covers for <b>' + esc(byTxt(e.f)) + '</b>';
+      const last = IDX.P[e.j + (e.span || 1) - 1];
+      const when = dayLabel(e.d) + ' · ' + IDX.P[e.j].label + ((e.span || 1) > 1 && last ? '–' + last.label : '');
+      const dates = (x.f && x.f > isoDay(new Date()) ? 'from ' + niceDate(x.f) + ' ' : '') + untilTxt(x.u);
+      const g = by[t.id] || (by[t.id] = { t, rows: new Map() });
+      g.rows.set([e.d, e.j, x.kind, what, dates].join('|'), { d: e.d, j: e.j, html: `<li style="margin:4px 0"><b>${esc(when)}</b> ${esc([classesText(cls), sj].filter(Boolean).join(' '))}<br>${what} <small>· ${esc(dates)}</small></li>` });
+    }));
+    const all = Object.values(by).sort((a, b) => natural(a.t.code, b.t.code));
+    if (!all.length) return '';
+    return `<details open style="margin:8px 0;border:3px solid #12284C;border-radius:14px;padding:8px 10px;background:#FFF4CC;color:#12284C">
+      <summary style="min-height:40px;cursor:pointer;font-weight:800">Cover: ${all.length} teacher${all.length > 1 ? 's' : ''} affected</summary>
+      ${all.map(g => `<div style="background:#fff;border:2px solid #12284C;border-radius:10px;padding:8px;margin-top:8px"><button data-go="view/${esc(g.t.id)}" style="background:none;border:0;padding:0;font-weight:800;font-size:16px;color:#12284C;cursor:pointer">${esc(g.t.code)} · ${esc(teacherLabel(g.t))} ›</button>
+        <ul style="margin:4px 0 0;padding-left:18px">${[...g.rows.values()].sort((a, b) => a.d - b.d || a.j - b.j).map(r => r.html).join('')}</ul></div>`).join('')}
+    </details>`;
+  }
   function renderList(kind, pick) {
     const k = KIND[kind] || KIND.teachers;
     app.innerHTML = `${topBar(pick ? 'Choose your timetable' : k.title, `${(B[kind] || []).length} timetables`)}
@@ -2694,6 +2738,7 @@ const own = isOwner();
         ${pick ? '<p class="hint-box">Tap <b>your name</b>. It becomes your timetable and shows the lesson going on now and the rest of your day.</p>' : ''}
         <div class="searchbox">${icon('search')}<input id="q" type="search" autocomplete="off" placeholder="${esc(k.ph)}" value="${esc(state.query[kind] || '')}"></div>
         ${kind === 'classes' ? gradeChips() : ''}
+        ${kind === 'teachers' && !pick ? teachersCover() : ''}
         <ul class="list" id="list"></ul>
       </main>`;
     const last = store.get('last:' + kind, '');
@@ -3607,7 +3652,7 @@ const own = isOwner();
         <div class="cpabs">${abs.map(a => { const t = IDX.byId[a.id]; return `<span class="cpa"><b>${esc(t.code)}</b> ${esc(teacherLabel(t))} <span class="cpw">${esc(cpDaysTxt(cpTeachDays(a)))} · ${esc(cpLesTxt(a.les))}</span><button class="cped" data-cpedit="${esc(a.id)}" aria-label="Change days and lessons">✎ When</button><button data-cpdel="${esc(a.id)}" aria-label="Remove">✕</button></span>`; }).join('')}<button class="btn small" data-act="cpAdd">＋ Add a teacher who is away</button></div>
         ${abs.length ? `<p class="muted small">Tap <b>✎ When</b> to choose a teacher's own days, or only the morning, the afternoon or certain lessons.</p>
           <h3 class="sect">3. Their lessons and who can be there</h3>${sum}
-          <div class="btnrow cpbtns"><button class="btn" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
+          <div class="btnrow cpbtns"><button class="btn" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button><button class="btn" data-act="cpPublish">Publish to all teachers (PIN)</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
           ${html || `<p class="hint-box">They have no lessons at those times.</p>`}
           ${ttList}
           <p class="muted small">One teacher for every lesson. Nobody gets two lessons at the same time or more than 2 cover lessons, so the teachers share them.</p>`
@@ -4368,6 +4413,10 @@ const own = isOwner();
     openSheet(`<div class="grab"></div><h3>${esc(x.name)}</h3>
       <p class="hint-box">${x.suspended ? '⏸ <b>Suspended</b> · ' : ''}${x.trial ? '🧪 Trial' : 'Paid'}${u ? ` until <b>${esc(niceDate(u))}</b> (${left < 0 ? 'ended' : left + ' days left'})` : ''} · phone app <b>${x.mobile === false ? 'OFF' : 'ON'}</b></p>
       <div class="omgr">
+        <section><h4>🔗 App link, teachers and PREPFIX copy</h4><div class="obar">
+          <button class="btn ghost" data-act="oDone" data-code="${esc(code)}">Link, QR &amp; WhatsApp</button>
+          <button class="btn ghost" data-act="oPeople" data-code="${esc(code)}">👩‍🏫 Teachers</button>
+          <button class="btn ghost" data-act="oCopy" data-code="${esc(code)}">💻 School's PREPFIX copy</button></div></section>
         <section><h4>${x.suspended ? '▶ Restore' : '⏸ Suspend'}</h4><p class="muted small">${x.suspended ? 'Teachers see every timetable again at once.' : 'Teachers\' phones show "service suspended" at once; timetables are kept.'}</p>
           <button class="btn ${x.suspended ? '' : 'danger'}" data-act="oDo" data-op="${x.suspended ? 'restore' : 'suspend'}" data-code="${esc(code)}">${x.suspended ? 'Restore' : 'Suspend'}</button></section>
         <section><h4>💳 Renew (paid)</h4><label class="opw">Paid until <input id="ountil" type="date" value="${esc(ny)}" min="${esc(today)}"></label>
@@ -4386,11 +4435,138 @@ const own = isOwner();
       <input id="oname" class="oin" placeholder="Full registered name, e.g. MAKINI SEN. SCHOOL" maxlength="120">
       <div class="seg wide-seg" id="oplan"><button class="on" data-v="paid" type="button">Paid · 1 year</button><button data-v="trial" type="button">Free trial</button></div>
       <label class="opw" id="otd" hidden>Trial days <input id="odays" type="number" min="1" max="60" value="14"></label>
-      <p class="muted small">Your PC makes the school's PREPFIX copy (FOR_SCHOOLS) and its pages the next time it is open — in about 2 minutes if it is on.</p>
+      <div id="otw"><p class="easylab">Teachers' phone numbers <small class="muted">(can also be added later)</small></p>
+        <textarea id="otl" class="ota" rows="5" placeholder="One teacher per line, name and number:&#10;MR. KAMAU 0712 345 678"></textarea><p class="muted small" id="otn">Only these teachers can open the school's timetables.</p></div>
       ${PWF}
-      <button class="btn wide" data-act="oDo" data-op="register">Register</button>
+      <button class="btn wide" data-act="oDoReg">Register and finish</button>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-    $('#oplan').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $$('#oplan button').forEach(x => x.classList.toggle('on', x === b)); $('#otd').hidden = b.dataset.v !== 'trial'; });
+    $('#oplan').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $$('#oplan button').forEach(x => x.classList.toggle('on', x === b)); $('#otd').hidden = b.dataset.v !== 'trial'; $('#otw').hidden = b.dataset.v === 'trial'; });
+    wireList();
+  }
+  // "MR. KAMAU 0712 345 678", one per line, name and number in any order (pasted from WhatsApp, Excel, a document)
+  function readPeople(text) {
+    const ok = [], bad = [], seen = new Set();
+    String(text || '').split('\n').map(t => t.trim()).filter(Boolean).forEach(line => {
+      const m = line.match(/(\+?\d[\d\s\-]{7,15}\d)/), n = m ? normPhone(m[1]) : '';
+      const name = (m ? line.slice(0, m.index) + ' ' + line.slice(m.index + m[0].length) : line).replace(/^\s*\d{1,3}[.)]\s+/, '').replace(/\s+/g, ' ').replace(/^[ ,;:|\-\t]+|[ ,;:|\-\t]+$/g, '');
+      if (!n || !name) { bad.push(line); return; }
+      if (seen.has(n)) return; seen.add(n); ok.push({ name: name.slice(0, 90), phone: n });
+    });
+    return { ok, bad };
+  }
+  function wireList() {
+    const t = $('#otl'); if (!t) return;
+    t.addEventListener('input', () => { const r = readPeople(t.value); $('#otn').innerHTML = `<b>${r.ok.length}</b> teacher${r.ok.length === 1 ? '' : 's'} read${r.bad.length ? ` · <b class="bad">⚠ not clear:</b> ${esc(r.bad.slice(0, 3).join(' · '))}` : ''}`; });
+  }
+  const hashed = (code, list) => Promise.all(list.map(async p => ({ ph: await phoneHash(p.phone, code), name: p.name, t: '' })));
+  const oBtn = (b, txt, off) => { if (b) { b.disabled = !!off; b.textContent = txt; } };
+  // REGISTER AND FINISH, no computer needed: the school's page, its key, its teachers and its place in the list are all
+  // made now. The PC takes the school over (same code, same key) the next time it is on.
+  async function oDoReg(btn) {
+    const name = (($('#oname') || {}).value || '').trim(), trial = !$('#otd').hidden, L = trial ? { ok: [], bad: [] } : readPeople(($('#otl') || {}).value);
+    if (name.length < 3) return toast('Type the school\'s name first');
+    if (L.bad.length) return toast('Not clear: ' + L.bad[0] + ' — write the name and the full number', 5000);
+    if (!(await ownerPwCheck())) return;
+    let ok = ''; try { ok = localStorage.getItem('ireri:okey') || ''; } catch { }
+    oBtn(btn, 'Registering…', true);
+    let r = null, B = null;
+    try {
+      for (let k = 0; k < 3; k++) {                     // (another change at the same moment: read again, try again)
+        B = await ownerCall({ op: 'begin', name });
+        if (!B || !B.ok) { r = B; break; }
+        const box = B.keys && B.keys.box ? await openBox(ok, B.keys.box) : null;
+        if (!box || !box.op) { r = { error: 'turn owner mode off and on again, then retry' }; break; }
+        const lock = b64e(crypto.getRandomValues(new Uint8Array(32)));
+        box.keys = { ...(box.keys || {}), [B.code]: lock };
+        r = await ownerCall({ op: 'newschool', code: B.code, name: B.name, lock, ksha: B.ksha, keys: { ...B.keys, box: await lockBox(ok, box) },
+          push: CFG.push || '', people: await hashed(B.code, L.ok), ...(trial ? { days: +($('#odays').value || 14) } : {}) });
+        if (r && r.ok) { state.oBox = box; break; }
+        if (!r || !/^again$|same moment|busy/.test(String(r.error))) break;
+      }
+    } catch { r = r || null; }
+    if (!r || !r.ok) { toast('Not registered: ' + ((r && r.error) || 'no internet / service not ready'), 5500); oBtn(btn, 'Try again'); return; }
+    state.oNew = { code: r.code, name: r.name, until: r.until, trial: r.trial, n: L.ok.length };
+    const st = await ownerCall({ op: 'state' }).catch(() => null); if (st && st.ok && st.dir) state.oDir = st.dir;
+    await render(); oDoneSheet(r.code, true);
+  }
+  const schoolLink = code => { const x = oSchool(code) || { code }; return schoolShareLink(x, state.oSchools || []); };
+  const waText = (x, link) => `*${x.name}*\nYour school timetable is now on your phone.\n\n1. Open: ${link}\n2. ${x.trial ? 'It opens at once (free trial).' : 'Type your phone number and make your own 4-digit PIN.'}\n3. Tap *Install* to keep it on your phone.\n\nPREPFIX Timetable Toolkit — Cyrus Ireri, 0720872582`;
+  async function oDoneSheet(code, fresh) {
+    const N = state.oNew && state.oNew.code === code ? state.oNew : null, x = oSchool(code) || N; if (!x) return;
+    const link = schoolLink(code), qr = await qrSvg(link);
+    openSheet(`<div class="grab"></div><h3>${fresh ? '✅ ' : ''}${esc(x.name)}</h3>
+      <p class="muted">${fresh ? 'Registered and ready. ' : ''}${x.trial ? 'Free trial' : 'Paid'}${x.until ? ' until ' + esc(niceDate(x.until)) : ''}${fresh && N && !x.trial ? ` · ${N.n} teacher${N.n === 1 ? '' : 's'} can sign in` : ''}</p>
+      <div class="oqr">${qr || ''}</div><p class="center-t"><b class="olink">${esc(link.replace(/^https?:\/\//, ''))}</b></p>
+      <a class="btn wide" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waText(x, link))}">Send to teachers on WhatsApp</a>
+      <button class="btn ghost wide" data-act="oLinkCopy" data-link="${esc(link)}">Copy the link</button>
+      ${x.trial ? '' : `<button class="btn ghost wide" data-act="oPeople" data-code="${esc(code)}">👩‍🏫 Teachers</button>`}
+      <button class="btn ghost wide" data-act="oCopy" data-code="${esc(code)}">💻 School's PREPFIX copy</button>
+      ${fresh ? '<p class="muted small">The new page needs about 2 minutes to open the first time. Timetables appear when the school publishes them in its PREPFIX copy.</p>' : ''}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  // a school's teachers: who may sign in. Numbers are never shown (only a scrambled form is kept); names and sign-ins are.
+  async function oPeopleSheet(code, P) {
+    const x = oSchool(code) || state.oNew || {}; 
+    if (!P) { openSheet(`<div class="grab"></div><h3>Teachers</h3><p class="muted center-t">Loading…</p>`);
+      const r = await ownerCall({ op: 'people', code, push: CFG.push || '' }).catch(() => null);
+      if (!r || !r.ok) { closeSheet(); return toast('Could not read the list: ' + ((r && r.error) || 'no internet'), 4500); } P = r; }
+    const L = (P.people || []).slice().sort((a, b) => natural(a.name, b.name));
+    openSheet(`<div class="grab"></div><h3>👩‍🏫 ${esc(x.name || '')}</h3>
+      <p class="muted">${x.trial ? 'Free trial: anyone with the link opens it, no numbers needed.' : `${L.length} teacher${L.length === 1 ? '' : 's'} · ${L.filter(p => p.joined).length} signed in`}</p>
+      ${x.trial ? '' : `<p class="easylab">Add teachers</p><textarea id="otl" class="ota" rows="3" placeholder="MR. KAMAU 0712 345 678"></textarea><p class="muted small" id="otn">One per line: name and number.</p>
+      ${L.length ? `<details class="ojd"><summary>Remove teachers</summary><p class="muted small">Tick, then Save. Their phones lose the timetables.</p><ul class="opl">${L.map(p => `<li><label><input type="checkbox" class="odrop" value="${esc(p.ph)}"> ${esc(p.name)} <small class="muted">${p.joined ? '✓ signed in' : 'not yet'}</small></label></li>`).join('')}</ul></details>` : ''}
+      ${PWF}<button class="btn wide" data-act="oPeopleGo" data-code="${esc(code)}">Save</button>`}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    wireList();
+  }
+  async function oPeopleGo(btn) {
+    const code = btn.dataset.code, L = readPeople(($('#otl') || {}).value), drop = $$('.odrop').filter(c => c.checked).map(c => c.value);
+    if (L.bad.length) return toast('Not clear: ' + L.bad[0] + ' — write the name and the full number', 5000);
+    if (!L.ok.length && !drop.length) return toast('Add or tick a teacher first');
+    if (!(await ownerPwCheck())) return;
+    let ok = ''; try { ok = localStorage.getItem('ireri:okey') || ''; } catch { }
+    oBtn(btn, 'Saving…', true);
+    let r = null; try { r = await ownerCall({ op: 'people', code, push: CFG.push || '', add: await hashed(code, L.ok), drop, sync: JSON.stringify(await lockBox(ok, { v: 1, add: L.ok, drop })) }); } catch { }
+    if (!r || !r.ok) { toast('Not saved: ' + ((r && r.error) || 'no internet'), 4500); return oBtn(btn, 'Try again'); }
+    toast(`✓ Saved${L.ok.length ? ` · ${L.ok.length} added` : ''}${drop.length ? ` · ${drop.length} removed` : ''}`); oPeopleSheet(code, r);
+  }
+  // THE SCHOOL'S OWN PREPFIX COPY, made on the phone: the newest signed program from the website + the school's signed
+  // licence, in one .zip (the same folder the PC makes; its helpers come from the internet at the first start).
+  function oCopySheet(code) {
+    const x = oSchool(code) || state.oNew || {};
+    openSheet(`<div class="grab"></div><h3>💻 PREPFIX copy</h3><p class="muted">${esc(x.name || '')}</p>
+      <ol class="ohow"><li>Make the copy and send it to the school (WhatsApp, email or flash disk).</li><li>On the school's computer: right-click it → <b>Extract All</b>.</li><li>Open the folder → double-click <b>Start PREPFIX</b>. The first start needs internet.</li></ol>
+      <p class="muted small">Give it only to this school: it carries the school's own licence.</p>
+      ${PWF}<button class="btn wide" data-act="oCopyGo" data-code="${esc(code)}">Make the copy</button><div id="ocopy"></div>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  async function oCopyGo(btn) {
+    const code = btn.dataset.code; if (!(await ownerPwCheck())) return;
+    oBtn(btn, 'Getting the licence…', true);
+    const E = new TextEncoder(), home = location.origin;
+    try {
+      const o = await ownerBox(); if (!o) throw new Error('turn owner mode on again');
+      const L = await ownerCall({ op: 'licence', code, lock: (o.keys || {})[code] || '' });
+      if (!L || !L.ok) throw new Error((L && L.error) || 'no answer');
+      const man = await (await fetch(`${home}/prepfix-program/manifest.json?u=${Date.now()}`, { cache: 'no-store' })).json(), names = Object.keys(man.files || {});
+      if (names.length < 20) throw new Error('the program is not on the website yet: use “Send PREPFIX to schools” once');
+      const lic = L.licence, root = 'PREPFIX - ' + lic.name.replace(/[^A-Za-z0-9 .-]+/g, '').trim().slice(0, 60).trim(), got = {}; let n = 0;
+      const one = async f => { for (let k = 0; ; k++) { try {
+        const r = await fetch(`${home}/prepfix-program/${f.split('/').map(encodeURIComponent).join('/')}?v=${man.version || ''}`, { cache: 'no-store' }); if (!r.ok) throw new Error(f);
+        const u = new Uint8Array(await r.arrayBuffer()), h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u)), b => b.toString(16).padStart(2, '0')).join('');
+        if (h !== man.files[f]) throw new Error(f); got[f] = u; oBtn(btn, `Program: ${++n} of ${names.length}…`, true); return;
+      } catch (e) { if (k >= 2) throw new Error('a file did not arrive (' + f + '): try again'); } } };
+      const Q = names.slice(); await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (Q.length) await one(Q.shift()); }));
+      const guide = new TextDecoder().decode(got['HOW TO USE.html'] || new Uint8Array()).split('PREPFIX Timetable Toolkit V1').join(esc(lic.name));
+      const top = '@echo off\r\nrem PREPFIX Timetable Toolkit - double-click this file (or the PREPFIX icon on the desktop).\r\nrem The program itself is in the "program" folder: nothing there needs to be opened.\r\ncall "%~dp0program\\Start PREPFIX.bat"\r\n';
+      const zipped = zipStore([[`${root}/Start PREPFIX.bat`, E.encode(top)], [`${root}/HOW TO USE.html`, E.encode(guide)],
+        ...names.map(f => [`${root}/program/${f}`, got[f]]), [`${root}/program/prepfix-licence.json`, E.encode(JSON.stringify(lic, null, 2))]].map(([name, data]) => ({ name, data })));
+      const blob = zipped instanceof Blob ? zipped : new Blob([zipped], { type: 'application/zip' });
+      const file = new File([blob], root + '.zip', { type: 'application/zip' }), can = navigator.canShare && navigator.canShare({ files: [file] });
+      state.oZip = file; btn.hidden = true;
+      $('#ocopy').innerHTML = `<p class="center-t"><b>✓ Ready</b> <small class="muted">${esc(file.name)} · ${(blob.size / 1048576).toFixed(1)} MB</small></p>
+        ${can ? '<button class="btn wide" data-act="oZipShare">Send it (WhatsApp, email…)</button>' : ''}<button class="btn ${can ? 'ghost ' : ''}wide" data-act="oZipSave">Save on this phone</button>`;
+    } catch (e) { toast('Not made: ' + (e.message || 'no internet'), 5500); oBtn(btn, 'Try again'); }
   }
   async function oFetSheet() {
     FET = null; const f = (await fetchFet()) || {};
@@ -4406,7 +4582,7 @@ const own = isOwner();
     const lines = id => (($(id) || {}).value || '').split('\n').map(t => t.trim()).filter(Boolean);
     if (op === 'register') { const name = (($('#oname') || {}).value || '').trim(), trial = !$('#otd').hidden;
       if (name.length < 3) return toast('Type the school\'s name first');
-      return ownerSend({ op, name, ...(trial ? { days: +($('#odays').value || 14) } : {}) }, `✓ ${name.toUpperCase()} is registered — your PC makes its copy when it is on`); }
+      return ownerSend({ op, name, ...(trial ? { days: +($('#odays').value || 14) } : {}) }, `✓ ${name.toUpperCase()} is registered — your PC makes its copy when it is on`); }   // (older service)
     if (op === 'rename') { const name = (($('#oname') || {}).value || '').trim(); if (name.length < 3 || name.toUpperCase() === nm) return toast('Type the new name first');
       return ownerSend({ op, code, name }, `✓ Renamed — your PC updates its pages and copy when it is on`); }
     if (op === 'renew') { const until = ($('#ountil') || {}).value; if (!until) return toast('Choose the date');
@@ -5855,6 +6031,55 @@ const own = isOwner();
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'event.ics';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
+  // PUBLISHED COVER: sent with the admin's cover PIN to the Cloudflare Worker; every teacher's phone picks it up
+  const coverSchool = () => String((state.data && state.data.school || {}).name || '').slice(0, 150);
+  // keep the phone's copy of the published cover up to date (cover kept only on this phone is left alone)
+  function pubApply(list) {
+    const school = coverSchool(), old = store.get('covTT', []) || [];
+    const same = (a, b) => a && a.tt === b.tt && String(a.k) === String(b.k) && a.kind === b.kind && a.f <= b.u && a.u >= b.f;
+    const next = old.filter(x => x && x.pub !== school && !list.some(y => same(x, y))).concat(list.map(x => ({ ...x, pub: school, on: true })));
+    if (JSON.stringify(next) === JSON.stringify(old)) return false;
+    store.set('covTT', next); return true;
+  }
+  async function pubLoad() {
+    if (!RV_URL || !coverSchool()) return;
+    try { if (pubApply(await rvCall('/cover?school=' + encodeURIComponent(coverSchool()))) && !document.querySelector('#rvPass,#calNote,#cpPin') && /^#?(view|list\/teachers|home|$)/.test(location.hash.replace('#', ''))) render(); } catch { }
+  }
+  setTimeout(pubLoad, 3000); setInterval(pubLoad, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pubLoad(); });
+  function pubSheet() {
+    if (!RV_URL) return toast('Publishing is not set up yet (Worker address missing)', 4000);
+    openSheet(`<div class="grab"></div><h3>Publish cover to all teachers</h3><p><b>${esc(cpRangeTxt())}</b></p>
+      <input id="cpPin" type="password" inputmode="numeric" maxlength="12" placeholder="Cover PIN" aria-label="Cover PIN" style="width:100%;min-height:48px;font-size:20px;text-align:center">
+      <p class="joinmsg" id="cpPinMsg"></p>
+      <button class="btn wide" data-act="cpPublishGo">Publish</button>
+      <button class="btn ghost wide" data-act="cpUnpublish">Remove published cover</button>
+      <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  async function pubSend(clear) {
+    const msg = $('#cpPinMsg'), pin = (($('#cpPin') || {}).value || '').trim(), P = state.cpLast && state.cpLast.P;
+    if (!pin) { msg.textContent = 'Type the cover PIN.'; return; }
+    const tt = state.data.tt, f = cpFrom(), u = cpUntil(), entries = [], absent = [];
+    if (!clear) {
+      if (!P) { msg.textContent = 'Choose the days and teachers first.'; return; }
+      [['cover', cpCoverMap(P)], ['away', cpAwayMap(P)]].forEach(([kind, m]) => Object.keys(m).forEach(id => {
+        const t = IDX.byId[id]; if (!t || !m[id].length) return;
+        entries.push({ id: Math.random().toString(36).slice(2, 10), kind, tt, k: t.code, f, u, e: m[id] });
+      }));
+      P.A.forEach(a => absent.push(String(IDX.byId[a.id].code)));
+      if (!entries.length) { msg.textContent = 'There is no cover to publish.'; return; }
+    }
+    if (pubSend.busy) return; pubSend.busy = true; msg.textContent = 'Sending…';
+    try {
+      const r = await fetch(RV_URL + '/cover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school: coverSchool(), pin, tt, f, u, absent, entries, clear }) });
+      const j = await r.json();
+      if (r.ok) { pubApply(j.list); closeSheet(); render(); toast(clear ? 'Published cover removed' : '✓ Published. Teachers see it when their phone is online', 4000); }
+      else msg.textContent = r.status === 401 ? 'Wrong PIN.' : r.status === 429 ? 'Too many wrong tries. Wait an hour.'
+        : j.error === 'clash' ? 'Not published: teacher ' + j.code + ' already has published cover or is away at that time. Close, wait a moment and arrange again.' : 'Not published. Try again.';
+      if (j.error === 'clash') pubLoad();
+    } catch { msg.textContent = 'Not published. Check the internet.'; }
+    pubSend.busy = false;
+  }
   function openSheet(html) {
     closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
     const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
@@ -6215,6 +6440,9 @@ const own = isOwner();
       case 'cpPrint': cpPrint(); break;
       case 'cpCopy': { const t = cpText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied. Paste it in WhatsApp.'), () => { openSheet(`<div class="grab"></div><h3>Copy this</h3><textarea class="cptext" readonly>${esc(t)}</textarea><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }); break; }
       case 'cpSubj': { const A = cpAbsGet(), a = A.find(x => x.id === ds.id); if (a) { const on = Array.isArray(a.subj) ? a.subj : []; a.subj = on.includes(ds.s) ? on.filter(x => x !== ds.s) : on.concat(ds.s); cpAbsSet(A); render(); } break; }
+      case 'cpPublish': pubSheet(); break;
+      case 'cpPublishGo': pubSend(false); break;
+      case 'cpUnpublish': if (ds.sure) pubSend(true); else { b.dataset.sure = '1'; b.textContent = 'Tap again to remove all published cover'; } break;
       case 'cpReset': state.cpPick = {}; render(); break;
       case 'bdHiOff': state.bdHi = null; state.bdTurn = Date.now(); render(); break;
       case 'bdSecs': { const opts = [5, 10, 15, 20, 30, 60], cur0 = store.get('bdSecs', 10); store.set('bdSecs', opts[(opts.indexOf(cur0) + 1) % opts.length]); state.bdTurn = Date.now(); render(); toast(`Each page stays ${store.get('bdSecs', 10)} seconds`); break; }
@@ -6262,6 +6490,15 @@ const own = isOwner();
       case 'covClear': if (confirm('Remove the cover timetable from this phone? The normal timetable stays.')) { covSet(x => covHere(x), x => { x.drop = 1; }); toast('Cover timetable removed', 2000); render(); } break;
       case 'oManage': oManageSheet(ds.code); break;
       case 'oRegister': oRegisterSheet(); break;
+      case 'oDoReg': oDoReg(b); break;
+      case 'oDone': oDoneSheet(ds.code); break;
+      case 'oPeople': oPeopleSheet(ds.code); break;
+      case 'oPeopleGo': oPeopleGo(b); break;
+      case 'oCopy': oCopySheet(ds.code); break;
+      case 'oCopyGo': oCopyGo(b); break;
+      case 'oZipShare': navigator.share({ files: [state.oZip], title: state.oZip.name }).catch(e => { if (e && e.name !== 'AbortError') toast('Use “Save on this phone”, then send it from WhatsApp → Document', 5000); }); break;
+      case 'oZipSave': { const l = document.createElement('a'); l.href = URL.createObjectURL(state.oZip); l.download = state.oZip.name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); toast('Saved in Downloads'); break; }
+      case 'oLinkCopy': navigator.clipboard.writeText(ds.link).then(() => toast('Link copied')).catch(() => toast(ds.link, 6000)); break;
       case 'oFet': oFetSheet(); break;
       case 'oRefresh': state.oHealth = null; state.oBox = null; render(); break;
       case 'oDo': oDo(b); break;
