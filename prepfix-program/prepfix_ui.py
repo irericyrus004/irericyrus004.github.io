@@ -383,6 +383,75 @@ def hide_private(text):
     return t
 
 
+def _to_front(win):
+    """Windows gives the keyboard only to the window in front; a window opened after a slow start can miss it."""
+    try:
+        import ctypes
+        u, k = ctypes.windll.user32, ctypes.windll.kernel32
+        h, fg = u.GetAncestor(win.winfo_id(), 2), u.GetForegroundWindow()
+        if not h or h == fg:
+            return
+        me, other = k.GetCurrentThreadId(), (u.GetWindowThreadProcessId(fg, None) if fg else 0)
+        tie = bool(other and other != me and u.AttachThreadInput(me, other, True))
+        try:
+            u.BringWindowToTop(h)
+            u.SetForegroundWindow(h)
+        finally:
+            if tie:
+                u.AttachThreadInput(me, other, False)
+    except Exception:
+        pass                                             # not Windows, or not allowed: the box still has the cursor
+
+
+def type_here(win, box, front=True):
+    """The cursor waits in `box`: type at once, no click. A click on an empty part of the window keeps it there."""
+    def go():
+        try:
+            if not (win.winfo_exists() and box.winfo_exists()):
+                return
+            win.lift()
+            if front:
+                _to_front(win)
+            now = win.focus_get()
+            if now is not None and now is not box and now.winfo_toplevel() is win and now.winfo_class() in ("Entry", "TEntry"):
+                return                                   # already typing in another box of this window
+            win.focus_force()
+            box.focus_force()
+        except (tk.TclError, KeyError):
+            pass
+
+    def click(e):
+        try:
+            if e.widget.winfo_class() in ("Toplevel", "Label", "TLabel", "Frame", "TFrame", "Canvas"):
+                box.focus_set()
+        except (tk.TclError, AttributeError):
+            pass
+    box.focus_set()
+    win.bind("<Button-1>", click, add="+")
+    win.bind("<FocusIn>", lambda e: e.widget is win and box.winfo_exists() and box.focus_set(), add="+")
+    for ms in (60, 250, 600, 1200):                      # once the window is really on the screen (Windows can be slow)
+        win.after(ms, go)
+
+
+def _cursor_in_question(parent=None):
+    """The small question windows (askstring): the cursor in their box too."""
+    root = parent or getattr(tk, "_default_root", None)
+    if root is None:
+        return
+
+    def find():
+        try:
+            w = root.grab_current()
+            if w is not None and getattr(w, "entry", None) is not None:
+                type_here(w, w.entry)
+        except (tk.TclError, KeyError):
+            pass
+    try:
+        root.after(120, find)
+    except tk.TclError:
+        pass
+
+
 def _wrap_messageboxes():
     from tkinter import messagebox as _mb, simpledialog as _sd
     for name in ("showinfo", "showwarning", "showerror", "askyesno", "askokcancel", "askyesnocancel", "askretrycancel",
@@ -397,6 +466,7 @@ def _wrap_messageboxes():
         f = getattr(_sd, name, None)
         if f and not getattr(f, "_private", False):
             def g(title, prompt, *a, _f=f, **k):
+                _cursor_in_question(k.get("parent"))
                 return _f(hide_private(title), hide_private(prompt), *a, **k)
             g._private = True
             setattr(_sd, name, g)
