@@ -130,15 +130,22 @@ async function loadSchools() {
   try {
     const dir = await fetch('/schools.json?t=' + Date.now()).then(r => r.json()).catch(() => ({ schools: [] }));
     let use = null;
-    if (WORKER) {
-      const r = await fetch(WORKER + '/owner.json?key=' + encodeURIComponent(KEY), { cache: 'no-store' })
-        .catch(() => { throw new Error('The timetable service did not accept the owner key (or cannot be reached). Tap ⚙ and type the key again.'); });
-      if (r.status === 403) throw new Error('The owner key is wrong for the timetable service. Tap ⚙ and type it again.');
-      if (!r.ok) throw new Error('The timetable service did not answer (' + r.status + ').');
-      use = await r.json();
+    if (WORKER) {                 // phones and laptops signed in per school (the owner key never goes in a web address)
+      const t = (await hex('prepfix-counts|' + KEY)).slice(0, 32);
+      const r = await fetch(WORKER + '/counts', { method: 'POST', body: JSON.stringify({ t }), cache: 'no-store' })
+        .catch(() => { throw new Error('The reminder service cannot be reached just now. The schools below are from the list.'); });
+      if (r.status === 403) throw new Error('The owner key is wrong for the reminder service. Tap ⚙ and type it again.');
+      if (!r.ok) throw new Error('The reminder service did not answer (' + r.status + ').');
+      const c = await r.json(), rows = Object.entries((c && c.schools) || {}).map(([code, o]) => ({ code, phones: o.phones || 0, laptops: o.laptops || 0,
+        devices: (o.phones || 0) + (o.laptops || 0), installed: o.signed || 0, trial: !!o.trial, active7: null }));
+      use = { schools: rows, totals: { schools: rows.filter(x => x.devices).length, devices: rows.reduce((a, x) => a + x.phones, 0),
+        laptops: rows.reduce((a, x) => a + x.laptops, 0) } };
     } else errS = 'The reminder service link is not set in PREPFIX (Setup), so only registered schools are shown.';
     S = { dir, use, at: new Date().toISOString() }; st.set('S', S);
-  } catch (e) { errS = navigator.onLine ? e.message : 'Offline - showing what was saved ' + (S ? ago(S.at) : '') + '.'; }
+  } catch (e) {
+    errS = navigator.onLine ? e.message : 'Offline - showing what was saved ' + (S ? ago(S.at) : '') + '.';
+    try { const dir = await fetch('/schools.json?t=' + Date.now()).then(r => r.json()); if (dir && dir.schools) { S = { dir, use: (S && S.use) || null, at: new Date().toISOString() }; st.set('S', S); } } catch { }
+  }
 }
 async function loadChurches() {
   errC = '';
@@ -171,7 +178,7 @@ function schoolRows() {
   const U = Object.fromEntries(use.map(r => [r.code, r]));
   const rows = dir.map(s => ({ s, u: U[s.code] || null }));
   use.filter(r => !dir.some(s => s.code === r.code)).forEach(u => rows.push({ s: { code: u.code, name: u.code || '(no school)' }, u }));
-  rows.forEach(r => { const u = r.u || {}; r.state = r.s.suspended ? 'bad' : r.s.mobile === false ? 'off' : u.active7 ? 'ok' : 'idle'; });
+  rows.forEach(r => { const u = r.u || {}; r.state = r.s.suspended ? 'bad' : r.s.mobile === false ? 'off' : (u.active7 || u.devices) ? 'ok' : 'idle'; });
   return rows.sort((a, b) => ((b.u && b.u.last) || '').localeCompare((a.u && a.u.last) || '') || a.s.name.localeCompare(b.s.name));
 }
 function viewSchools() {
@@ -179,7 +186,7 @@ function viewSchools() {
   const daily = (S && S.use && S.use.daily) || [], mx = Math.max(1, ...daily.map(d => d.opens));
   const reg = ((S && S.dir && S.dir.schools) || []).length;
   return { head: `<div class="tot"><div><b>${reg}</b><span>registered</span></div><div><b>${t.schools || 0}</b><span>using the app</span></div>
-    <div><b>${t.devices || 0}</b><span>phones</span></div><div><b>${t.active7 || 0}</b><span>active this week</span></div></div>
+    <div><b>${t.devices || 0}</b><span>phones</span></div><div><b>${t.laptops != null ? t.laptops : (t.active7 || 0)}</b><span>${t.laptops != null ? 'laptops' : 'active this week'}</span></div></div>
     ${daily.length ? `<div class="spark" aria-label="App opens per day, last 14 days">${daily.map(d => `<i title="${esc(d.day)}: ${d.opens} opens" style="height:${Math.max(6, Math.round(100 * d.opens / mx))}%"></i>`).join('')}</div>
     <div class="spark-l"><span>${esc(daily[0].day.slice(5))}</span><span>opens per day</span><span>${esc(daily[daily.length - 1].day.slice(5))}</span></div>` : ''}`,
     body: `${errS ? `<div class="err">${esc(errS)}</div>` : ''}
@@ -189,9 +196,9 @@ function viewSchools() {
       const tags = (r.s.suspended ? '<span class="tag t-bad">Suspended</span>' : '') + (r.s.mobile === false ? '<span class="tag t-off">PC only</span>' : '') +
         (dl == null ? '' : dl < 0 ? '<span class="tag t-bad">Not paid</span>' : dl <= 30 ? `<span class="tag t-warn">Renew in ${dl} d</span>` : '');
       return `<button class="row" data-s="${i}"><span class="rail ${r.state}"></span><span><div class="nm">${esc(r.s.name)}</div>
-        <div class="sub">${tags}${u.last ? 'Last opened ' + esc(ago(u.last)) : 'No phone has opened it yet'}</div></span>
-        <span class="fig"><b>${u.active7 || 0}</b><span>active / ${u.devices || 0}</span></span></button>`; }).join('') || '<div class="empty">No schools yet. Register one in PREPFIX on the computer.</div>'}</div>
-    <p class="note">Green: used this week · amber: not used this week · red: suspended · grey: PC only. Tap a school to see its days left, renew it, suspend or restore it, copy its link, get its password reset code or let a teacher use a new phone. Register or delete schools in PREPFIX on the computer.</p>` , rows };
+        <div class="sub">${tags}${u.devices != null && u.active7 == null ? (u.devices ? `📱 ${u.phones} · 💻 ${u.laptops}${u.trial ? ' (trial: opened)' : ' signed in'}` : 'No phone signed in yet') : u.last ? 'Last opened ' + esc(ago(u.last)) : 'No phone has opened it yet'}</div></span>
+        <span class="fig"><b>${u.active7 == null ? (u.devices || 0) : (u.active7 || 0)}</b><span>${u.active7 == null ? 'devices' : 'active / ' + (u.devices || 0)}</span></span></button>`; }).join('') || '<div class="empty">No schools yet. Register one in PREPFIX on the computer.</div>'}</div>
+    <p class="note">Green: phones signed in · amber: none yet · red: suspended · grey: PC only. Tap a school to see its days left, renew it, suspend or restore it, copy its link, get its password reset code or let a teacher use a new phone. Register or delete schools in PREPFIX on the computer.</p>` , rows };
 }
 async function openSchool(r) {
   const u = r.u || {}, s = r.s, d = $('#dlg');
