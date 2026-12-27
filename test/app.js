@@ -344,8 +344,9 @@ const own = isOwner();
   // THE TRIAL: a visitor types only the school's name. The timetable service registers it for 14 days (once for each
   // name) and gives its signed licence; the school's own PREPFIX is then put together here as one .zip. Cyrus sees it
   // in My schools (on trial) and in PREPFIX on his computer. A private link brings it back on the school's computer.
+  const SERVICE = 'https://script.google.com/macros/s/AKfycbz4z0AErsZPVRB7z9XPRZL23x2MxJ5Z45wI6Ye347ZeTPYkACW-b-YZUYI6lag60GQVeA/exec';      // the timetable service
   async function trialCall(body) {
-    const r = await fetch('https://script.google.com/macros/s/AKfycbz4z0AErsZPVRB7z9XPRZL23x2MxJ5Z45wI6Ye347ZeTPYkACW-b-YZUYI6lag60GQVeA/exec', { method: 'POST', body: JSON.stringify({ action: 'ttTrial', ...body }) });
+    const r = await fetch(SERVICE, { method: 'POST', body: JSON.stringify({ action: 'ttTrial', ...body }) });
     return await r.json();
   }
   async function renderRootDirectory() {
@@ -967,7 +968,7 @@ const own = isOwner();
     const pair = j != null && absent && absent.length;
     return free.map(x => `<li><button class="row" ${pair ? `data-go="pair/${esc(absent.concat(x.t.id).join(','))}/${d}/${x.half != null ? x.half + '/1' : j}"` : `data-go="view/${esc(x.t.id)}"${j != null ? ` data-vfocus="${d}|${j}"` : ''}`}><span class="av av-teachers">${esc(String(x.t.code).slice(0, 4))}</span>
       <span class="nm"><b>${esc(teacherLabel(x.t))}</b><small>${plural(x.load, 'lesson')} on ${esc(dayLabel(d))}</small>
-      <span class="badges"><i class="bd fr">✓ FREE${freeTxt ? ' · ' + esc(freeTxt) : ''}</i>${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.knows ? tierBadge(x, cl || 'the class') : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">${pair ? 'See both timetables ›' : 'See in timetable ›'}</i></span></span>${icon('chev', 'chev')}</button>${CVX ? `<button class="btn small" data-assign="${esc(x.t.code)}|${x.half != null ? x.half : ''}">＋ Will cover: add to their timetable</button>` : ''}</li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
+      <span class="badges"><i class="bd fr">✓ FREE${freeTxt ? ' · ' + esc(freeTxt) : ''}</i>${x.same ? '<i class="bd g">Same subject</i>' : ''}${x.knows ? '<i class="bd b">Teaches this class</i>' : ''}${x.knows ? tierBadge(x, cl || 'the class') : ''}${x.pmfree ? '<i class="bd y">Free afternoon</i>' : ''}<i class="bd see">${pair ? 'See both timetables ›' : 'See in timetable ›'}</i></span></span>${icon('chev', 'chev')}</button>${CVX ? `<button class="btn small" data-assign="${esc(x.t.code)}|${x.half != null ? x.half : ''}">＋ Will cover this lesson</button>` : ''}</li>`).join('') || '<li class="empty">No teacher is free at that time.</li>';
   }
   // Cover: two buttons side by side - teachers of THAT class who are free, and teachers of the same subject (another
   // class) who are free. Tap one to see its teachers. Nobody else is listed.
@@ -1050,25 +1051,9 @@ const own = isOwner();
     const cls = c.c || (item.kind === 'classes' ? item.name : '');
     const tt = state.data.tt, today = isoDay(new Date()), until = nextDateOf(L.d);
     const e = { d: L.d, j, span: n, s: c.s || '', c: cls, r: c.r || '', f: absent.join(', ') };
-    const same = x => x.d === e.d && x.j === e.j;
-    const a = (store.get('covTT', []) || []).filter(Boolean);
-    // one cover per lesson: whoever had been given this one before loses it
-    a.forEach(x => { if (x.tt && x.tt !== tt) return;
-      if (x.kind === 'cover') x.e = (x.e || []).filter(y => !(same(y) && (String(x.k) === String(code) || (y.c === e.c && y.s === e.s))));
-      if (x.kind === 'away' && absent.length === 1 && String(x.k) === String(absent[0])) x.e = (x.e || []).filter(y => !same(y)); });
-    const keep = a.filter(x => (x.e || []).length);
-    const add = (kind, k, entry) => keep.push({ id: Math.random().toString(36).slice(2, 10), kind, tt, k, f: today, u: until, e: [entry], on: true });
-    add('cover', t.code, e);
-    if (absent.length === 1) add('away', absent[0], { d: e.d, j, span: n, by: t.code });
-    store.set('covTT', keep); try { store.set('covView:' + (tt || ''), true); } catch { }
-    const msg = [`*COVER LESSON — ${cpWhoName(t)}*`, cvLine(e), '', 'Open this link to see it in your timetable:', cvLink(t, [e], until, today)].join('\n');
-    render();
-    openSheet(`<div class="grab"></div><h3>✓ Added to ${esc(teacherLabel(t))}'s timetable</h3>
-      <p class="hint-box">${esc(cvLine(e))}</p>
-      <p class="muted small">This is saved on this phone. Send it so that it shows on ${esc(teacherLabel(t))}'s phone too.</p>
-      <a class="btn wide" href="https://wa.me/?text=${encodeURIComponent(msg)}">Send to the teacher (WhatsApp)</a>
-      <button class="btn ghost wide" data-go="view/${esc(t.id)}" data-vfocus="${L.d}|${j}">See it in their timetable</button>
-      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const add = absent.map(k => ({ id: rid(), kind: 'away', tt, k, f: today, u: until, e: [{ d: e.d, j, span: n, by: t.code }] })).concat({ id: rid(), kind: 'cover', tt, k: t.code, f: today, u: until, e: [e] });
+    if (CFG.preview) { offApply(offMerge(add)((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); store.set(covKey(), true); closeSheet(); toast(`✓ In ${teacherLabel(t)}'s timetable on this computer`, 3000); return render(); }
+    offSheet({ title: `${teacherLabel(t)} to cover`, btn: 'Make it official', add, change: offMerge(add), what: `${esc(cvLine(e))}<br>${esc(until === NEVER ? '' : niceDate(until) + '. ')}Every teacher will see it in the app.` });
   }
   function openCoverSheet(id, d, j) {
     const item = IDX.byId[id]; if (!item) return;
@@ -1955,7 +1940,7 @@ const own = isOwner();
     return [['home', 'grid', 'Dashboard', ''], ['me', 'star', 'My timetable', me ? `view/${me.id}` : ''], ['teachers', 'teacher', 'Teachers', 'list/teachers'],
       ['classes', 'classes', 'Classes', 'list/classes'], ['master', 'grid', 'Whole school', 'master'], ['rooms', 'lab', 'Labs & Fields', 'list/rooms'],
       ['free', 'free', 'Free teachers', 'free'], ['cover', 'cover', 'Get cover', 'cover'], ['covtt', 'cover', 'Cover list', 'covtt'], ['where', 'pin', 'Find a teacher', 'where'], ['board', 'tv', 'Live board', 'board'],
-      ['ask', 'search', 'Ask by voice', '@askOpen'], ['meet', 'classes', 'Meeting', 'meet'], ['analysis', 'chart', 'Staff workload', 'analysis'], ['print', 'print', 'Print', '@printSheet'], ['easy', 'info', 'Bigger text and sound', '@easy'], ['schools', 'info', 'Schools', 'schools']];
+      ['ask', 'search', 'Ask by voice', '@askOpen'], ['meet', 'classes', 'Meeting', 'meet'], ['analysis', 'chart', 'Staff workload', 'analysis'], ['print', 'print', 'Print', '@printSheet'], ['schools', 'info', 'Schools', 'schools']];
   }
   function ensureRail() {
     if (POSTER || !state.data || $('#railtab')) return;
@@ -2049,7 +2034,7 @@ const own = isOwner();
     const b = e.target, sheet = b.closest && b.closest('.sheet'); if (e.key !== 'Enter' || !sheet || !b.matches(CODEBOX) || b.type === 'number') return;
     e.preventDefault(); const nx = nextCode(b); if (nx) return putCursor(nx);
     const own = [...sheet.querySelectorAll('.btn[data-act^="o"]')];
-    const go = b.id === 'opw' ? (own.length === 1 ? own[0] : null) : b.id === 'rvPass' ? sheet.querySelector('[data-act="reviewOwner"]') : sheet.querySelector('.btn.wide:not(.ghost)');
+    const go = b.id === 'opw' ? (own.length === 1 ? own[0] : null) : sheet.querySelector('.btn.wide:not(.ghost)');
     if (go) go.click();
   });
   document.addEventListener('click', () => setTimeout(readableSoon, 120), true);       // anything a tap changes (a sheet, a tab…)
@@ -2281,7 +2266,7 @@ const own = isOwner();
     } else if (!me) {
       mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Tap here to choose your name</button>`;
     }
-    const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${REMIND_MIN} minutes before each of your lessons</small></span><i class="sw"><em></em></i></button><button class="remtone" type="button" data-act="toneSheet">🔔 Sound: <b>${esc(TONES[toneNow()])}</b> · change</button>` : '';
+    const rem = me ? `<button class="remrow ${remOn() ? 'on' : ''}" data-act="remToggle" role="switch" aria-checked="${remOn()}"><span>⏰ <b>Lesson reminder</b><small>${remOn() && pushBad() ? `<em class="albad">⚠ ${esc(pushBad())}</em>` : `${REMIND_MIN} minutes before each of your lessons`}</small></span><i class="sw"><em></em></i></button><button class="remtone" type="button" data-act="toneSheet">🔔 Sound: <b>${esc(TONES[toneNow()])}</b> · change</button>${remOn() && pushBad() ? '<button class="remtone albtn" type="button" data-act="alertTest">⚠ Alerts will not come when the app is closed. <b>Fix it</b></button>' : ''}` : '';
     return `<section class="now-card"><div class="now-when">${icon('clock', 'tiny')}<span>${esc(when)}</span></div>${mine}${rem}</section>`;
   }
 
@@ -2386,13 +2371,45 @@ const own = isOwner();
     try { const c = await caches.open('prepfix-rem'), mine = '/__reminders/' + encodeURIComponent(CODE || 'x');
       const legacy = await c.match('/__reminders').then(r => r ? r.json() : null).catch(() => null);
       if (off) { await c.delete(mine); if (!legacy || legacy.code === CODE) await c.delete('/__reminders'); return; }
-      const body = JSON.stringify({ min: REMIND_MIN, url: location.origin + location.pathname, push: PUSH, code: CODE, teacher: plan ? teacherLabel(plan.me) : '', school: state.data?.school?.name || '', lessons: plan && remOn() ? plan.lessons : [] });
+      const body = JSON.stringify({ min: REMIND_MIN, url: location.origin + location.pathname, push: PUSH, code: CODE, teacher: plan ? teacherLabel(plan.me) : '', school: state.data?.school?.name || '', lessons: plan && remOn() ? plan.lessons : [], alarms: plan && remOn() ? plan.alarms : [], who: plan ? plan.me.code : '', news: newsOn() });
       await c.put(mine, new Response(body, { headers: { 'Content-Type': 'application/json' } }));                 // this school's own list
       await c.put('/__reminders', new Response(body, { headers: { 'Content-Type': 'application/json' } }));      // for phones still on the older helper
     } catch { }
   }
   function newsOn() { return store.get('ttNews', true) !== false; }   // alerts for NEW TIMETABLES (on unless the teacher switched them off)
+  // the answer is kept and shown (a phone that cannot get alerts must never look as if it can); no answer = tried again by itself
   async function pushSubscribe(force, perm) {
+    const was = state.pushSt, r = await pushRegister(force, perm); state.pushSt = r;
+    if (r === 'error') { clearTimeout(pushSubscribe.t); pushSubscribe.t = setTimeout(() => pushSubscribe(true), Math.min(10, pushSubscribe.n = (pushSubscribe.n || 0) + 1) * 60e3); } else pushSubscribe.n = 0;
+    if (r !== was && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); }
+    return r;
+  }
+  const PUSH_BAD = { blocked: 'Notifications are blocked on this phone', 'ios-install': 'Add the app to your Home Screen first', unsupported: 'This browser cannot give alerts when closed', error: 'Not registered yet. Check the internet' };
+  const pushBad = () => PUSH_BAD[state.pushSt] || '';
+  // TEST: the service sends a real alert a minute later, so that the teacher can lock the phone and see it come
+  const lastPush = async () => { try { const r = await (await caches.open('prepfix-rem-log')).match('/__lastpush'); return r ? (await r.json()).at || 0 : 0; } catch { return 0; } };
+  const ALERT_TIPS = () => isIOS() ? '<ol class="altips"><li><b>Settings → Notifications → PREPFIX</b>: allow, with sound and Lock Screen.</li><li>Turn off <b>Focus / Do Not Disturb</b> during school hours.</li></ol>'
+    : `<ol class="altips"><li><b>Settings → Apps → Chrome → Battery → Unrestricted</b> (or “No restrictions”). Do the same for PREPFIX if it is in the list.</li>
+      <li><b>Settings → Apps → Chrome → Notifications</b>: allow, with sound.</li><li><b>Tecno, Infinix, itel, Xiaomi, Oppo, Vivo</b>: allow Chrome in <b>Auto-start</b> (in Phone Master, Security or Settings). <b>Samsung</b>: add Chrome to <b>Never sleeping apps</b>.</li>
+      <li>Turn off <b>Do Not Disturb</b> and <b>Battery saver</b> during school hours.</li></ol>`;
+  async function alertTest(b) {
+    b.disabled = true; b.textContent = 'Getting ready…';
+    let perm = 'default'; try { perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch { }
+    const st = await pushSubscribe(true, perm); let ok = false;
+    if (st === 'ok') try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); ok = (await (await fetch(PUSH + '/test', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) })).json()).ok; } catch { }
+    if (!ok) { openSheet(`<div class="grab"></div><h3>⚠ This phone cannot get alerts yet</h3><p class="warnline">${esc(PUSH_BAD[st] || 'The alert service did not answer. Try again in a minute')}.</p>${st === 'blocked' ? ALERT_TIPS() : ''}<button class="btn wide" data-act="alertTest">Try again</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); return; }
+    store.set('alTest', Date.now());
+    openSheet('<div class="grab"></div><h3>Now lock your phone</h3><p class="hint-box">Press the power button, or open another app. The test alert comes in <b>1 to 2 minutes</b>, with sound.</p><p class="muted small">Then open PREPFIX again: it tells you whether the alert came.</p><button class="btn ghost wide" data-act="closeSheet">Close</button>');
+  }
+  async function alertResult() {
+    const at = +store.get('alTest', 0) || 0; if (!at || !state.data) return;
+    const got = await lastPush(), hh = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    if (got > at) { store.del('alTest'); openSheet(`<div class="grab"></div><h3>✓ Alerts work on this phone</h3><p class="okline">The test was asked for at ${hh(at)} and arrived at ${hh(got)}.</p>${got - at > 3 * 60e3 ? `<p class="warnline">It came late. Your phone is holding alerts back to save battery:</p>${ALERT_TIPS()}` : '<p class="muted small">Lesson alerts come the same way, 10 minutes before each lesson.</p>'}<button class="btn wide" data-act="closeSheet">Done</button>`); }
+    else if (Date.now() - at > 3.5 * 60e3) { store.del('alTest'); openSheet(`<div class="grab"></div><h3>⚠ The test alert has not come</h3><p>It was sent for, but it did not reach this phone. Most often the phone is saving battery. Do these once, then test again:</p>${ALERT_TIPS()}<button class="btn wide" data-act="alertTest">Test again</button><button class="btn ghost wide" data-act="remCal">📅 Use my phone calendar's alarm too</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(alertResult, 600); });
+  setTimeout(alertResult, 4000);
+  async function pushRegister(force, perm) {
     const plan = myAlarmPlan(), rem = !!(plan && remOn()), news = newsOn();
     if (!rem && !news) return 'none';
     await saveReminderCache(plan);
@@ -2448,7 +2465,7 @@ const own = isOwner();
     openSheet(`<div class="grab"></div><h3>⏰ Lesson reminder is ON</h3>
       <p>You will get an alert <b>${REMIND_MIN} minutes before each of your lessons</b> (${esc(teacherLabel(meTeacher()))}), with sound and vibration.</p>
       ${msg}
-      ${ps === 'ok' ? `<p class="muted small">Extra safety (works even with no internet or data off): put your lessons in your phone calendar too.</p><button class="btn ghost wide" data-act="remCal">📅 Also add my lessons to my phone calendar</button>` : `<button class="btn wide" data-act="remCal">📅 Add my lessons to my phone calendar</button>`}
+      ${ps === 'ok' ? `<button class="btn wide" data-act="alertTest">Test it now with the phone locked</button><p class="muted small">Extra safety (works even with no internet or data off): put your lessons in your phone calendar too.</p><button class="btn ghost wide" data-act="remCal">📅 Also add my lessons to my phone calendar</button>` : `<button class="btn wide" data-act="remCal">📅 Add my lessons to my phone calendar</button>`}
       <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
     checkReminders();
   }
@@ -2556,7 +2573,7 @@ const own = isOwner();
       ['Find', [
         ['free', 'free', 'Free teachers', 'Now & afternoon', 'free'],
         ['cover', 'cover', 'Get cover', 'Who can stand in', 'cover'],
-        ['covtt', 'cover', 'Cover list', 'Affected teachers', 'covtt'],
+        ['covtt', 'cover', 'Cover list', 'Who covers whom', 'covtt'],
         ['swap', 'swap', 'Swap', 'Move a lesson', 'swap'],
         ['where', 'pin', 'Find a teacher', 'Where are they?', 'where'],
         ['board', 'tv', 'Live board', 'All classes now', 'board'],
@@ -2567,8 +2584,7 @@ const own = isOwner();
       ['More', [
         ...(isOwner() ? [['schools', 'grid', 'My schools', 'All links', 'schools']] : []),
         ['cal', 'clock', 'Calendar', 'Add your events', '@calOpen'],
-        ['review', 'star', 'Reviews', 'Read or give one', '@review'],
-        ['easy', 'info', 'Bigger text and sound', 'Size & colours', '@easy'],
+        ['review', 'star', 'Reviews', isOwner() ? 'Read and reply' : 'Read or give one', '@review'],
         ['print', 'print', 'Print', 'View or print all', '@printSheet'],
       ]],
     ];
@@ -2594,7 +2610,7 @@ const own = isOwner();
           <nav class="tiles apps" aria-label="More tools">${rest.map(tile).join('')}</nav></details>
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
-    renderStatus(); renderBanners();
+    renderStatus(); renderBanners(); reviewWatch();
     const fold = $('.ttfold'); if (fold) fold.addEventListener('toggle', () => { state.ttOpen = fold.open; });
     const more = $('.homemore'); if (more) more.addEventListener('toggle', () => { state.moreOpen = more.open; });
     const on = $('.ttchip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -2747,6 +2763,8 @@ const own = isOwner();
   function renderBanners() {
     const box = $('#banners'); if (!box || !state.data) return;
     const out = [];
+    if (state.rvFresh) out.push(`<div class="banner new"><div><strong>⭐ ${state.rvFresh} new review${state.rvFresh === 1 ? '' : 's'}</strong><span>Read and reply.</span></div><button class="btn small" data-act="review">Open</button></div>`);
+    if (state.rvReply) out.push('<div class="banner new"><div><strong>⭐ Cyrus Ireri replied to your review</strong></div><button class="btn small" data-act="review">Read</button></div>');
     if (false && state.appNew) out.push(`<div class="banner new"><div><strong>⬆ PREPFIX has been improved</strong><span>Tap Update to get the newest version — your timetables stay as they are.</span></div><div class="banner-actions"><button class="btn small" data-act="appUpdate">Update</button></div></div>`);
     const fresh = (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version, name: state.data.ttName, updated: B.published, note: state.data.school?.note }]).filter(isNewTT);
     if (fresh.length) {
@@ -3479,7 +3497,7 @@ const own = isOwner();
     let a = (store.get('covTT', []) || []).filter(x => x && x.k != null), ch = false;
     a.forEach(x => { if (!x.id) { x.id = Math.random().toString(36).slice(2, 10); ch = true; } if (!x.kind) { x.kind = 'cover'; ch = true; } });
     if (ch) store.set('covTT', a);
-    return a.filter(x => x.u >= isoDay(new Date()));
+    return a.filter(x => x.u >= isoDay(new Date()) && offTeam(x));
   }
   const curBaseTT = () => state.peek ? state.peek.prev.tt : (state.data && state.data.tt);
   const covHere = x => !x.tt || x.tt === (state.data && state.data.tt);                 // for the timetable on the screen
@@ -3512,7 +3530,7 @@ const own = isOwner();
     const nm = (state.data && state.data.ttName) || 'Timetable';
     return `<div class="covpick"><p class="covp-h">📅 ${esc(nm)} has a <b>cover timetable</b> ${u === NEVER ? '(swap)' : esc(untilTxt(u))}${soon ? ' · it starts ' + esc(niceDate(here.map(x => x.f).filter(Boolean).sort()[0] || '')) : ''}</p>
       <div class="seg wide-seg covseg"><button class="${on ? '' : 'on'}" data-act="covNormal">Normal timetable</button><button class="${on ? 'on' : ''}" data-act="covUse"${soon ? ' disabled' : ''}>With cover</button></div>
-      <p class="muted small">With cover: every teacher's timetable shows the cover lessons and who took whose lessons, as when saved or printed. After the last day it goes back to normal by itself.<button class="txt-btn" data-act="covClear">Remove the cover timetable</button></p></div>`;
+      <p class="muted small">${here.some(x => x.kind !== 'swap') ? 'The cover is official: every teacher sees it. After the last day it goes back to normal by itself.<button class="txt-btn" data-go="covtt">See the cover list</button>' : 'Your swap is shown on this phone only.'}${here.some(x => x.kind === 'swap') ? '<button class="txt-btn" data-act="covClear">Remove my swap</button>' : ''}</p></div>`;
   }
   // SEE ANOTHER OF MY TIMETABLES (e.g. SATURDAY) WITHOUT CHANGING THE PUBLISHED ONE: it opens on the screen with every
   // feature; "Back to …" returns to the timetable that was there. Nothing is saved as the published timetable.
@@ -3571,16 +3589,10 @@ const own = isOwner();
     return `<table class="cvtt"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
   }
   const cvLine = e => `${dayShort(IDX.D[e.d].label)} ${IDX.P[e.j].label}${e.span > 1 ? '–' + IDX.P[e.j + e.span - 1].label : ''} (${bTime(e.j, e.j + (e.span || 1) - 1)}) — ${classesText(e.c) || ''} ${e.s}${e.f ? ' · for ' + forTxt(e.f) : ''}`;
-  // a link that adds these cover lessons to the teacher's own timetable (until the end date), then they go away
-  function cvLink(t, entries, until, from = cpFrom()) {
-    const data = { k: t.code, f: from, u: until, t: state.data.tt, e: entries.map(e => [e.d, e.j, e.span || 1, e.s, e.c, e.r || '', e.f || '']) };
-    const b = btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    return location.origin + location.pathname + '?cv=' + b;
-  }
   function cvMsg(t, entries, until) {
     const sch = (state.data.school || {}).name || '';
     return [`*COVER LESSONS — ${cpWhoName(t)}*`, `${sch}${sch ? ' · ' : ''}${cpRangeTxt(cpFrom(), until)}`, '', ...entries.map(cvLine), '',
-      'Open this link to see them in your timetable (they go away by themselves after the date):', cvLink(t, entries, until)].join('\n');
+      'They are in the timetable app: ' + location.origin + location.pathname].join('\n');
   }
   function cvSheet(tid) {
     const P = state.cpLast && state.cpLast.P; if (!P) return;
@@ -3590,7 +3602,7 @@ const own = isOwner();
       <div class="cvwrap">${cvTable(t, e)}</div>
       <ul class="cvlines">${e.map(x => `<li>${esc(cvLine(x))}</li>`).join('')}</ul>
       <div class="btnrow cpbtns"><button class="btn" data-act="cvSend" data-tid="${esc(tid)}">Send to the teacher (WhatsApp)</button>
-      ${me && me.id === tid ? `<button class="btn ghost" data-act="cvMine" data-tid="${esc(tid)}">Add to my timetable</button>` : `<button class="btn ghost" data-act="cvKeep" data-tid="${esc(tid)}">Show it in ${esc(teacherLabel(t))}'s timetable on this phone</button>`}
+      <button class="btn ghost" data-act="cvKeep">Put the cover on the Cover list</button>
       <button class="btn ghost" data-act="cvPrintOne" data-tid="${esc(tid)}">${icon('print')} Print / save</button></div>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
@@ -3609,12 +3621,6 @@ const own = isOwner();
       it.abs.filter(t => away.some(a => a.id === t.id)).forEach(t => (m[t.id] || (m[t.id] = [])).push({ d, j: it.j, span: it.span, sh: 1 })); }));
     return m;
   }
-  function cvAwayKeep(tid, quiet) {
-    const P = state.cpLast && state.cpLast.P; if (!P) return; const t = IDX.byId[tid], e = cpAwayMap(P)[tid] || []; if (!t || !e.length) return;
-    const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind === 'away' && (!x.tt || x.tt === tt)));
-    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'away', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep); try { store.set('covView:' + (state.data && state.data.tt || ''), true); } catch { }
-    if (!quiet) toast(`✓ ${teacherLabel(t)}'s timetable now shows who covers each lesson · ${cpRangeTxt()}`, 3500);
-  }
   function cvAwaySheet(tid) {
     const P = state.cpLast && state.cpLast.P; if (!P) return;
     const t = IDX.byId[tid], e = cpAwayMap(P)[tid] || [], until = cpUntil();
@@ -3623,24 +3629,15 @@ const own = isOwner();
       <p class="hint-box"><b>${esc(cpRangeTxt(cpFrom(), until))}</b> · each lesson shows who takes it.</p>
       <div class="cvwrap">${cvTable(t, e)}</div><ul class="cvlines">${lines.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <div class="btnrow cpbtns"><button class="btn" data-act="cvAwaySend" data-tid="${esc(tid)}">Send to ${esc(teacherLabel(t))} (WhatsApp)</button>
-      <button class="btn ghost" data-act="cvAwayKeep" data-tid="${esc(tid)}">Show it in their timetable on this phone</button>
+      <button class="btn ghost" data-act="cvAwayKeep">Put the cover on the Cover list</button>
       <button class="btn ghost" data-act="cvAwayPrint" data-tid="${esc(tid)}">${icon('print')} Save / print (one copy)</button></div>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
   function cvAwayMsg(t, e) {
     const sch = (state.data.school || {}).name || '';
-    const data = { a: 1, k: t.code, f: cpFrom(), u: cpUntil(), t: state.data.tt, e: e.map(x => [x.d, x.j, x.span || 1, x.nc ? '' : x.by]) };
-    const link = location.origin + location.pathname + '?cv=' + btoa(unescape(encodeURIComponent(JSON.stringify(data)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return [`*YOUR LESSONS ARE COVERED — ${cpWhoName(t)}*`, `${sch}${sch ? ' · ' : ''}${cpRangeTxt()}`, '',
       ...e.map(x => `${dayShort(IDX.D[x.d].label)} ${cpWhen(x)} · ${x.nc ? 'NOT COVERED' : byTxt(x.by)}`), '',
-      'Open this link to see in your timetable who takes each lesson (it goes away by itself after the date):', link].join('\n');
-  }
-  function cvKeep(tid) {
-    const P = state.cpLast && state.cpLast.P; if (!P) return; const t = IDX.byId[tid], e = cpCoverMap(P)[tid] || []; if (!e.length) return;
-    const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind !== 'swap' && (!x.tt || x.tt === tt)));
-    keep.push({ id: Math.random().toString(36).slice(2, 10), kind: 'cover', tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); store.set('covTT', keep); try { store.set('covView:' + (state.data && state.data.tt || ''), true); } catch { }
-    Object.keys(cpAwayMap(P)).forEach(id => cvAwayKeep(id, true));      // and the teachers away: who covers each lesson
-    toast(`✓ In the cover timetable · ${cpRangeTxt()} (Home: Normal or With cover)`, 3500);
+      'It is in the timetable app: ' + location.origin + location.pathname].join('\n');
   }
   // opened from a cover message: offer to add the lessons to that teacher's timetable on this phone
   function cvIncoming() {
@@ -3656,7 +3653,8 @@ const own = isOwner();
     openSheet(`<div class="grab"></div><h3>${data.a ? 'Who covers the lessons of' : 'Cover lessons'} · ${esc(cpWhoName(t))}</h3>
       <p class="hint-box"><b>${esc(data.f ? cpRangeTxt(data.f, data.u) : 'Until ' + niceDate(data.u))}</b>. ${data.a ? 'Each lesson shows who takes it' : 'They show in gold in the timetable'}; after that date it goes back to normal by itself.</p>
       <div class="cvwrap">${cvTable(t, e)}</div>
-      <button class="btn wide" data-act="cvInAdd">Add to ${esc(teacherLabel(t))}'s timetable</button><button class="btn ghost wide" data-act="closeSheet">Not now</button>`);
+      <p class="muted small">It is in the timetable once the timetable office has put it on the Cover list.</p>
+      <button class="btn wide" data-go="covtt">See the cover list</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
   function cpWhenSheet(id) {
     const A = cpAbsGet(), a = A.find(x => x.id === id); if (!a) return;
@@ -3709,7 +3707,7 @@ const own = isOwner();
     const T = P.out.reduce((s, o) => { if (!o.R) return s; s.l += o.R.n.lessons; s.c += o.R.n.done + o.R.list.filter(i => i.co.length && !i.shared).length; s.x += o.R.n.need - o.R.n.done; s.sh += o.R.list.filter(i => i.shared).length; return s; }, { l: 0, c: 0, x: 0, sh: 0 });
     const sum = abs.length ? `<div class="cpsum"><span><b>${T.l}</b> lesson${T.l === 1 ? '' : 's'}</span><span class="g"><b>${T.c}</b> covered</span><span class="r"><b>${T.x}</b> cannot be covered</span>${T.sh ? `<span><b>${T.sh}</b> shared · no cover</span>` : ''}</div>` : '';
     const CM = cpCoverMap(P), covT = Object.keys(CM).map(id => IDX.byId[id]).filter(Boolean).sort((a, b) => natural(a.code, b.code));
-    const ttList = covT.length ? `<div class="btnrow cpbtns cpend"><button class="btn" data-act="cvKeepAll">📅 Keep the cover timetable on this phone</button><button class="btn ghost" data-act="cvSaveAll">${icon('print')} Save / print their timetables</button></div>
+    const ttList = covT.length ? `<div class="btnrow cpbtns cpend"><button class="btn ghost" data-act="cvSaveAll">${icon('print')} Save / print their timetables</button></div>
       <p class="muted small">Their usual timetables, with the cover lessons on them: the teachers covering see each cover lesson; the teachers away see who takes each lesson. Until ${esc(niceDate(until))}, then back to normal.</p>` : '';
     app.innerHTML = `${topBar('Get cover', 'Teachers who are away')}
       <div class="seg wide-seg cvmodes"><button data-covermode="teacher">By teacher</button><button data-covermode="time">By day &amp; time</button><button class="on" data-covermode="plan">Absent teachers</button></div>
@@ -3723,8 +3721,9 @@ const own = isOwner();
         <div class="cpabs">${abs.map(a => { const t = IDX.byId[a.id]; return `<span class="cpa"><b>${esc(t.code)}</b> ${esc(teacherLabel(t))} <span class="cpw">${esc(cpDaysTxt(cpTeachDays(a)))} · ${esc(cpLesTxt(a.les))}</span><button class="cped" data-cpedit="${esc(a.id)}" aria-label="Change days and lessons">✎ When</button><button data-cpdel="${esc(a.id)}" aria-label="Remove">✕</button></span>`; }).join('')}<button class="btn small" data-act="cpAdd">＋ Add a teacher who is away</button></div>
         ${abs.length ? `<p class="muted small">Tap <b>✎ When</b> to choose a teacher's own days, or only the morning, the afternoon or certain lessons.</p>
           <h3 class="sect">3. Their lessons and who can be there</h3>${sum}
-          <div class="btnrow cpbtns"><button class="btn" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button><button class="btn" data-act="cpPublish">Publish to all teachers (PIN)</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
+          <div class="btnrow cpbtns">${covT.length ? `<button class="btn" data-act="cvKeepAll">📅 ${CFG.preview ? 'Keep this cover on this computer' : 'Put on the Cover list (password)'}</button>` : ''}<button class="btn ghost" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
           ${html || `<p class="hint-box">They have no lessons at those times.</p>`}
+          ${covT.length && !CFG.preview ? '<p class="hint-box">This is only a plan on this phone. It becomes official, for every teacher, when it is put on the Cover list with the PREPFIX password.</p>' : ''}
           ${ttList}
           <p class="muted small">One teacher for every lesson. Nobody gets two lessons at the same time or more than 2 cover lessons, so the teachers share them.</p>`
         : '<p class="hint-box">Choose the day(s), then add the teacher (or teachers) who are away. Every lesson they have is listed with who is free, and the most suitable teacher is suggested for each one.</p>'}
@@ -3734,36 +3733,39 @@ const own = isOwner();
     const ui = $('#cpuntil'); if (ui) ui.addEventListener('change', () => { if (ui.value) { cpSetRange(null, ui.value); render(); } });
     const uf = $('#cpfrom'); if (uf) uf.addEventListener('change', () => { if (uf.value) { cpSetRange(uf.value, null); render(); } });
   }
-  // COVER TIMETABLES tile: every teacher affected by the absences. Nothing is added until they tap.
-  const ctEntries = (P, id) => (cpCoverMap(P)[id] || []).concat(cpAwayMap(P)[id] || []);
+  // COVER LIST: the official cover, the same on every phone. Who is being covered (each lesson and who takes it), and who covers others.
+  const offHere = () => covAll().filter(x => x.kind !== 'swap' && covHere(x));
+  const offOf = (kind, code) => offHere().filter(x => x.kind === kind && String(x.k) === String(code));
+  function offDates(L) { const f = L.map(x => x.f || '').sort()[0], u = L.map(x => x.u).sort().pop(); return f ? cpRangeTxt(f, u) : untilTxt(u); }
   function renderCovTT() {
-    const P = cpBuild(); state.cpLast = { P };
-    const CM = cpCoverMap(P), AW = cpAwayMap(P);
-    const list = (title, m) => { const ts = Object.keys(m).map(id => IDX.byId[id]).filter(Boolean).sort((a, b) => natural(a.code, b.code));
-      return ts.length ? `<h3 class="sect">${title} · ${ts.length}</h3><ul class="list">${ts.map(t => `<li><button class="row" data-act="ctOpen" data-tid="${esc(t.id)}"><span class="av av-teachers">${esc(String(t.code).slice(0, 4))}</span><span class="nm"><b>${esc(teacherLabel(t))}</b><small>${plural(m[t.id].length, 'lesson')}</small></span>${icon('chev', 'chev')}</button></li>`).join('')}</ul>` : ''; };
-    const body = list('Covering', CM) + list('Away', AW);
-    app.innerHTML = `${topBar('Cover list', cpRangeTxt())}<main class="page">${body
-      ? `${body}<button class="btn wide" data-act="cvSaveAll">${icon('print')} Save / print all</button>`
-      : '<p class="hint-box">No cover yet. Add the absent teachers first.</p>'}
-      <button class="btn ghost wide" data-act="ctPlan">Absent teachers</button></main>`;
+    const group = kind => { const m = new Map(); offHere().filter(x => x.kind === kind).forEach(x => { const k = String(x.k); m.set(k, (m.get(k) || []).concat(x)); }); return [...m].sort((a, b) => natural(a[0], b[0])); };
+    const OPEN = state.ofOpen = state.ofOpen || {}, away = group('away'), cov = group('cover'), one = away.length + cov.length <= 4;
+    const card = (kind, [code, L]) => {
+      const t = IDX.tByCode[code], key = kind + code, many = new Set(L.map(x => x.f + '|' + x.u)).size > 1;
+      const E = L.flatMap(x => (x.e || []).map(e => ({ e, x }))).filter(o => IDX.D[o.e.d] && IDX.P[o.e.j]).sort((a, b) => (a.x.f || '').localeCompare(b.x.f || '') || a.e.d - b.e.d || a.e.j - b.e.j);
+      const no = E.filter(o => o.e.nc).length;
+      const rows = E.map(({ e, x }) => { const c = kind === 'cover' ? { c: e.c, s: e.s } : (t && cellAt(t, e.d, e.j)) || {};
+        return `<li><span class="ofw"><b>${esc(dayShort(IDX.D[e.d].label))} ${esc(IDX.P[e.j].label)}${e.span > 1 ? '–' + esc(IDX.P[e.j + e.span - 1].label) : ''}</b><small>${esc(bTime(e.j, e.j + (e.span || 1) - 1))}${many ? ' · ' + esc(x.f ? cpRangeTxt(x.f, x.u) : untilTxt(x.u)) : ''}</small></span>
+          <span class="ofl"><b>${esc([classesText(c.c), c.s].filter(Boolean).join(' · ') || 'Lesson')}</b><small class="${e.nc ? 'r' : 'g'}">${kind === 'away' ? (e.nc ? 'NOT COVERED' : 'Covered by ' + esc(byTxt(e.by))) : 'For ' + esc(forTxt(e.f))}</small></span></li>`; }).join('');
+      return `<details class="ofc ${kind}" data-ofk="${esc(key)}"${OPEN[key] || (one && OPEN[key] !== 0) ? ' open' : ''}><summary><span class="av av-teachers">${esc(code.slice(0, 4))}</span><span class="nm"><b>${esc(t ? teacherLabel(t) : 'Teacher ' + code)}</b><small>${plural(E.length, 'lesson')}${kind === 'away' ? ` · ${E.length - no} covered${no ? ` · <em>${no} not</em>` : ''}` : ''} · ${esc(offDates(L))}</small></span><i class="cpar">▾</i></summary>
+        <ul class="ofrows">${rows}</ul><div class="btnrow">${t ? `<button class="btn small" data-go="view/${esc(t.id)}">Timetable</button><button class="btn small ghost" data-act="ofPrint" data-tid="${esc(t.id)}">${icon('print')} Print / save</button>` : ''}${kind === 'away' ? `<button class="btn small ghost" data-act="ofDel" data-k="${esc(code)}">Remove</button>` : ''}</div></details>`; };
+    // a plan on this phone that is not on the list yet
+    const P = cpAbsGet().length ? cpBuild() : null; if (P) state.cpLast = { P };
+    const isOn = x => (x.e || []).every(e => offOf('away', x.k).some(y => offMeet(x, y) && (y.e || []).some(z => z.d === e.d && z.j === e.j && String(z.by || '') === String(e.by || ''))));
+    const plan = P ? offPlanAdd().filter(x => x.kind === 'away' && !isOn(x)) : [];
+    const sect = (t, sub, L, kind) => L.length ? `<h3 class="sect">${t} · ${L.length}</h3><p class="muted small ofs">${sub}</p>${L.map(g => card(kind, g)).join('')}` : '';
+    app.innerHTML = `${topBar('Cover list', away.length ? 'Official · every teacher sees it' : 'Official cover')}<main class="page">
+      ${plan.length ? `<div class="hint-box"><b>Not on the list yet:</b> your plan for ${plan.map(x => esc(IDX.tByCode[x.k] ? cpWhoName(IDX.tByCode[x.k]) : x.k)).join(', ')}. Only this phone has it.<div class="btnrow"><button class="btn small" data-act="cvKeepAll">Make it official</button><button class="btn small ghost" data-act="ctPlan">Open the plan</button></div></div>` : ''}
+      ${sect('Being covered', 'Teachers who are away, and who takes each lesson.', away, 'away')}${sect('Covering others', 'Teachers taking lessons for them.', cov, 'cover')}
+      ${away.length + cov.length ? '' : `<p class="hint-box">No teacher is being covered now. ${CFG.preview ? 'Plan it in Get cover, then keep it.' : 'Cover shows here for every teacher when the timetable office puts it on this list with the PREPFIX password.'}</p>`}
+      ${plan.length ? '' : '<button class="btn ghost wide" data-act="ctPlan">＋ Plan cover for a teacher who is away</button>'}</main>`;
+    $$('details[data-ofk]').forEach(el => el.addEventListener('toggle', () => { OPEN[el.dataset.ofk] = el.open ? 1 : 0; }));
   }
-  function ctOpen(tid, withIt = true) {
-    const P = state.cpLast && state.cpLast.P, t = IDX.byId[tid]; if (!P || !t) return;
-    const e = ctEntries(P, tid);
-    openSheet(`<div class="grab"></div><h3>${esc(cpWhoName(t))}</h3>
-      <div class="seg wide-seg"><button class="${withIt ? '' : 'on'}" data-act="ctUsual" data-tid="${esc(tid)}">Usual</button><button class="${withIt ? 'on' : ''}" data-act="ctCover" data-tid="${esc(tid)}">With cover</button></div>
-      <div class="cvwrap">${cvTable(t, withIt ? e : [])}</div>
-      <button class="btn wide" data-act="ctAdd" data-tid="${esc(tid)}">Add to their timetable</button>
-      <button class="btn ghost wide" data-act="ctPrint" data-tid="${esc(tid)}">${icon('print')} Print / save cover timetable</button>
-      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-  }
-  function ctAdd(tid) {
-    const P = state.cpLast && state.cpLast.P, t = IDX.byId[tid]; if (!P || !t) return;
-    const tt = state.data.tt, keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(t.code) && x.kind !== 'swap' && (!x.tt || x.tt === tt)));
-    [['cover', cpCoverMap(P)[tid]], ['away', cpAwayMap(P)[tid]]].forEach(([kind, e]) => { if (e) keep.push({ id: Math.random().toString(36).slice(2, 10), kind, tt, k: t.code, f: cpFrom(), u: cpUntil(), e, on: true }); });
-    store.set('covTT', keep); try { store.set('covView:' + (tt || ''), true); } catch { }
-    closeSheet(); go('view/' + tid);
-    toast(cpFrom() > isoDay(new Date()) ? 'Added. It will show from ' + niceDate(cpFrom()) : '✓ Added. Use the banner to switch Normal / With cover', 4000);
+  function offRemove(code) {
+    const gone = offOf('away', code), t = IDX.tByCode[code]; if (!gone.length) return;
+    const change = list => offDrop(list, gone);
+    if (CFG.preview) { offApply(change((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); toast('Removed', 2000); return render(); }
+    offSheet({ title: 'Remove this cover', btn: 'Remove for every teacher', change, what: `<b>${esc(t ? cpWhoName(t) : code)}</b> · ${esc(offDates(gone))}. The teachers covering these lessons go back to their normal timetable.` });
   }
   function cpAddSheet() {
     const ds = cpDaysG(), cur = new Set(cpAbsGet().map(a => a.id));
@@ -5962,46 +5964,71 @@ const own = isOwner();
   }
 
   // ------------------------------------------------------------------ sheets: menu, share, poster
-  // REVIEWS shared by all schools (Cloudflare Worker: reviews-worker.js). Put the Worker's address here.
-  const RV_URL = '';   // e.g. https://reviews.yourname.workers.dev   (no / at the end)
-  let rvPass = '';     // owner's password: kept only while the app is open
-  async function rvCall(path, body) {
-    const r = await fetch(RV_URL + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
-    if (!r.ok) throw new Error(r.status);
-    return r.json();
-  }
-  async function reviewsSheet() {
-    if (!RV_URL) return toast('Reviews are not set up yet', 3000);
-    let list;
-    try { list = rvPass ? await rvCall('/owner', { p: rvPass }) : await rvCall('/reviews'); }
-    catch { const wrong = !!rvPass; rvPass = ''; return toast(wrong ? 'Could not open: check the password and the internet' : 'Could not load reviews. Check the internet', 3500); }
-    const box = 'width:100%;font-size:16px';
-    const cards = list.map(r => `<div style="border:2px solid #12284C;border-radius:12px;padding:10px;margin:8px 0;text-align:left">
-      <b>${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</b> <small>${esc(niceDate(String(r.created_at).slice(0, 10)))}${rvPass ? ' · <b>' + esc(r.school) + '</b>' : ''}</small>
-      <p style="margin:6px 0;white-space:pre-wrap">${esc(r.body)}</p>
-      ${rvPass ? `<textarea id="rvR${r.id}" rows="2" maxlength="600" style="${box}" placeholder="Your reply">${esc(r.reply || '')}</textarea><div class="btnrow"><button class="btn small" data-act="reviewReply" data-id="${r.id}">Save reply</button><button class="btn small ghost" data-act="reviewDel" data-id="${r.id}">Delete</button></div>`
-        : r.reply ? `<p style="margin:6px 0 0 12px;white-space:pre-wrap"><b>Reply:</b> ${esc(r.reply)}</p>` : ''}</div>`).join('');
-    const form = `<select id="rvStars" style="${box};min-height:48px"><option value="5">★★★★★ Very good</option><option value="4">★★★★☆ Good</option><option value="3">★★★☆☆ Fair</option><option value="2">★★☆☆☆ Poor</option><option value="1">★☆☆☆☆ Very poor</option></select>
-      <textarea id="rvText" rows="3" maxlength="600" style="${box}" placeholder="What do you like? What should change?"></textarea>
-      <p><small>Everyone using the app can read your review. Your name and school are not shown to them. The app owner can see which school it came from. Do not write names.</small></p>
-      <button class="btn wide" data-act="reviewSend">Post review</button>`;
-    openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3>${rvPass ? '' : form}${cards || '<p>No reviews yet.</p>'}
-      ${isOwner() && !rvPass ? `<input id="rvPass" type="password" placeholder="Owner password" style="${box};min-height:44px"><button class="btn ghost wide" data-act="reviewOwner">Open owner view</button>` : ''}
+  // REVIEWS: everyone reads the stars, the words, the SCHOOL and Cyrus's reply; the teacher is never named. They are kept by the
+  // timetable service. Cyrus (owner mode) replies or deletes here. A phone remembers which reviews are its own (only here).
+  const RVK = 'ireri:rv', rvMine = () => { try { return JSON.parse(localStorage.getItem(RVK) || '[]'); } catch { return []; } };
+  const rvKeep = L => { try { localStorage.setItem(RVK, JSON.stringify(L.slice(-20))); } catch { } };
+  async function reviewCall(body) { const r = await fetch(SERVICE, { method: 'POST', body: JSON.stringify({ action: 'ttReview', ...body }) }); return await r.json(); }
+  const rvStars = n => `<span class="rvst" role="img" aria-label="${n} out of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
+  async function reviewsSheet(quiet) {
+    const own = isOwner();
+    if (!quiet) openSheet('<div class="grab"></div><h3>⭐ Reviews</h3><p class="muted">Loading…</p><button class="btn ghost wide" data-act="closeSheet">Close</button>');
+    let L = null, say = 'Could not load the reviews. Check the internet and try again.';
+    try { const r = own ? await ownerCall({ op: 'reviews', mark: 1 }) : await reviewCall({ op: 'list' }); if (r.ok) L = r.reviews; }
+    catch (e) { if (own && e.message === 'not ready') say = 'Open PREPFIX on your computer once, then turn owner mode on again here.'; }
+    if (!$('.sheet-bg') || !/Reviews/.test(($('.sheet h3') || {}).textContent || '')) return;      // closed meanwhile
+    if (!L) { openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3><p>${esc(say)}</p><button class="btn wide" data-act="review">Try again</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); return; }
+    const mine = rvMine(); state.rvFresh = 0; state.rvReply = 0;
+    rvKeep(mine.map(m => { const x = L.find(r => r.id === m.id); return x && x.reply ? { ...m, seen: x.reply } : m; }));
+    const avg = L.length ? L.reduce((a, r) => a + r.stars, 0) / L.length : 0;
+    const cards = L.map(r => { const m = mine.find(x => x.id === r.id); return `<article class="rvc${r.fresh ? ' new' : ''}">
+      <header><b>${esc(r.school)}</b>${r.fresh ? '<i class="me-tag">New</i>' : m ? '<i class="me-tag">Yours</i>' : ''}</header>
+      <p class="rvm">${rvStars(r.stars)} <small>${esc(niceDate(r.day))}</small></p>
+      <p class="rvt">${esc(r.text)}</p>
+      ${own ? `<textarea id="rvR${esc(r.id)}" rows="2" maxlength="600" aria-label="Your reply to ${esc(r.school)}" placeholder="Write your reply">${esc(r.reply)}</textarea>
+        <div class="btnrow"><button class="btn small" data-act="reviewReply" data-id="${esc(r.id)}">${r.reply ? 'Change reply' : 'Send reply'}</button><button class="btn small ghost" data-act="reviewDel" data-id="${esc(r.id)}">Delete review</button></div>`
+        : `${r.reply ? `<p class="rvr"><b>Cyrus Ireri replied</b> <small>${esc(niceDate(r.rday))}</small><br>${esc(r.reply)}</p>` : ''}${m ? `<button class="txt-btn" data-act="reviewUndo" data-id="${esc(r.id)}">Delete my review</button>` : ''}`}</article>`; }).join('');
+    const gave = mine.find(m => m.s === CODE), here = gave && L.some(r => r.id === gave.id);
+    const form = own || CFG.preview ? '' : gave ? `<p class="hint-box">✓ You have given your review. Each teacher gives one.${here ? ' To change it, delete yours below and write it again.' : ''}</p>` : `<div class="rvform"><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
+      <textarea id="rvText" rows="3" maxlength="600" aria-label="Your review" placeholder="What do you like? What should change?"></textarea>
+      <p class="muted small">Your school's name is shown. Your own name and number are never shown or kept with it. Please do not name anyone. Each teacher gives one review.</p>
+      <button class="btn wide" data-act="reviewSend">Post review</button></div>`;
+    openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3>${L.length ? `<p class="rvavg">${rvStars(Math.round(avg))} <b>${avg.toFixed(1)}</b> from ${L.length} review${L.length === 1 ? '' : 's'}</p>` : ''}
+      ${form}${cards || `<p>${own ? 'No reviews yet. They will show here as soon as a teacher writes one.' : 'No reviews yet. Be the first.'}</p>`}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    if (route().name === 'home') renderBanners();
   }
-  async function reviewSend() {
-    const body = (($('#rvText') || {}).value || '').trim(), stars = +($('#rvStars') || {}).value || 5;
-    if (!body) return toast('Write a short comment first', 2500);
-    if (reviewSend.busy) return; reviewSend.busy = true;
-    try { await rvCall('/reviews', { stars, body, school: String((state.data.school || {}).name || '').slice(0, 150) }); toast('✓ Review posted', 2500); await reviewsSheet(); }
-    catch { toast('Not sent. Check the internet and try again', 3500); }
-    reviewSend.busy = false;
+  async function reviewSend(b) {
+    const text = (($('#rvText') || {}).value || '').trim(), on = $$('.rvpick .on').length;
+    if (!on) return toast('Tap the stars first', 2500);
+    if (text.length < 3) { $('#rvText').focus(); return toast('Write a short comment first', 2500); }
+    b.disabled = true; b.textContent = 'Sending…';
+    let r = null, ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    try { r = await reviewCall({ op: 'send', school: CODE, stars: on, text, ph, did: DID }); } catch { }
+    if (r && r.ok) { rvKeep([...rvMine(), { id: r.id, tok: r.tok, s: CODE }]); toast('✓ Thank you. Your review is posted', 3000); return reviewsSheet(true); }
+    if (r && r.error === 'one') { rvKeep([...rvMine(), { id: '-', s: CODE }]); toast(r.say, 4000); return reviewsSheet(true); }      // given on another phone of his
+    b.disabled = false; b.textContent = 'Post review'; toast((r && r.say) || 'Not sent. Check the internet and try again', 4000);
   }
-  async function reviewReply(id, del) {
-    const txt = (($('#rvR' + id) || {}).value || '').trim();
-    try { await rvCall('/reply', { p: rvPass, id: +id, txt, del }); toast(del ? 'Deleted' : '✓ Reply saved', 2500); await reviewsSheet(); }
-    catch { toast('Not saved. Check the internet', 3000); }
+  async function reviewOwn(b, id, op) {
+    const text = (($('#rvR' + id) || {}).value || '').trim(), was = b.textContent; b.disabled = true; b.textContent = 'Saving…';
+    let r = null; try { r = op === 'undo' ? await reviewCall({ op, id, tok: (rvMine().find(x => x.id === id) || {}).tok, ph: (() => { try { return localStorage.getItem(PH_KEY) || ''; } catch { return ''; } })(), did: DID }) : await ownerCall({ op, id, text }); } catch { }
+    if (r && r.ok) { if (op === 'undo') rvKeep(rvMine().filter(x => x.id !== id)); toast(op === 'reviewReply' ? (text ? '✓ Reply sent' : '✓ Reply removed') : '✓ Deleted', 2500);
+      if (op === 'reviewReply') { b.disabled = false; b.textContent = text ? 'Change reply' : 'Send reply'; return; }      // other replies being typed stay
+      if (op === 'undo') return reviewsSheet(true); const c = b.closest('.rvc'); if (c) c.remove(); return; }
+    b.disabled = false; b.textContent = was; toast('Not saved. Check the internet', 3000);
   }
+  // quietly, on the home page: new reviews (Cyrus) or his reply to this phone's own review (a teacher)
+  async function reviewWatch() {
+    if (CFG.preview || !state.data || !navigator.onLine || document.hidden) return;
+    const own = isOwner(), wait = rvMine(); if (!own && !wait.length) return;
+    const k = 'ireri:rvchk', gap = own ? 5 * 6e4 : 6 * 36e5; try { if (Date.now() - (+localStorage.getItem(k) || 0) < gap && state.rvAsked) return; localStorage.setItem(k, Date.now()); } catch { }
+    state.rvAsked = true;
+    try { const r = own ? await ownerCall({ op: 'reviews' }) : await reviewCall({ op: 'list' }); if (!r.ok) return;
+      state.rvFresh = own ? r.reviews.filter(x => x.fresh).length : 0;
+      state.rvReply = own ? 0 : wait.filter(m => { const x = r.reviews.find(y => y.id === m.id); return x && x.reply && x.reply !== m.seen; }).length;
+      if (route().name === 'home') renderBanners(); } catch { }
+  }
+  document.addEventListener('visibilitychange', () => setTimeout(reviewWatch, 1500));
   // CALENDAR: the teacher's own events, kept on this phone
   let calMonth = '', calDay = '';
   const calAll = () => (store.get('myEvents', []) || []).filter(x => x && x.d && x.t);
@@ -6025,28 +6052,36 @@ const own = isOwner();
   const calRow = x => `<div style="border:2px solid #F5B83D;border-radius:12px;padding:10px;margin:8px 0;text-align:left"><b>${esc(x.t)}</b><br><small>${esc(niceDate(x.d))}${x.h ? ' · ' + esc(x.h) : ''}<br>⏰ ${calBefore(x)}</small>
     <div class="btnrow"><button class="btn small ghost" data-act="calPhone" data-id="${x.id}">Add to phone calendar</button><button class="btn small ghost" data-act="calDel" data-id="${x.id}">Delete</button></div></div>`;
   // the month: dark card with a gold border; tap a day to add an event
-  function calSheet() {
-    const [y, m] = calMonth.split('-').map(Number), all = calSorted(), today = isoDay(new Date());
+  // Every month of the year is in sight: one tap opens it (a gold dot = it has events). Swipe left or right also works. Only the
+  // calendar itself is drawn again, so the sheet does not jump.
+  function calCard() {
+    const [y, m] = calMonth.split('-').map(Number), all = calSorted(), today = isoDay(new Date()), ym = (a, b) => a + '-' + String(b).padStart(2, '0');
     const blanks = (new Date(y, m - 1, 1).getDay() + 6) % 7, days = new Date(y, m, 0).getDate();
-    let cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<b style="text-align:center;font-size:18px">${x}</b>`).join('') + '<span></span>'.repeat(blanks);
-    for (let n = 1; n <= days; n++) {
-      const d = isoDay(new Date(y, m - 1, n)), has = all.some(x => x.d === d);
-      cells += `<button data-act="calPick" data-d="${d}" aria-label="${esc(niceDate(d))}${has ? ', has events' : ''}" style="aspect-ratio:1;min-width:0;padding:0;font-size:17px;cursor:pointer;border-radius:12px;border:${d === today ? '3px solid #4CD07D' : '1px solid #4A4A4A'};background:${has ? '#F5B83D' : '#1F1F1F'};color:${has ? '#141414' : '#fff'};font-weight:${has ? 800 : 400}">${n}</button>`;
-    }
-    const arrow = 'background:none;border:0;color:#fff;font-size:30px;min-width:44px;min-height:44px;cursor:pointer';
-    const next = all.filter(x => x.d >= today).slice(0, 10);
-    openSheet(`<div class="grab"></div>
-      <div style="background:#141414;color:#fff;border:3px solid #F5B83D;border-radius:20px;padding:10px">
-        <div style="display:flex;align-items:center;justify-content:space-between"><button style="${arrow}" data-act="calMove" data-n="-1" aria-label="Previous month">‹</button><b style="font-size:22px">${esc(new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</b><button style="${arrow}" data-act="calMove" data-n="1" aria-label="Next month">›</button></div>
-        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px">${cells}</div>
-      </div>
+    const cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<b class="cald">${x}</b>`).join('') + '<span></span>'.repeat(blanks)
+      + Array.from({ length: days }, (_, i) => { const d = isoDay(new Date(y, m - 1, i + 1)), has = all.some(x => x.d === d);
+        return `<button class="calc${d === today ? ' now' : ''}${has ? ' has' : ''}" data-act="calPick" data-d="${d}" aria-label="${esc(niceDate(d))}${has ? ', has events' : ''}">${i + 1}</button>`; }).join('');
+    const months = Array.from({ length: 12 }, (_, i) => { const k = ym(y, i + 1), nm = new Date(y, i, 1);
+      return `<button class="calm${i + 1 === m ? ' on' : ''}${today.startsWith(k) ? ' now' : ''}" data-act="calTo" data-d="${k}" aria-pressed="${i + 1 === m}" aria-label="${esc(nm.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}">${esc(nm.toLocaleDateString('en-GB', { month: 'short' }).slice(0, 3))}${all.some(x => x.d.startsWith(k)) ? '<i></i>' : ''}</button>`; }).join('');
+    return `<div class="caly"><button data-act="calTo" data-d="${ym(y - 1, m)}" aria-label="${y - 1}">‹ ${y - 1}</button><b>${y}</b><button data-act="calTo" data-d="${ym(y + 1, m)}" aria-label="${y + 1}">${y + 1} ›</button></div>
+      <div class="calms">${months}</div>
+      <div class="calh"><b>${esc(new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}</b>${today.startsWith(ym(y, m)) ? '' : `<button data-act="calTo" data-d="${today.slice(0, 7)}">Today</button>`}</div>
+      <div class="calg">${cells}</div>`;
+  }
+  function calGo(k) { calMonth = calDay = k + '-01'; const c = $('#calBox'); if (c) c.innerHTML = calCard(); else calSheet(); }
+  const calStep = n => { const [y, m] = calMonth.split('-').map(Number); calGo(isoDay(new Date(y, m - 1 + n, 1)).slice(0, 7)); };
+  function calSheet() {
+    const today = isoDay(new Date()), next = calSorted().filter(x => x.d >= today).slice(0, 10);
+    openSheet(`<div class="grab"></div><div class="calbox" id="calBox">${calCard()}</div>
       <p><small>Tap a day to add an event.</small></p>
       <label style="display:block;text-align:left"><b>📝 Notepad</b> <small id="calNoteSaved">Saves as you type</small>
         <textarea id="calNote" rows="5" style="width:100%;font-size:16px;margin-top:4px;padding:10px;border:3px solid #F5B83D;border-radius:14px;background:#141414;color:#fff" placeholder="Note something here…">${esc(store.get('myNote', ''))}</textarea></label>
       ${next.length ? '<p><b>Coming up</b></p>' + next.map(calRow).join('') : ''}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-    const note = $('#calNote');
+    const note = $('#calNote'), box = $('#calBox'); let x0 = null, y0 = 0;
     if (note) note.oninput = () => { store.set('myNote', note.value); $('#calNoteSaved').textContent = '✓ Saved'; };
+    box.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    box.addEventListener('touchend', e => { if (x0 == null) return; const t = e.changedTouches[0], dx = t.clientX - x0; x0 = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(t.clientY - y0)) calStep(dx < 0 ? 1 : -1); }, { passive: true });
   }
   function calDaySheet() {
     const mine = calSorted().filter(x => x.d === calDay), box = 'width:100%;min-height:44px;font-size:16px;margin:4px 0';
@@ -6075,55 +6110,97 @@ const own = isOwner();
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'event.ics';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
-  // PUBLISHED COVER: sent with the admin's cover PIN to the Cloudflare Worker; every teacher's phone picks it up
-  const coverSchool = () => String((state.data && state.data.school || {}).name || '').slice(0, 150);
-  // keep the phone's copy of the published cover up to date (cover kept only on this phone is left alone)
-  function pubApply(list) {
-    const school = coverSchool(), old = store.get('covTT', []) || [];
-    const same = (a, b) => a && a.tt === b.tt && String(a.k) === String(b.k) && a.kind === b.kind && a.f <= b.u && a.u >= b.f;
-    const next = old.filter(x => x && x.pub !== school && !list.some(y => same(x, y))).concat(list.map(x => ({ ...x, pub: school, on: true })));
+  // THE OFFICIAL COVER: cover is used only when the timetable office puts it on the Cover list with the password of its PREPFIX.
+  // Then it is on the school's website (locked like the timetables) and every teacher's phone shows it. Planning in Get cover
+  // needs no password, but changes nobody's timetable. (In PREPFIX's own preview, already behind that password, it is kept there.)
+  const OFF_REV = 'covRev', offTeam = x => x.kind === 'swap' || CFG.preview || x.pub;
+  const rid = () => Math.random().toString(36).slice(2, 10);
+  function offApply(list, rev) {                                   // the phone's copy = the official list; its own swaps stay
+    const today = isoDay(new Date()), old = (store.get('covTT', []) || []).filter(Boolean);
+    const next = old.filter(x => x.kind === 'swap').concat((list || []).filter(x => x && x.k != null && x.u >= today).map(x => ({ ...x, pub: 1, on: true })));
+    store.set(OFF_REV, rev);
     if (JSON.stringify(next) === JSON.stringify(old)) return false;
-    store.set('covTT', next); return true;
+    store.set('covTT', next); next.forEach(x => { if (x.pub && x.tt) store.set('covView:' + x.tt, true); });       // new official cover is shown at once
+    return true;
   }
-  async function pubLoad() {
-    if (!RV_URL || !coverSchool()) return;
-    try { if (pubApply(await rvCall('/cover?school=' + encodeURIComponent(coverSchool()))) && !document.querySelector('#rvPass,#calNote,#cpPin') && /^#?(view|list\/teachers|home|$)/.test(location.hash.replace('#', ''))) render(); } catch { }
+  async function offOpen(doc) {                                    // null = it cannot be opened with this phone's key
+    if (!doc) return [];
+    try { return doc.box ? (lockKey() ? (await openBox(lockKey(), doc.box)).list || [] : null) : Array.isArray(doc.list) ? doc.list : []; } catch { return null; }
   }
-  setTimeout(pubLoad, 3000); setInterval(pubLoad, 120000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) pubLoad(); });
-  function pubSheet() {
-    if (!RV_URL) return toast('Publishing is not set up yet (Worker address missing)', 4000);
-    openSheet(`<div class="grab"></div><h3>Publish cover to all teachers</h3><p><b>${esc(cpRangeTxt())}</b></p>
-      <input id="cpPin" type="password" inputmode="numeric" maxlength="12" placeholder="Cover PIN" aria-label="Cover PIN" style="width:100%;min-height:48px;font-size:20px;text-align:center">
-      <p class="joinmsg" id="cpPinMsg"></p>
-      <button class="btn wide" data-act="cpPublishGo">Publish</button>
-      <button class="btn ghost wide" data-act="cpUnpublish">Remove published cover</button>
-      <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
-  }
-  async function pubSend(clear) {
-    const msg = $('#cpPinMsg'), pin = (($('#cpPin') || {}).value || '').trim(), P = state.cpLast && state.cpLast.P;
-    if (!pin) { msg.textContent = 'Type the cover PIN.'; return; }
-    const tt = state.data.tt, f = cpFrom(), u = cpUntil(), entries = [], absent = [];
-    if (!clear) {
-      if (!P) { msg.textContent = 'Choose the days and teachers first.'; return; }
-      [['cover', cpCoverMap(P)], ['away', cpAwayMap(P)]].forEach(([kind, m]) => Object.keys(m).forEach(id => {
-        const t = IDX.byId[id]; if (!t || !m[id].length) return;
-        entries.push({ id: Math.random().toString(36).slice(2, 10), kind, tt, k: t.code, f, u, e: m[id] });
-      }));
-      P.A.forEach(a => absent.push(String(IDX.byId[a.id].code)));
-      if (!entries.length) { msg.textContent = 'There is no cover to publish.'; return; }
-    }
-    if (pubSend.busy) return; pubSend.busy = true; msg.textContent = 'Sending…';
+  let offAt = 0;
+  async function offLoad(force) {
+    if (CFG.preview || !CODE || !state.data || !navigator.onLine || document.hidden || (!force && Date.now() - offAt < 60e3)) return;
+    offAt = Date.now();
     try {
-      const r = await fetch(RV_URL + '/cover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school: coverSchool(), pin, tt, f, u, absent, entries, clear }) });
-      const j = await r.json();
-      if (r.ok) { pubApply(j.list); closeSheet(); render(); toast(clear ? 'Published cover removed' : '✓ Published. Teachers see it when their phone is online', 4000); }
-      else msg.textContent = r.status === 401 ? 'Wrong PIN.' : r.status === 429 ? 'Too many wrong tries. Wait an hour.'
-        : j.error === 'clash' ? 'Not published: teacher ' + j.code + ' already has published cover or is away at that time. Close, wait a moment and arrange again.' : 'Not published. Try again.';
-      if (j.error === 'clash') pubLoad();
-    } catch { msg.textContent = 'Not published. Check the internet.'; }
-    pubSend.busy = false;
+      const r = await fetch(`${BASE}cover.json?u=${Date.now()}`, { cache: 'no-store' }), have = +store.get(OFF_REV, 0) || 0;
+      if (r.status === 404) { if (!have && offApply([], 0)) render(); return; }            // no cover was ever made official
+      if (!r.ok) return;
+      const doc = await r.json(); if (!(doc.rev > have) && (store.get('covTT', []) || []).every(x => !x || offTeam(x))) return;      // an older copy is never put back
+      const L = doc.rev < have ? null : await offOpen(doc); if (!L) return;
+      if (offApply(L, doc.rev) && !$('.sheet-bg') && /^#?(view|list|covtt|home|master|board|$)/.test(location.hash.replace('#', ''))) render();
+    } catch { }
   }
+  setTimeout(() => offLoad(true), 3000); setInterval(offLoad, 180000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) offLoad(); });
+  // what a plan (or one lesson) adds, and the same lessons decided before it go away
+  const offMeet = (a, b) => (a.f || '') <= b.u && a.u >= (b.f || ''), offFor = f => String(f || '').split(/\s*,\s*/).filter(Boolean);
+  function offDrop(list, gone) {                                   // gone = away entries: those lessons and their cover leave the list
+    return list.map(x => { const g = gone.filter(y => (!y.tt || !x.tt || y.tt === x.tt) && offMeet(x, y)); if (!g.length || x.kind === 'swap') return x;
+      return { ...x, e: (x.e || []).filter(e => !g.some(y => (x.kind === 'away' ? String(x.k) === String(y.k) : offFor(e.f).includes(String(y.k))) && (y.e || []).some(z => z.d === e.d && z.j === e.j))) }; }).filter(x => (x.e || []).length);
+  }
+  const offMerge = add => list => offDrop(list, add.filter(x => x.kind === 'away')).concat(add);
+  function offPlanAdd() {
+    const P = state.cpLast && state.cpLast.P, add = []; if (!P) return add;
+    [['away', cpAwayMap(P)], ['cover', cpCoverMap(P)]].forEach(([kind, m]) => Object.keys(m).forEach(id => { const t = IDX.byId[id];
+      if (t && m[id].length) add.push({ id: rid(), kind, tt: state.data.tt, k: t.code, f: cpFrom(), u: cpUntil(), e: m[id] }); }));
+    return add;
+  }
+  const offLines = add => add.filter(x => x.kind === 'cover').flatMap(x => (x.e || []).map(e => { const t = IDX.tByCode[x.k]; return `${dayShort(IDX.D[e.d].label)} ${cpWhen({ ...e, span: e.span || 1 })} · ${classesText(e.c) || ''} ${e.s} → ${t ? cpWhoName(t) : x.k}${e.f ? ` (for ${forTxt(e.f)})` : ''}`; }));
+  // job: { title, what, btn, change: list => new list, add }
+  function offSheet(job) {
+    state.offJob = job; const own = isOwner();
+    openSheet(`<div class="grab"></div><h3>${esc(job.title)}</h3><p class="hint-box">${job.what}</p>
+      <label class="offpw">${own ? 'Your owner password' : 'PREPFIX password'}<input id="offPw" type="password" autocomplete="off" aria-describedby="offMsg"></label>
+      <p class="muted small">${own ? 'Owner mode: your own password works for every school.' : 'The password that opens PREPFIX on the school\'s computer. Only the timetable office has it.'}</p>
+      <p class="joinmsg" id="offMsg" role="alert"></p>
+      <button class="btn wide" data-act="offGo">${esc(job.btn)}</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  function offPlan() {
+    const add = offPlanAdd(), n = offLines(add).length, no = add.filter(x => x.kind === 'away').reduce((a, x) => a + x.e.filter(e => e.nc).length, 0); if (!add.length) return toast('There is no cover to keep yet', 2500);
+    if (CFG.preview) { offApply(offMerge(add)((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); store.set(covKey(), true); toast('📅 Cover kept on this computer', 3000); return go('covtt'); }
+    offSheet({ title: 'Put this cover on the Cover list', btn: 'Make it official', add, change: offMerge(add),
+      what: `<b>${plural(n, 'lesson')} covered</b>${no ? ` · <b>${no} not covered</b>` : ''} · ${esc(cpRangeTxt())}. Every teacher will see it in the app.` });
+  }
+  async function offGo(b) {
+    const J = state.offJob, inp = $('#offPw'), msg = $('#offMsg'), pw = (inp || {}).value || ''; if (!J || offGo.busy) return;
+    const bad = t => { if (msg) msg.textContent = t; b.disabled = false; b.textContent = J.btn; if (inp) { inp.select(); inp.focus(); } };
+    if (!pw) return bad('Type the password first.');
+    offGo.busy = true; b.disabled = true; b.textContent = 'Checking…'; msg.textContent = '';
+    const call = async body => { const own = isOwner(); try { return own ? await ownerCall({ ...body, op: 'cover' + body.op, school: CODE }) : await postCover(body); } catch { return { error: 'net', say: 'It did not go through. Check the internet and try again.' }; } };
+    try {
+      if (isOwner() && !(await ownerPwOk(OWN(), pw))) return bad('That is not your owner password.');
+      for (let go1 = 0; go1 < 3; go1++) {
+        const a = await call({ op: 'ask' }); if (!a.ok) return bad(a.say || 'It could not be done just now. Try again in a minute.');
+        const L = await offOpen(a.doc); if (!L && lockKey() && a.doc && a.doc.box) { /* made with an old key of the school: it starts again */ }
+        const today = isoDay(new Date()), next = J.change((L || []).filter(x => x && x.u >= today));
+        b.textContent = 'Saving…';
+        const h = isOwner() ? '' : hexOf(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: Uint8Array.from(a.salt.match(/../g), x => parseInt(x, 16)), iterations: 150000, hash: 'SHA-256' },
+          await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']), 256)));
+        const r = await call({ op: 'save', h, rev: a.rev, doc: lockKey() ? { box: await lockBox(lockKey(), { list: next }) } : { list: next } });
+        if (r.error === 'rev') continue;                           // someone else changed the list at the same moment: again
+        if (!r.ok) return bad(r.say || 'It could not be saved just now. Try again in a minute.');
+        offApply(next, r.rev); store.set(covKey(), true); state.offJob = null;
+        closeSheet(); if (route().name !== 'covtt') { go('covtt'); await new Promise(z => setTimeout(z, 350)); } else render();      // (the page changes first: it closes every sheet)
+        if (!J.add) { return toast('✓ Removed for every teacher', 3500); }
+        const txt = [`*COVER · ${(state.data.school || {}).name || ''}*`, J.add[0].u === J.add[0].f ? niceDate(J.add[0].u) : cpRangeTxt(J.add[0].f, J.add[0].u), '', ...offLines(J.add), '', 'It is in the timetable app: ' + location.origin + location.pathname].join('\n');
+        openSheet(`<div class="grab"></div><h3>✓ The cover is official</h3><p class="hint-box">Every teacher sees it in the app, within a few minutes when online.</p>
+          <a class="btn wide" href="https://wa.me/?text=${encodeURIComponent(txt)}">Tell the teachers (WhatsApp)</a><button class="btn ghost wide" data-act="closeSheet">See the cover list</button>`);
+        return;
+      }
+      bad('Someone else is changing the cover now. Try again in a minute.');
+    } finally { offGo.busy = false; }
+  }
+  async function postCover(body) { const r = await fetch(SERVICE, { method: 'POST', body: JSON.stringify({ action: 'ttCover', school: CODE, ...body }) }); return await r.json(); }
   function openSheet(html) {
     closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
     const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
@@ -6273,6 +6350,8 @@ const own = isOwner();
       ${pushPossible() ? sw('newsToggle', newsReady(), 'New timetables', 'Tells you when the school publishes one') : ''}
       ${meTeacher() ? sw('remToggle', remOn(), 'My lessons', `Alarm ${REMIND_MIN} minutes before each of your lessons`)
         + `<button class="mrow" data-act="toneSheet">${icon('bell')}<span>Sound: ${esc(TONES[toneNow()])}<small>Choose the sound · ring longer · vibrate</small></span></button>` : ''}
+      ${pushBad() && (remOn() || newsReady()) ? `<p class="warnline">⚠ ${esc(pushBad())}.</p>` : ''}
+      ${pushPossible() ? '<button class="btn wide" data-act="alertTest">Test an alert with the phone locked</button>' : ''}
       ${backBtn}`);
   }
   function openSign() {
@@ -6428,7 +6507,7 @@ const own = isOwner();
       else if (q.swkeep) { swapKeep(q.swkeep); return; }
       else if (q.assign) { const [code, half] = q.assign.split('|'); assignCover(code, half); return; }
       else if (q.mydel) { store.del('me:' + q.mydel); store.del('men:' + q.mydel); toast('Removed'); }
-      else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed'); } else cvKeep(q.cvhome); }
+      else { const t = IDX.byId[q.cvhome]; if (covAll().some(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x))) { covSet(x => String(x.k) === String(t.code) && x.kind === 'cover' && covHere(x), x => { x.drop = 1; }); toast('Removed'); } else { offPlan(); return; } }
       render(); return; }
     const cpx = e.target.closest('[data-cpday],[data-cpedit],[data-cpwd],[data-cples],[data-cpwj],[data-cptt]');
     if (cpx) { const q = cpx.dataset;
@@ -6481,30 +6560,23 @@ const own = isOwner();
       case 'cpDone': { if (state.cpSheetSet) { const old = cpAbsGet(); cpAbsSet([...state.cpSheetSet].map(id => old.find(a => a.id === id) || { id, days: null, les: 'all' })); } closeSheet(); render(); break; }
       case 'cpWhenDone': { const A = cpAbsGet(); A.forEach(a => { if (Array.isArray(a.les) && !a.les.length) a.les = 'all'; }); cpAbsSet(A); closeSheet(); render(); break; }
       case 'cvSend': { const t = IDX.byId[ds.tid], e2 = cpCoverMap(state.cpLast.P)[ds.tid] || []; location.href = 'https://wa.me/?text=' + encodeURIComponent(cvMsg(t, e2, cpUntil())); break; }
-      case 'cvKeep': case 'cvMine': cvKeep(ds.tid); closeSheet(); break;
+      case 'cvKeep': case 'cvMine': case 'cvAwayKeep': offPlan(); break;
       case 'cvAway': cvAwaySheet(ds.tid); break;
-      case 'cvAwayKeep': cvAwayKeep(ds.tid); closeSheet(); break;
+
       case 'cvAwaySend': { const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid], e = P ? cpAwayMap(P)[ds.tid] || [] : [];
         if (t && e.length) location.href = 'https://wa.me/?text=' + encodeURIComponent(cvAwayMsg(t, e)); break; }
       case 'cvPrintOne': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, cpCoverMap(P)[ds.tid] || [], 'with cover'); break; }
       case 'cvAwayPrint': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, cpAwayPages(P)[ds.tid] || [], 'covered by'); break; }
       case 'cvSaveAll': cvSaveAll(); break;
-      case 'ctOpen': case 'ctCover': ctOpen(ds.tid); break;
-      case 'ctUsual': ctOpen(ds.tid, false); break;
-      case 'ctAdd': ctAdd(ds.tid); break;
-      case 'ctPrint': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, (cpCoverMap(P)[ds.tid] || []).concat(cpAwayPages(P)[ds.tid] || []), 'with cover'); break; }
+      case 'ofPrint': { const t = IDX.byId[ds.tid]; if (t) savePageWith(t, offHere().filter(x => String(x.k) === String(t.code)).flatMap(x => x.e || []), 'with cover'); break; }
+      case 'ofDel': offRemove(ds.k); break;
       case 'ctPlan': store.set('coverMode', 'plan'); go('cover'); break;
       case 'cvPrintAll': { const CM = cpCoverMap(state.cpLast.P); cvPrint(Object.keys(CM).sort((a, b) => natural(IDX.byId[a].code, IDX.byId[b].code))); break; }
       case 'peekBack': peekEnd(true); break;
-      case 'cvInAdd': { const c = state.cvIn; if (c) { const keep = (store.get('covTT', []) || []).filter(x => x && !(String(x.k) === String(c.k) && x.kind !== 'swap' && (!x.tt || x.tt === c.tt))); keep.push(c); store.set('covTT', keep); try { store.set('covView:' + (state.data && state.data.tt || ''), true); } catch { } state.cvIn = null;
-        const t = IDX.tByCode[c.k]; closeSheet(); toast('✓ Cover lessons added until ' + niceDate(c.u), 3500); if (t) go('view/' + t.id); } break; }
-      case 'covOff': { const code = ds.code; store.set('covTT', (store.get('covTT', []) || []).filter(x => x && String(x.k) !== String(code))); toast('Cover lessons removed — normal timetable'); render(); break; }
       case 'cpPrint': cpPrint(); break;
       case 'cpCopy': { const t = cpText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied. Paste it in WhatsApp.'), () => { openSheet(`<div class="grab"></div><h3>Copy this</h3><textarea class="cptext" readonly>${esc(t)}</textarea><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }); break; }
       case 'cpSubj': { const A = cpAbsGet(), a = A.find(x => x.id === ds.id); if (a) { const on = Array.isArray(a.subj) ? a.subj : []; a.subj = on.includes(ds.s) ? on.filter(x => x !== ds.s) : on.concat(ds.s); cpAbsSet(A); render(); } break; }
-      case 'cpPublish': pubSheet(); break;
-      case 'cpPublishGo': pubSend(false); break;
-      case 'cpUnpublish': if (ds.sure) pubSend(true); else { b.dataset.sure = '1'; b.textContent = 'Tap again to remove all published cover'; } break;
+      case 'offGo': offGo(b); break;
       case 'cpReset': state.cpPick = {}; render(); break;
       case 'bdHiOff': state.bdHi = null; state.bdTurn = Date.now(); render(); break;
       case 'bdSecs': { const opts = [5, 10, 15, 20, 30, 60], cur0 = store.get('bdSecs', 10); store.set('bdSecs', opts[(opts.indexOf(cur0) + 1) % opts.length]); state.bdTurn = Date.now(); render(); toast(`Each page stays ${store.get('bdSecs', 10)} seconds`); break; }
@@ -6544,12 +6616,10 @@ const own = isOwner();
       case 'pickMe': closeRail(); go('list/teachers/pick'); break;
       case 'myDay': { const it = IDX.byId[route().id]; if (it) openMyDay(it); break; }
       case 'showDone': state.showDone = !state.showDone; render(); break;
-      case 'cvKeepAll': { const P = state.cpLast && state.cpLast.P; if (!P) break; const CM = cpCoverMap(P), AW = cpAwayMap(P);
-        Object.keys(CM).forEach(id => { try { cvKeep(id, true); } catch { } }); Object.keys(AW).forEach(id => { try { cvAwayKeep(id, true); } catch { } });
-        store.set(covKey(), true); toast('📅 Cover timetable kept on this phone', 3000); render(); break; }
+      case 'cvKeepAll': offPlan(); break;
       case 'covUse': store.set(covKey(), true); toast('📅 With cover', 1800); render(); break;
       case 'covNormal': store.set(covKey(), false); toast('Normal timetable', 1800); render(); break;
-      case 'covClear': if (confirm('Remove the cover timetable from this phone? The normal timetable stays.')) { covSet(x => covHere(x), x => { x.drop = 1; }); toast('Cover timetable removed', 2000); render(); } break;
+      case 'covClear': if (confirm('Remove your swap from this phone? The normal timetable stays.')) { covSet(x => covHere(x) && x.kind === 'swap', x => { x.drop = 1; }); toast('Swap removed', 2000); render(); } break;
       case 'oManage': oManageSheet(ds.code); break;
       case 'oRegister': oRegisterSheet(); break;
       case 'oDoReg': oDoReg(b); break;
@@ -6585,6 +6655,7 @@ const own = isOwner();
       case 'menu': openMenu(); break;
       case 'remToggle': { const sh = b.closest('.sheet'); if (sh) { const on = b.classList.toggle('on'); b.setAttribute('aria-checked', on); } await remToggle(); if (sh && $('.sheet [data-act="remToggle"]')) openAlerts(); break; }
       case 'alertSheet': openAlerts(); break;
+      case 'alertTest': alertTest(b); break;
       case 'signSheet': openSign(); break;
       case 'toneSheet': openToneSheet(); break;
       case 'remCal': remCalendar(); break;
@@ -6605,14 +6676,14 @@ const own = isOwner();
       case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode' })[t]); break; }
       case 'easy': closeRail(); openEasy(); break;
       case 'review': reviewsSheet(); break;
-      case 'reviewSend': reviewSend(); break;
-      case 'reviewOwner': { const v = (($('#rvPass') || {}).value || '').trim(); if (v) { rvPass = v; reviewsSheet(); } break; }
-      case 'reviewReply': reviewReply(ds.id, false); break;
-      case 'reviewDel': if (ds.sure) reviewReply(ds.id, true); else { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; } break;
+      case 'rvStar': $$('.rvpick button').forEach(x => { const y = +x.dataset.n <= +ds.n; x.classList.toggle('on', y); x.textContent = y ? '★' : '☆'; x.setAttribute('aria-checked', x.dataset.n === ds.n); }); break;
+      case 'reviewSend': reviewSend(b); break;
+      case 'reviewReply': reviewOwn(b, ds.id, 'reviewReply'); break;
+      case 'reviewDel': case 'reviewUndo': if (ds.sure) reviewOwn(b, ds.id, ds.act === 'reviewUndo' ? 'undo' : 'reviewDel'); else { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; } break;
       case 'calOpen': calMonth = calDay = isoDay(new Date()); calSheet(); break;
       case 'calPick': calDay = ds.d; calDaySheet(); break;
       case 'calBack': calSheet(); break;
-      case 'calMove': { const [y, m] = calMonth.split('-').map(Number); calMonth = calDay = isoDay(new Date(y, m - 1 + Number(ds.n), 1)); calSheet(); break; }
+      case 'calTo': calGo(ds.d); break;
       case 'calAdd': calAdd(); break;
       case 'calDel': if (ds.sure) { store.set('myEvents', calAll().filter(x => x.id !== ds.id)); calDaySheet(); } else { b.dataset.sure = '1'; b.textContent = 'Tap again'; } break;
       case 'calPhone': calPhone(ds.id); break;

@@ -2232,3 +2232,38 @@ html.theme-dark details.lschools summary{color:#F2F5FB}
 body.landpg #brandbar,body.landpg #sigbar{display:none!important}
 body.landpg .land .foot{display:block!important;text-align:center;padding:14px 8px}
 #ofilt{display:flex}#ofilt button{flex:1;white-space:nowrap;padding:8px 6px}
+/* REVIEWS: the school is named, the teacher never */
+.rvst{color:#B7860B;letter-spacing:1px;white-space:nowrap}
+.rvavg{margin:0 0 10px}
+.rvc{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;text-align:left}
+.rvc.new{border:2px solid var(--gold-2)}
+.rvc header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rvc p{margin:4px 0}.rvt{white-space:pre-wrap;overflow-wrap:anywhere}
+.rvr{white-space:pre-line;overflow-wrap:anywhere;background:rgba(30,127,92,.1);border-radius:10px;padding:9px 11px;margin-top:8px!important}
+.rvc textarea,.rvform textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:transparent;color:inherit;margin-top:6px}
+.rvc .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.rvform{margin-bottom:16px}
+.rvpick{display:flex;gap:2px;margin-left:-8px}.rvpick button{font-size:34px;line-height:1;width:48px;height:48px;color:#8A5A12;background:none;border:0;padding:0;cursor:pointer}.rvpick button.on{color:#B7860B}
+html.theme-dark .rvst{color:#F2D37A}html.theme-dark .rvpick button{color:#F2D37A}
+/* COVER LIST: the official cover, teacher by teacher */
+.ofs{margin:-4px 0 8px}.ofc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card,#fff);overflow:hidden}
+.ofc summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;min-height:56px}.ofc summary::-webkit-details-marker{display:none}
+.ofc .nm{flex:1;min-width:0}.ofc .nm b{display:block}.ofc .nm small{color:var(--muted)}.ofc .nm em{font-style:normal;font-weight:700;color:#B4382E}
+.ofc .cpar{transition:transform .15s;font-style:normal}.ofc[open] .cpar{transform:rotate(180deg)}
+.ofrows{list-style:none;margin:0;padding:0 12px}.ofrows li{display:grid;grid-template-columns:minmax(92px,34%) 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.ofrows b,.ofrows small{display:block}.ofrows small{font-size:13px}.ofrows .ofl{min-width:0;overflow-wrap:anywhere}.ofrows .g{color:#176548;font-weight:600}.ofrows .r{color:#B4382E;font-weight:700}
+.ofc .btnrow{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 12px}.hint-box .btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.offpw{display:block;font-weight:600;margin:10px 0 4px}.offpw input{display:block;width:100%;min-height:50px;font-size:18px;padding:10px 12px;margin-top:4px;border:1.5px solid var(--line);border-radius:12px;background:transparent;color:inherit}
+html.theme-dark .ofrows .g{color:#5FD3A0}html.theme-dark .ofrows .r,html.theme-dark .ofc .nm em{color:#FF9C8F}
+/* CALENDAR: every month one tap away */
+.calbox{background:#141414;color:#fff;border:3px solid #F5B83D;border-radius:20px;padding:10px;touch-action:pan-y}
+.calbox button{background:#1F1F1F;color:#fff;border:1px solid #4A4A4A;border-radius:12px;font:inherit;cursor:pointer;padding:0}
+.caly{display:flex;align-items:center;justify-content:space-between}.caly b{font-size:22px;color:#fff}.caly button{min-height:44px;padding:0 14px;font-size:15px}
+.calms{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:8px 0}.calbox .calm{position:relative;min-height:44px;font-size:15px;font-weight:600}
+.calbox .calm.now{border:2px solid #4CD07D}.calbox .calm.on{background:#F5B83D;color:#141414;font-weight:800}.calm i{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:#F5B83D}.calm.on i{background:#141414}
+.calh{display:flex;align-items:center;justify-content:space-between;min-height:44px}.calh b{font-size:19px;color:#fff}.calh button{min-height:40px;padding:0 14px;font-size:14px}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cald{text-align:center;font-size:16px;color:#fff}
+.calbox .calc{aspect-ratio:1;min-width:0;font-size:17px}.calbox .calc.now{border:3px solid #4CD07D}.calbox .calc.has{background:#F5B83D;color:#141414;font-weight:800}
+/* ALERTS: a phone that cannot get them says so */
+.now-card .albad{font-style:normal;color:#FFD37A;font-weight:600}.now-card .albtn{color:#FFD37A;text-align:left}
+.altips{padding-left:20px;margin:8px 0 14px;text-align:left}.altips li{margin:8px 0}
