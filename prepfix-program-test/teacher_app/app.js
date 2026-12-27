@@ -147,7 +147,7 @@
       `.bdnow small,.bdnext small{display:block;font-size:.68em;font-weight:800;letter-spacing:.06em;color:#3D4A63}.bdnow b{display:block;font-size:1.05em;font-weight:800;color:#000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
       `.bdnext b{display:block;font-size:.92em;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bdnow span,.bdnext span{display:block;font-size:.78em;color:#1F2A44;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` +
       `.bdnow em{display:inline-block;margin-top:2px;font-style:normal;font-size:.72em;font-weight:700;background:#fff;border-radius:6px;padding:0 5px}.bdfree{background:#F0F2F5;border:1.5px solid #C9D1DE}.bdfree b{color:#5B667A}.bdnone b{color:#5B667A;font-weight:600}` +
-      `.otot{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:6px}.otot div{padding:8px 2px}.otot b{font-size:20px}.otot small{font-size:10px}` +
+      `.otot{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px}.otot div{padding:8px 2px}.otot b{font-size:20px}.otot small{font-size:10px}` +
       `.olist{list-style:none;margin:8px 0;padding:0;border:1.5px solid var(--navy);border-radius:12px;overflow:hidden;background:#fff}` +
       `.orow{display:flex;align-items:center;gap:8px;padding:9px 10px;border-top:1px solid var(--line)}.orow:first-child{border-top:0}.orow:nth-child(even){background:#F6F8FB}.orow.mine{background:#EAF7F0}` +
       `.ono{width:26px;flex:0 0 26px;font-weight:800;color:var(--navy);text-align:right}.onm{flex:1;min-width:0}.onm b{display:block;font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.onm small{display:block;font-size:12px;color:var(--muted)}` +
@@ -441,7 +441,11 @@ const own = isOwner();
   const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const platformName = () => isIOS() ? 'ios' : /android/i.test(navigator.userAgent) ? 'android' : 'desktop';
-  const linkFor = () => (!pathMatch && pfCode()) ? `${location.origin}/` : `${location.origin}/s/${encodeURIComponent(CODE)}/`;
+  // the link to give out ALWAYS starts with the school's name (kianderi-sen-school.cbcrevisionhub.co.ke), whichever
+  // address this phone was opened from: the old /s/… one, or the --test copy
+  const knownSchools = () => { try { return (JSON.parse(localStorage.getItem('ireri:schools') || '{}') || {}).schools || []; } catch { return []; } };
+  const linkFor = () => (location.hostname === NAME_DOMAIN || location.hostname.endsWith('.' + NAME_DOMAIN)) ? schoolShareLink({ code: CODE }, knownSchools())
+    : (!pathMatch && pfCode()) ? `${location.origin}/` : `${location.origin}/s/${encodeURIComponent(CODE)}/`;
   const isLandscape = () => state.force || matchMedia('(orientation: landscape)').matches || innerWidth >= 760;
   function fmtDate(iso) {
     if (!iso) return '';
@@ -661,7 +665,7 @@ const own = isOwner();
       `.cpdates{display:flex;flex-wrap:wrap;gap:8px}.cpdates .cpuntil{flex:1 1 180px}.cprange{margin:6px 2px}.cpdays button .cpdt{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px}` +
       `.daytabs{display:flex!important;flex-wrap:nowrap;gap:6px!important;padding:6px!important}.daytabs>button{flex:1 0 auto;min-width:64px;border:1.5px solid #C3CCDD!important;border-bottom:4px solid var(--dc)!important;background:#fff;border-radius:10px!important;padding:7px 10px!important;line-height:1.2;white-space:normal;word-break:keep-all}.daytabs>button.on{border-color:var(--dc)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)}.daytabs .dtog{flex:0 0 auto;border:1.5px dashed #2E7D32!important;border-bottom:1.5px dashed #2E7D32!important;color:#1B5E20;background:#E8F5E9;font-weight:800;min-width:auto}html.theme-dark .daytabs>button{background:transparent}` +
       `.lessonpick button[data-fc]{background:var(--fb)!important;color:#000;border-color:rgba(0,0,0,.35)}.lessonpick button[data-fc] *{color:#000}.lessonpick button[data-fc].on{border-color:#E8590C!important}.lessonpick button[data-fc] .dbltag{color:#fff!important}` +
-      `.opw[hidden]{display:none!important}.oqr{display:flex;justify-content:center;margin:6px 0}.oqr svg{width:190px;height:190px;background:#fff;border-radius:12px;padding:8px}.olink{overflow-wrap:anywhere}.opl{list-style:none;margin:6px 0;padding:0;max-height:240px;overflow:auto}.opl li{padding:7px 2px;border-bottom:1px solid rgba(128,140,160,.35)}.opl label{display:flex;gap:8px;align-items:center}.opl small{margin-left:auto}.ohow{padding-left:20px;line-height:1.5}` +
+      `.opw[hidden],.btn[hidden]{display:none!important}.oqr{display:flex;justify-content:center;margin:6px 0}.oqr svg{width:190px;height:190px;background:#fff;border-radius:12px;padding:8px}.olink{overflow-wrap:anywhere}.opl{list-style:none;margin:6px 0;padding:0;max-height:240px;overflow:auto}.opl li{padding:7px 2px;border-bottom:1px solid rgba(128,140,160,.35)}.opl label{display:flex;gap:8px;align-items:center}.opl small{margin-left:auto}.ohow{padding-left:20px;line-height:1.5}` +
       `.obar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.obar .btn{padding:8px 10px;font-size:13.5px;flex:1 1 auto;min-width:0}.obtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ohl{display:block;font-size:12px;color:#1E7F5C;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obtns{flex:0 0 auto;flex-direction:column;align-items:stretch;gap:4px!important}.olist .orow{align-items:center;padding:8px 8px}.olist .onm b{white-space:normal;overflow:visible;line-height:1.2}.olist .onm small .odev{font-size:12px;color:var(--navy);margin:0}.olist .obtns .btn.small{padding:5px 10px;font-size:13px;min-height:0}.ohl.bad{color:#B3261E;font-weight:700}` +
       `.ojobs{border:1.5px solid #C9A227;background:#FFF8E1;border-radius:12px;padding:8px 12px;margin:0 0 10px}.ojobs ul{margin:4px 0 0;padding-left:18px}.ojh{margin:0;font-weight:800;color:#8A5A12}.ojh small{font-weight:600;color:#5A4A2A}.ojd summary{cursor:pointer;font-weight:700;margin-top:4px}.ojd li.ok{color:#1E7F5C}.ojd li.bad{color:#B3261E}` +
       `.omgr{display:grid;gap:10px;margin:8px 0}.omgr section{border:1.5px solid #C3CCDD;border-radius:12px;padding:10px 12px}.omgr h4{margin:0 0 4px;font-size:15px}.opw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-weight:700}.opw input,.oin,.ota{flex:1;min-width:140px;padding:10px;border:1.5px solid #8A94A8;border-radius:10px;font:600 15px Poppins,Arial}.oin,.ota{width:100%;box-sizing:border-box;margin:6px 0}.btn.danger{background:#B3261E;color:#fff}` +
@@ -4332,15 +4336,15 @@ const own = isOwner();
     const draw = (C, done) => {
       const no = done ? '–' : '…';
       const q = (($('#sq') || {}).value || '').toLowerCase();
-      const dev = x => { const c = C && C[x.code]; return c ? { ph: c.phones || 0, pc: c.laptops || 0 } : null; };
-      const tot = C ? list.reduce((a, x) => { const d = dev(x); return d ? [a[0] + d.ph, a[1] + d.pc] : a; }, [0, 0]) : null;
+      const dev = x => { const c = C && C[x.code]; return c ? { n: (c.phones || 0) + (c.laptops || 0), trial: !!c.trial } : null; };   // one number = 1, on however many phones
+      const tot = C ? list.reduce((a, x) => { const d = dev(x); return a + (d && !d.trial ? d.n : 0); }, 0) : null;
       $('#ototals').innerHTML = `<div><b>${list.length}</b><small>schools</small></div><div><b>${sum('teachers')}</b><small>teachers</small></div><div><b>${sum('classes')}</b><small>classes</small></div>
-        <div><b>${tot ? tot[0] : no}</b><small>phones</small></div><div><b>${tot ? tot[1] : no}</b><small>laptops</small></div>`;
+        <div><b>${tot != null ? tot : no}</b><small>signed in</small></div>`;
       $('#olist').innerHTML = list.map((x, i) => ({ x, i })).filter(({ x }) => !q || String(x.name).toLowerCase().includes(q)).map(({ x, i }) => {
         const d = dev(x), href = schoolHref(x), same = !x.site || x.site.replace(/\/$/, '') === location.origin;
         return `<li class="orow${x.code === CODE ? ' mine' : ''}"><span class="ono">${i + 1}.</span>
           <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? ' <i class="me-tag">Trial</i>' : ''}
-          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes · <span class="odev" title="Phones and laptops">📱 ${d ? d.ph : (C ? 0 : no)} 💻 ${d ? d.pc : (C ? 0 : no)}</span></small>${healthTag(x)}</span>
+          <small>${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes · <span class="odev">📱 ${d ? d.n : (C ? 0 : no)} ${d && d.trial ? 'opened it' : 'signed in'}</span></small>${healthTag(x)}</span>
           <span class="obtns"><a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a>${canDo ? `<button class="btn small ghost" data-act="oManage" data-code="${esc(x.code)}">⚙ Manage</button>` : ''}</span></li>`; }).join('') || '<li class="empty">No school matches.</li>';
     };
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
@@ -4350,7 +4354,7 @@ const own = isOwner();
         <div class="stats otot" id="ototals"></div>
         ${list.length > 8 ? `<div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>` : ''}
         <ol class="olist" id="olist"></ol>
-        <p class="muted small">📱 phones and 💻 laptops signed in (for a trial school: every one that opened its app). New schools appear here by themselves.</p>
+        <p class="muted small">📱 teachers signed in: a number counts once, even on several phones. A trial school has no sign-in, so it shows the phones that opened it. New schools appear here by themselves.</p>
       </main>`;
     draw(null);
     if ($('#sq')) $('#sq').addEventListener('input', () => draw(state.oCounts || null, true));
@@ -4535,11 +4539,12 @@ const own = isOwner();
   function oCopySheet(code) {
     const x = oSchool(code) || state.oNew || {};
     openSheet(`<div class="grab"></div><h3>💻 PREPFIX copy</h3><p class="muted">${esc(x.name || '')}</p>
-      <ol class="ohow"><li>Make the copy and send it to the school (WhatsApp, email or flash disk).</li><li>On the school's computer: right-click it → <b>Extract All</b>.</li><li>Open the folder → double-click <b>Start PREPFIX</b>. The first start needs internet.</li></ol>
+      <ol class="ohow"><li>Make the copy, save it, and send it to the school on WhatsApp (or a flash disk).</li><li>On the school's computer: right-click it → <b>Extract All</b>.</li><li>Open the folder → double-click <b>Start PREPFIX</b>. The first start needs internet.</li></ol>
       <p class="muted small">Give it only to this school: it carries the school's own licence.</p>
       ${PWF}<button class="btn wide" data-act="oCopyGo" data-code="${esc(code)}">Make the copy</button><div id="ocopy"></div>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
+  const copyText = nm => `*${nm}*\nThis is your school's own PREPFIX Timetable Toolkit (the file comes next).\n\n1. Save the file on the school's computer (Windows).\n2. Right-click it → Extract All.\n3. Open the folder → double-click *Start PREPFIX*. The first start needs internet.\n\nPlease do not share it: it carries your school's own licence.\n\nCyrus Ireri, 0720872582`;
   async function oCopyGo(btn) {
     const code = btn.dataset.code; if (!(await ownerPwCheck())) return;
     oBtn(btn, 'Getting the licence…', true);
@@ -4562,10 +4567,12 @@ const own = isOwner();
       const zipped = zipStore([[`${root}/Start PREPFIX.bat`, E.encode(top)], [`${root}/HOW TO USE.html`, E.encode(guide)],
         ...names.map(f => [`${root}/program/${f}`, got[f]]), [`${root}/program/prepfix-licence.json`, E.encode(JSON.stringify(lic, null, 2))]].map(([name, data]) => ({ name, data })));
       const blob = zipped instanceof Blob ? zipped : new Blob([zipped], { type: 'application/zip' });
-      const file = new File([blob], root + '.zip', { type: 'application/zip' }), can = navigator.canShare && navigator.canShare({ files: [file] });
+      const file = new File([blob], root + '.zip', { type: 'application/zip' });      // (phones refuse to pass a .zip from a web app to WhatsApp: save it, then attach it there)
       state.oZip = file; btn.hidden = true;
       $('#ocopy').innerHTML = `<p class="center-t"><b>✓ Ready</b> <small class="muted">${esc(file.name)} · ${(blob.size / 1048576).toFixed(1)} MB</small></p>
-        ${can ? '<button class="btn wide" data-act="oZipShare">Send it (WhatsApp, email…)</button>' : ''}<button class="btn ${can ? 'ghost ' : ''}wide" data-act="oZipSave">Save on this phone</button>`;
+        <button class="btn wide" data-act="oZipSave">1. Save it on this phone</button>
+        <a class="btn wide" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(copyText(lic.name))}">2. Open WhatsApp</a>
+        <p class="muted small">Choose the school and send the message. Then in the same chat tap 📎 → <b>Document</b> → choose <b>${esc(file.name)}</b> → send.<br>Do not use email: Gmail refuses this kind of file. Google Drive or a flash disk also works.</p>`;
     } catch (e) { toast('Not made: ' + (e.message || 'no internet'), 5500); oBtn(btn, 'Try again'); }
   }
   async function oFetSheet() {
@@ -4827,7 +4834,7 @@ const own = isOwner();
         rec.onresult = e => { let txt = ''; for (const r of e.results) txt += r[0].transcript; q.value = txt; hear.textContent = '“' + txt + '”';
           if (e.results[e.results.length - 1].isFinal) { voiced = true; } };
         rec.onerror = e => { if (e.error === 'language-not-supported' && lang !== 'en-GB') { rec = null; start('en-GB'); return; }
-          hear.textContent = e.error === 'not-allowed' ? 'Allow the microphone for this app, then try again.' : e.error === 'no-speech' ? 'I did not hear anything. Tap the microphone and speak.' : 'Could not listen (' + e.error + '). Check the internet, or type.'; };
+          hear.textContent = e.error === 'not-allowed' ? (PLAT === 'ios' ? 'The microphone is off for this app. Open Settings → Apps → Safari → Microphone → Allow, then try again.' : PLAT === 'and' ? 'The microphone is off for this app. In Chrome tap ⋮ → Settings → Site settings → Microphone and allow it, then try again.' : 'The microphone is off. Click the sign beside the address at the top → allow the microphone, then try again.') + ' Or type your question.' : e.error === 'no-speech' ? 'I did not hear anything. Tap the microphone and speak.' : 'Could not listen (' + e.error + '). Check the internet, or type.'; };
         rec.onend = () => { mic.classList.remove('on'); rec = null; if (voiced && q.value.trim()) { hear.hidden = true; run(); } };
         try { rec.start(); } catch { mic.classList.remove('on'); rec = null; }
       };
@@ -6217,38 +6224,54 @@ const own = isOwner();
     const nice = new Date(u + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     return { left: left >= 0 && onTrial() ? left + 1 : left, nice };   // a trial counts today too (14-day trial: 14 days left on day 1)
   }
+  const mi = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const MI = { lock: mi('M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 0 1 6 0v3H9Z'),
+    text: mi('M2 5h12v3H9.5v11h-3V8H2V5Zm11 5h9v3h-3v6h-3v-6h-3v-3Z'), star: mi('m12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8L12 2Z') };
+  // the menu keeps ONE line per subject; what belongs together opens from it
+  const backBtn = '<button class="btn ghost wide" data-act="menu">‹ Menu</button>';
+  function openAlerts() {
+    const sw = (act, on, t, sub) => `<button type="button" class="remrow easysw ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${on}"><span><b>${t}</b><small>${sub}</small></span><i class="sw"><em></em></i></button>`;
+    openSheet(`<div class="grab"></div><h3>🔔 Alerts and reminders</h3>
+      ${pushPossible() ? sw('newsToggle', newsReady(), 'New timetables', 'Tells you when the school publishes one') : ''}
+      ${meTeacher() ? sw('remToggle', remOn(), 'My lessons', `Alarm ${REMIND_MIN} minutes before each of your lessons`)
+        + `<button class="mrow" data-act="toneSheet">${icon('bell')}<span>Sound: ${esc(TONES[toneNow()])}<small>Choose the sound · ring longer · vibrate</small></span></button>` : ''}
+      ${backBtn}`);
+  }
+  function openSign() {
+    let em = ''; try { em = localStorage.getItem(`ireri:${CODE}:em`) || ''; } catch { }
+    openSheet(`<div class="grab"></div><h3>My sign-in</h3>
+      <button class="mrow" data-act="newPin">${MI.lock}<span>Make a new PIN<small>If you forgot it. No admin needed</small></span></button>
+      <button class="mrow" data-act="emailSheet">${icon('info')}<span>Recovery email${em ? ': ' + esc(em) + ' ✓' : ''}<small>Gets you back in on a new or lost phone · free</small></span></button>
+      <button class="mrow" data-act="signOut">${mi('M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9v-3h8V6h-8V3Zm-1 5v3h6v2H9v3l-5-4 5-4Z')}<span>Sign out<small>This device only; your others stay signed in</small></span></button>
+      ${backBtn}`);
+  }
   function openMenu() {
     const si = CFG.preview ? null : subInfo();
     openSheet(`<div class="grab"></div>
       ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 || onTrial() ? 'warn' : ''}"><b>${onTrial() ? '🧪 Free TRIAL · ' : ''}${si.left < 0 ? (onTrial() ? 'trial ended' : 'Subscription ended') : si.left === 0 ? (onTrial() ? 'last day' : 'Subscription ends today') : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
-      <button class="mrow" data-go="fet">${icon('info')}<span>Ultimate Timetabling Solution<small>FET Timetable — creates effective, reliable timetables</small></span></button>
-      <button class="mrow" data-go="fetschools">${icon('classes')}<span>Schools using FET<small>Schools whose timetables are made with FET</small></span></button>
-      ${pushPossible() ? `<button class="mrow" data-act="newsToggle">${icon('info')}<span>New timetable alerts: ${newsReady() ? 'ON' : 'OFF'}<small>An alert on this device when a new timetable is published · tap to switch ${newsReady() ? 'off' : 'on'}</small></span></button>` : ''}
-      ${meTeacher() ? `<button class="mrow" data-act="remToggle">${icon('clock')}<span>Lesson reminder: ${remOn() ? 'ON' : 'OFF'}<small>Alarm ${REMIND_MIN} minutes before each of your lessons · tap to switch ${remOn() ? 'off' : 'on'}</small></span></button>
-      <button class="mrow" data-act="toneSheet">${icon('bell')}<span>Reminder sound: ${esc(TONES[toneNow()])}<small>Bell, chime, school bell… · ring longer · vibrate</small></span></button>` : ''}
-      <button class="mrow" data-act="allSheet">${icon('print')}<span>Print / save ALL timetables<small>Separate files, one PDF or straight to the printer · colour or black & white</small></span></button>
-      <button class="mrow mrow-easy" data-act="easy">${icon('info')}<span>Bigger text and sound<small>Text size · contrast · dark mode · read aloud · ask by voice</small></span></button>
-      <button class="mrow" data-act="contact">${icon('wa')}<span>Contact Cyrus Ireri<small>WhatsApp · call · SMS — ${esc(LOCKED_CONTACT)}</small></span></button>
-      <button class="mrow" data-act="about">${icon('info')}<span>About<small>${esc(BRAND_LINE)}</small></span></button>
-      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signOut">${icon('info')}<span>Sign out<small>Signs out this device only (your other device stays signed in) · needs your PIN</small></span></button>
-      <button class="mrow" data-act="newPin">${icon('info')}<span>Forgot your PIN?<small>Make a new PIN on this phone - no admin needed</small></span></button>
-      <button class="mrow" data-act="emailSheet">${icon('info')}<span>Recovery email${(() => { try { const e = localStorage.getItem(`ireri:${CODE}:em`); return e ? ': ' + esc(e) + ' ✓' : ''; } catch { return ''; } })()}<small>For a new or lost phone: get back in with a code sent to your email · free</small></span></button>` : ''}
-      ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: all schools<small>Open any school's timetables · tap to choose a school</small></span></button><button class="mrow" data-act="ownerOff">${icon('info')}<span>Turn off owner mode<small>This phone goes back to normal</small></span></button>` : ''}
+      ${pushPossible() || meTeacher() ? `<button class="mrow" data-act="alertSheet">${icon('bell')}<span>Alerts and reminders<small>${[pushPossible() ? 'New timetables ' + (newsReady() ? 'ON' : 'OFF') : '', meTeacher() ? 'My lessons ' + (remOn() ? 'ON' : 'OFF') : ''].filter(Boolean).join(' · ')}</small></span></button>` : ''}
+      <button class="mrow" data-act="allSheet">${icon('print')}<span>Print or save all timetables<small>PDF or printer · colour or black &amp; white</small></span></button>
+      <button class="mrow" data-act="easy">${MI.text}<span>Bigger text and sound<small>Text size · dark mode · read aloud</small></span></button>
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · recovery email · sign out</small></span></button>` : ''}
+      <button class="mrow" data-go="fet">${MI.star}<span>Ultimate Timetabling Solution<small>FET Timetable: what it does, and schools using it</small></span></button>
+      <button class="mrow" data-act="contact">${icon('wa')}<span>Contact and about<small>Cyrus Ireri · ${esc(LOCKED_CONTACT)}</small></span></button>
+      ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: my schools<small>Open and manage every school</small></span></button><button class="txt-btn center" data-act="ownerOff">Turn off owner mode</button>` : ''}
       <p class="muted small center-t" data-act="verTap" style="padding:6px 0 2px">Version V1 · build ${esc(CFG.build || '-')}</p>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
   }
   function loadQR() { if (self.qrcode) return Promise.resolve(); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/qrcode.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
   async function qrSvg(text) { try { await loadQR(); const qr = self.qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag(6, 24); /* a full 4-module white border: every phone camera finds it */ } catch { return ''; } }
   async function openShare() {
+    if (!knownSchools().length) await Promise.race([fetchSchools().catch(() => 0), new Promise(r => setTimeout(r, 2500))]);   // (two schools of one name: the full code)
     const link = linkFor(), name = state.data?.school?.name || 'our school';
     const msg = `PREPFIX · ${name} timetables — open on your phone, it updates automatically: ${link}`;
     openSheet(`<div class="grab"></div><h3>Share with colleagues</h3><div class="qr" id="qrBox"><span class="muted">Loading QR code…</span></div>
-      <p class="linktext"><a href="${esc(link)}" target="_blank" rel="noopener">PREPFIX · ${esc(name)}</a></p>
+      <p class="linktext"><a href="${esc(link)}" target="_blank" rel="noopener">${esc(link.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></p>
       <div class="sharebtns"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
       <button class="btn ghost" data-act="copy">Copy link</button>${navigator.share ? '<button class="btn ghost" data-act="nativeShare">More…</button>' : ''}</div>
-      <a class="txt-btn center" href="${esc(link)}?poster=1" target="_blank" rel="noopener">${icon('print')} Printable poster for the staffroom</a>
+      <a class="txt-btn center" href="${esc(location.pathname)}?poster=1" target="_blank" rel="noopener">${icon('print')} Printable poster for the staffroom</a>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     const svg = await qrSvg(link); const box = $('#qrBox'); if (box) box.innerHTML = svg || '<span class="muted">QR code could not be drawn.</span>';
   }
@@ -6263,7 +6286,8 @@ const own = isOwner();
         <a class="copt ccall" href="tel:+${INTL}"><svg class="ic" viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2Z"/></svg><span><b>Call</b><small>${esc(LOCKED_CONTACT)}</small></span></a>
         <a class="copt csms" href="sms:+${INTL}"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Zm3 6v2h2v-2H7Zm4 0v2h2v-2h-2Zm4 0v2h2v-2h-2Z"/></svg><span><b>Send SMS</b><small>Text message</small></span></a>
       </div>
-      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+      <button class="btn ghost wide" data-act="about">About this app</button>
+      ${backBtn}`);
   }
   // Get the app: teachers choose their device
   function openGetApp(focus) {
@@ -6454,7 +6478,7 @@ const own = isOwner();
       case 'prev': stepItem(-1); break;
       case 'next': stepItem(1); break;
       case 'save': openSaveSheet(); break;
-      case 'newsToggle': newsToggle(); break;
+      case 'newsToggle': { const sh = b.closest('.sheet'); if (sh) { const on = b.classList.toggle('on'); b.setAttribute('aria-checked', on); } await newsToggle(); if (sh && $('.sheet [data-act="newsToggle"]')) openAlerts(); break; }
       case 'newsLater': store.set('ttNewsLater', Date.now()); renderBanners(); break;
       case 'bwView': { const v = !bwOn(); store.set('bwView', v); document.documentElement.classList.toggle('bwv', v); toast(v ? 'Black & white on this screen (tap Colour to go back)' : 'Colour again', 1800); render(); break; }
       case 'allSheet': closeRail(); openAllSheet(); break;
@@ -6496,8 +6520,7 @@ const own = isOwner();
       case 'oPeopleGo': oPeopleGo(b); break;
       case 'oCopy': oCopySheet(ds.code); break;
       case 'oCopyGo': oCopyGo(b); break;
-      case 'oZipShare': navigator.share({ files: [state.oZip], title: state.oZip.name }).catch(e => { if (e && e.name !== 'AbortError') toast('Use “Save on this phone”, then send it from WhatsApp → Document', 5000); }); break;
-      case 'oZipSave': { const l = document.createElement('a'); l.href = URL.createObjectURL(state.oZip); l.download = state.oZip.name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); toast('Saved in Downloads'); break; }
+      case 'oZipSave': { const l = document.createElement('a'); l.href = URL.createObjectURL(state.oZip); l.download = state.oZip.name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 60000); toast('Saved in Downloads — now tap 2. Open WhatsApp', 4500); break; }
       case 'oLinkCopy': navigator.clipboard.writeText(ds.link).then(() => toast('Link copied')).catch(() => toast(ds.link, 6000)); break;
       case 'oFet': oFetSheet(); break;
       case 'oRefresh': state.oHealth = null; state.oBox = null; render(); break;
@@ -6522,7 +6545,9 @@ const own = isOwner();
         else if (isIOS()) openSheet(`<div class="grab"></div><h3>Add to Home Screen</h3><ol class="steps"><li>Tap <b>Share ⬆</b> at the bottom of Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol><button class="btn wide" data-act="closeSheet">OK</button>`);
         break;
       case 'menu': openMenu(); break;
-      case 'remToggle': await remToggle(); break;
+      case 'remToggle': { const sh = b.closest('.sheet'); if (sh) { const on = b.classList.toggle('on'); b.setAttribute('aria-checked', on); } await remToggle(); if (sh && $('.sheet [data-act="remToggle"]')) openAlerts(); break; }
+      case 'alertSheet': openAlerts(); break;
+      case 'signSheet': openSign(); break;
       case 'toneSheet': openToneSheet(); break;
       case 'remCal': remCalendar(); break;
       case 'refresh': closeSheet(); await checkUpdates(); break;
