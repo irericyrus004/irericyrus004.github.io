@@ -1545,7 +1545,7 @@ const own = isOwner();
         const j = await r.json().catch(() => ({}));
         if (j.ok && j.key) { state.needCode = false; return joinDone(j, n); }
         if (j.error === 'need-code' || j.error === 'wrong-code') {   // a number's FIRST sign-in: the code on the teacher's slip
-          state.needCode = true; const box = $('#joincode'); box.hidden = false; box.focus();
+          state.needCode = true; const box = $('#joincode'); box.hidden = false; putCursor(box, true);
           msg.textContent = j.error === 'need-code' ? 'First time on this number: type the 4-number sign-in code on the slip the timetable office gave you.'
             : 'That sign-in code is not right. Check your slip and type it again. (No slip? Ask the timetable office.)';
           return;
@@ -1978,17 +1978,41 @@ const own = isOwner();
   let readT = 0;
   function readableSoon(root) { clearTimeout(readT); readT = setTimeout(() => { try { makeReadable(root); } catch { } try { focusCode(); } catch { } }, 60); }
   // A box for a number, PIN, password or code: the keyboard types straight into it - no need to click the box first
+  const CODEBOX = 'input[type="password"], input[inputmode="numeric"], input[autocomplete="one-time-code"], input[type="tel"]';
+  const codeBoxes = el => el ? [...el.querySelectorAll(CODEBOX)].filter(x => !x.disabled && !x.readOnly && x.offsetParent) : [];
+  const putCursor = (box, all) => { if (!box) return; try { box.focus({ preventScroll: true }); } catch { box.focus(); } if (all) { try { box.select(); } catch { } } };
   function focusCode() {
-    const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;      // already typing somewhere
-    const sel = 'input[type="password"], input[inputmode="numeric"], input[autocomplete="one-time-code"], input[type="tel"]';
-    const scope = $('.sheet-bg .sheet') || $('#app');
-    const box = scope && [...scope.querySelectorAll(sel)].find(x => !x.disabled && !x.readOnly && x.offsetParent && !x.value);
-    if (box) { try { box.focus({ preventScroll: true }); } catch { box.focus(); } }
+    const a = document.activeElement, sheet = $('.sheet-bg .sheet');
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && (!sheet || sheet.contains(a))) return;      // already typing here
+    const box = codeBoxes(sheet || $('#app')).find(x => !x.value); if (!box) return;
+    if (box.id === 'opw') {                              // the owner password at the end of a form: the form comes first
+      const first = [...sheet.querySelectorAll('input:not([type="checkbox"]), textarea')].find(x => x.offsetParent);
+      if (first !== box) { if (first.id === 'oname' && !first.value) putCursor(first); return; }
+    }
+    putCursor(box);
   }
+  // a wrong PIN or code: the cursor goes back to that box with the old one marked, so typing replaces it
+  function wrongCode(ms) {
+    const p = ms.map(m => m.target.closest && m.target.closest('.joinmsg')).find(Boolean), t = p ? p.textContent.trim() : '';
+    if (!t || /…$|^Could not|internet|Too many|office|another device|Sign in again|ready yet/i.test(t) || !/PIN|code|phone number/i.test(t)) return;
+    const L = codeBoxes(p.closest('.sheet') || $('#app')), pins = L.filter(x => x.type === 'password');
+    putCursor(/phone number/i.test(t) ? L.find(x => x.type === 'tel') : /two PINs/.test(t) ? pins[1] : /code/i.test(t) ? L.find(x => x.autocomplete === 'one-time-code') : pins[0], true);
+  }
+  const nextCode = b => { const L = codeBoxes(b.closest('.sheet, form')); return L.slice(L.indexOf(b) + 1).find(x => !x.value); };
+  document.addEventListener('input', e => {              // 4 numbers typed: on to the next empty box
+    const b = e.target; if (b.matches && b.matches(CODEBOX) && b.maxLength > 0 && b.maxLength <= 6 && b.value.length === b.maxLength) putCursor(nextCode(b));
+  });
+  document.addEventListener('keydown', e => {            // Enter after the PIN or password = the sheet's button
+    const b = e.target, sheet = b.closest && b.closest('.sheet'); if (e.key !== 'Enter' || !sheet || !b.matches(CODEBOX) || b.type === 'number') return;
+    e.preventDefault(); const nx = nextCode(b); if (nx) return putCursor(nx);
+    const own = [...sheet.querySelectorAll('.btn[data-act^="o"]')];
+    const go = b.id === 'opw' ? (own.length === 1 ? own[0] : null) : b.id === 'rvPass' ? sheet.querySelector('[data-act="reviewOwner"]') : sheet.querySelector('.btn.wide:not(.ghost)');
+    if (go) go.click();
+  });
   document.addEventListener('click', () => setTimeout(readableSoon, 120), true);       // anything a tap changes (a sheet, a tab…)
   try { new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.classList.contains('sheet-bg') || n.id === 'toast' || n.id === 'saycap' || n.id === 'peekbar' || n.classList.contains('alarm-bg'))))) readableSoon(); })
     .observe(document.body, { childList: true }); } catch { }
-  try { const appEl = document.getElementById('app'); if (appEl) new MutationObserver(() => readableSoon()).observe(appEl, { childList: true, subtree: true }); } catch { }   // lists redrawn while typing, banners…
+  try { const appEl = document.getElementById('app'); if (appEl) new MutationObserver(ms => { wrongCode(ms); readableSoon(); }).observe(appEl, { childList: true, subtree: true }); } catch { }   // lists redrawn while typing, banners…
   function render0() {
     if (POSTER) return renderPoster();
     ensureRail(); ensureAsk();
@@ -4394,8 +4418,9 @@ const own = isOwner();
   const PWF = '<label class="opw">Owner password <input id="opw" type="password" autocomplete="current-password" placeholder="Type it to confirm"></label>';
   async function ownerPwCheck() {
     const v = ($('#opw') || {}).value || '', o = OWN();
-    if (!v) { toast('Type your owner password first'); return false; }
-    if (!o || !(await ownerPwOk(o, v))) { toast('That is not your owner password'); return false; }
+    const back = () => { const b = $('#opw'); if (b) { b.scrollIntoView({ block: 'center' }); putCursor(b, true); } };
+    if (!v) { toast('Type your owner password, then press the button again', 4000); back(); return false; }
+    if (!o || !(await ownerPwOk(o, v))) { toast('That is not your owner password'); back(); return false; }
     return true;
   }
   async function ownerSend(job, okMsg) {
@@ -6091,13 +6116,14 @@ const own = isOwner();
     closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
     const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
     d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-act="closeSheet"]')) closeSheet(); }); document.body.appendChild(d); pushGuard(); requestAnimationFrame(() => d.classList.add('show'));
+    focusCode();                                          // at once, inside the tap: an iPhone opens its keyboard only then
+    new MutationObserver(ms => { wrongCode(ms); focusCode(); }).observe(d, { childList: true, subtree: true });
   }
   let ownTaps = 0, ownLast = 0;
   function openOwnerSheet() {
     if (!OWN()) { toast('Owner access is not set up yet'); return; }
     if (isOwner()) { openSheet(`<div class="grab"></div><h3>Owner mode is ON</h3><p class="muted">The Schools page lets you open any school.</p><button class="btn wide" data-go="schools">Open schools</button><button class="btn ghost wide" data-act="ownerOff">Turn off</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); return; }
     openSheet(`<div class="grab"></div><h3>Owner access</h3><p class="muted">Type your private owner password.</p><input id="ownpw" type="password" autocomplete="off" style="width:100%;padding:12px;border:1.5px solid var(--line);border-radius:12px;font-size:16px;margin:6px 0 10px"><button class="btn wide" data-act="ownerGo">Unlock</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
-    setTimeout(() => { const i = $('#ownpw'); if (i) i.focus(); }, 150);
   }
   function closeSheet(keep) { if (!keep) state.reSheet = null; $$('.sheet-bg').forEach(n => n.remove()); }
   // the school's PREPFIX subscription: days left (from Cyrus Ireri's list of schools, remembered for offline)
@@ -6589,7 +6615,7 @@ const own = isOwner();
         if (await ownerPwOk(o, pw)) { try { localStorage.setItem('ireri:owner', o.hash); if (o.ks) localStorage.setItem('ireri:okey', btoa(String.fromCharCode(...await pbkdf2(pw, o.ks, o.it || 310000, 32)))); } catch { }
           closeSheet(); toast(o.ks ? 'Owner mode ON · every school opens without signing in' : 'Owner mode ON');
           if (state.error === 'join' || !state.data) { state.error = null; state.joinMsg = ''; await sync('owner'); render(); } else { go('schools'); render(); } }
-        else toast('Wrong password'); break; }
+        else { toast('Wrong password'); putCursor($('#ownpw'), true); } break; }
       case 'ownerOff': try { localStorage.removeItem('ireri:owner'); localStorage.removeItem('ireri:okey'); Object.keys(localStorage).filter(x => /^ireri:.+:ownk$/.test(x)).forEach(x => { localStorage.removeItem(x); localStorage.removeItem(x.replace(/:ownk$/, ':lk')); }); } catch { } closeSheet(); toast('Owner mode off'); render(); break;
       case 'retry': state.error = null; renderEmpty(); sync('manual'); break;
     }

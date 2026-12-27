@@ -4517,20 +4517,13 @@ class App:
         for e in es:
             e.bind("<Return>", ok)
         d.bind("<Escape>", lambda e: d.destroy())
-        es[0].focus_set()
         try:
             d.attributes("-topmost", True)
         except tk.TclError:
             pass
         d.grab_set()
 
-        def typing_here():                               # the keyboard types straight into the box: no need to click it first
-            try:
-                d.lift(); d.focus_force(); es[0].focus_force(); es[0].icursor("end")
-            except tk.TclError:
-                pass
-        for ms in (60, 250, 600):                        # once the window is really on the screen (Windows can be slow)
-            d.after(ms, typing_here)
+        U.type_here(d, es[0], front="locked itself" not in lines)                            # the keyboard types straight into the box: no need to click it first
         self.root.wait_window(d)
         return res["v"]
 
