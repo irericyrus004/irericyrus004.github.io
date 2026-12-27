@@ -1042,7 +1042,7 @@ def read_files(paths, log=print, progress=None) -> dict:
         names.setdefault(t, t)
     names = {k: v for k, v in names.items() if k in used_codes}
     try:                                                       # a teachers' list in the same files: name + code
-        got, _r = teacher_list(codes=sorted(used_codes), rows=[_row_texts(r) for rg in regions for r in rg.grid] +
+        got, _r = teacher_list(codes=sorted(used_codes), loose=False, rows=[_row_texts(r) for rg in regions for r in rg.grid] +
                                [_line_cells(ln) for ln in lines], log=log)
         for c, nm in got.items():
             if names.get(c, c) == c:
@@ -1215,6 +1215,77 @@ def code_key(s) -> str:
     return m.group(1) if m else k
 
 
+def code_index(codes):
+    """({key: the timetable's code}, [codes too alike to match]).  'T5' and '5' in ONE timetable are two teachers, so a
+    list's "5" could be either: those are never matched by guessing."""
+    by = {}
+    for c in codes:
+        by.setdefault(code_key(c), []).append(c)
+    return {k: v[0] for k, v in by.items() if k and len(v) == 1}, [c for v in by.values() if len(v) > 1 for c in v]
+
+
+def nameless(t) -> bool:
+    """The timetable gave this teacher no name (empty, or only the code again: '12', 'Teacher 12')."""
+    nm = _norm(t.get("name") or "")
+    return not nm or code_key(re.sub(r"(?i)^teacher\s*", "", nm)) == code_key(t.get("code", ""))
+
+
+_TITLES = {"MR", "MRS", "MS", "MISS", "MDM", "MADAM", "DR", "PROF", "REV", "FR", "SR", "TR", "MWALIMU", "TEACHER", "PST"}
+
+
+def same_person(a, b) -> bool:
+    """'MR. KAMAU J' and 'JOHN KAMAU' share a name; 'MR. KAMAU' and 'MRS. ACHIENG' do not."""
+    w = lambda s: {x for x in re.findall(r"[A-Z']{3,}", _norm(s).upper()) if x not in _TITLES}
+    a1, b1 = w(a), w(b)
+    return not a1 or not b1 or bool(a1 & b1)
+
+
+def put_names(teachers, listed, by_key=False) -> dict:
+    """Names from a list go ONLY to teachers the timetable left without a name (or whose name came from a list before).
+    A name the timetable itself has is never changed. listed: {code: name}, or {code_key: name} with by_key.
+    -> {"filled": [codes], "differ": [(code, the timetable's name, the list's name)], "same": n}"""
+    ix, _clash = code_index([t.get("code", "") for t in teachers])
+    want = {c: listed[k] for k, c in ix.items() if k in listed} if by_key else listed
+    out = {"filled": [], "differ": [], "same": 0}
+    for t in teachers:
+        nm = _norm(want.get(t.get("code")) or "")
+        if not nm:
+            continue
+        if nameless(t) or t.get("nl"):
+            if t.get("name") != nm:
+                out["filled"].append(t["code"])
+            t["name"], t["nl"] = nm, 1                       # nl: this name came from a list
+        elif same_person(t["name"], nm):
+            out["same"] += 1
+        else:
+            out["differ"].append((t["code"], t["name"], nm))
+    return out
+
+
+def _one_word_name(s) -> bool:
+    # one name, with or without initials: 'WANJIRU', 'OKOTH P', 'J. K. MAINA'
+    return bool(re.fullmatch(r"(?:[A-Za-z]\.?\s*){0,2}(?<![A-Za-z])[A-Za-z][A-Za-z']{3,24}(?:\s+[A-Za-z]\.?){0,2}", _norm(s))) and day_of(_norm(s)) is None and \
+        not BREAK_WORDS.search(_norm(s)) and _norm(s).upper() not in ("NAME", "NAMES", "CODE", "CODES", "TEACHER", "TEACHERS", "NUMBER")
+
+
+def code_is_name(c) -> bool:
+    """The school used the teacher's name itself as the code (often in FET): 'MR. KAMAU', 'WANJIRU'."""
+    return _name_like(c) or _one_word_name(c)
+
+
+def _split_known(r, want):
+    """'KJ  MR. KAMAU JOHN' or 'WANJIRU 5' written as one piece: parted at the timetable's own code."""
+    if len(r) != 1:
+        return r
+    w = _norm(r[0]).split(" ")
+    if len(w) > 1:
+        if code_key(w[0].strip(".-:)")) in want:
+            return [w[0].strip(".-:)"), " ".join(w[1:]).strip(" .-:")]
+        if code_key(w[-1].strip(".-:()")) in want:
+            return [" ".join(w[:-1]).strip(" .-:("), w[-1].strip(".-:()")]
+    return r
+
+
 def _name_like(s) -> bool:
     s = _norm(s)
     if not s or len(s) > 50 or re.search(r"\d|/|@", s) or day_of(s) is not None or BREAK_WORDS.search(s):
@@ -1232,6 +1303,12 @@ def _line_cells(ln):
         m = re.fullmatch(r"(\d{1,4})[.)]?\s+(.+)", c) or re.fullmatch(r"(.+?)\s+(\d{1,4})", c)
         out += [m.group(1), m.group(2)] if m and (_name_like(m.group(1)) or _name_like(m.group(2))) else [c]
     return out
+
+
+def text_rows(text):
+    """A pasted list: every line as cells (tabs from Excel, dashes, commas or spaces between them)."""
+    return [r for r in (_line_cells(ln) if "\t" not in ln else [_norm(c) for c in ln.split("\t") if _norm(c)]
+                        for ln in str(text or "").splitlines()) if r]
 
 
 def list_rows(paths, log=print):
@@ -1268,12 +1345,15 @@ def list_rows(paths, log=print):
     return [r for r in rows if r]
 
 
-def teacher_list(paths=None, codes=(), rows=None, log=print):
+def teacher_list(paths=None, codes=(), rows=None, log=print, loose=True):
     """-> ({timetable code: name}, report).  The code column is the one whose values are the timetable's teacher codes;
     the name column the one with people's names. A list with a heading row (CODE / NO / INITIALS, NAME) is read by it."""
     if rows is None:
         rows = list_rows(paths, log)
-    want = {code_key(c): c for c in codes}
+    # loose: a file that IS a teachers' list. Inside a timetable (loose=False) '5 MATHS' is a lesson, never a name.
+    want, clash = code_index(codes)
+    if want and loose:
+        rows = [_split_known(r, want) for r in rows]
     # a heading row says which column is which
     head_code = head_name = None
     for r in rows[:40]:
@@ -1285,25 +1365,43 @@ def teacher_list(paths=None, codes=(), rows=None, log=print):
         if nc and nn:
             head_code, head_name, head_row = nc, nn[0], r
             break
-    good = [r for r in rows if any(_name_like(x) for x in r) and not any(day_of(x) is not None for x in r)
+    in_name_col = lambda r: loose and head_name is not None and head_name < len(r) and _one_word_name(r[head_name])
+    good = [r for r in rows if (any(_name_like(x) for x in r) or in_name_col(r)) and not any(day_of(x) is not None for x in r)
             and not (head_code and r is head_row)]
     width = max((len(r) for r in good), default=0)
 
     def hits(i):
         return sum(1 for r in good if i < len(r) and code_key(r[i]) in want) if want else \
             sum(1 for r in good if i < len(r) and re.fullmatch(r"[A-Z0-9.]{1,6}", r[i].upper()))
-    if head_code:
-        ci = max(head_code, key=hits)
-    else:
-        ci = max(range(width), key=hits) if width else 0
+
+    def serial(i):
+        """The column only counts the lines (1, 2, 3 …): S/NO, not the teachers' codes."""
+        v = [int(m.group(0)) for r in good if i < len(r) for m in [re.fullmatch(r"\d{1,3}", _norm(r[i]).rstrip("."))] if m]
+        return len(v) >= 3 and all(b == a + 1 for a, b in zip(v, v[1:]))
+    cols = list(head_code) if head_code else list(range(width))
+    if len(cols) > 1 and any(hits(i) and not serial(i) for i in cols):       # a real code column beside the counting one
+        top = max(hits(i) for i in cols if not serial(i))
+        if top * 2 >= max(hits(i) for i in cols):
+            cols = [i for i in cols if not serial(i)]
+    ci = max(cols, key=hits) if cols else 0
     ni = head_name if head_name is not None else \
         max((i for i in range(width) if i != ci), key=lambda i: sum(1 for r in good if i < len(r) and _name_like(r[i])),
             default=None)
-    out, listed = {}, []
+    out, listed, seen = {}, [], {}
+    if want and loose:                                       # also the lines whose name is one word only
+        good = good + [r for r in rows if r not in good and len(r) == 2 and any(_one_word_name(x) for x in r)
+                       and not (head_code and r is head_row)]
     for r in good:
-        if ci < len(r) and ni is not None and ni < len(r) and _name_like(r[ni]) and \
+        if ci < len(r) and ni is not None and ni < len(r) and (_name_like(r[ni]) or in_name_col(r)) and \
                 (not want or code_key(r[ci]) in want or head_code):
             k, nm = code_key(r[ci]), r[ni]
+        elif want and ci < len(r) and ni is not None and ni < len(r) and _name_like(r[ni]) and \
+                re.fullmatch(r"(?:T|TR|TCH)?\.?\d{1,3}", _norm(r[ci]).upper()):
+            k, nm = code_key(r[ci]), r[ni]                    # a teacher of the list who is not in this timetable
+        elif loose and len(r) == 2 and want and sum(code_key(x) in want for x in r) == 1 and any(_one_word_name(x) for x in r
+                                                                                       if code_key(x) not in want):
+            k = next(code_key(x) for x in r if code_key(x) in want)      # '5  WANJIRU': a code and one single name
+            nm = next(x for x in r if code_key(x) not in want)
         else:                                                # a line written the other way round: 'Mrs X ..... 4'
             names_ = [x for x in r if _name_like(x)]
             cs = [x for x in r if not _name_like(x) and (code_key(x) in want if want else
@@ -1315,9 +1413,18 @@ def teacher_list(paths=None, codes=(), rows=None, log=print):
         if not k or len(k) > 8:
             continue
         listed.append(k)
+        nm = _norm(nm).upper().strip(" .,-")
+        if nm and nm not in seen.setdefault(k, []):
+            seen[k].append(nm)
         if k in want and want[k] not in out:
-            out[want[k]] = _norm(nm).upper().strip(" .,-")
-    rep = {"listed": len(set(listed)), "matched": len(out),
+            out[want[k]] = nm
+    twice = {}                                               # one code, two DIFFERENT people in the list: nobody can say who it is
+    for k, v in seen.items():
+        if len(v) > 1 and not all(same_person(v[0], x) for x in v[1:]):
+            twice[want.get(k, k)] = v
+            out.pop(want.get(k), None)
+    rep = {"twice": twice, "clash": clash, "all": {k: v[0] for k, v in seen.items() if v and want.get(k, k) not in twice},
+           "listed": len(set(listed)), "matched": len(out),
            "not_in_list": [c for c in codes if c not in out],
            "not_in_timetable": sorted({k for k in listed if k not in want}, key=lambda x: (len(x), x))}
     return out, rep

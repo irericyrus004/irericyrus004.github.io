@@ -5,6 +5,7 @@ Run with: Start PREPFIX.bat
 """
 import os
 import threading
+import hmac
 import re
 import webbrowser
 from datetime import datetime
@@ -370,7 +371,7 @@ class App:
                   style="H.TLabel").pack(side="left")
         ttk.Button(t, text="📥  Import timetable", style="Gold.TButton", command=self.import_timetable
                    ).pack(side="right")
-        ttk.Button(t, text="👥  Teachers' list", command=self.import_teacher_list
+        ttk.Button(t, text="👥  Teachers' names", command=self.import_teacher_list
                    ).pack(side="right", padx=6)
         self.folder_lbl = ttk.Label(s1, text="One button for all: a FET folder, aSc PDFs, or a "
                                              "PDF / Excel / Word timetable.  The school's name inside the files must be "
@@ -870,10 +871,10 @@ class App:
         n = len(self.pub.schools())
         ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
         pc = getattr(self, "phone_counts", {}) or {}
-        nph = sum((v[2] if len(v) > 2 else v[0]) for v in pc.values() if isinstance(v, tuple))
+        nph = sum(v[0] for v in pc.values() if isinstance(v, tuple))
         ntr = sum((getattr(self, "trial_counts", {}) or {}).values())
         self.sch_count.configure(text=f"{n} school{'s' if n != 1 else ''}" + (f" · {ns} suspended" if ns else "")
-                                 + (f" · 📱 {nph} device{'s' if nph != 1 else ''} signed in" if pc else "")
+                                 + (f" · 📱 {nph} teacher{'s' if nph != 1 else ''} signed in" if pc else "")
                                  + (f" · 🧪 {ntr} testing trials" if ntr else ""))
         self.sch_tree.tag_configure("susp", foreground="#B5463A")
         self.sch_tree.tag_configure("due", foreground="#8A5A12")
@@ -958,8 +959,7 @@ class App:
             return "…" if s.get("lock") else "— open link"
         if isinstance(v, tuple):
             j, n = v[0], v[1]
-            dev = v[2] if len(v) > 2 else j
-            return (f"📱 {j} of {n}" + (f" · {dev} devices (+{dev - j} other)" if dev > j else "")) if n else "no teachers yet"
+            return f"📱 {j} of {n}" if n else "no teachers yet"      # one number = 1, however many phones it is on
         return str(v)
 
     def count_phones(self):
@@ -979,8 +979,7 @@ class App:
                 continue
             try:
                 ppl = self.pub.roster_people(sc["code"])
-                pc[sc["code"]] = (sum(1 for x in ppl if x.get("joined")), len(ppl),
-                                  sum(int(x.get("devices") or (1 if x.get("joined") else 0)) for x in ppl))
+                pc[sc["code"]] = (sum(1 for x in ppl if x.get("joined")), len(ppl))
             except Exception:
                 pc[sc["code"]] = "? (no internet)"
         self.phone_counts = pc
@@ -1096,6 +1095,11 @@ class App:
 
     def bg_sync_register(self):
         d = self.pub.remote_directory()
+        try:                                               # registered and finished on your phone: taken over first
+            for name, _ok in ([] if self.pub.is_school else self.pub.adopt_phone_schools(d, copies=True)):
+                self.run.log(f"✔ 📱 {name} was registered on your phone — now on this computer too.")
+        except Exception:
+            pass
         added = self.pub._merge_register(d.get("register") or d.get("schools", []))
         if added:
             self.run.log(f"✔ {added} registered school(s) loaded from the website.")
@@ -1124,6 +1128,11 @@ class App:
         self.run.ui(lambda: (self.reload_schools(), self.apply_edition(), self.live_start()))
         if self.pub.sheet_link_website():                # at every start: schools publish through the Google Sheet
             self.run.log("✔ Timetable service ready: school copies can publish.")
+            try:
+                if self.pub.phone_ready():
+                    self.run.log("📱 Your phone can now register and finish a school by itself, even with this computer off.")
+            except Exception:
+                pass                                         # an older timetable service: nothing changes
         elif not self.pub.is_school:
             self.run.log("⚠ The timetable service is not ready - school copies cannot publish until it is: "
                          + (getattr(self.pub, "sheet_link_note", "") or "unknown reason"))
@@ -1171,10 +1180,12 @@ class App:
         self.run.ui(lambda: messagebox.showwarning("Website key", msg))
 
     def import_folder(self):
-        if not self.setup_guard("Import a saved folder (this replaces the set-up on this computer)."):
+        if not self.setup_guard("Import your backup." if self.pub.is_school else
+                                "Import a saved folder (this replaces the set-up on this computer)."):
             return
-        d = filedialog.askdirectory(title="Choose your saved folder (the one with prepfix-setup.json and 'site', "
-                                          "or an older 'timetable-site' folder)")
+        d = filedialog.askdirectory(title="Choose the folder that has your PREPFIX backup" if self.pub.is_school else
+                                    "Choose your saved folder (the one with prepfix-setup.json and 'site', "
+                                    "or an older 'timetable-site' folder)")
         if not d:
             return
 
@@ -1186,7 +1197,15 @@ class App:
                 self.fill_schools_local()
                 self.reload_schools()
                 self.folder_var.set(self.pub.s.get("save_folder", ""))
-                if self.pub.ready:
+                if self.pub.is_school:
+                    self._protect_setup_now()
+                    if res["schools"] and messagebox.askyesno(
+                            "Backup brought back", "Your timetables, teachers' list and notes are back on this computer.\n\n"
+                                                   "Send the timetables to teachers' phones again too?"):
+                        self.run.run(lambda: (self.pub.upload_everything(self.run.progress),
+                                              self.run.log("✅ Teachers' phones have your timetables.")))
+                    self.nb.select(self.tab_imp)
+                elif self.pub.ready:
                     self._protect_setup_now()
                     if res["schools"] and messagebox.askyesno(
                             "Imported", f"Imported {res['schools']} school(s) with all their timetables.\n\n"
@@ -1957,13 +1976,16 @@ class App:
         self.run.run(go)
 
     def choose_save_folder(self, ask=True):
-        if ask and not self.setup_guard("Change where your saved folder is kept."):
+        if ask and not self.setup_guard("Change where your backup is kept."):
             return
-        d = filedialog.askdirectory(title="Where should your saved folder be kept? (e.g. Documents or a flash disk)")
+        d = filedialog.askdirectory(title="Where should your backup be kept? (e.g. Documents or a flash disk)")
         if not d:
             return
         target = Path(d)
-        if not (target / core.SETUP_FILE).exists() and not (target / core.OLD_SETUP_FILE).exists() and not (target / core.SITE_DIR).exists():
+        if self.pub.is_school:
+            if not (target / core.SCHOOL_BACKUP).exists() and not (target / core.SETUP_FILE).exists():
+                target = target / ("PREPFIX backup - " + (re.sub(r"[^A-Za-z0-9 .-]+", "", self.pub.bound_school["name"]).strip(" .")[:60] or "school"))
+        elif not (target / core.SETUP_FILE).exists() and not (target / core.OLD_SETUP_FILE).exists() and not (target / core.SITE_DIR).exists():
             target = target / "PREPFIX saved folder"
         self.pub.s.set("save_folder", str(target))
         self.folder_var.set(str(target))
@@ -2762,7 +2784,7 @@ class App:
                                                                           else " — not on teachers' phones now."),
                  "", "You can preview, print, change it, or publish it again."]
         self.folder = None
-        self.after_scan(data, lines, [sch["name"], e["name"]], school=sch, alerts=not quiet)
+        self.after_scan(data, lines, [sch["name"], e["name"]], school=sch, alerts=not quiet, names=False)
         self.set_tt(e["name"])
         if not quiet and self.data is not None:              # opened by the person: go to Import & Run and show the preview at once
             try:
@@ -3972,22 +3994,33 @@ class App:
     def _saved_lists(self):
         return dict(self.pub.s.get("teacher_lists", {}) or {})
 
+    def _keep_list(self, sch, by_key):
+        """The names are kept for the school: {code: name}, used for its next timetables that come without names."""
+        saved = self._saved_lists()
+        saved[sch["code"]] = {**(saved.get(sch["code"]) or {}), **by_key}
+        self.pub.s.set("teacher_lists", saved)
+
     def apply_saved_list(self, data, sch):
-        """The school's teachers' list (saved when it was imported) names the teachers by their codes."""
+        """The school's saved teachers' list names ONLY the teachers this timetable left without a name. If the names the
+        timetable does have say its codes belong to other people, the list is of another numbering: not used at all."""
         lst = self._saved_lists().get(sch["code"]) or {}
-        n = 0
-        for t in data.get("teachers", []):
-            nm = lst.get(any_timetable.code_key(t.get("code", "")))
-            if nm and t.get("name") != nm:
-                t["name"] = nm
-                n += 1
+        if not lst:
+            return 0
+        teachers = data.get("teachers", [])
+        test = any_timetable.put_names([dict(t, nl=0) for t in teachers], lst, by_key=True)
+        if len(test["differ"]) > test["same"]:
+            c, mine, theirs = test["differ"][0]
+            self.run.log(f"⚠ The saved teachers' list was NOT used: its codes are of other teachers here (e.g. {c} is {mine} in "
+                         f"this timetable, {theirs} in the list). Use 👥 Teachers' names to add the right list.")
+            return 0
+        n = len(any_timetable.put_names(teachers, lst, by_key=True)["filled"])
         if n:
             self.run.log(f"✔ {n} teacher name(s) from {sch['name']}'s saved teachers' list.")
         return n
 
     def apply_folder_list(self, data, sch) -> int:
         """A teachers' names list put in the timetable's folder (e.g. "Teachers list.xlsx" next to the FET files) gives
-        names to the teachers who came without one. It is also kept for the school, like 👥 Teachers' list."""
+        names to the teachers who came without one. It is also kept for the school, like 👥 Teachers' names."""
         try:
             f = Path(self.folder) if getattr(self, "folder", None) else None
             if f is None:
@@ -4004,82 +4037,268 @@ class App:
         if not names:
             self.run.log(f"  ⚠ {lists[0].name}: none of its codes are in this timetable.")
             return 0
-        n = 0
-        for t in data.get("teachers", []):
-            nm = names.get(t["code"])
-            if nm and not (t.get("name") or "").strip():
-                t["name"] = nm
-                n += 1
-        saved = self._saved_lists()
-        own = dict(saved.get(sch["code"]) or {})
-        own.update({any_timetable.code_key(c): nm for c, nm in names.items()})
-        saved[sch["code"]] = own
-        self.pub.s.set("teacher_lists", saved)
-        miss = rep.get("not_in_list") or []
-        self.run.log(f"✔ Teachers' list in the folder ({lists[0].name}): {n} name(s) added"
-                     + (f"; still without a name: {', '.join(miss[:12])}" if miss else "") + ".")
-        return n
+        r = any_timetable.put_names(data.get("teachers", []), names)
+        ix, _c = any_timetable.code_index(codes)
+        own = {t["code"]: t["name"] for t in data.get("teachers", []) if not any_timetable.nameless(t) and not t.get("nl")}
+        self._keep_list(sch, {**rep["all"], **{k: own[c] for k, c in ix.items() if c in own}})
+        still = [t["code"] for t in data.get("teachers", []) if any_timetable.nameless(t)]
+        self.run.log(f"✔ Teachers' list in the folder ({lists[0].name}): {len(r['filled'])} name(s) added"
+                     + (f"; still without a name: {', '.join(still[:12])}" if still else "") + ".")
+        for c, mine, theirs in r["differ"][:5]:
+            self.run.log(f"  ⚠ Code {c}: the timetable says {mine}, the list says {theirs}. The timetable's name is kept.")
+        for c, v in list(rep["twice"].items())[:5]:
+            self.run.log(f"  ⚠ Code {c} is in the list for {' and for '.join(v)}: not used.")
+        return len(r["filled"])
+
+    # ---- TEACHERS' NAMES: every code of the timetable beside its name ------------------------------------------------
+    @staticmethod
+    def _teaches(t, most=4):
+        """'MAT 4K, PHY 3E …' - what this code teaches in the timetable, to see that the name is the right one."""
+        out = []
+        for row in t.get("grid") or []:
+            for c in row:
+                if isinstance(c, dict) and (c.get("s") or c.get("c")):
+                    x = f"{c.get('s') or ''} {c.get('c') or ''}".strip()
+                    if x and x not in out:
+                        out.append(x)
+        return ", ".join(out[:most]) + (" …" if len(out) > most else "")
 
     def import_teacher_list(self):
-        """A list of the teachers' names and codes (PDF, Excel, Word, CSV) for the timetable that is in: each code in the
-        timetable gets its teacher's name, so classes, master and teachers' timetables all show the same names. The
-        list is kept for the school and used again with its next timetables."""
+        """👥 Teachers' names, for ANY imported timetable (FET, aSc, PDF, Excel, Word): each code beside its teacher. Names
+        the timetable has are shown and never changed; the missing ones come from a file, a pasted list, or typing."""
         if self.data is None:
-            messagebox.showinfo("Teachers' list", "Add the timetable first (📥 Import timetable). "
-                                                  "The list is matched to the teachers' codes in it.")
+            messagebox.showinfo("Teachers' names", "Add the timetable first (📥 Import timetable). "
+                                                   "The names are matched to the teachers' codes in it.")
             return
         sch = self.current_school()
         if not sch:
-            messagebox.showinfo("Teachers' list", "Choose the school at the top first.")
+            messagebox.showinfo("Teachers' names", "Choose the school at the top first.")
             return
-        fs = filedialog.askopenfilenames(
-            title="Choose the teachers' list: names and codes (PDF, Excel, Word or CSV)",
-            filetypes=[("Teachers' list", "*.pdf *.xlsx *.xlsm *.docx *.csv *.txt"), ("All files", "*.*")])
-        if not fs:
-            return
-        paths = [Path(f) for f in fs]
-        codes = [t["code"] for t in self.data["teachers"]]
+        data = self.data
+        T = data.get("teachers", [])
+        locked = {t["code"]: t["name"] for t in T if not any_timetable.nameless(t) and not t.get("nl")}
+        names = {t["code"]: t["name"] for t in T if t.get("nl") and not any_timetable.nameless(t)}
+        extra = {}                                         # in the list, not in this timetable: kept for the next one
+        codes = [t["code"] for t in T]
+        w = tk.Toplevel(self.root)
+        w.title(f"Teachers' names — {sch['name']}")
+        w.configure(bg=U.CREAM)
+        w.geometry("900x620")
+        w.minsize(700, 460)
+        w.transient(self.root)
+        head = tk.Label(w, bg=U.CREAM, font=("Segoe UI Semibold", 13), anchor="w", justify="left")
+        head.pack(fill="x", padx=16, pady=(14, 0))
+        tk.Label(w, text="Names already in the timetable stay exactly as they are. Add only the missing ones.",
+                 bg=U.CREAM, fg="#667085", font=("Segoe UI", 10), anchor="w", justify="left", wraplength=850).pack(fill="x", padx=16)
+        foot = tk.Frame(w, bg=U.CREAM)                     # the buttons first, at the bottom: always seen
+        foot.pack(side="bottom", fill="x", padx=16, pady=12)
+        note = tk.Label(w, text="", bg=U.CREAM, fg="#B5463A", font=("Segoe UI", 10), anchor="w", justify="left", wraplength=850)
+        note.pack(side="bottom", fill="x", padx=16)
+        bar = tk.Frame(w, bg=U.CREAM)
+        bar.pack(fill="x", padx=16, pady=8)
+        one = tk.Frame(w, bg=U.CREAM)
+        one.pack(fill="x", padx=16, pady=(0, 8))
+        cv, nv = tk.StringVar(master=w), tk.StringVar(master=w)
+        mid = tk.Frame(w, bg=U.CREAM)
+        mid.pack(fill="both", expand=True, padx=16)
+        tv = ttk.Treeview(mid, columns=("code", "name", "from", "teaches"), show="headings", selectmode="browse")
+        for c, tx, wd in (("code", "Code", 80), ("name", "Teacher's name", 280), ("from", "Name from", 130), ("teaches", "Teaches", 340)):
+            tv.heading(c, text=tx)
+            tv.column(c, width=wd, anchor="w", stretch=c in ("name", "teaches"))
+        sb = ttk.Scrollbar(mid, command=tv.yview)
+        tv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        tv.pack(side="left", fill="both", expand=True)
+        tv.tag_configure("none", background="#FDECEA")
+        tv.tag_configure("list", background="#E8F5EC")
 
-        def go():
-            try:
-                names, rep = any_timetable.teacher_list(paths, codes=codes, log=self.run.log)
-            except Exception as e:
-                self.run.log(f"✖ {e}")
-                self.run.ui(lambda e=e: messagebox.showerror("Teachers' list", str(e)))
+        def fill():
+            tv.delete(*tv.get_children())
+            for i, t in enumerate(T):
+                c = t["code"]
+                nm, src, tag = (locked[c], "the timetable", "") if c in locked else (names[c], "your list", "list") if names.get(c) \
+                    else ("", "— no name —", "none")
+                tv.insert("", "end", iid=str(i), values=(c, nm, src, self._teaches(t)), tags=(tag,))
+            k = len(locked) + sum(1 for c in codes if c not in locked and names.get(c))
+            head.configure(text=f"{k} of {len(T)} teachers have a name" + ("  ✔" if k == len(T) else f"  ·  {len(T) - k} without"),
+                           fg="#1E7F5C" if k == len(T) else "#12284C")
+
+        def take(got, rep):
+            """What a file or a pasted list gave: only for codes the timetable left without a name."""
+            msg, n = [], 0
+            for c, nm in got.items():
+                if c in locked:
+                    if not any_timetable.same_person(locked[c], nm):
+                        msg.append(f"Code {c}: the timetable says {locked[c]}, the list says {nm}. The timetable's name is kept.")
+                elif names.get(c) != nm:
+                    names[c] = nm
+                    n += 1
+            extra.update(rep["all"])
+            many = len(msg)
+            msg = msg[:3] + ([f"… and {many - 3} more like this. Is it the right list for this timetable?"] if many > 3 else [])
+            for c, v in list(rep["twice"].items())[:3]:
+                msg.append(f"Code {c} is in the list for {' and for '.join(v)}: not used. Type the right name.")
+            if rep["clash"]:
+                msg.append("Codes too alike to match by themselves: " + ", ".join(rep["clash"][:8]) + ". Type their names.")
+            if rep["not_in_timetable"]:
+                msg.append("In the list but not in this timetable: " + ", ".join(rep["not_in_timetable"][:12]) + ".")
+            if not got and not rep["twice"]:
+                msg.insert(0, "None of this list's codes are in the timetable. Each line needs the teacher's code as it is in the lesson boxes, and the name.")
+            fill()
+            note.configure(text=(f"✔ {n} name(s) added. " if n else "") + ("⚠ " + "\n⚠ ".join(msg) if msg else ""),
+                           fg="#B5463A" if msg else "#1E7F5C")
+
+        def from_file():
+            fs = filedialog.askopenfilenames(parent=w, title="Choose the list: teachers' codes and names",
+                                             filetypes=[("Teachers' list", "*.pdf *.xlsx *.xlsm *.docx *.csv *.txt"), ("All files", "*.*")])
+            if not fs:
                 return
-            self.run.ui(lambda: self._use_list(sch, names, rep))
-        self.run.run(go)
+            note.configure(text="Reading the list…", fg="#667085")
+            w.update_idletasks()
+            try:
+                take(*any_timetable.teacher_list([Path(f) for f in fs], codes=codes, log=lambda m: None))
+            except Exception as e:
+                note.configure(text=f"⚠ That file could not be read: {e}", fg="#B5463A")
 
-    def _use_list(self, sch, names, rep):
-        if not names:
-            messagebox.showwarning(
-                "Teachers' list", "None of the codes in this list are in the timetable.\n\nThe list needs each "
-                "teacher's code exactly as it is in the lesson boxes (e.g. 12 in “MAT 12”) next to the teacher's name.")
-            return
-        miss, extra = rep["not_in_list"], rep["not_in_timetable"]
-        sample = "\n".join(f"   {c}  →  {nm}" for c, nm in list(names.items())[:8])
-        msg = (f"{len(names)} of {len(self.data['teachers'])} teachers in the timetable are in the list:\n\n{sample}"
-               + ("\n   …" if len(names) > 8 else "")
-               + (f"\n\n⚠ In the timetable but not in the list ({len(miss)}): {', '.join(miss[:15])}" if miss else "")
-               + (f"\n\nℹ In the list but not teaching in this timetable ({len(extra)}): {', '.join(extra[:15])}"
-                  if extra else "")
-               + "\n\nUse these names? They are kept for " + sch["name"] + " and used again with its next timetables.")
-        if not messagebox.askyesno("Teachers' list", msg):
-            return
-        for d in {id(self.data): self.data, id(self.orig_data): self.orig_data}.values():
-            if not d:
-                continue
-            for t in d.get("teachers", []):
-                if t["code"] in names:
-                    t["name"] = names[t["code"]]
-        lists = self._saved_lists()
-        own = dict(lists.get(sch["code"]) or {})
-        own.update({any_timetable.code_key(c): nm for c, nm in names.items()})
-        lists[sch["code"]] = own
-        self.pub.s.set("teacher_lists", lists)
-        self.run.log(f"✔ Teachers' list: {len(names)} name(s) set" + (f", {len(miss)} still without a name" if miss
-                                                                       else "") + ".")
-        self.after_import_check()
+        def paste():
+            d = tk.Toplevel(w)
+            d.title("Paste a list")
+            d.configure(bg=U.CREAM)
+            d.geometry("560x420")
+            d.transient(w)
+            tk.Label(d, text="One teacher per line: code and name (from Excel, Word or WhatsApp).\nExample:   12  MR. KAMAU JOHN", bg=U.CREAM,
+                     justify="left", font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(12, 6))
+            b2 = tk.Frame(d, bg=U.CREAM)
+            b2.pack(side="bottom", fill="x", padx=14, pady=10)
+            box = tk.Text(d, font=("Segoe UI", 11), height=10)
+            box.pack(fill="both", expand=True, padx=14)
+
+            def use():
+                got = any_timetable.teacher_list(rows=any_timetable.text_rows(box.get("1.0", "end")), codes=codes)
+                d.destroy()
+                take(*got)
+            ttk.Button(b2, text="Use this list", style="Accent.TButton", command=use).pack(side="right")
+            ttk.Button(b2, text="Cancel", command=d.destroy).pack(side="right", padx=8)
+            d.grab_set()
+            box.focus_set()
+            w.wait_window(d)
+            if w.winfo_exists():
+                w.grab_set()
+
+        def say(tx, bad=False):
+            note.configure(text=tx, fg="#B5463A" if bad else "#1E7F5C")
+
+        def pick(_=None):
+            """A teacher clicked in the table: the code goes into the line at the top, ready for the name."""
+            if not tv.selection():
+                return
+            c = codes[int(tv.selection()[0])]
+            cv.set(c)
+            nv.set(locked.get(c) or names.get(c, ""))
+            if c in locked:
+                note.configure(text=f"{c} is {locked[c]} in the timetable itself. PREPFIX does not change it.", fg="#667085")
+            else:
+                note.configure(text="")
+                en.focus_set()
+                en.select_range(0, "end")
+
+        def add_one(_=None):
+            """ONE teacher: code + name -> Add (or Enter). Then the next code without a name is ready."""
+            typed, v = cv.get().strip(), " ".join(nv.get().split()).upper()
+            if not typed:
+                ec.focus_set()
+                return say("Type the teacher's code.", True)
+            ix, _cl = any_timetable.code_index(codes)
+            c = next((x for x in codes if x.strip().upper() == typed.upper()), None) or ix.get(any_timetable.code_key(typed))
+            if c in locked:
+                return say(f"{c} is {locked[c]} in the timetable itself. PREPFIX does not change it.", True)
+            if not v:
+                if c and names.pop(c, None):
+                    fill()
+                    return say(f"The name of {c} was removed.")
+                en.focus_set()
+                return say("Type the teacher's name.", True)
+            if c is None:                                  # not teaching in this timetable: only kept in the school's list
+                extra[any_timetable.code_key(typed)] = v
+                cv.set("")
+                nv.set("")
+                ec.focus_set()
+                return say(f"Code {typed} has no lessons in this timetable, so {v} is kept in the school's list only.", True)
+            names[c] = v
+            fill()
+            i = codes.index(c)
+            tv.see(str(i))
+            say(f"✔ {c} is {v}.")
+            nxt = next((x for x in codes[i + 1:] + codes[:i] if x not in locked and not names.get(x)), None)
+            cv.set(nxt or "")
+            nv.set("")
+            (en if nxt else ec).focus_set()
+
+        def save():
+            if nv.get().strip() and cv.get().strip() and names.get(cv.get().strip()) != " ".join(nv.get().split()).upper() \
+                    and cv.get().strip() not in locked:
+                add_one()                                   # typed but "Add" not pressed: not lost
+            changed = False
+            for d in {id(self.data): self.data, id(self.orig_data): self.orig_data}.values():
+                for t in (d or {}).get("teachers", []):
+                    c = t["code"]
+                    if c in locked:
+                        continue
+                    if names.get(c):
+                        changed |= t.get("name") != names[c]
+                        t["name"], t["nl"] = names[c], 1
+                    elif t.get("nl"):
+                        t["name"] = ""
+                        t.pop("nl", None)
+                        changed = True
+            ix, _c = any_timetable.code_index(codes)
+            mine = {k: names[c] for k, c in ix.items() if names.get(c)}
+            saved = self._saved_lists()
+            own = {**(saved.get(sch["code"]) or {}), **extra, **mine,       # where the two disagree: what the timetable says
+                   **{k: locked[c] for k, c in ix.items() if c in locked}}
+            for k, c in ix.items():
+                if c not in locked and not names.get(c):
+                    own.pop(k, None)                        # emptied here: not brought back by the saved list
+            saved[sch["code"]] = own
+            self.pub.s.set("teacher_lists", saved)
+            left = sum(1 for c in codes if c not in locked and not names.get(c))
+            w.destroy()
+            if changed:
+                self.run.log(f"✔ Teachers' names saved" + (f"; {left} still without a name" if left else "") + ". Now Preview, then Publish.")
+                self.reset_run()                            # the preview must show the names before Publish
+                self.btn_run.configure(state="normal")
+                self.after_import_check()
+
+        ttk.Button(bar, text="📂  Add a list from a file…", style="Gold.TButton", command=from_file).pack(side="left")
+        ttk.Button(bar, text="📋  Paste a list…", command=paste).pack(side="left", padx=8)
+        ttk.Button(foot, text="Save the names", style="Accent.TButton", command=save).pack(side="right")
+        ttk.Button(foot, text="Cancel", command=w.destroy).pack(side="right", padx=8)
+        tk.Label(one, text="One teacher:", bg=U.CREAM, font=("Segoe UI Semibold", 11)).pack(side="left")
+        tk.Label(one, text="Code", bg=U.CREAM, font=("Segoe UI", 10)).pack(side="left", padx=(10, 4))
+        ec = ttk.Combobox(one, textvariable=cv, width=9, font=("Segoe UI", 12), values=codes)
+        ec.pack(side="left")
+        tk.Label(one, text="Name", bg=U.CREAM, font=("Segoe UI", 10)).pack(side="left", padx=(12, 4))
+        en = ttk.Entry(one, textvariable=nv, width=34, font=("Segoe UI", 12))
+        en.pack(side="left")
+        ttk.Button(one, text="＋  Add", style="Accent.TButton", command=add_one).pack(side="left", padx=8)
+        en.bind("<Return>", add_one)
+        ec.bind("<Return>", lambda e: en.focus_set())
+        tv.bind("<<TreeviewSelect>>", pick)
+        fill()
+        cv.set(next((c for c in codes if c not in locked and not names.get(c)), ""))
+        (en if cv.get() else ec).focus_set()
+        w.grab_set()
+        w.focus_force()
+        self._names_win = w
+
+    def ask_names(self):
+        """Right after an import: teachers came without names - offer to add them (never in a bulk import)."""
+        miss = [t["code"] for t in (self.data or {}).get("teachers", []) if any_timetable.nameless(t)
+                and not any_timetable.code_is_name(t.get("code"))]      # FET teachers entered as "MR KAMAU" need nothing
+        if miss and messagebox.askyesno(
+                "Teachers' names", f"This timetable has no name for {len(miss)} teacher(s): {', '.join(miss[:14])}{' …' if len(miss) > 14 else ''}\n\n"
+                "Add the names now? (one by one, from a file, or pasted)\n\nYou can also do it later with 👥 Teachers' names."):
+            self.import_teacher_list()
 
     def ask_ui(self, fn):
         """Run a dialog on the window thread from the worker thread and return its answer."""
@@ -4089,7 +4308,7 @@ class App:
         ev.wait()
         return box[0]
 
-    def after_scan(self, data, lines, il, school=None, alerts=True):
+    def after_scan(self, data, lines, il, school=None, alerts=True, names=True):
         lines = list(lines) + self.made_lines(data)
         # Collisions and subject errors are not looked for any more: PREPFIX shows what was imported, as it is.
         self.set_summary("\n".join(lines))
@@ -4109,7 +4328,7 @@ class App:
         n += self.apply_saved_list(data, sch)                    # … then the school's saved list
         if n:
             self.set_summary("\n".join(lines + [f"Teacher names: {n} from the school's saved teachers' list "
-                                                 "(👥 Teachers' list to change it)."]))
+                                                 "— check them in 👥 Teachers' names."]))
         given = core.tt_name(" ".join(il[1:]))                      # the name FET / aSc gave it (can be changed)
         if given or not self.pub.timetables(sch["code"]):
             self.set_tt(given or core.tt_name(sch["name"]))
@@ -4138,6 +4357,8 @@ class App:
         self.after_import_check()
         if not self.move.after_load():                             # loaded from "Move lessons"? that screen opens instead
             self.run.log("Now: check the timetable name, then Preview → Publish.")
+            if names and not bn:
+                self.root.after(300, lambda d=data: self.data is d and self.ask_names())
 
     # ------------------------------------------------------------------ the two paths (A: preview & print, B: check & move)
     def after_import_check(self):
@@ -4292,7 +4513,7 @@ class App:
         ttk.Button(bar, text="OK", style="Accent.TButton", command=ok).pack(side="right")
         ttk.Button(bar, text="Cancel", command=d.destroy).pack(side="right", padx=8)
         if forgot:
-            ttk.Button(bar, text="Forgot password?", command=fg).pack(side="left")
+            ttk.Button(bar, text=forgot if isinstance(forgot, str) else "Forgot password?", command=fg).pack(side="left")
         for e in es:
             e.bind("<Return>", ok)
         d.bind("<Escape>", lambda e: d.destroy())
@@ -4466,16 +4687,74 @@ class App:
         if getattr(self, "_mfa_step", None) == int(_t.time()) // 30:
             return True
         err = ""
-        for _m in range(3):
-            c = self._pw_box(title, msg, plain=True, err=err)
+        can = bool(not self.pub.is_school and self.pub.owner_key() and hasattr(SEC, "mfa_new_recovery"))
+        help_now = can and SEC.recent_fails()               # wrong codes last time too: the way out shows at once
+        for _m in range(4 if can else 3):
+            c = self._pw_box(title, msg, plain=True, err=err, forgot="Can't get a code?" if help_now or (can and _m == 3) else False)
             if c is None:
                 return False
+            if c == "FORGOT":
+                return self._lost_code()
             if SEC.mfa_verify(c):
                 self._mfa_step = int(_t.time()) // 30
                 return True
             err = "That code is not right, or was already used. Wait for the new code on your phone and try again."
+            if can and _m == 2:
+                err += " If the codes keep failing, set this computer's clock to automatic, or press “Can't get a code?”."
         SEC.login_failed()
         return False
+
+    def _lost_code(self):
+        """The phone is lost or its codes keep failing: the PREPFIX password AND the owner key, both right, give 8 new
+        recovery codes and open PREPFIX. Nothing is ever shown for wrong tries alone, and wrong ones count to the lockout."""
+        import time as _t
+        err = ""
+        for _m in range(3):
+            p = self._pw_box("PREPFIX — can't get a code", "Prove it is you. First type your PREPFIX password.", err=err)
+            if p is None:
+                return False
+            k = self._pw_box("PREPFIX — can't get a code", "Now type your OWNER KEY (the same key as in Setup).")
+            if k is None:
+                return False
+            good = self.pub.check_tk_password(p)
+            if hmac.compare_digest(k.strip().encode("utf-8"), self.pub.owner_key().encode("utf-8")) and good:
+                codes = SEC.mfa_new_recovery()
+                if not codes:
+                    return False
+                self._show_codes(codes)
+                self._mfa_step = int(_t.time()) // 30
+                return True
+            SEC.login_failed()
+            if SEC.lockout_left():
+                messagebox.showwarning("PREPFIX", "Too many wrong tries. PREPFIX is locked for a while.")
+                return False
+            err = "The password or the owner key is not right."          # never says which one
+        return False
+
+    def _show_codes(self, codes):
+        d = tk.Toplevel(self.root)
+        d.title("PREPFIX — your new recovery codes")
+        d.configure(bg=U.CREAM)
+        d.resizable(False, False)
+        tk.Label(d, text="Write these 8 codes on paper now. They are shown only once, and your old ones no longer work.\n"
+                         "Each one opens PREPFIX once, in place of the 6-digit code.", bg=U.CREAM, font=("Segoe UI", 11),
+                 justify="left", wraplength=420).pack(anchor="w", padx=18, pady=(16, 8))
+        t = tk.Text(d, width=24, height=4, font=("Consolas", 16), relief="solid", bd=1, padx=12, pady=8)
+        t.insert("1.0", "\n".join(f"{codes[i]}    {codes[i + 4]}" for i in range(4)))
+        t.config(state="disabled")
+        t.pack(padx=18, pady=4)
+        tk.Label(d, text="New phone? Open the Security Centre, switch 2FA off and on again (use a recovery code when it asks), "
+                         "and scan the new QR code.", bg=U.CREAM, fg="#667085", justify="left", wraplength=420).pack(
+            anchor="w", padx=18, pady=(8, 4))
+        ttk.Button(d, text="I have written them down", style="Accent.TButton", command=d.destroy).pack(pady=(6, 16))
+        try:
+            d.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        d.grab_set()
+        for ms in (60, 250, 600):
+            d.after(ms, lambda: d.winfo_exists() and d.lift())
+        self.root.wait_window(d)
 
     def owner_login(self):
         if not self.pub.has_tk_password():

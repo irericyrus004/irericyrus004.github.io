@@ -87,6 +87,8 @@ LOCKED_GITHUB_OWNERS: list = ["irericyrus004"]
 # (14 Dec 2026: the "PREPFIX Timetable Service" sheet in Cyrus's main Google account; the earlier one stopped answering)
 SHEET_URL = "https://script.google.com/macros/s/AKfycbz4z0AErsZPVRB7z9XPRZL23x2MxJ5Z45wI6Ye347ZeTPYkACW-b-YZUYI6lag60GQVeA/exec"
 SETUP_FILE = "prepfix-setup.json"        # private: goes in the saved folder, never on the website
+SCHOOL_BACKUP = "prepfix-school-backup.json"   # a SCHOOL's backup: its own things only (nothing of Cyrus's toolkit or website)
+SCHOOL_TTS = "Timetables"
 OLD_SETUP_FILE = "ireri-setup.json"      # name used by earlier versions (still read)
 LICENCE_FILE = "prepfix-licence.json"    # in a school copy: the school's signed licence
 OLD_LICENCE_FILE = "ireri-licence.json"  # name used by earlier copies (still read)
@@ -714,6 +716,18 @@ PC_ONLY_PICTURES = {"prepfix-logo-230.png", "prepfix-logo-760.png", "prepfix-log
                     "prepfix-badge-84.png", "prepfix-badge-380.png", "prepfix-badge-520.png", "prepfix-badge-700.png"}
 
 
+# what a wrong or old link shows (e.g. a school that was removed): PREPFIX's own page, never the web host's
+NOT_FOUND_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>PREPFIX Timetable Toolkit</title><link rel="icon" href="/icons/icon-192.png">
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center;background:#FBF6EA;color:#12284C;font:500 17px/1.5 Poppins,"Segoe UI",Arial,sans-serif}
+img{width:150px;height:150px;border-radius:50%}h1{margin:0;font-size:22px}p{margin:0;max-width:420px}a{display:inline-block;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:700;background:#1E7F5C;color:#fff}a.g{background:none;color:#12284C;border:1.5px solid #C3CCDD}small{color:#5B6478}</style></head>
+<body><img src="/icons/icon-512.png" alt="PREPFIX Timetable Toolkit"><h1>These timetables are not here</h1>
+<p>The link is old or not complete. Please ask your school for its timetable link.</p>
+<a href="/">Go to the front page</a><a class="g" href="tel:+254720872582">Call Cyrus Ireri &middot; 0720872582</a>
+<small>DEVELOPED BY CYRUS IRERI &copy;Cyrus Ireri</small></body></html>
+"""
+
+
 def shell_files(newest: bool = False) -> dict:
     """The app itself (same for every school). newest=True: the files in teacher_app (TEST area, previews);
     otherwise, in Cyrus Ireri's PREPFIX, the app as last sent with "Send app to phones"."""
@@ -744,6 +758,7 @@ def shell_files(newest: bool = False) -> dict:
         cfg["push"] = PUSH_URL                     # lesson reminders that arrive even when the app is closed
     files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
     files[".nojekyll"] = b""
+    files["404.html"] = NOT_FOUND_PAGE.encode("utf-8")
     return files
 
 
@@ -847,12 +862,16 @@ Nothing else to set up.</div>
 <br><span class="n">1</span>Open PREPFIX → click the school → <b>👥 Teachers &amp; phones</b>.
 <br><span class="n">2</span><b>+ Add teacher</b> (name and phone number) or <b>📋 Paste a list</b>, then <b>💾 Save the list</b>.
 <br><span class="n">3</span>Share the app link. Each teacher types the registered number and makes their own 4-number PIN, once.
-Install appears after signing in. One number = one phone.
+Install appears after signing in. The same number and PIN also work on the teacher's other phones and computers.
 <br><span class="n">4</span>Wrong person signed in, or a teacher forgot the PIN? Click the teacher → <b>🔓 Remove sign-in</b>; the
 teacher then signs in again with a new PIN. <b>↻ Who has the app?</b> shows who is signed in.</div>
 <h2>New laptop</h2>
-<div class="card">Open <b>Setup</b> → <b>Back up everything: Save now</b> and keep the saved folder on a flash disk.
-On the new laptop, copy this folder, start PREPFIX → <b>Setup</b> → <b>Import my saved folder</b>. Everything comes back.</div>
+<div class="card">Open the <b>Publish</b> tab → <b>💾 Save backup now</b> and keep the backup on a flash disk. It holds this school's
+timetables, teachers' list and notes. On the new laptop, copy this folder, start PREPFIX → <b>Publish</b> → <b>📂 Import a saved folder</b>. Everything comes back.</div>
+<h2>Help and your privacy</h2>
+<div class="card">So that Cyrus Ireri can help you, PREPFIX tells him, each time it opens with internet: its version, when it was
+opened, the last timetable published, how many timetables are on this computer, the type of Windows, and any error it met.
+It never sends teachers' details, phone numbers or passwords in this report, and nobody can see or control your screen through PREPFIX.</div>
 <p>Help: Cyrus Ireri · 0720872582</p></body></html>"""
 
 
@@ -1130,6 +1149,8 @@ class Publisher:
                 x.update({"name": e["name"], "renamed": e["renamed"]})
                 changed = True
         for e in entries:
+            if e.get("phone") and e.get("code") not in have:   # registered on the owner phone: adopt_phone_schools takes
+                continue                                       # it over WITH its key (never without it)
             if e.get("code") and e["code"] not in have and e.get("name"):
                 mine.append({"code": e["code"], "name": e["name"], "copy_id": e.get("copy_id", ""),
                              "github": e.get("github", ""), "site": e.get("site", ""),
@@ -1398,6 +1419,7 @@ class Publisher:
         """schools.json: every registered school (never removed) + recent activity."""
         d = self.remote_directory(gh) if self.ready else {"schools": [], "activity": []}
         if not self.is_school:
+            self.adopt_phone_schools(d)                           # registered on the owner phone
             self.adopt_web(d)                                     # suspended / restored on the owner page
         if not self.is_school and d.get("deleted"):               # removed on another computer
             self.s.set("deleted", sorted(set(self.s.get("deleted", [])) | set(d["deleted"])))
@@ -1457,6 +1479,7 @@ class Publisher:
         d["schools"] = sorted(by.values(), key=lambda x: str(x.get("name", "")).lower())
         d["register"] = [{"code": x["code"], "name": x["name"], "registered": x.get("registered", ""),
                           "copy_id": x.get("copy_id", ""), "github": x.get("github", ""), "site": x.get("site", ""),
+                          **({"phone": True} if x.get("phone") else {}),
                           **({"renamed": x["renamed"]} if x.get("renamed") else {})}
                          for x in d["schools"]]
         d["updated"] = now_iso()
@@ -1635,6 +1658,126 @@ class Publisher:
                     seen[t["id"]] = dict(t)
         return list(seen.values())
 
+    def _kks(self) -> list:
+        """The owner password's key now, and the ones before it (a box locked before the password was changed opens)."""
+        return [k for k in [self.s.get("owner_kring_key", "")] + list(self.s.get("owner_kring_old", []) or []) if k]
+
+    def _open_owner(self, box):
+        for kk in self._kks():
+            try:
+                return LOCK.unlock(kk, box)
+            except Exception:
+                continue
+        return None
+
+    def web_keys(self) -> dict | None:
+        """{code: key} in the website's owner-keys.json. {} = none there; None = could not be read now."""
+        if not self.ready:
+            return None
+        try:
+            j = self.remote_json("owner-keys.json")
+        except Exception:
+            return None
+        if not j or not j.get("box"):
+            return {}
+        o = self._open_owner(j["box"])
+        return dict(o.get("keys") or {}) if isinstance(o, dict) else {}      # locked with a password not known here
+
+    def adopt_phone_schools(self, d=None, copies=False) -> list:
+        """Owner: schools registered AND finished on the owner phone while this computer was off. They are taken over
+        as they are (same code, same key, same date), never registered again. Returns [(name, copy made)]."""
+        if self.is_school or not self.ready:
+            return []
+        if d is None:
+            d = self.remote_directory()
+        have = {x["code"] for x in self.s.get("schools", [])}
+        gone = set(self.s.get("deleted", [])) | set(d.get("deleted") or [])
+        new = [x for x in d.get("schools", []) if x.get("phone") and x.get("code") and x.get("name")
+               and x["code"] not in have and x["code"] not in gone]
+        if not new:
+            return []
+        ring = self.web_keys()
+        if ring is None:
+            return []                                            # not readable now: tried again in 2 minutes
+        keys, mine, got = dict(self.s.get("lock_keys", {}) or {}), list(self.s.get("schools", [])), []
+        for x in new:
+            key = ring.get(x["code"])
+            if not key:
+                continue
+            keys[x["code"]] = key
+            sch = {"code": x["code"], "name": x["name"], "registered": x.get("registered") or now_iso(),
+                   "copy_id": self.copy_id, "mobile": x.get("mobile") is not False, "lock": not x.get("trial"),
+                   "until": str(x.get("until") or "")[:10] or plus_years(datetime.now().strftime("%Y-%m-%d"))}
+            if x.get("trial"):
+                sch["trial"] = True
+            mine.append(sch)
+            got.append(sch)
+        if not got:
+            return []
+        self.s.set("lock_keys", keys)                            # the keys first: a school is never here without its key
+        self.s.set("schools", mine)
+        out = []
+        for sch in got:
+            ok = False
+            if copies:
+                try:
+                    self.make_school_copy(sch["code"])
+                    ok = True
+                except Exception as e:
+                    self.log(f"  ! {sch['name']}: its PREPFIX copy was not made yet: {e}")
+            out.append((sch["name"], ok))
+        self.autosave()
+        return out
+
+    def adopt_phone_people(self) -> list:
+        """Owner: teachers added / removed on the owner phone, for schools whose list is kept on THIS computer (a list
+        kept by the school's own copy already has them on the service)."""
+        if self.is_school or not self.owner_key() or not self._kks():
+            return []
+        if time.time() - getattr(self, "_people_at", 0) < 600:
+            return []
+        self._people_at = time.time()
+        rows = SheetGH(self)._call("phonesync", timeout=60).get("rows") or []
+        seen, out = set(self.s.get("phone_rows_seen", []) or []), []
+        ids = [r.get("id") for r in rows]
+        for r in rows:
+            code = r.get("code", "")
+            if r.get("id") in seen or not self.school(code):
+                continue
+            try:
+                o = self._open_owner(json.loads(r.get("box") or "{}"))
+            except ValueError:
+                o = None
+            seen.add(r["id"])
+            if not isinstance(o, dict) or not self.phones(code):
+                continue
+            drop, add = set(o.get("drop") or []), [p for p in (o.get("add") or []) if LOCK.normalize_phone(p.get("phone"))]
+            nums = {LOCK.normalize_phone(p["phone"]) for p in add}
+            people = [p for p in self.phones(code) if not p.get("phone") or
+                      (LOCK.phone_hash(code, p["phone"]) not in drop and LOCK.normalize_phone(p["phone"]) not in nums)]
+            self.set_phones(code, people + add)
+            out.append(f"{self.school(code)['name']}: teachers' list brought up to date")
+        self.s.set("phone_rows_seen", [i for i in ids if i in seen])
+        return out
+
+    def phone_ready(self) -> bool:
+        """Owner: the private Google Sheet service gets what it needs to sign a new school's licence when a school is
+        finished from the phone (kept in its private Script properties, like the website key). Once, or when changed."""
+        if self.is_school or not self.ready or not self.owner_key():
+            return False
+        k = self.signing_key()
+        base = {"owner_site": OWNER_SITE or self.site_url, "push": self.s.get("push_url", "") or PUSH_URL,
+                "brand": LOCKED_BRAND, "contact": LOCKED_CONTACT}
+        dig = hashlib.sha256((str(k["n"]) + json.dumps(base, sort_keys=True)).encode()).hexdigest()
+        if self.s.get("phone_ready") == dig:
+            return False
+        if not self.s.get("key_live"):                           # the public half, so school copies can check a licence
+            self._upload({LICENCE_KEY_PATH: json.dumps(ireri_licence.public(k), indent=1).encode()}, "Licence key")
+            self.s.set("key_live", True)
+        SheetGH(self)._call("signkey", timeout=60, sign={"n": k["n"], "d": k["d"]}, base=base)
+        self.s.set("phone_ready", dig)
+        return True
+
     def phone_jobs(self, d=None) -> list:
         """Owner: what Cyrus asked from his PHONE (owner mode in the app), waiting in schools.json, done here with the
         same steps as the buttons on this computer. Returns [(text, ok)] for the log."""
@@ -1642,9 +1785,14 @@ class Publisher:
             return []
         if d is None:
             d = self.remote_directory()
+        out = [(f"📱 {n} was registered on your phone — now on this computer too"
+                + (" (its FOR_SCHOOLS copy is ready)" if ok else ""), True) for n, ok in self.adopt_phone_schools(d, copies=True)]
+        try:
+            out += [("📱 From your phone: " + t, True) for t in self.adopt_phone_people()]
+        except Exception:
+            pass                                                 # no internet, or the service is an older one
         done = dict(self.s.get("phone_jobs_done", {}) or {})
         todo = [j for j in (d.get("jobs") or []) if isinstance(j, dict) and j.get("id") and j["id"] not in done]
-        out = []
         for j in todo:
             op, code = j.get("op"), j.get("code", "")
             sch = self.school(code) if code else None
@@ -1934,8 +2082,11 @@ class Publisher:
         """Save everything (private set-up + the whole site) into one folder that can be imported later."""
         dest = Path(dest or self.s.get("save_folder") or "")
         if not str(dest) or str(dest) == ".":
-            raise PublishError("Choose where to keep your saved folder first (Setup tab).")
+            raise PublishError("Choose where to keep your backup first (Backup folder…)." if self.is_school else
+                               "Choose where to keep your saved folder first (Setup tab).")
         dest.mkdir(parents=True, exist_ok=True)
+        if self.is_school:
+            return self._save_school_backup(dest, quiet)
         n = self.export_site(dest / SITE_DIR)
         (dest / SETUP_FILE).write_text(json.dumps(self.setup_doc(), indent=2), "utf-8")
         try:                                           # the same file under its old name: now replaced by the one above
@@ -1950,6 +2101,100 @@ class Publisher:
         if not quiet:
             self.log(f"✔ Saved everything ({n} school(s)) to {dest}")
         return dest
+
+    def _save_school_backup(self, dest: Path, quiet=False) -> Path:
+        """A school's backup holds ONLY what is the school's: its timetables, teachers' list, notes and PREPFIX
+        password. Never the app, the website, the list of schools or anything else of Cyrus Ireri's toolkit."""
+        me = self.bound_school
+        code, tdir = me["code"], dest / SCHOOL_TTS
+        tts, keep = self.timetables(code), []
+        if not tts and ((tdir / "list.json").is_file() or (dest / SITE_DIR / "s" / code / "t").is_dir()):
+            raise PublishError("That folder already holds a backup with timetables, and this computer has none yet. "
+                               "Press “Import a saved folder…” first, so nothing is lost.")
+        for t in tts:
+            cur = DATA_DIR / "history" / code / t["id"] / "current.json"
+            if cur.exists():
+                (tdir / t["id"]).mkdir(parents=True, exist_ok=True)
+                tmp = tdir / t["id"] / "timetable.tmp"
+                tmp.write_bytes(cur.read_bytes())
+                os.replace(tmp, tdir / t["id"] / "timetable.json")
+                keep.append(t)
+        tdir.mkdir(parents=True, exist_ok=True)
+        (tdir / "list.json").write_text(json.dumps({"timetables": keep}, ensure_ascii=False, indent=1), "utf-8")
+        mine = lambda k: {c: v for c, v in (self.s.get(k, {}) or {}).items() if c == code}
+        pw = lambda a: ({"salt": self.s.get(a + "_salt"), "hash": self.s.get(a + "_hash")} if self.s.get(a + "_hash") else None)
+        (dest / SCHOOL_BACKUP).write_text(json.dumps(
+            {"what": "PREPFIX backup of " + me["name"] + ". Keep it private: it has the teachers' phone numbers.",
+             "edition": "school", "code": code, "school": me["name"], "phones": mine("phones"), "tt_notes": mine("tt_notes"),
+             "teacher_lists": mine("teacher_lists"), "tk_pw": pw("tk_pw"), "tk_ph": pw("tk_ph"), "saved": now_iso()},
+            ensure_ascii=False, indent=1), "utf-8")
+        (dest / "READ ME.txt").write_text(
+            f"{me['name']} - PREPFIX BACKUP\r\n\r\nIt holds this school's timetables, teachers' list and notes.\r\n\r\n"
+            "New laptop: open the school's PREPFIX -> Publish tab -> Import a saved folder -> choose this folder.\r\n\r\n"
+            "Keep it private: it has the teachers' phone numbers.\r\n", "utf-8")
+        self._clean_old_backup(dest, code)
+        if not quiet:
+            self.log(f"✔ Backup saved: {len(keep)} timetable(s), the teachers' list and notes, in {dest}")
+        return dest
+
+    def _clean_old_backup(self, dest: Path, code: str):
+        """Backups made by earlier versions also held a copy of the app, the website and the list of schools: removed.
+        A timetable of this school that is only in the old backup stays."""
+        for f in (SETUP_FILE, OLD_SETUP_FILE):
+            try:
+                if json.loads((dest / f).read_text("utf-8")).get("edition") == "school":
+                    (dest / f).unlink()
+            except (OSError, ValueError):
+                pass
+        site = dest / SITE_DIR
+        if not ((site / "shell.json").is_file() or (site / "schools.json").is_file()):
+            return                                        # not something PREPFIX made: never touched
+        old = site / "s" / code
+        only_there = [d for d in old.glob("t/*") if d.is_dir() and not (dest / SCHOOL_TTS / d.name / "timetable.json").is_file()]
+        try:
+            for x in list(site.iterdir()):
+                if x.name == "s":
+                    for y in list(x.iterdir()):
+                        if y.name != code or not only_there:
+                            shutil.rmtree(y, ignore_errors=True) if y.is_dir() else y.unlink()
+                elif x.is_dir():
+                    shutil.rmtree(x, ignore_errors=True)
+                else:
+                    x.unlink()
+            if not only_there:
+                shutil.rmtree(site, ignore_errors=True)
+        except OSError:
+            pass                                          # a file is open somewhere: done at the next backup
+
+    def _import_school_backup(self, bf: Path) -> dict:
+        """School copy: everything in its own backup comes back (only this school's)."""
+        doc, me, folder = json.loads(bf.read_text("utf-8")), self.bound_school, bf.parent
+        if doc.get("code") != me["code"]:
+            raise PublishError(f"That backup belongs to {doc.get('school') or 'another school'}, not to {me['name']}.")
+        for k in ("phones", "tt_notes", "teacher_lists"):
+            have = dict(self.s.get(k, {}) or {})
+            v = (doc.get(k) or {}).get(me["code"])
+            if v and not have.get(me["code"]):
+                have[me["code"]] = v
+                self.s.set(k, have)
+        for a in ("tk_pw", "tk_ph"):
+            if (doc.get(a) or {}).get("hash") and not self.s.get(a + "_hash"):
+                self.s.set(a + "_salt", doc[a].get("salt", ""))
+                self.s.set(a + "_hash", doc[a]["hash"])
+
+        def read(rel):
+            try:
+                return json.loads((folder / SCHOOL_TTS / rel.split("/t/")[1].split("/")[0] / "timetable.json").read_text("utf-8"))
+            except (OSError, ValueError, IndexError):
+                return None
+        try:
+            meta = json.loads((folder / SCHOOL_TTS / "list.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            meta = {"timetables": []}
+        got = self._absorb(me["code"], me["name"], me.get("registered", ""), meta, read)
+        self.log(f"✔ Backup of {me['name']} brought back ({got} timetable(s) new on this computer).")
+        self.s.set("save_folder", str(folder))
+        return {"setup": True, "schools": 1 if meta.get("timetables") else 0, "site": None}
 
     def autosave(self):
         if self.s.get("save_folder"):
@@ -2117,6 +2362,8 @@ class Publisher:
         salt, ks = secrets.token_hex(8), secrets.token_hex(16)
         h = hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), salt.encode("utf-8"), OWNER_PW_ITER).hex()
         kk = base64.b64encode(hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), ks.encode("utf-8"), OWNER_PW_ITER, 32)).decode()
+        old = [k for k in self._kks() if k != kk][:5]     # a school finished on the phone before this change still opens
+        self.s.set("owner_kring_old", old)
         self.s.set("owner_pw_salt", salt)
         self.s.set("owner_pw_hash", h)
         self.s.set("owner_pw_iter", OWNER_PW_ITER)
@@ -2151,6 +2398,11 @@ class Publisher:
         dig = hashlib.sha256((json.dumps(keys, sort_keys=True) + "|" + kk + "|" + ct + "|" + op + "|" + svc).encode()).hexdigest()
         if dig == self.s.get("owner_kring_dig") and self.s.get("owner_kring_file"):
             return self.s.get("owner_kring_file").encode("utf-8")
+        gone = set(self.s.get("deleted", []))             # remade: keys of schools finished on the phone are KEPT
+        web = self.web_keys()
+        if web is None:
+            return None                                   # the website's keys cannot be read now: not replaced
+        keys.update({c: k for c, k in web.items() if c not in keys and c not in gone})
         body = compact_json({"v": 1, "what": "PREPFIX owner keys", "box": LOCK.lock(kk, {"v": 1, "keys": keys, "ct": ct,
                                                                                          "op": op, "svc": svc})})
         self.s.set("owner_kring_dig", dig)
@@ -2415,6 +2667,11 @@ class Publisher:
         """Setup by import: restores the private set-up (if present) and every school and timetable."""
         folder = Path(folder)
         res = {"setup": False, "schools": 0, "site": None}
+        if self.is_school:
+            hits = [folder / SCHOOL_BACKUP] if (folder / SCHOOL_BACKUP).is_file() else sorted(
+                folder.rglob(SCHOOL_BACKUP), key=lambda p: p.stat().st_mtime)
+            if hits:
+                return self._import_school_backup(hits[-1])
         sf = folder / SETUP_FILE
         if not sf.is_file() and (folder / OLD_SETUP_FILE).is_file():
             sf = folder / OLD_SETUP_FILE
@@ -2428,6 +2685,9 @@ class Publisher:
             res["schools"] = self.load_from_folder(site)
             res["site"] = str(site)
         elif not res["setup"]:
+            if self.is_school:
+                raise PublishError("There is no PREPFIX backup in that folder. Choose the folder where “Save backup now” "
+                                   "keeps your backup.")
             raise PublishError("Nothing to import in that folder. Choose the folder you saved with "
                                "'Save my folder' (it has prepfix-setup.json and a folder called site), or an "
                                "older 'timetable-site' folder.")
@@ -2616,7 +2876,7 @@ class Publisher:
         cfg = json.loads(cfg_txt[cfg_txt.index("{"): cfg_txt.rindex("}") + 1])
         cfg["test"] = True                               # the app shows an orange "TEST VERSION" strip
         files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
-        up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html")}
+        up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html", "404.html")}
         self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
         sha = self._upload(up, "Test teachers' app")
         self.log("  ✔ Test app uploaded." if sha else "  ✔ Test app already up to date.")
@@ -2742,7 +3002,7 @@ class Publisher:
     def upload_everything(self, progress=lambda p: None):
         """Put every school and every timetable this computer has onto the website."""
         self._prog = progress
-        files = shell_files()
+        files = {} if self.is_school else shell_files()          # a school only ever sends its own timetables
         for sch in self.schools():
             files.update(school_page_files(sch["code"], sch["name"]))
             tts = self.timetables(sch["code"])
@@ -2751,7 +3011,8 @@ class Publisher:
                 if cur.exists():
                     files[f"s/{sch['code']}/t/{t['id']}/data.json"] = self.web_doc(sch["code"], cur.read_bytes())
             files[f"s/{sch['code']}/meta.json"] = compact_json(school_meta(sch, tts))
-        files["schools.json"] = self.build_directory()
+        if not self.is_school:
+            files["schools.json"] = self.build_directory()
         progress(40)
         sha = self._upload(files, "Upload saved timetables")
         progress(70)
@@ -2763,7 +3024,8 @@ class Publisher:
     def _upload(self, files, message, delete_prefixes=()):
         try:                                             # owner: the keys bundle travels with every upload (small)
             kf = self.owner_keyring() if not self.is_school else None
-            if kf and "owner-keys.json" not in files:
+            # only when it CHANGED here: an older bundle must never replace one your phone has added a school to
+            if kf and "owner-keys.json" not in files and self.s.get("owner_kring_sent") != self.s.get("owner_kring_dig"):
                 files = dict(files, **{"owner-keys.json": kf})
         except Exception:
             pass
@@ -2783,7 +3045,10 @@ class Publisher:
                 self._domain_set = host
             except Exception:
                 pass
-        return self.gh().commit_files(self.s.get("owner"), self.repo, self.branch, files, message, delete_prefixes)
+        res = self.gh().commit_files(self.s.get("owner"), self.repo, self.branch, files, message, delete_prefixes)
+        if not self.is_school and "owner-keys.json" in files:
+            self.s.set("owner_kring_sent", self.s.get("owner_kring_dig", ""))
+        return res
 
     def _relay_upload(self, files, message, delete_prefixes=()):
         """School copy: send this school's files to the Google Sheet; it puts them on Cyrus Ireri's website.
@@ -3535,6 +3800,8 @@ class Publisher:
     # ---- a ready-to-upload / back-up folder ------------------------------------------------
     def export_site(self, dest: Path) -> int:
         dest = Path(dest)
+        if self.is_school:
+            raise PublishError("Use “Save backup now” on the Publish tab.")
         files = dict(shell_files())
         n = 0
         for sch in self.schools():
