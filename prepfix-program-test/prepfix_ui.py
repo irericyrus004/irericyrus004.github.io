@@ -321,6 +321,22 @@ def _logo(file, factor):
         return None
 
 
+def school_name():
+    """The school this copy belongs to (from its signed licence); "" in Cyrus Ireri's own PREPFIX."""
+    try:
+        return str((core.load_licence() or {}).get("name") or "").strip()
+    except Exception:
+        return ""
+
+
+def fit_font(root, text, width, size, least=14, family="Segoe UI Black"):
+    """The biggest font (up to `size`) in which `text` fits on one line of `width`."""
+    import tkinter.font as tkf
+    while size > least and tkf.Font(root=root, font=(family, size)).measure(text) > width:
+        size -= 1
+    return (family, size)
+
+
 def header(root, title):
     head = tk.Frame(root, bg="white")
     head.pack(fill="x")
@@ -344,6 +360,12 @@ def header(root, title):
         tk.Label(head, text=title, bg="white", fg=NAVY, font=("Segoe UI Semibold", 15)).pack(side="left", padx=10, pady=12)
     right = tk.Label(head, text="", bg=NAVY, fg="#C9D3E6", font=("Segoe UI Semibold", 10), padx=12, pady=6)
     right.pack(side="right", padx=16)
+    school = school_name()
+    if school:                                           # a school's copy: its name, big, in place of the small label
+        right.pack_forget()
+        room = max(300, root.winfo_screenwidth() - 520)
+        tk.Label(head, text=school, bg="white", fg=GREEN, font=fit_font(root, school, room, 22 if small else 28),
+                 wraplength=room, justify="center").pack(side="left", expand=True, fill="x", padx=12)
     tk.Frame(root, bg=GOLD, height=3).pack(fill="x")
     return right
 
@@ -692,6 +714,11 @@ class Splash:
             lh = img.height() if img else 120
             # a little timetable that fills itself in, under the logo
             self.gy = self.cy + lh // 2 + 26
+            school = school_name()
+            if school:                                   # a school's copy opens with the school's own name
+                c.create_text(W // 2, self.gy + 14, text=school, fill=GREEN, width=int(W * 0.92), justify="center",
+                              font=fit_font(w, school, int(W * 0.9), 36 if H >= 900 else 28))
+                self.gy += 62 if H >= 900 else 50
             cw, ch, gap, cols, rows = 40, 18, 5, 8, 3
             gx = W // 2 - (cols * cw + (cols - 1) * gap) // 2
             self.cells = []
