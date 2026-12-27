@@ -583,11 +583,14 @@ class App:
         ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
-        ttk.Button(row2, text="🧪  Send app to TEST first", style="TestApp.TButton", command=self.push_app_test).pack(side="left", padx=(0, 6))
+        # colour = what to press next; once it is done the button is plain (refresh_send_state)
+        self.btn_app_test = ttk.Button(row2, text="🧪  Send app to TEST first", command=self.push_app_test)
+        self.btn_app_test.pack(side="left", padx=(0, 6))
         ttk.Button(row2, text="🔎  Open TEST app", command=self.open_test_app).pack(side="left", padx=(0, 6))
         self.btn_app_live = ttk.Button(row2, text="📱  Send app to phones", command=self.push_app)
         self.btn_app_live.pack(side="left")
-        ttk.Button(row2, text="🧪  Send PREPFIX to TEST first", style="TestProg.TButton", command=self.push_program_test).pack(side="left", padx=(6, 0))
+        self.btn_prog_test = ttk.Button(row2, text="🧪  Send PREPFIX to TEST first", command=self.push_program_test)
+        self.btn_prog_test.pack(side="left", padx=(6, 0))
         self.btn_prog_live = ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program)
         self.btn_prog_live.pack(side="left", padx=(6, 0))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
@@ -1528,6 +1531,11 @@ class App:
         try:
             self.btn_app_live.state(["!disabled"] if ok else ["disabled"])
             self.btn_prog_live.state(["!disabled"] if ok2 else ["disabled"])
+            # colour only on the button to press next: changed = TEST, tested = Send, sent = none
+            app_sent, prog_sent = bool(fp and fp == live), bool(ver and g("prog_live") == ver)
+            for b, on, st in ((self.btn_app_test, not ok and not app_sent, "TestApp.TButton"), (self.btn_app_live, ok, "TestApp.TButton"),
+                              (self.btn_prog_test, not ok2 and not prog_sent, "TestProg.TButton"), (self.btn_prog_live, ok2, "TestProg.TButton")):
+                b.configure(style=st if on else "TButton")
         except Exception:
             pass
 
