@@ -107,16 +107,46 @@ def _icacls(*args) -> bool:
         return False
     try:
         import subprocess
-        r = subprocess.run(["icacls", *args], capture_output=True, timeout=60,
+        r = subprocess.run(["icacls", *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return r.returncode == 0
     except Exception:
         return False
 
 
+def copy_top(folder=None) -> Path:
+    """The whole folder the school was given ("PREPFIX - MAKINI SCHOOL"), when `folder` is its "program" folder.
+    Only when it surely is that folder - never e.g. Downloads or the desktop, if "program" was moved on its own."""
+    p = Path(folder or APP_DIR)
+    top = p.parent
+    try:
+        if p.name.lower() == "program" and top.name.startswith("PREPFIX - ") and (top / "Start PREPFIX.bat").is_file() \
+                and (p / LICENCE_FILE).is_file():
+            return top
+    except OSError:
+        pass
+    return p
+
+
 def unlock_folder(folder=None) -> bool:
     """Lift the protection (PREPFIX opening, Cyrus's code, or Cyrus's PREPFIX updating a copy on his computer)."""
-    return _icacls(str(Path(folder or APP_DIR)), "/remove:d", _EVERYONE, "/T", "/C", "/Q")
+    return _icacls(str(copy_top(folder)), "/remove:d", _EVERYONE, "/T", "/C", "/Q")
+
+
+def guard_open_folder(folder=None) -> bool:
+    """While PREPFIX is OPEN it must save and update its own files, so the full protection is off. This lighter one
+    stays on: the folder itself, its "program" folder, the start file and the guide cannot be deleted. Copying is free."""
+    prog = Path(folder or APP_DIR)
+    if not (prog / LICENCE_FILE).is_file():             # only school copies, never Cyrus's own PREPFIX
+        return False
+    top = copy_top(prog)
+    ok = _icacls(str(prog), "/deny", f"{_EVERYONE}:(DE)", "/C", "/Q")
+    if top != prog:
+        ok = _icacls(str(top), "/deny", f"{_EVERYONE}:(DE,DC)", "/C", "/Q") and ok
+        for n in ("Start PREPFIX.bat", "HOW TO USE.html"):
+            if (top / n).is_file():
+                _icacls(str(top / n), "/deny", f"{_EVERYONE}:(DE)", "/C", "/Q")
+    return ok
 
 
 def lock_folder(folder=None) -> bool:
@@ -137,7 +167,7 @@ def lock_folder(folder=None) -> bool:
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception:
         pass
-    return _icacls(str(folder), "/deny", f"{_EVERYONE}:(OI)(CI)(DE,DC)", "/C", "/Q")
+    return _icacls(str(copy_top(folder)), "/deny", f"{_EVERYONE}:(OI)(CI)(DE,DC)", "/C", "/Q")      # the whole folder, all in it
 
 
 def folder_locked(folder=None) -> bool:
@@ -866,8 +896,8 @@ Install appears after signing in. The same number and PIN also work on the teach
 <br><span class="n">4</span>Wrong person signed in, or a teacher forgot the PIN? Click the teacher → <b>🔓 Remove sign-in</b>; the
 teacher then signs in again with a new PIN. <b>↻ Who has the app?</b> shows who is signed in.</div>
 <h2>New laptop</h2>
-<div class="card">Open the <b>Publish</b> tab → <b>💾 Save backup now</b> and keep the backup on a flash disk. It holds this school's
-timetables, teachers' list and notes. On the new laptop, copy this folder, start PREPFIX → <b>Publish</b> → <b>📂 Import a saved folder</b>. Everything comes back.</div>
+<div class="card">Open the <b>Backup &amp; password</b> tab → <b>💾 Save backup now</b> and keep the backup on a flash disk. It holds this school's
+timetables, teachers' list and notes. On the new laptop, copy this folder, start PREPFIX → <b>Backup &amp; password</b> → <b>📂 Import a saved folder</b>. Everything comes back.</div>
 <h2>Help and your privacy</h2>
 <div class="card">So that Cyrus Ireri can help you, PREPFIX tells him, each time it opens with internet: its version, when it was
 opened, the last timetable published, how many timetables are on this computer, the type of Windows, and any error it met.
@@ -2130,7 +2160,7 @@ class Publisher:
             ensure_ascii=False, indent=1), "utf-8")
         (dest / "READ ME.txt").write_text(
             f"{me['name']} - PREPFIX BACKUP\r\n\r\nIt holds this school's timetables, teachers' list and notes.\r\n\r\n"
-            "New laptop: open the school's PREPFIX -> Publish tab -> Import a saved folder -> choose this folder.\r\n\r\n"
+            "New laptop: open the school's PREPFIX -> Backup & password tab -> Import a saved folder -> choose this folder.\r\n\r\n"
             "Keep it private: it has the teachers' phone numbers.\r\n", "utf-8")
         self._clean_old_backup(dest, code)
         if not quiet:
@@ -2507,6 +2537,7 @@ class Publisher:
                         break
         old = (sch.get("copy") or {}).get("folder")
         if dest == FOR_SCHOOLS_DIR and old and old != root.name and (dest / old).is_dir() and not root.exists():
+            unlock_folder(dest / old / "program")         # (a protected folder cannot be renamed)
             (dest / old).rename(root)                     # the school was renamed: its folder follows
         if dest == FOR_SCHOOLS_DIR:
             sch["copy"] = {"made": now_iso(), "folder": root.name}
@@ -2567,6 +2598,26 @@ class Publisher:
         self.autosave()
         self.log(f"✔ PREPFIX copy for {sch['name']} ready: {root}")
         return root
+
+    def make_school_zip(self, code: str) -> Path:
+        """Owner: one small .zip of the school's PREPFIX to send (WhatsApp, flash disk) - the same as the phone makes.
+        Only the program and the school's licence: never anything typed or published in its copy on this computer.
+        The Python helpers are left out (they make it big): the first start brings them from the internet."""
+        import zipfile
+        root = self.make_school_copy(code, (self.school(code) or {}).get("github", ""))       # the newest, with its licence
+        name = str(json.loads((root / "program" / LICENCE_FILE).read_text("utf-8")).get("name", ""))
+        files = {f"program/{k}": v for k, v in self._program_files().items()}
+        files["program/" + LICENCE_FILE] = (root / "program" / LICENCE_FILE).read_bytes()
+        files["program/HOW TO USE.html"] = files["HOW TO USE.html"] = (root / "HOW TO USE.html").read_bytes()
+        files["Start PREPFIX.bat"] = (root / "Start PREPFIX.bat").read_bytes()
+        out = FOR_SCHOOLS_DIR / (root.name + ".zip")
+        tmp = out.with_suffix(".tmp")
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for k in sorted(files):
+                z.writestr(f"{root.name}/{k}", files[k])
+        os.replace(tmp, out)
+        self.log(f"✔ Zip to share for {name}: {out} ({out.stat().st_size / 1048576:.1f} MB)")
+        return out
 
     def ensure_locks(self) -> int:
         """Owner: every school is locked to the teachers it registers (V1: always). A school that was not yet locked
@@ -3801,7 +3852,7 @@ class Publisher:
     def export_site(self, dest: Path) -> int:
         dest = Path(dest)
         if self.is_school:
-            raise PublishError("Use “Save backup now” on the Publish tab.")
+            raise PublishError("Use “Save backup now” on the “Backup & password” tab.")
         files = dict(shell_files())
         n = 0
         for sch in self.schools():
