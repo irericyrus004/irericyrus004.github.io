@@ -113,11 +113,11 @@ function sure(what) {
   return new Promise(res => {
     const w = document.createElement('dialog'); w.className = 'pw';
     w.innerHTML = `<form method="dialog"><h3>${esc(what)}</h3><label for="pw1" class="sub">Type your owner key to confirm</label>
-      <input id="pw1" type="password" autocomplete="current-password" required><p class="sub" id="pwe" role="alert"></p>
+      <input id="pw1" type="password" autocomplete="current-password" required autofocus><p class="sub" id="pwe" role="alert"></p>
       <div class="btns"><button class="btn red" value="ok">Confirm</button><button class="btn ghost" value="no" formnovalidate>Cancel</button></div></form>`;
-    document.body.appendChild(w); w.showModal();
+    document.body.appendChild(w); w.showModal(); w.querySelector('#pw1').focus();
     w.querySelector('form').onsubmit = e => { const v = e.submitter && e.submitter.value;
-      if (v === 'ok' && w.querySelector('#pw1').value.trim() !== KEY) { e.preventDefault(); w.querySelector('#pwe').textContent = 'That is not your owner key.'; return; } };
+      if (v === 'ok' && w.querySelector('#pw1').value.trim() !== KEY) { e.preventDefault(); w.querySelector('#pwe').textContent = 'That is not your owner key.'; w.querySelector('#pw1').select(); return; } };
     w.onclose = () => { const ok = w.returnValue === 'ok'; w.remove(); res(ok); };
   });
 }
@@ -365,6 +365,7 @@ function gate(msg) {
     ${msg ? `<div class="err">${esc(msg)}</div>` : ''}<form id="kf"><label for="k">Owner key</label><input id="k" type="password" autocomplete="current-password" required>
     <button class="btn" style="width:100%">Open</button></form><p class="sub">The same private key you saved as OWNER_KEY in Cloudflare and in the church Google Sheet.</p></div>`;
   $('#kf').onsubmit = e => { e.preventDefault(); KEY = $('#k').value.trim(); if (!KEY) return; st.set('key', KEY); refresh(); };
+  $('#k').focus();                                      // the cursor waits in the box
 }
 function render() {
   if (!KEY) return gate();
