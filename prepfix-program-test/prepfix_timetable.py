@@ -4938,7 +4938,7 @@ class App:
             tk.Checkbutton(d, text="👁  Show what I type", variable=see, bg=U.CREAM, activebackground=U.CREAM, font=("Segoe UI", 10),
                            command=lambda: [b.configure(show="" if see.get() else "•") for b in boxes]).pack(anchor="w", padx=14, pady=(0, 6))
         if phone_field:                                  # the admin's number: used if the password is forgotten
-            tk.Label(d, text="Your phone number, the one you use in the teachers' app (if you forget the password, the app on that phone gives you a code)",
+            tk.Label(d, text="Your phone number (if you forget the password, type this number to make a new one)",
                      bg=U.CREAM, fg="#667085", wraplength=380, justify="left").pack(anchor="w", padx=18)
             e = ttk.Entry(d, width=32, font=("Segoe UI", 12))
             e.pack(padx=18, pady=(0, 8), anchor="w")
@@ -5272,7 +5272,7 @@ class App:
 
     def _forgot(self, why=""):
         """FORGOT PASSWORD, all in one window: prove who you are, type the new password twice, done. Returns True when it is made.
-        A school: the code in the teachers' app on the admin's own phone (or Cyrus's code of the day). Cyrus: the code on his phone, or the owner key."""
+        A school: the phone number saved with the password (or Cyrus's code of the day). Cyrus: the code on his phone, or the owner key."""
         school = self.pub.is_school
         d = tk.Toplevel(self.root)
         d.title("PREPFIX — make a new password")
@@ -5284,11 +5284,11 @@ class App:
         lab("Make a new password", fg=U.GREEN, font=("Segoe UI Black", 15)).pack(pady=(14, 2), **P)
         if why:
             lab(why, fg="#B5463A", font=("Segoe UI Semibold", 11)).pack(pady=(0, 6), **P)
-        mine = bool(school and self.pub.admin_code_on())     # the admin's own phone can give the code
+        mine = bool(school and self.pub.has_tk_phone())      # the number typed when the password was made is enough
         if school:
-            q = "1.  The 6-figure code on your phone" if mine else f"1.  Today's code from Cyrus Ireri. Call {core.LOCKED_CONTACT}"
-            tip = ("Open the teachers' app on the phone signed in with the number you gave with the password:  Menu  →  My sign-in  →  "
-                   f"🔑 Code for the PREPFIX password (needs internet).\nPhone lost or number changed? Call Cyrus Ireri, {core.LOCKED_CONTACT}, and type his code here.") if mine else ""
+            q = "1.  Your phone number" if mine else f"1.  Today's code from Cyrus Ireri. Call {core.LOCKED_CONTACT}"
+            tip = ("The same number you typed when you made the password.\n"
+                   f"Forgotten which number? Call Cyrus Ireri, {core.LOCKED_CONTACT}, and type his code here.") if mine else ""
         else:
             q, tip = "1.  The code on your phone", "On your phone: My schools  →  🔑 New password for my PC.  Or type your owner key here."
         lab(q, font=("Segoe UI Semibold", 11)).pack(pady=(6, 0), **P)
@@ -5341,7 +5341,7 @@ class App:
                 w = self.pub.forgot_wait()
                 SEC.audit("ALERT", "Forgot password: wrong proof")
                 return bad((f"Too many wrong tries. Wait {w} minute(s), then try again." if w else
-                            "That code is not right. It must come from the phone with the number saved here, and each code works once, for 10 minutes." if mine else
+                            f"That is not the number saved with this password. Try again, or call Cyrus Ireri, {core.LOCKED_CONTACT}." if mine else
                             "That code is not right. Check it and try again." + ("" if school else " This computer's time must be right too.")), who)
             res["code"] = school and self.pub.reset_code_ok(who.get())
             self.pub.set_tk_password(a)
@@ -5384,8 +5384,8 @@ class App:
         """Schools whose password was made before: save the admin's number once, for a forgotten password."""
         err = ""
         while True:
-            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password: the one you use in the teachers' app. If you "
-                             "ever forget the password, the app on that phone gives you a code to make a new one - no need to call anyone.", err=err, plain=True)
+            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password. If you ever forget the password, "
+                             "type this number to make a new one - no need to call anyone.", err=err, plain=True)
             if k is None:
                 return False
             try:
