@@ -90,10 +90,10 @@ self.addEventListener('fetch', event => {
 // Lesson reminder: tapping the notification opens the app
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  const url = (event.notification.data && event.notification.data.url) || '/', rv = !!(event.notification.data && event.notification.data.reviews);
   event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) { if ('focus' in c) return c.focus(); }
-    return clients.openWindow ? clients.openWindow(url) : null;
+    for (const c of list) { if ('focus' in c) { if (rv) c.postMessage({ type: 'reviews' }); return c.focus(); } }
+    return clients.openWindow ? clients.openWindow(url + (rv ? '#reviews' : '')) : null;
   }));
 });
 
@@ -119,6 +119,7 @@ async function askNotes(plan) {
   try { const r = await fetch(plan.push + '/what', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }), signal: stop.signal }); return ((await r.json()) || {}).notes || []; }
   catch (e) { return []; } finally { clearTimeout(t); }
 }
+const isRv = n => /^owner-/.test(n.school || '');
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
     const plans = await reminderPlans(), plan = plans.find(p => p.push) || plans[0] || null;
@@ -135,12 +136,16 @@ self.addEventListener('push', event => {
         tag: `lesson-${L.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: p.url || '/' } });
     }
     // 2. then a NEW TIMETABLE or a TEST, if the service has one for this phone
-    const notes = await askNotes(plan).catch(() => []), fresh = notes.filter(n => n.kind !== 'test');
-    if (notes.length > fresh.length) await self.registration.showNotification('✓ PREPFIX alerts work on this phone', { body: `This test arrived at ${fmtMin(m)}. Lesson alerts come the same way, 10 minutes before.`, ...NICON,
+    const notes = await askNotes(plan).catch(() => []), fresh = notes.filter(n => n.kind !== 'test' && !isRv(n)), revs = notes.filter(isRv);
+    if (notes.some(n => n.kind === 'test')) await self.registration.showNotification('✓ PREPFIX alerts work on this phone', { body: `This test arrived at ${fmtMin(m)}. New timetable alerts come the same way.`, ...NICON,
       tag: 'prepfix-test', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
+    // 3. Cyrus's own phone (owner mode): a teacher has written a review
+    if (revs.length) { const po = plans.find(p => p.code === revs[0].school) || plan || {};
+      await self.registration.showNotification(revs.length === 1 ? '⭐ New review' : `⭐ ${revs.length} new reviews`, { body: revs.map(n => n.title).join('\n') + '\nTap to read and reply.', ...NICON,
+        tag: 'review', renotify: true, vibrate: [200, 100, 200], data: { url: po.url || '/', reviews: true } }); }
     if (fresh.length) {
       const names = [...new Set(fresh.map(n => n.title).filter(Boolean))], p2 = plans.find(p => fresh.some(n => n.school && n.school === p.code)) || plan || {};
-      await self.registration.showNotification(`🆕 New timetable published${p2.school ? ' · ' + p2.school : ''}`, { body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it.`, ...NICON,
+      await self.registration.showNotification(`🆕 New timetable published${p2.school ? ' · ' + p2.school : ''}`, { body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it and add your lessons for reminders.`, ...NICON,
         tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: p2.url || '/' } });
       try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'newtt' })); } catch (e) { }   // an open app updates at once
     }
