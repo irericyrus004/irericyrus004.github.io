@@ -726,27 +726,24 @@ class App:
         more.pack(side="right")
         ttk.Button(row, text="▶  Restore", command=lambda: self.suspend_school(False)).pack(side="right", padx=6)
         ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
-        # TEST -> OPEN -> OK -> SEND, the same four steps for the teachers' app and for the toolkit. Colour = what to press next; once it
-        # is done the button is plain. Sending is locked until these exact files were tried and confirmed (refresh_send_state).
+        # ONE PATH for the toolkit and the teachers' app together: to TEST -> the TEST toolkit (it takes the change, and publishes) -> the
+        # TEST app (shows what was published) -> all is OK -> to everyone. Colour = what to press next. See refresh_send_state.
         self.send_box = tk.Frame(f, bg="white", highlightthickness=1, highlightbackground="#C9D3E3")
         self.send_box.pack(fill="x", pady=(0, 8))
         self.send_btn = {}
-
-        def steps(kind, title, four):
-            r = tk.Frame(self.send_box, bg="white")
-            r.pack(fill="x", padx=10, pady=(6, 0))
-            tk.Label(r, text=title, bg="white", fg=U.NAVY, font=("Segoe UI Semibold", 11), width=16, anchor="w").pack(side="left")
-            for i, (txt, cmd) in enumerate(four, 1):
-                bt = ttk.Button(r, text=f"{i}  {txt}", command=cmd)
-                bt.pack(side="left", padx=(0, 6))
-                self.send_btn[kind, i] = bt
-            lb = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 10), padx=10, pady=3)
-            lb.pack(fill="x")
-            return lb
-        self.send_app_lbl = steps("app", "📱 Teachers' app", (("🧪  Send to TEST", self.push_app_test), ("🔎  Open TEST app", self.open_test_app),
-                                                             ("✓  It is OK", self.app_is_ok), ("📱  Send to phones", self.push_app)))
-        self.send_prog_lbl = steps("prog", "💻 Toolkit", (("🧪  Send to TEST", self.push_program_test), ("🔎  Open TEST toolkit", self.open_test_toolkit),
-                                                         ("✓  It is OK", self.prog_is_ok), ("💻  Send to schools", self.push_program)))
+        r = tk.Frame(self.send_box, bg="white")
+        r.pack(fill="x", padx=10, pady=(8, 0))
+        for i, (txt, cmd) in enumerate((("🧪  Send to TEST", self.push_test), ("💻  Open TEST toolkit", self.open_test_toolkit),
+                                        ("📱  Open TEST app", self.open_test_app), ("✓  All is OK", self.all_is_ok),
+                                        ("🚀  Send to phones and toolkits", self.push_all)), 1):
+            if i > 1:
+                tk.Label(r, text="›", bg="white", fg="#8A94A8", font=("Segoe UI Semibold", 14)).pack(side="left", padx=2)
+            bt = ttk.Button(r, text=f"{i}  {txt}", command=cmd)
+            bt.pack(side="left")
+            self.send_btn[i] = bt
+        self.send_app_lbl = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 10), padx=10, pady=4,
+                                     wraplength=1240)
+        self.send_app_lbl.pack(fill="x")
         row2 = ttk.Frame(f, style="Card.TFrame")
         row2.pack(fill="x", pady=(0, 8))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=(0, 6))
@@ -1707,7 +1704,7 @@ class App:
                 self.push_app()
         b = ttk.Frame(w, style="Card.TFrame", padding=(14, 8))
         b.pack(fill="x", side="bottom")
-        ttk.Button(b, text="💾  Save and send to phones", style="Accent.TButton", command=lambda: save(True)).pack(side="right")
+        ttk.Button(b, text="💾  Save, then what next?", style="Accent.TButton", command=lambda: save(True)).pack(side="right")
         ttk.Button(b, text="Save only", command=lambda: save(False)).pack(side="right", padx=6)
         ttk.Button(b, text="Cancel", command=w.destroy).pack(side="left")
 
@@ -1745,7 +1742,7 @@ class App:
                 self.push_app()
         b = ttk.Frame(w, style="Card.TFrame", padding=(14, 8))
         b.pack(fill="x", side="bottom")
-        ttk.Button(b, text="💾  Save and send to phones", style="Accent.TButton", command=lambda: save(True)).pack(side="right")
+        ttk.Button(b, text="💾  Save, then what next?", style="Accent.TButton", command=lambda: save(True)).pack(side="right")
         ttk.Button(b, text="Save only", command=lambda: save(False)).pack(side="right", padx=6)
         ttk.Button(b, text="Cancel", command=w.destroy).pack(side="left")
 
@@ -1814,33 +1811,32 @@ class App:
         except Exception:
             pass
 
-    def push_app_test(self):
-        """Owner: the newest teachers' app goes to the TEST area only. Open a school's --test address to check it with
-        real timetables; teachers keep the app they have until "Send app to phones"."""
-        if not self.need_pw("Send the newest teachers' app to the TEST area (teachers do not see it)."):
+    def push_test(self):
+        """Step 1, owner: what changed goes to the TEST area only: the toolkit (only TEST SCHOOL's copy takes it) and the teachers' app (opens
+        only on a school's --test address). Schools and teachers keep what they have until step 5."""
+        if not self.need_pw("Send the newest toolkit and teachers' app to TEST (schools and teachers do not see it)."):
             return
-        code = self._test_code()
-        fp = self._app_fp()
-        both = self.pub.both_mark()
+        ver, fp, both, g = self.pub.program_version(), self._app_fp(), self.pub.both_mark(), self.pub.s.get
+        kit, app = g("prog_tested") != ver, g("app_tested") != fp or g("app_both") != both
+        if not kit and not app:
+            kit = app = True                             # pressed again on purpose: both are sent again
 
         def go():
-            sha = self.pub.deploy_shell_test()
-            self.pub._wait_live(sha, test=True)
-            self.pub.s.set("app_tested", fp)                 # these exact app files have been put on TEST
-            self.pub.s.set("app_tested_at", self._now_short())
-            self.pub.s.set("app_both", both)
+            if kit:                                      # the toolkit first: the TEST app shows what the TEST toolkit publishes
+                self.pub.publish_program(test=True)
+                self.pub.s.set("prog_tested", ver)
+                self.pub.s.set("prog_tested_at", self._now_short())
+            if app:
+                sha = self.pub.deploy_shell_test()
+                self.pub._wait_live(sha, test=True)
+                self.pub.s.set("app_tested", fp)
+                self.pub.s.set("app_tested_at", self._now_short())
+                self.pub.s.set("app_both", both)
             self.run.ui(self.refresh_send_state)
-            link = self.pub.test_link(code) if code else ""
-            name = (self.pub.school(code) or {}).get("name", "") if code else ""
-            self.run.log(f"🧪 Test it here: {link}" if link else "🧪 Test app is ready.")
-
-            def ask():
-                if link and messagebox.askyesno("Test app ready",
-                                                f"The new app is in the TEST area. Teachers do NOT see it.\n\n"
-                                                f"Test it with {name}'s real timetables:\n{link}\n\n"
-                                                "(Any school works: add --test to its name address.)\n\nOpen it now, as a phone and a computer side by side?"):
-                    self.open_test_app()
-            self.run.ui(ask)
+            self.run.log("🧪 On TEST: " + " and ".join(n for n, x in (("the toolkit", kit), ("the teachers' app", app)) if x) + ". Schools and teachers do not see it.")
+            self.run.ui(lambda: messagebox.askyesno(
+                "It is on TEST", "Done. Schools and teachers keep what they have.\n\nNext is  2  Open TEST toolkit.  If TEST SCHOOL's toolkit is open now, "
+                "close it first.\n\nOpen it now? (It updates itself and restarts once.)") and self.open_test_toolkit())
         self.run.run(go)
 
     def _app_fp(self):
@@ -1874,42 +1870,34 @@ class App:
         except Exception:
             fp = live = ""
         at = lambda k: f" ({g(k)})" if g(k) else ""
-        # the step to do now: 1 TEST, 3 OK (2 = open it), 4 send, 0 = nothing to do
+        # what is changed: a = the teachers' app, p = the toolkit (0 = sent to everyone, 1 = not on TEST, 3 = on TEST, 4 = you said it is OK)
         a = 0 if fp and fp == live else 1 if not fp or g("app_tested") != fp else 4 if g("app_ok") == fp else 3
-        opened = g("app_opened") == fp
-        self._paint_steps("app", a if a != 3 or opened else 2, "TestApp.TButton", ok=a == 3)      # (3 is open too: he may have tried it on his phone)
-        self.send_app_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(a, "#6A1B9A"), text={
-            0: f"✓ Sent to phones{at('app_live_at')}. Teachers have the newest. Nothing to do.",
-            1: "✏ Changed and not tested yet. Press 1.",
-            3: f"🧪 On TEST{at('app_tested_at')}. " + ("All working on the phone and the computer? Press 3." if opened else "Press 2: it opens as a phone and a computer, side by side."),
-            4: f"✓ You confirmed it is OK{at('app_ok_at')}. Press 4 when you are ready."}[a])
         try:
             ver = self.pub.program_version()
         except Exception:
             ver = ""
         p = 0 if ver and g("prog_live") == ver else 1 if not ver or g("prog_tested") != ver else 4 if g("prog_ok") == ver else 3
-        has = p == 3 and self.test_has_newest(ver)
-        self._paint_steps("prog", p if p != 3 or has else 2, "TestProg.TButton")
-        self.send_prog_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(p, "#0D47A1"), text={
-            0: f"✓ Sent to schools{at('prog_live_at')}. They have the newest. Nothing to do.",
-            1: "✏ Changed and not tested yet. Press 1.",
-            3: f"🧪 On TEST{at('prog_tested_at')}. " + ("TEST SCHOOL's toolkit has it: try everything there. All working? Press 3." if has else
-                                                          "Press 2: TEST SCHOOL's toolkit opens and takes the newest by itself (internet needed)."),
-            4: f"✓ You confirmed it is OK{at('prog_ok_at')}. Press 4 when you are ready."}[p])
-        left = [n for n, x in (("app", a), ("toolkit", p)) if x]          # seen from every tab: what is not yet sent
+        # the step to do now, 0 = nothing. The TEST app comes after the TEST toolkit: it shows what that toolkit publishes
+        seen = g("test_seen") == f"{ver}|{fp}"
+        now = 0 if not a and not p else 1 if 1 in (a, p) else 5 if a in (0, 4) and p in (0, 4) else 2 if p and not self.test_has_newest(ver) else 4 if seen else 3
+        self.send_now = now
+        what = " and ".join(n for n, x in (("the toolkit", p), ("the teachers' app", a)) if x)
+        for i, b in self.send_btn.items():               # green = done, strong colour = press now, orange = not yet; plain when all is sent
+            b.configure(style="TestApp.TButton" if i == now else "TButton" if not now else "StepDone.TButton" if i < now else "StepWait.TButton")
+            b.state(["!disabled"] if i < 4 or i == now or (i == 4 and now == 3) else ["disabled"])       # (4 also at 3: the TEST app may have been tried on your phone)
+        self.send_app_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(now, "#6A1B9A"), text={
+            0: f"✓ Everything is sent{at('prog_live_at') or at('app_live_at')}. Schools and teachers have the newest. Nothing to do.",
+            1: f"✏ Changed: {what}. Not tested yet. Press 1.",
+            2: f"🧪 On TEST{at('prog_tested_at')}. Press 2: TEST SCHOOL's toolkit opens and takes the change by itself (internet needed). It restarts once.",
+            3: "💻 The TEST toolkit has the change. In it: Import, Preview and Publish a timetable. Then press 3 to see it in the TEST app.",
+            4: "📱 Try the TEST app: the phone and the computer. Is everything right in the toolkit AND in the app? Press 4.",
+            5: f"✓ You confirmed all is OK{at('prog_ok_at') or at('app_ok_at')}. Still to send: {what}. Press 5 when you are ready."}[now])
         try:
             t = self.nb.tab(self.tab_sch, "text").split("(")[0].strip()
-            self.nb.tab(self.tab_sch, text=f"  {t}" + (f" ({' + '.join(left)} not yet)  " if left else "  "),
-                        image=self.not_yet_dot if left else "", compound="right")
+            self.nb.tab(self.tab_sch, text=f"  {t}" + ("  (not yet sent)  " if now else "  "),
+                        image=self.not_yet_dot if now else "", compound="right")
         except tk.TclError:
             pass
-
-    def _paint_steps(self, kind, now, style, ok=False):
-        """Green = done, strong colour = press now, orange = not yet; plain when all is sent. 3 and 4 are locked until their turn."""
-        for (k, i), b in self.send_btn.items():
-            if k == kind:
-                b.configure(style=style if i == now else "TButton" if not now else "StepDone.TButton" if i < now else "StepWait.TButton")
-                b.state(["!disabled"] if i < 3 or i == now or (ok and i == 3) else ["disabled"])
 
     # ---- THE TEST TOOLKIT: TEST SCHOOL's own copy on this computer. It is a real school copy, so what works there works in schools.
     def _test_school(self):
@@ -1970,37 +1958,28 @@ class App:
     def _watch_test(self, n):
         """While the test toolkit starts: the line under the buttons follows it (every 15 seconds, 10 minutes)."""
         if n > 0:
+            was = getattr(self, "send_now", 0)
             self.refresh_send_state()
+            if was == 2 and self.send_now == 3:
+                self.run.log("💻 The TEST toolkit has the change now. In it: Import, Preview and Publish. Then press  3  Open TEST app.")
+                return
             self.root.after(15000, lambda: self._watch_test(n - 1))
 
-    def app_is_ok(self):
-        fp = self._app_fp()
-        if self.pub.s.get("app_tested") != fp:
-            messagebox.showinfo("Test first", "The app has changed since it was put on TEST.\n\nPress  1  Send to TEST,  try it, then come back here.")
-            return self.refresh_send_state()
-        if messagebox.askyesno("Teachers' app: is it OK?", "Did you try the TEST app and does everything work?\n\n•  it opens, and the timetables show\n"
-                               "•  the new things you asked for work\n•  it also works on a phone\n\nYes = “Send to phones” is unlocked. Nothing is sent yet.",
-                               default="no"):
+    def all_is_ok(self):
+        """Step 4: the toolkit and the app were tried on TEST and work. Only this unlocks step 5, and only for these exact files."""
+        ver, fp = self.pub.program_version(), self._app_fp()
+        self.refresh_send_state()
+        if self.send_now not in (3, 4):
+            messagebox.showinfo("Test first", "Follow the coloured button first: " + self.send_app_lbl.cget("text"))
+            return
+        if messagebox.askyesno("Is everything OK?", "Did you try both, and does everything work?\n\nTEST toolkit:\n•  it opens with its password\n"
+                               "•  Import, Preview and Publish work\n\nTEST app:\n•  the timetable you published shows\n•  the new things you asked for work\n"
+                               "•  it is right on the phone and on the computer\n\nYes = step 5 is unlocked. Nothing is sent yet.", default="no"):
             self.pub.s.set("app_ok", fp)
             self.pub.s.set("app_ok_at", self._now_short())
-            self.run.log("✓ You confirmed the teachers' app is OK. It can now go to phones.")
-        self.refresh_send_state()
-
-    def prog_is_ok(self):
-        ver = self.pub.program_version()
-        if self.pub.s.get("prog_tested") != ver:
-            messagebox.showinfo("Test first", "The toolkit has changed since it was put on TEST.\n\nPress  1  Send to TEST,  try it, then come back here.")
-            return self.refresh_send_state()
-        if not self.test_has_newest(ver):
-            messagebox.showinfo("Open it first", "TEST SCHOOL's toolkit does not have the newest yet, so it has not been tried.\n\nPress  2  Open TEST toolkit  "
-                                "(with internet), wait for it to update and restart, then try it.")
-            return self.refresh_send_state()
-        if messagebox.askyesno("Toolkit: is it OK?", "Did you try TEST SCHOOL's toolkit and does everything work?\n\n•  it opens with its password\n"
-                               "•  Import, Preview and Publish work\n•  the timetable shows on a phone\n•  the new things you asked for work\n\n"
-                               "Yes = “Send to schools” is unlocked. Nothing is sent yet.", default="no"):
             self.pub.s.set("prog_ok", ver)
             self.pub.s.set("prog_ok_at", self._now_short())
-            self.run.log("✓ You confirmed the toolkit is OK. It can now go to schools.")
+            self.run.log("✓ You confirmed all is OK. Press  5  to send it to phones and toolkits.")
         self.refresh_send_state()
 
     @staticmethod
@@ -2088,11 +2067,17 @@ class App:
             messagebox.showinfo("Open TEST app", "Register TEST SCHOOL first.")
             return
         fp, both = self._app_fp(), self.pub.both_mark()
+        self.refresh_send_state()
+        if getattr(self, "send_now", 0) in (1, 2) and not messagebox.askyesno(
+                "Open TEST app", ("The newest changes are not on TEST yet. Press  1  Send to TEST  first." if self.send_now == 1 else
+                                  "Open the TEST toolkit first (press 2): the TEST app shows what the TEST toolkit publishes.")
+                + "\n\nOpen the TEST app as it is now?", default="no"):
+            return
 
         def show():
             self.open_app_window(f"{link}both.html?u=/&t={int(time.time())}")     # (?u: the app's saved copy never answers for this page)
             if self.pub.s.get("app_tested") == fp:
-                self.pub.s.set("app_opened", fp)
+                self.pub.s.set("test_seen", f"{self.pub.program_version()}|{fp}" if self.send_now not in (1, 2) else "")
             self.refresh_send_state()
             self.run.log(f"🔎 TEST app opened, phone and computer: {(self.pub.school(code) or {}).get('name', '')}. On your own phone: {link}")
 
@@ -2112,7 +2097,7 @@ class App:
             t0 = time.time()
             while not ready():
                 if time.time() - t0 > 180:
-                    self.run.log("⏳ The TEST app is not ready yet. Check the internet, wait two minutes and press 2 again.")
+                    self.run.log("⏳ The TEST app is not ready yet. Check the internet, wait two minutes and press 3 again.")
                     return
                 if time.time() - t0 < 1.5 or int(time.time() - t0) % 30 < 5:
                     self.run.log("⏳ The website is still changing over. The TEST app opens by itself when it is ready…")
@@ -2121,68 +2106,40 @@ class App:
         self.run.run(go)
 
     def push_app(self):
-        """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched.
-        LOCKED until these exact files were sent with "Send app to TEST first" and checked."""
-        if self.pub.s.get("app_ok") != self._app_fp():
-            messagebox.showwarning("Test first", "🔒 Not confirmed yet.\n\nPress  1  Send to TEST,  try it, then press  3  It is OK.")
-            return self.refresh_send_state()
-        if not messagebox.askyesno("Send to phones", "You confirmed this app is OK.\n\n"
-                                   "Yes = send the same app to teachers' PHONES now (they get it the next time they open "
-                                   "the app with internet). Schools' PREPFIX on their computers is NOT changed.",
-                                   icon="warning", default="no"):
+        """After saving a list for the app (schools using FET, features): it goes the same tested way as every other change."""
+        self.refresh_send_state()
+        messagebox.showinfo("Saved", "Saved here. It reaches teachers with the steps in the Schools tab:\n\n" + self.send_app_lbl.cget("text"))
+
+    def push_all(self):
+        """Step 5: the tested teachers' app goes to phones (with the website's front page) and the tested toolkit to schools' computers. Each
+        one takes it the next time it is opened with internet. LOCKED until these exact files were tried on TEST and confirmed (step 4)."""
+        self.refresh_send_state()
+        if self.send_now != 5:
+            messagebox.showwarning("Test first", "🔒 Not confirmed yet.\n\n" + self.send_app_lbl.cget("text"))
             return
-        if not self.need_pw("Send app improvements to teachers' phones."):
+        g, ver = self.pub.s.get, self.pub.program_version()
+        app, kit = self._live_app_fp() != self._app_fp(), g("prog_live") != ver
+        if not messagebox.askyesno("Send to everyone", "You confirmed all is OK.\n\nYes = send it now to:\n" + ("•  teachers' PHONES and the website\n" if app else "")
+                                   + ("•  SCHOOLS' toolkits (each one restarts once)\n" if kit else "") + "\nThey take it the next time they are opened with internet. "
+                                   "Best done in the holidays or at a weekend.", icon="warning", default="no"):
+            return
+        if not self.need_pw("Send the newest to teachers' phones and schools' toolkits."):
             return
 
         def go():
-            core.save_live_app()                      # the newest app becomes the one teachers have
-            sha = self.pub.deploy_shell()
-            self.pub._wait_live(sha)
-            self.pub.s.set("app_live_at", self._now_short())
+            if app:
+                core.save_live_app()                      # the newest app becomes the one teachers have
+                sha = self.pub.deploy_shell()
+                self.pub._wait_live(sha)
+                self.pub.s.set("app_live_at", self._now_short())
+                self.run.ui(self.refresh_send_state)
+            if kit:
+                self.pub.publish_program()
+                self.pub.s.set("prog_live", self.pub.program_version())
+                self.pub.s.set("prog_live_at", self._now_short())
             self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
-                "App sent to phones", "Done. Teachers get the improvements the next time they open the app."))
-        self.run.run(go)
-
-    def push_program_test(self):
-        """Owner: the newest PREPFIX goes to the TEST area: only TEST SCHOOL's copy takes it (the next time it is
-        opened with internet). Other schools keep the PREPFIX they have until "Send PREPFIX to schools"."""
-        if not self.need_pw("Send the newest PREPFIX to TEST SCHOOL's copy only."):
-            return
-        ver = self.pub.program_version()
-
-        def go():
-            self.pub.publish_program(test=True)
-            self.pub.s.set("prog_tested", ver)               # this exact PREPFIX has been put on TEST
-            self.pub.s.set("prog_tested_at", self._now_short())
-            self.run.ui(self.refresh_send_state)
-            self.run.ui(lambda: messagebox.askyesno(
-                "The toolkit is on TEST", "Done. Only TEST SCHOOL's toolkit takes it; schools keep what they have.\n\nIf TEST SCHOOL's toolkit is open now, close "
-                "it first.\n\nOpen the TEST toolkit now? (It updates itself and restarts once.)") and self.open_test_toolkit())
-        self.run.run(go)
-
-    def push_program(self):
-        """Owner: put the newest PREPFIX program on the website; every school's PREPFIX updates itself from it
-        (the next time it is opened with internet - it then restarts once). Phones are NOT touched.
-        LOCKED until this exact PREPFIX was sent with "Send PREPFIX to TEST first" and checked."""
-        if self.pub.s.get("prog_ok") != self.pub.program_version():
-            messagebox.showwarning("Test first", "🔒 Not confirmed yet.\n\nPress  1  Send to TEST,  2  Open TEST toolkit,  try it, then press  3  It is OK.")
-            return self.refresh_send_state()
-        if not messagebox.askyesno("Send to schools", "You confirmed this toolkit is OK.\n\nYes = send the same PREPFIX to SCHOOLS' COMPUTERS now. Each school's PREPFIX "
-                                   "updates itself the next time it is opened with internet, and restarts once. Best done in "
-                                   "the holidays or at a weekend.\n\nTeachers' phones are NOT changed.",
-                                   icon="warning", default="no"):
-            return
-        if not self.need_pw("Send the newest PREPFIX to schools' computers."):
-            return
-
-        def go():
-            self.pub.publish_program()
-            self.pub.s.set("prog_live", self.pub.program_version())
-            self.pub.s.set("prog_live_at", self._now_short())
-            self.run.ui(self.refresh_send_state)
-            self.run.ui(lambda: messagebox.showinfo(
-                "PREPFIX sent to schools", "Done. Each school's PREPFIX updates itself the next time it is opened with internet."))
+                "Sent to everyone", "Done. Phones and schools' toolkits take it the next time they are opened with internet."))
         self.run.run(go)
 
     def mobile_school(self, on):

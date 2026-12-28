@@ -1759,6 +1759,25 @@ class Publisher:
         self.autosave()
         return out
 
+    def adopt_deleted(self, d) -> list:
+        """Owner: schools deleted on the owner phone (or another computer) leave this computer too. A backup is made first."""
+        gone = set(d.get("deleted") or [])
+        out = [x for x in self.s.get("schools", []) if x.get("code") in gone]
+        if self.is_school or not out:
+            return []
+        try:
+            SEC.backup_now("before-delete")
+        except Exception:
+            pass
+        codes = {x["code"] for x in out}
+        self.s.set("deleted", sorted(set(self.s.get("deleted", [])) | codes))
+        self.s.set("schools", [x for x in self.s.get("schools", []) if x["code"] not in codes])
+        self.s.set("timetables", {k: v for k, v in dict(self.s.get("timetables", {})).items() if k not in codes})
+        for c in codes:
+            shutil.rmtree(DATA_DIR / "history" / c, ignore_errors=True)
+        self.autosave()
+        return [x["name"] for x in out]
+
     def adopt_phone_people(self) -> list:
         """Owner: teachers added / removed on the owner phone, for schools whose list is kept on THIS computer (a list
         kept by the school's own copy already has them on the service)."""
@@ -1815,7 +1834,8 @@ class Publisher:
             return []
         if d is None:
             d = self.remote_directory()
-        out = [(f"📱 {n} was registered on your phone — now on this computer too"
+        out0 = [(f"📱 {n} was deleted on your phone — now removed here too", True) for n in self.adopt_deleted(d)]
+        out = out0 + [(f"📱 {n} was registered on your phone — now on this computer too"
                 + (" (its FOR_SCHOOLS copy is ready)" if ok else ""), True) for n, ok in self.adopt_phone_schools(d, copies=True)]
         try:
             out += [("📱 From your phone: " + t, True) for t in self.adopt_phone_people()]
