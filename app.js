@@ -287,6 +287,7 @@ const own = isOwner();
     return { n, html: `<p class="hint-box"><b>FET Timetable</b> creates the school's timetable itself — effective and reliable, for every class, teacher and room, with no clashes. (PREPFIX then brings the finished timetables to teachers.) Prepared and supported by Cyrus Ireri (${esc(LOCKED_CONTACT)}).</p>
       ${out || '<p class="muted center-t">Features will be listed here soon.</p>'}
       ${sch.length ? `<h3 class="fethd">🏫 Schools using FET <small>(${sch.length})</small></h3><ol class="fetsch">${sch.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      <div id="fetsmp"></div>
       <div class="lcta fetcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} Ask Cyrus about FET</a>
         <a class="btn ghost" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a></div>` };
   }
@@ -295,7 +296,60 @@ const own = isOwner();
     app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading…</p></main>`;
     const F = await featPageHTML();
     if (route().name !== 'fet') return;
-    app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · features and schools')}<main class="page wide fetpg">${F.html}</main>`;
+    app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · features, schools and samples')}<main class="page wide fetpg">${F.html}</main>`;
+    const S = await fetchSamples(), box = $('#fetsmp'); if (box && S) box.innerHTML = samplesHTML(S);
+  }
+  // SAMPLE TIMETABLES MADE WITH FET: exactly as FET gives them (samples/index.json, and one pack of pictures for each group). They are
+  // read from the website only when opened, and are never saved on the phone.
+  const smpGet = async f => { let e = null; for (const b of ['', 'https://cbcrevisionhub.co.ke']) try { const x = await fetch(`${b}/samples/${f}`, { cache: 'no-store' }); if (x.ok) return x; } catch (er) { e = er; } throw e || new Error('samples'); };
+  let SMP = null; const smpPack = {};
+  async function fetchSamples() { if (!SMP) try { SMP = await (await smpGet('index.json?v=' + Date.now())).json(); } catch { SMP = null; } return SMP; }
+  const samplesHTML = S => `<h3 class="fethd">📄 Sample timetables from FET</h3>
+      <p class="smpin">See how FET gives the timetables, before they are imported into PREPFIX. Tap one to open it.</p>
+      <div class="smps">${S.sets.map((s, i) => `<section class="smp"><header><i class="lno">${i + 1}</i><span><b>${esc(s.t)}</b><small>${esc(s.d)}</small></span></header>
+        <div class="smpk">${s.k.map(k => `<button type="button" data-go="fet/${esc(s.id)}/${esc(k.k)}"><b>${esc(k.t)}</b><small>${k.n} ${esc(k.u)}</small></button>`).join('')}</div></section>`).join('')}</div>`;
+  async function renderSample(id, kind) {
+    document.documentElement.classList.remove('smpon');
+    document.title = 'Sample timetables from FET';
+    const still = () => { const x = route(); return x.name === 'fet' && x.set === id && x.kind === kind; };
+    app.innerHTML = `${topBar('Sample timetables from FET', 'Opening…')}<main class="page wide"><p class="muted center-t">Opening the sample…</p></main>`;
+    const S = await fetchSamples(), s = S && S.sets.find(x => x.id === id), k = s && s.k.find(x => x.k === kind); if (!still()) return;
+    let P = smpPack[id + kind];
+    try {
+      if (!k) throw 0;
+      if (!P) {                                              // the pack: 4 bytes (length of the list), the list, then the pictures
+        const buf = await (await smpGet(`${id}-${kind}.bin?v=${k.v}`)).arrayBuffer(), n = new DataView(buf).getUint32(0), L = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))).items; let at = 4 + n;
+        P = smpPack[id + kind] = L.map(x => { const url = URL.createObjectURL(new Blob([new Uint8Array(buf, at, x.b)], { type: 'image/webp' })); at += x.b; return { ...x, url }; });
+      }
+    } catch { if (still()) app.innerHTML = `${topBar('Sample timetables from FET', 'Not opened')}<main class="page wide"><p class="hint-box">This sample needs the internet. Check it and try again.</p><button class="btn wide" data-go="fet">‹ All samples</button></main>`; return; }
+    if (!still()) return;
+    let i = 0, z = 1;
+    app.innerHTML = `${topBar(s.t, `${esc(k.t)} · as FET gives them`)}<main class="page wide smpv">
+      <div class="smpbar"><select id="smpsel" aria-label="Choose a timetable">${P.map((x, n) => `<option value="${n}">${esc(x.n)}</option>`).join('')}</select>
+        <button type="button" class="btn" id="smpfs">⛶ Full screen</button></div>
+      <div class="smpnav"><button type="button" class="btn" data-sn="-1">‹ Back</button><b data-sc></b><button type="button" class="btn" data-sn="1">Next ›</button></div>
+      <div class="smpbox" id="smpbox"><img id="smpimg" alt=""></div>
+      <div class="smpz"><small>Bigger or smaller</small><span><button type="button" data-z="-1" aria-label="Smaller">−</button><button type="button" data-z="0">Fit</button><button type="button" data-z="1" aria-label="Bigger">+</button></span></div>
+      <div class="smpfull" id="smpfull" hidden><div class="smpturn" id="smpturn"><div class="smppic"><img id="smpbig" alt=""></div>
+        <div class="smpnav"><button type="button" class="btn" data-sn="-1">‹ Back</button><b data-sc></b><button type="button" class="btn" data-sn="1">Next ›</button><button type="button" class="btn smpx" id="smpclose">✕ Close</button></div></div></div>
+      <p class="hint-box">This is the timetable straight from FET. PREPFIX then presents the same lessons on teachers’ phones, and changes nothing.</p>
+      <button class="btn ghost wide" data-go="fet">‹ All samples</button></main>`;
+    const img = $('#smpimg'), box = $('#smpbox'), sel = $('#smpsel'), full = $('#smpfull'), turn = $('#smpturn'), big = $('#smpbig');
+    // a wide timetable is wholly in sight on a computer: no scrolling down to see Friday
+    const base = () => { const x = P[i]; return innerWidth < 700 || x.h > x.w ? 100 : Math.min(100, Math.max(420, innerHeight - 330) * x.w / x.h / box.clientWidth * 100); };
+    const size = v => { const mid = (box.scrollLeft + box.clientWidth / 2) / (box.clientWidth * z); z = Math.min(5, Math.max(1, v)); img.style.width = z * base() + '%'; box.scrollLeft = mid * box.clientWidth * z - box.clientWidth / 2; };
+    // full screen: the timetable alone, as big as the screen allows. A wide one on an upright phone is turned: the phone is then held sideways.
+    const fit = () => { if (full.hidden) return; const W = innerWidth, H = innerHeight, t = W < H && W < 700 && P[i].w > P[i].h;
+      turn.style.cssText = t ? `width:${H}px;height:${W}px;transform:translateX(${W}px) rotate(90deg)` : `width:${W}px;height:${H}px`; };
+    const show = n => { i = (n + P.length) % P.length; const x = P[i]; sel.value = i; img.width = x.w; img.height = x.h; img.src = big.src = x.url; img.alt = big.alt = `${x.n}: ${s.t}, ${k.t}`;
+      $$('.smpv [data-sc]').forEach(e => { e.textContent = `${x.n.length > 14 && innerWidth < 600 ? '' : x.n + ' · '}${i + 1} of ${P.length}`; }); box.scrollTo(0, 0); img.style.width = z * base() + '%'; fit(); };
+    const fullOn = on => { full.hidden = !on; document.documentElement.classList.toggle('smpon', on); fit(); };
+    $$('.smpv [data-sn]').forEach(b => b.onclick = () => show(i + +b.dataset.sn)); sel.onchange = () => show(+sel.value);
+    $$('.smpz [data-z]').forEach(b => b.onclick = () => size(+b.dataset.z ? z * (+b.dataset.z > 0 ? 1.5 : 1 / 1.5) : 1));
+    img.onclick = $('#smpfs').onclick = () => fullOn(true); $('#smpclose').onclick = () => fullOn(false);
+    const keys = e => { if (!img.isConnected) { removeEventListener('keydown', keys); removeEventListener('resize', fit); document.documentElement.classList.remove('smpon'); return; }
+      if (e.target.tagName === 'SELECT') return; if (e.key === 'ArrowRight') show(i + 1); else if (e.key === 'ArrowLeft') show(i - 1); else if (e.key === 'Escape') fullOn(false); };
+    addEventListener('keydown', keys); addEventListener('resize', fit); addEventListener('hashchange', () => document.documentElement.classList.remove('smpon'), { once: true }); show(0); SCROLL_AT[location.hash] = 0; setTimeout(() => window.scrollTo(0, 0), 60);
   }
   // A ZIP of ready files (stored, not squeezed: PDFs are already small). Opens on every phone and computer.
   const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -358,15 +412,11 @@ const own = isOwner();
     const day = iso => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
     const step = (n, t, d, pic) => `<li><div><i>${n}</i><b>${t}</b><p>${d}</p></div>${pic}</li>`;
     // WHAT PREPFIX DOES: one real before and after, then what each person in the school gets. On a phone the lists fold.
-    const wide = innerWidth > 760, grp = (t, who, open, L) => `<details class="lgrp"${open || wide ? ' open' : ''}><summary><b>${t}</b><span>${who}</span></summary><dl>${L.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></details>`;
-    const featHTML = () => `<section class="lfeats" id="features"><h2 class="lh">What PREPFIX does for your school</h2>
-      <div class="lba"><div class="lbatxt"><b>The same timetable, beautifully presented</b><p>Your Excel, Word, PDF, FET or aSc timetable becomes clear and colourful. Every lesson, time and name stays exactly as you made it.</p></div>
-        <div>${img('feat-before', 'A class timetable in a plain Excel file')}<p class="lcap">Before: a plain Excel file</p></div>
-        <div>${img('feat-after', 'The same class timetable in PREPFIX')}<p class="lcap">After: the same class in PREPFIX</p></div></div>
-      <div class="ltwo"><div>${img('feat-board', 'Live board: every class now')}<p class="lcap">Live board: every class, right now</p></div>
-        <div>${img('feat-load', 'A teacher’s workload')}<p class="lcap">Staff workload: each teacher’s lessons, clearly</p></div></div>
-      <div class="lgrps">
-      ${grp('Principal and deputy', 'See and manage the whole school', true, [
+    // Four lettered groups (A to D); the features are numbered straight through, so any of them can be named by its number.
+    const wide = innerWidth > 760; let fno = 1;
+    const grp = (L0, t, who, open, L) => { const a = fno + 1, z = fno + L.length;
+      return `<details class="lgrp lg${L0}"${open || wide ? ' open' : ''}><summary><i class="lglet">${L0}</i><span class="lgt"><b>${t}</b><span>${who}</span></span><em class="lgn">${a}–${z}</em></summary><dl>${L.map(([h, d]) => `<div><i class="lno">${++fno}</i><dt>${h}</dt><dd>${d}</dd></div>`).join('')}</dl></details>`; };
+    const GROUPS = () => `${grp('B', 'Principal and deputy', 'See and manage the whole school', true, [
         ['Live board', 'Every class on one screen: the subject and teacher now. Ideal for a staffroom TV.'],
         ['Staff workload', 'Each teacher’s lessons, classes, singles and doubles, with a report to print.'],
         ['Subject analysis', 'Who teaches each subject, and how many lessons it has.'],
@@ -375,17 +425,16 @@ const own = isOwner();
         ['Free teachers', 'Who is free at any lesson, and who has a free afternoon.'],
         ['Get cover', 'When teachers are absent, see who can stand in. The lessons are shared fairly.'],
         ['Official cover list', 'Approved with the school’s own password, then seen by every teacher.']])}
-      ${grp('Every teacher', 'The timetable in your pocket', false, [
+      ${grp('C', 'Every teacher', 'The timetable in your pocket', false, [
         ['My timetable', 'The lesson now, the next one, today and the whole week.'],
-        ['Lesson reminders', 'Your phone’s own calendar rings before each lesson, even without internet.'],
         ['New timetable alert', 'You are told the moment the school publishes one.'],
         ['Swap a lesson', 'See who can exchange with you without a collision.'],
         ['My profile', 'Your subjects, classes, total lessons and busiest day.'],
         ['Ask by voice', 'Say “Who is free on Monday lesson 3?” and get the answer.'],
-        ['Calendar', 'See your lessons on each day and add school events.'],
+        ['Calendar with reminders', 'Your lessons and your own events, with a message and a sound before each one while the app is open.'],
         ['Easy to read', 'Bigger text, dark mode and reading aloud.'],
         ['Works offline', 'A timetable you have opened stays on your phone.']])}
-      ${grp('The school office', 'Ready in four steps', false, [
+      ${grp('D', 'School office', 'Ready in four steps', false, [
         ['Uses what you have', 'FET folder, aSc PDF, PDF, Excel or Word.'],
         ['Every kind of timetable', 'Teachers, classes, labs and fields, and the whole school.'],
         ['Many timetables together', 'Normal days, Saturday, remedial and exams, each with its own name.'],
@@ -393,8 +442,18 @@ const own = isOwner();
         ['Your school’s own link', 'With a QR code and a poster for the staffroom.'],
         ['Always up to date', 'Publish once and every phone gets the new timetable.'],
         ['Private', 'Only the teachers you register can sign in, with their number and own PIN.'],
-        ['Guided and safe', 'An arrow shows the next step, and a backup moves everything to another computer.']])}
-      </div></section>`;
+        ['Guided and safe', 'An arrow shows the next step, and a backup moves everything to another computer.']])}`;
+    const featHTML = () => { fno = 1; const groups = GROUPS(); return `<section class="lfeats" id="features"><h2 class="lh">What PREPFIX does for your school</h2>
+      <p class="lcount">${fno} features in 4 groups: <b>A</b> Presentation · <b>B</b> Principal and deputy · <b>C</b> Every teacher · <b>D</b> School office</p>
+      <div class="lgbar lgA"><i class="lglet">A</i><span class="lgt"><b>Presentation</b><span>Your timetable at its best</span></span><em class="lgn">1</em></div>
+      <div class="lba"><div class="lbatxt"><i class="lno">1</i><b>The same timetable, beautifully presented</b><p>Your Excel, Word, PDF, FET or aSc timetable becomes clear and colourful. Every lesson, time and name stays exactly as you made it.</p></div>
+        <div>${img('feat-before', 'A class timetable in a plain Excel file')}<p class="lcap"><b>BEFORE</b> A plain Excel file</p></div>
+        <div>${img('feat-after', 'The same class timetable in PREPFIX')}<p class="lcap"><b>AFTER</b> The same class in PREPFIX</p></div></div>
+      <div class="ltwo"><div>${img('feat-board', 'Live board: every class now')}<p class="lcap"><b>Feature 2</b> Live board: every class, right now</p></div>
+        <div>${img('feat-load', 'A teacher’s workload')}<p class="lcap"><b>Feature 3</b> Staff workload: each teacher’s lessons, clearly</p></div></div>
+      <div class="lgrps">
+      ${groups}
+      </div></section>`; };
     document.body.classList.add('landpg');
     el0.innerHTML = `<main class="land">
       <section class="lhero">
@@ -1957,7 +2016,7 @@ const own = isOwner();
     if (parts[0] === 'meet') return { name: 'meet' };
     if (parts[0] === 'schools') return { name: 'schools' };
     if (parts[0] === 'fetschools') return { name: 'fetschools' };
-    if (parts[0] === 'fet') return { name: 'fet' };
+    if (parts[0] === 'fet') return { name: 'fet', set: parts[1], kind: parts[2] };
     if (parts[0] === 'pages') return { name: 'pages', kind: parts[1] || 'teachers' };
     if (parts[0] === 'pair') return { name: 'pair', ids: String(parts[1] || '').split(','), d: +parts[2] || 0, j: +parts[3] || 0, one: parts[4] === '1' };
     return { name: parts[0] };
@@ -2105,7 +2164,7 @@ const own = isOwner();
     if (r.name === 'meet') return renderMeet();
     if (r.name === 'schools') return renderSchools();
     if (r.name === 'fetschools') return renderSchools(true);
-    if (r.name === 'fet') return renderFet();
+    if (r.name === 'fet') return r.set ? renderSample(r.set, r.kind) : renderFet();
     if (r.name === 'master') return renderMaster();
     if (r.name === 'free') return renderFree();
     if (r.name === 'cover') return renderCover();
@@ -2307,14 +2366,14 @@ const own = isOwner();
     } else if (!me) {
       mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Tap here to choose your name</button>`;
     }
-    const cl = lesSet(), clOn = !!(cl && cl.end >= isoDay(new Date())), clOld = clOn && lesOld();
-    const rem = me ? `<button class="remrow ${clOn && !clOld ? 'on' : ''}" data-act="lesSheet"><span>⏰ <b>Lesson reminder</b><small>${clOld ? '<em class="albad">⚠ Your timetable changed: add your lessons again</em>' : clOn ? `Your phone’s calendar rings ${cl.min} minutes before, until ${esc(niceDate(cl.end))}` : 'Tap to ring from your phone’s calendar. No internet needed'}</small></span><i class="remgo">${clOn && !clOld ? '✓' : '›'}</i></button>` : '';
+    const cl = lesOn();
+    const rem = me ? `<button class="remrow ${cl ? 'on' : ''}" data-act="lesSheet"><span>⏰ <b>Lesson reminder</b><small>${cl ? `On, ${cl.min} minutes before each lesson` : 'Tap to add your lessons to the PREPFIX calendar'}</small></span><i class="remgo">${cl ? '✓' : '›'}</i></button>` : '';
     return `<section class="now-card"><div class="now-when">${icon('clock', 'tiny')}<span>${esc(when)}</span></div>${mine}${rem}</section>`;
   }
 
   // ------------------------------------------------------------------ LESSON REMINDER (alarm 10 minutes before a lesson)
   const REMIND_MIN = 10;
-  const remOn = () => !!store.get('remind', false);
+  const remOn = () => !!lesOn();
   const fired = new Set();
   function myLessonsOn(me, d) {           // [{j, start, end, lines}]
     return IDX.lessons.filter(j => isLesson(cellAt(me, d, j)) && !isCont(me, d, j) && IDX.P[j].start != null).map(j => {
@@ -2326,11 +2385,11 @@ const own = isOwner();
   function checkReminders() {
     if (!remOn() || !state.data) return;
     const me = meTeacher(), d = todayIndex(); if (!me || d < 0) return;
-    const now = nowMinutes(), day = new Date().toDateString();
+    const now = nowMinutes(), day = new Date().toDateString(), min = lesOn().min;
     for (const L of myLessonsOn(me, d)) {
       const key = `${day}|${state.data.tt}|${L.j}`;
       if (fired.has(key) || store.get('fired:' + key)) continue;
-      if (now >= L.start - REMIND_MIN && now < L.start) { fired.add(key); store.set('fired:' + key, 1); fireReminder(L, L.start - now); }
+      if (now >= L.start - min && now < L.start) { fired.add(key); store.set('fired:' + key, 1); fireReminder(L, L.start - now); }
     }
   }
   // REMINDER SOUND: the teacher chooses the tone (played by the app while it is open; free, works offline)
@@ -2363,7 +2422,7 @@ const own = isOwner();
       <div class="tonelist">${Object.entries(TONES).map(([k, l]) => `<button type="button" class="tone ${k === cur ? 'on' : ''}" data-tone="${k}" aria-pressed="${k === cur}"><i>${k === cur ? '✓' : ''}</i><b>${l}</b><span>▶</span></button>`).join('')}</div>
       <button type="button" class="remrow easysw ${A11Y.get('toneLong', '0') === '1' ? 'on' : ''}" data-tsw="toneLong" role="switch" aria-checked="${A11Y.get('toneLong', '0') === '1'}"><span><b>Ring longer</b><small>The sound plays 3 times</small></span><i class="sw"><em></em></i></button>
       <button type="button" class="remrow easysw ${vibOn() ? 'on' : ''}" data-tsw="toneVib" role="switch" aria-checked="${vibOn()}"><span><b>Vibrate</b><small>The phone also vibrates</small></span><i class="sw"><em></em></i></button>
-      <div class="hint-box tonenote"><b>When the app is closed</b>, the reminder comes as a notification with your <b>phone's own notification sound</b>. To change it on Android: <b>Settings → Apps → Chrome</b> (or the timetable app) <b>→ Notifications</b> → choose the sound. On iPhone: Settings → Sounds &amp; Haptics.</div>
+      <div class="hint-box tonenote">The lesson sound plays <b>while PREPFIX is open</b>. New-timetable alerts come with your <b>phone's own notification sound</b>. To change it on Android: <b>Settings → Apps → Chrome</b> (or the timetable app) <b>→ Notifications</b> → choose the sound. On iPhone: Settings → Sounds &amp; Haptics.</div>
       <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
     const sh = $('.sheet'); if (!sh) return;
     sh.addEventListener('click', e => {
@@ -2385,7 +2444,7 @@ const own = isOwner();
     } catch { }
     if (document.visibilityState === 'visible') {
       beep();
-      $$('.alarm-bg').forEach(n => n.remove());               // its own layer, above anything else on screen
+      $$('.alarm-bg:not(.evb)').forEach(n => n.remove());     // its own layer, above anything else on screen
       const box = document.createElement('div'); box.className = 'alarm-bg';
       box.innerHTML = `<div class="alarm" role="alertdialog"><div class="abell">⏰</div><h3>Lesson in ${mins} minute${mins === 1 ? '' : 's'}</h3>
         <p class="alesson"><b>${esc(L.lines[0])}</b>${L.lines[1] ? `<span>${esc(L.lines[1])}</span>` : ''}</p>
@@ -2442,8 +2501,8 @@ const own = isOwner();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(alertResult, 600); });
   setTimeout(alertResult, 4000);
   async function pushRegister(force, perm) {
-    // The reminder service tells phones about NEW TIMETABLES (and Cyrus about reviews). Lessons ring from the phone's own calendar
-    // (lesSheet), so no lesson times are sent: what an older version of the app had sent is taken away here.
+    // The reminder service tells phones about NEW TIMETABLES (and Cyrus about reviews). Lessons are in the app's own
+    // calendar (lesSheet), so no lesson times are sent: what an older version of the app had sent is taken away here.
     const me = meTeacher(), plan = me ? { me } : null, news = newsOn();
     if (!news) { if (store.get('pushSig')) await pushUnsubscribe(); return 'none'; }
     await saveReminderCache(plan);
@@ -2482,62 +2541,50 @@ const own = isOwner();
       error: 'Could not reach the alert service now (check internet). It will try again next time.' }[ps] || '', 5000);
   }
   function newsReady() { return pushPossible() && 'Notification' in window && Notification.permission === 'granted' && newsOn() && store.get('ttNewsAsked', false); }
-  function remToggle() {                                     // the pop-up while PREPFIX is open on the screen (nothing is sent anywhere)
-    const on = !remOn(); store.set('remind', on); toast(on ? `✓ PREPFIX rings ${REMIND_MIN} minutes before a lesson while it is open` : 'Ringing while PREPFIX is open: OFF', 3000); if (on) checkReminders(); render();
-  }
-  // MY LESSONS IN THE PHONE'S OWN CALENDAR: Monday to Friday, every week until the last day of term, each with its alarm. The phone rings
-  // by itself: no internet and no reminder service. (A web app cannot ring by itself while it is closed; the phone's calendar can.)
-  const lesSig = () => { const me = meTeacher(); if (!me || !state.data) return ''; return me.code + '|' + IDX.D.map((dd, d) => (dd.date || dd.wd) + ':' + myLessonsOn(me, d).map(L => [L.start, L.end, L.lines[0], L.lines[1] || ''].join(',')).join(';')).join('|'); };
+  // MY LESSONS IN THE APP'S OWN CALENDAR: every lesson on its day until the last day of term, with a pop-up and sound before it while
+  // PREPFIX is open. They are read from the timetable itself, so when it is published again the calendar and the reminders follow.
   const lesKnown = dd => dd.date ? true : B.layout !== 'weeks' && dd.wd >= 0 && IDX.D.filter(x => x.wd === dd.wd).length === 1;      // ("SAT 1, SAT 2" with no dates: which Saturday is not known, so left out)
-  const lesAll = () => store.get('calLesT', {}) || {}, lesSet = () => lesAll()[(state.data || {}).tt] || null;      // each published timetable has its own
-  const lesOld = () => { const c = lesSet(); return !!(c && c.end >= isoDay(new Date()) && c.sig !== lesSig()); };      // the timetable changed since
+  const lesAll = () => store.get('calLesT', {}) || {};      // each published timetable has its own { end, min }
+  const lesOf = id => { const c = lesAll()[id]; return c && c.end >= isoDay(new Date()) ? { end: c.end, min: +c.min || REMIND_MIN } : null; };
+  const lesOn = () => state.data ? lesOf(state.data.tt) || (store.get('remind', false) && !lesAll()[state.data.tt] ? { end: '', min: REMIND_MIN } : null) : null;      // (remind: switched on in an older version)
   function lesDay(iso) {                                    // my lessons on a date
-    const me = meTeacher(); if (!me || !state.data) return [];
+    const me = meTeacher(), c = lesAll()[(state.data || {}).tt]; if (!me || !state.data || (c && c.end && iso > c.end)) return [];
     const wd = new Date(iso + 'T12:00:00').getDay(), d = IDX.D.findIndex(x => lesKnown(x) && (x.date ? x.date === iso : x.wd === wd));
     return d < 0 ? [] : myLessonsOn(me, d);
   }
   const lesIcon = L => `${hm(L.start)}${L.end ? '–' + hm(L.end) : ''} · <b>${esc(L.lines[0])}</b> ${esc(L.lines[1] || '')}`;
+  // the lessons of one day as they stand in the calendar (today, or the next day that has lessons)
+  const lesBox = (iso, head) => { const L = lesDay(iso), c = lesOn(); return L.length ? `<div class="lesl"><b>${esc(head)}</b>${L.map(x => `<span>${c ? '⏰ ' : ''}${lesIcon(x)}</span>`).join('')}</div>` : ''; };
+  function lesNext() {
+    const now = nowMinutes();
+    for (let i = 0; i < 8; i++) { const x = new Date(); x.setDate(x.getDate() + i); const iso = isoDay(x), L = lesDay(iso);
+      if (L.length && (i || L.some(l => (l.end || l.start) > now))) return lesBox(iso, `My lessons ${i === 0 ? 'today' : i === 1 ? 'tomorrow' : niceDate(iso)}`); }
+    return '';
+  }
   function lesSheet() {
     const me = meTeacher();
-    if (!me) { openSheet(`<div class="grab"></div><h3>📅 My lessons in my calendar</h3><p>First choose your own timetable: Home, then <b>My timetable</b>.</p><button class="btn wide" data-act="pickMe">Choose my name</button><button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`); return; }
-    const c = lesSet() || {}, t = new Date(); t.setDate(t.getDate() + 13 * 7);
-    const same = !!(c.end >= isoDay(new Date()) && !lesOld());
-    const n = IDX.D.reduce((a, dd, d) => a + (lesKnown(dd) ? myLessonsOn(me, d).length : 0), 0), dated = IDX.D.some(dd => dd.date), today = isoDay(new Date()), end = c.end >= today ? c.end : isoDay(t), min = c.min || REMIND_MIN;
-    openSheet(`<div class="grab"></div><h3>📅 My lessons in my phone’s calendar</h3>
+    if (!me) { openSheet(`<div class="grab"></div><h3>📅 My lessons</h3><p>First choose your own timetable: Home, then <b>My timetable</b>.</p><button class="btn wide" data-act="pickMe">Choose my name</button><button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`); return; }
+    const c = lesOn(), t = new Date(); t.setDate(t.getDate() + 13 * 7);
+    const n = IDX.D.reduce((a, dd, d) => a + (lesKnown(dd) ? myLessonsOn(me, d).length : 0), 0), dated = IDX.D.some(dd => dd.date), today = isoDay(new Date()), end = (c && c.end) || isoDay(t), min = c ? c.min : REMIND_MIN;
+    openSheet(`<div class="grab"></div><h3>📅 My lessons in the PREPFIX calendar</h3>
       ${state.tts && state.tts.length > 1 ? `<p class="lestt">${esc(state.data.ttName || '')}</p>` : ''}
-      ${same ? '<p class="okline">✓ These lessons are already in your calendar and have not changed. You do not need to add them again.</p>' : ''}
-      <p>Your phone rings before each lesson <b>by itself</b>: no internet needed, even with PREPFIX closed.</p>
-      ${lesOld() ? '<p class="warnline">⚠ Your timetable has changed. First delete the old lessons: in your calendar, search <b>PREPFIX</b>. Then add these.</p>' : ''}
+      ${c ? '<p class="okline">✓ Your lessons are in the calendar and the reminder is on. If the timetable changes, they change by themselves.</p>' : ''}
+      <p>PREPFIX shows a message and rings before each lesson <b>while it is open</b>.</p>
       <div class="lesf"><label>Last day of term<input id="lesEnd" type="date" value="${end}" min="${today}"></label>
-      <label>Ring before<select id="lesMin">${[5, 10, 15, 20, 30].map(m => `<option value="${m}"${m === min ? ' selected' : ''}>${m} minutes</option>`).join('')}</select></label></div>
-      <button class="btn ${same ? 'ghost ' : ''}wide" data-act="lesGo" ${n ? '' : 'disabled'}>${same ? 'Add again:' : 'Add'} my ${n} lesson${n === 1 ? '' : 's'}${dated ? '' : ' a week'}</button>
+      <label>Remind me<select id="lesMin">${[5, 10, 15, 20, 30].map(m => `<option value="${m}"${m === min ? ' selected' : ''}>${m} minutes before</option>`).join('')}</select></label></div>
+      <button class="btn wide" data-act="lesGo" ${n ? '' : 'disabled'}>${c ? 'Save' : `Add my ${n} lesson${n === 1 ? '' : 's'}${dated ? '' : ' a week'}`}</button>
+      ${c ? '<button class="btn ghost wide" data-act="toneSheet">🔔 Choose the sound</button><button class="btn ghost wide" data-act="lesOff">Turn the reminder off</button>' : ''}
       <button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`);
   }
-  function lesGo() {
+  async function lesGo() {
     const me = meTeacher(), end = ($('#lesEnd') || {}).value || '', min = +(($('#lesMin') || {}).value || REMIND_MIN), today = isoDay(new Date());
     if (!me) return;
     if (!/^\d{4}-\d\d-\d\d$/.test(end) || end < today) return toast('Choose the last day of term', 2500);
-    const z = d => d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', at = (iso, m) => { const [y, mo, d] = iso.split('-').map(Number); return new Date(y, mo - 1, d, 0, m); };      // world time, so no phone moves the hour
-    const E = t => String(t || '').replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\n/g, ' '), ev = [], seq = Math.floor(Date.now() / 6e4) % 1e8;
-    IDX.D.forEach((dd, d) => {
-      if (!lesKnown(dd)) return;
-      let iso = dd.date;
-      if (iso) { if (iso < today || iso > end) return; }
-      else { const x = new Date(); x.setHours(12, 0, 0, 0); while (x.getDay() !== dd.wd) x.setDate(x.getDate() + 1); iso = isoDay(x); if (iso > end) return; }
-      myLessonsOn(me, d).forEach(L => ev.push(['BEGIN:VEVENT', `UID:prepfix-${CODE}-${state.data.tt}-${me.code}-${d}-${L.j}@prepfix`, `SEQUENCE:${seq}`, `DTSTAMP:${z(new Date())}`,
-        `DTSTART:${z(at(iso, L.start))}`, `DTEND:${z(at(iso, L.end || L.start + 40))}`, dd.date ? '' : `RRULE:FREQ=WEEKLY;UNTIL=${z(at(end, 1439))}`,
-        `SUMMARY:${E(`${L.lines[0]}${L.lines[1] ? ' ' + L.lines[1] : ''} · ${IDX.P[L.j].label}`)}`, L.cell.r ? `LOCATION:${E(L.cell.r)}` : '', `DESCRIPTION:${E(`PREPFIX · ${state.data.school?.name || ''} · ${state.data.ttName || ''}`)}`,
-        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${E(`Lesson in ${min} minutes: ${L.lines[0]}`)}`, `TRIGGER:-PT${min}M`, 'END:VALARM', 'END:VEVENT'].filter(Boolean).join('\r\n')));
-    });
-    if (!ev.length) return toast('No lessons before that day', 2500);
-    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PREPFIX//Timetables//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:PREPFIX · ${E(teacherLabel(me))}`, ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'PREPFIX my lessons.ics';
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    store.set('calLesT', { ...lesAll(), [state.data.tt]: { sig: lesSig(), end, min } }); markSeen(state.data.tt); store.set('remind', false); render();      // (one ring, not two)
-    openSheet(`<div class="grab"></div><h3>One more step</h3>
-      <ol class="altips"><li>Open the file <b>PREPFIX my lessons</b> (in Downloads or the message at the top of the phone).</li><li>Choose your <b>Calendar</b>${isIOS() ? '' : ' (Google Calendar)'} and add all ${ev.length} lessons.</li><li>Open one lesson there and check that it says <b>${min} minutes before</b>. If not, set it in the calendar’s settings, under Notifications.</li></ol>
-      <button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`);
+    store.set('calLesT', { ...lesAll(), [state.data.tt]: { end, min } }); store.set('remind', false); store.set('lesMoved', true); markSeen(state.data.tt); render();
+    calMonth = calDay = today; calSheet(); toast(`✓ Your lessons are in the calendar. PREPFIX reminds you ${min} minutes before`, 3500); checkReminders();
+    try { if ('Notification' in window && Notification.permission === 'default' && !CFG.preview) await Notification.requestPermission(); } catch { }      // so it also shows when PREPFIX is open behind another app
   }
+  function lesOff() { const a = { ...lesAll() }; delete a[state.data.tt]; store.set('calLesT', a); store.set('remind', false); render(); calSheet(); toast('Lesson reminder: OFF', 2500); }
   function schoolsCount() {
     try { const j = JSON.parse(localStorage.getItem('ireri:schools') || 'null'); const n = j && j.schools ? j.schools.length : 0; if (n) return `${n} school${n === 1 ? '' : 's'}`; } catch { }
     fetchSchools().then(j => { const el = document.querySelector('.t-schools small'); if (el && j && j.schools) el.textContent = `${j.schools.length} school${j.schools.length === 1 ? '' : 's'}`; });
@@ -2655,8 +2702,7 @@ const own = isOwner();
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
     renderStatus(); renderBanners(); reviewWatch(); if (isOwner() && navigator.onLine) ownerAlerts();
-    if (remOn() && !Object.keys(lesAll()).length && !store.get('lesMoved', false)) { store.set('lesMoved', true); setTimeout(() => toast('⏰ Lesson reminders now ring from your phone’s calendar. Tap “Lesson reminder” to set yours.', 9000), 1500); }      // had the older alerts: told once
-    if (lesOld() && store.get('lesTold', '') !== isoDay(new Date())) { store.set('lesTold', isoDay(new Date())); setTimeout(() => toast('📅 Your timetable changed. Open Calendar and add your lessons again.', 8000), 1500); }
+    if (store.get('remind', false) && !store.get('lesMoved', false)) { store.set('lesMoved', true); setTimeout(() => toast('⏰ Your lessons are now in the PREPFIX calendar. It rings while PREPFIX is open.', 9000), 1500); }      // had the older alerts: told once
     const fold = $('.ttfold'); if (fold) fold.addEventListener('toggle', () => { state.ttOpen = fold.open; });
     const more = $('.homemore'); if (more) more.addEventListener('toggle', () => { state.moreOpen = more.open; });
     const on = $('.ttchip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -2705,7 +2751,7 @@ const own = isOwner();
   const seenMap = () => store.get('seenTT', {}) || {};
   const isNewTT = t => seenMap()[t.id] !== t.version;
   const markSeen = id => { const t = (state.tts || []).find(x => x.id === id) || { id: state.data.tt, version: state.data.version }; if (t.id === id) store.set('seenTT', { ...seenMap(), [id]: t.version }); };
-  // the message after EVERY publish, new or published again: add this timetable's lessons to the phone's calendar, for the reminders
+  // the message after EVERY publish, new or published again: add this timetable's lessons to the app's calendar, for the reminders
   async function lesFor(id) {
     if (id && state.data && id !== state.data.tt) await switchTT(id);
     if (!state.data || (id && id !== state.data.tt)) return;          // (it could not be opened: the message stays)
@@ -2822,9 +2868,9 @@ const own = isOwner();
     if (false && state.appNew) out.push(`<div class="banner new"><div><strong>⬆ PREPFIX has been improved</strong><span>Tap Update to get the newest version — your timetables stay as they are.</span></div><div class="banner-actions"><button class="btn small" data-act="appUpdate">Update</button></div></div>`);
     const fresh = (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version, name: state.data.ttName, updated: B.published, note: state.data.school?.note }]).filter(isNewTT);
     if (fresh.length) {
-      const again = t => seenMap()[t.id] != null, here = t => state.data.tt === t.id && state.data.version === t.version && lesSet() && lesSet().end >= isoDay(new Date()) && !lesOld();
+      const again = t => seenMap()[t.id] != null, here = t => !!(state.data.tt === t.id ? lesOn() : lesOf(t.id));
       out.push(`<div class="banner new pubnew"><div><strong>🆕 ${fresh.length > 1 ? 'Timetables published' : again(fresh[0]) ? 'Timetable published again' : 'New timetable published'}</strong>
-        ${fresh.map(t => `<div class="ttn1"><span><b>${esc(t.name || 'Timetable')}</b> · ${esc(fmtDate(t.updated))}${t.note ? ' — ' + esc(t.note) : ''}${here(t) ? '<br>✓ Your lessons are the same: your reminders still work.' : ''}</span>${here(t) ? '' : `<button class="btn small" data-act="lesFor" data-id="${esc(t.id)}">⏰ Add for reminders</button>`}</div>`).join('')}</div>
+        ${fresh.map(t => `<div class="ttn1"><span><b>${esc(t.name || 'Timetable')}</b> · ${esc(fmtDate(t.updated))}${t.note ? ' — ' + esc(t.note) : ''}${here(t) ? '<br>✓ Your calendar and reminders now follow it.' : ''}</span>${here(t) ? '' : `<button class="btn small" data-act="lesFor" data-id="${esc(t.id)}">⏰ Add for reminders</button>`}</div>`).join('')}</div>
         <button class="txt-btn" data-act="seen">${fresh.every(here) ? 'Got it' : 'Not now'}</button></div>`);
     }
     if (pushPossible() && !newsReady() && 'Notification' in window && Notification.permission !== 'denied' && !(isIOS() && !isStandalone())
@@ -3023,7 +3069,7 @@ const own = isOwner();
       <li>This is now <b>your</b> timetable: tap <b>My timetable</b> on Home to come straight here.</li>
       <li>Tap your name at the top any time to see this again.</li>
       <li>Tap a lesson to see who can cover it or swap with you.</li>
-      <li>Tap <b>Lesson reminder</b> on Home: your phone’s calendar then rings before each lesson, even without internet.</li>
+      <li>Tap <b>Lesson reminder</b> on Home: your lessons go into the PREPFIX calendar, and it rings before each one while it is open.</li>
       <li>Press <b>Rotate</b> to see the whole week on the full screen.</li></ol></div>`;
   // ROTATE = full-screen landscape, whatever the phone's auto-rotate setting. The whole week fits on the screen.
   function applyForce() {
@@ -6193,12 +6239,20 @@ const own = isOwner();
       const start = new Date(x.d + 'T' + (x.h || '08:00')).getTime();
       if (!x.done && now >= start - calMins(x) * 60000 && now < start + 3600000) { due = x; break; }
     }
-    if (!due) return;
+    const seen = document.visibilityState === 'visible', note = 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker && !CFG.preview;
+    if (!due || (!seen && !note)) return;                // (behind another app and not allowed to show alerts: it rings when PREPFIX is in front again)
     due.done = true; store.set('myEvents', all);
-    toast('⏰ ' + due.t + ' · ' + niceDate(due.d) + (due.h ? ' · ' + due.h : ''), 10000);
-    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    const when = niceDate(due.d) + (due.h ? ' · ' + due.h : '');
+    try { if (vibOn()) navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 800]); } catch { }
+    if (note) navigator.serviceWorker.ready.then(reg => reg.showNotification('⏰ ' + due.t, { body: when, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: 'event-' + due.id, requireInteraction: true, data: { url: location.href } })).catch(() => { });
+    if (!seen) return;
+    beep();
+    const box = document.createElement('div'); box.className = 'alarm-bg evb';
+    box.innerHTML = `<div class="alarm" role="alertdialog"><div class="abell">⏰</div><h3>From your calendar</h3><p class="alesson"><b>${esc(due.t)}</b></p><p class="awhen">${esc(when)}</p><button class="btn wide" type="button">OK</button></div>`;
+    box.querySelector('button').addEventListener('click', () => box.remove()); document.body.appendChild(box);
   }
-  setInterval(calCheck, 30000); setTimeout(calCheck, 5000);
+  setInterval(calCheck, 15000); setTimeout(calCheck, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') calCheck(); });
   const calSorted = () => calAll().sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h));
   const calRow = x => `<div style="border:2px solid #F5B83D;border-radius:12px;padding:10px;margin:8px 0;text-align:left"><b>${esc(x.t)}</b><br><small>${esc(niceDate(x.d))}${x.h ? ' · ' + esc(x.h) : ''}<br>⏰ ${calBefore(x)}</small>
     <div class="btnrow"><button class="btn small ghost" data-act="calPhone" data-id="${x.id}">Add to phone calendar</button><button class="btn small ghost" data-act="calDel" data-id="${x.id}">Delete</button></div></div>`;
@@ -6224,7 +6278,8 @@ const own = isOwner();
     const today = isoDay(new Date()), next = calSorted().filter(x => x.d >= today).slice(0, 10);
     openSheet(`<div class="grab"></div><div class="calbox" id="calBox">${calCard()}</div>
       <p><small>Tap a day to see your lessons or add an event.${meTeacher() ? ' A green line = you have lessons.' : ''}</small></p>
-      <button class="btn wide" data-act="lesSheet">⏰ ${lesOld() ? 'Your timetable changed: add your lessons again' : lesSet() && lesSet().end >= today ? 'My lessons are in my phone’s calendar ✓' : 'Ring for my lessons from my phone’s calendar'}</button>
+      ${lesNext()}
+      <button class="btn ${lesOn() ? 'ghost ' : ''}wide" data-act="lesSheet">⏰ ${lesOn() ? `Lesson reminder is on: ${lesOn().min} minutes before ✓` : 'Remind me of my lessons'}</button>
       <label style="display:block;text-align:left"><b>📝 Notepad</b> <small id="calNoteSaved">Saves as you type</small>
         <textarea id="calNote" rows="5" style="width:100%;font-size:16px;margin-top:4px;padding:10px;border:3px solid #F5B83D;border-radius:14px;background:#141414;color:#fff" placeholder="Note something here…">${esc(store.get('myNote', ''))}</textarea></label>
       ${next.length ? '<p><b>Coming up</b></p>' + next.map(calRow).join('') : ''}
@@ -6238,7 +6293,7 @@ const own = isOwner();
   function calDaySheet() {
     const mine = calSorted().filter(x => x.d === calDay), box = 'width:100%;min-height:44px;font-size:16px;margin:4px 0';
     openSheet(`<div class="grab"></div><h3>📅 ${esc(niceDate(calDay))}</h3>
-      ${(L => L.length ? `<div class="lesl"><b>My lessons</b>${L.map(x => `<span>${lesIcon(x)}</span>`).join('')}</div>` : '')(lesDay(calDay))}
+      ${lesBox(calDay, 'My lessons')}
       <input id="calTitle" maxlength="100" placeholder="Event, e.g. Parents meeting" style="${box}">
       <label style="display:block;text-align:left">Time (optional)<input id="calTime" type="time" style="${box}"></label>
       <p style="text-align:left;margin:8px 0 2px"><b>⏰ Remind me before</b></p>
@@ -6501,8 +6556,7 @@ const own = isOwner();
     const sw = (act, on, t, sub) => `<button type="button" class="remrow easysw ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${on}"><span><b>${t}</b><small>${sub}</small></span><i class="sw"><em></em></i></button>`;
     openSheet(`<div class="grab"></div><h3>🔔 Alerts and reminders</h3>
       ${pushPossible() ? sw('newsToggle', newsReady(), 'New timetables', 'Tells you when the school publishes one') : ''}
-      ${meTeacher() ? `<button class="mrow" data-act="lesSheet">${icon('clock')}<span>My lessons<small>${lesOld() ? '⚠ Timetable changed: add them again' : lesSet() && lesSet().end >= isoDay(new Date()) ? 'Ring from my phone’s calendar ✓' : 'Ring from my phone’s calendar. No internet needed'}</small></span></button>`
-        + sw('remToggle', remOn(), 'Ring while PREPFIX is open', `A pop-up ${REMIND_MIN} minutes before a lesson, only when the app is on the screen`)
+      ${meTeacher() ? `<button class="mrow" data-act="lesSheet">${icon('clock')}<span>My lessons<small>${lesOn() ? `In the PREPFIX calendar ✓ Rings ${lesOn().min} minutes before, while PREPFIX is open` : 'Add them to the PREPFIX calendar, with a reminder'}</small></span></button>`
         + (remOn() ? `<button class="mrow" data-act="toneSheet">${icon('bell')}<span>Sound: ${esc(TONES[toneNow()])}<small>Choose the sound · ring longer · vibrate</small></span></button>` : '') : ''}
       ${pushBad() && newsReady() ? `<p class="warnline">⚠ ${esc(pushBad())}.</p>` : ''}
       ${pushPossible() ? '<button class="btn wide" data-act="alertTest">Test a new-timetable alert, phone locked</button>' : ''}
@@ -6522,11 +6576,11 @@ const own = isOwner();
       ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 || onTrial() ? 'warn' : ''}"><b>${onTrial() ? '🧪 Free TRIAL · ' : ''}${si.left < 0 ? (onTrial() ? 'trial ended' : 'Subscription ended') : si.left === 0 ? (onTrial() ? 'last day' : 'Subscription ends today') : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
-      ${pushPossible() || meTeacher() ? `<button class="mrow" data-act="alertSheet">${icon('bell')}<span>Alerts and reminders<small>${[pushPossible() ? 'New timetables ' + (newsReady() ? 'ON' : 'OFF') : '', meTeacher() ? 'My lessons ' + (lesSet() && lesSet().end >= isoDay(new Date()) ? 'in my calendar ✓' : 'not set') : ''].filter(Boolean).join(' · ')}</small></span></button>` : ''}
+      ${pushPossible() || meTeacher() ? `<button class="mrow" data-act="alertSheet">${icon('bell')}<span>Alerts and reminders<small>${[pushPossible() ? 'New timetables ' + (newsReady() ? 'ON' : 'OFF') : '', meTeacher() ? 'My lessons ' + (lesOn() ? 'reminder ON' : 'reminder OFF') : ''].filter(Boolean).join(' · ')}</small></span></button>` : ''}
       <button class="mrow" data-act="allSheet">${icon('print')}<span>Print or save all timetables<small>PDF or printer · colour or black &amp; white</small></span></button>
       <button class="mrow" data-act="easy">${MI.text}<span>Bigger text and sound<small>Text size · dark mode · read aloud</small></span></button>
       ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · recovery email · sign out</small></span></button>` : ''}
-      <button class="mrow" data-go="fet">${MI.star}<span>Ultimate Timetabling Solution<small>FET Timetable: what it does, and schools using it</small></span></button>
+      <button class="mrow" data-go="fet">${MI.star}<span>Ultimate Timetabling Solution<small>FET Timetable: what it does, schools using it, sample timetables</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact and about<small>Cyrus Ireri · ${esc(LOCKED_CONTACT)}</small></span></button>
       ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: my schools<small>Open and manage every school</small></span></button><button class="txt-btn center" data-act="ownerOff">Turn off owner mode</button>` : ''}
       <p class="muted small center-t" data-act="verTap" style="padding:6px 0 2px">Version V1 · build ${esc(CFG.build || '-')}</p>
@@ -6808,13 +6862,13 @@ const own = isOwner();
         else if (isIOS()) openSheet(`<div class="grab"></div><h3>Add to Home Screen</h3><ol class="steps"><li>Tap <b>Share ⬆</b> at the bottom of Safari.</li><li>Choose <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol><button class="btn wide" data-act="closeSheet">OK</button>`);
         break;
       case 'menu': openMenu(); break;
-      case 'remToggle': { const sh = b.closest('.sheet'); if (sh) { const on = b.classList.toggle('on'); b.setAttribute('aria-checked', on); } await remToggle(); if (sh && $('.sheet [data-act="remToggle"]')) openAlerts(); break; }
       case 'alertSheet': openAlerts(); break;
       case 'alertTest': alertTest(b); break;
       case 'signSheet': openSign(); break;
       case 'toneSheet': openToneSheet(); break;
       case 'remCal': case 'lesSheet': lesSheet(); break;
-      case 'lesGo': lesGo(); break;
+      case 'lesGo': await lesGo(); break;
+      case 'lesOff': lesOff(); break;
       case 'lesFor': b.disabled = true; await lesFor(ds.id); break;
       case 'refresh': closeSheet(); await checkUpdates(); break;
       case 'appUpdate': await applyAppUpdate(); break;
