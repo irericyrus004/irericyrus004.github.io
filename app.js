@@ -416,7 +416,7 @@ const own = isOwner();
     const wide = innerWidth > 760; let fno = 1;
     const grp = (L0, t, who, open, L) => { const a = fno + 1, z = fno + L.length;
       return `<details class="lgrp lg${L0}"${open || wide ? ' open' : ''}><summary><i class="lglet">${L0}</i><span class="lgt"><b>${t}</b><span>${who}</span></span><em class="lgn">${a}–${z}</em></summary><dl>${L.map(([h, d]) => `<div><i class="lno">${++fno}</i><dt>${h}</dt><dd>${d}</dd></div>`).join('')}</dl></details>`; };
-    const GROUPS = () => `${grp('B', 'Principal and deputy', 'See and manage the whole school', true, [
+    const GROUPS = () => `${grp('B', 'Principal and deputy', 'See and manage the whole school', false, [
         ['Live board', 'Every class on one screen: the subject and teacher now. Ideal for a staffroom TV.'],
         ['Staff workload', 'Each teacher’s lessons, classes, singles and doubles, with a report to print.'],
         ['Subject analysis', 'Who teaches each subject, and how many lessons it has.'],
@@ -455,46 +455,56 @@ const own = isOwner();
       ${groups}
       </div></section>`; };
     document.body.classList.add('landpg');
-    el0.innerHTML = `<main class="land">
-      <section class="lhero">
+    // ON A COMPUTER: a menu that stays at the top, words beside pictures, a code to scan with the phone. ON A PHONE: one short column,
+    // lists that open with a tap, steps to swipe, and Try / WhatsApp / Call always under the thumb.
+    el0.innerHTML = `<nav class="lnav" aria-label="Page"><div><a href="#top" data-lgo="top"><img src="/brand/prepfix-mark.png" alt="" data-gone="img"><b>PREPFIX <span>Timetable Toolkit</span></b></a>
+        <span class="lnks"><button type="button" data-lgo="features">Features</button><button type="button" data-lgo="how">How it works</button><button type="button" data-lgo="contact">Contact</button><button type="button" class="btn lgo" data-lgo="trial">Free trial</button></span></div></nav>
+      <main class="land" id="top">
+      <section class="lhero"><div class="lhtxt">
         <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
         <h1>Your school’s timetable on every teacher’s phone</h1>
         <p class="lsub">Made it in FET, aSc, Excel, Word or PDF? PREPFIX shows it clearly, prints it on A4 and puts it on teachers’ phones.</p>
         <div class="lcta"><button type="button" class="btn lgo" data-lgo="trial">Try it free for 14 days</button>
-          <button type="button" class="btn ghost" data-lgo="features">See what it does</button></div>
+          <button type="button" class="btn ghost" data-lgo="features">See what it does</button></div></div>
+        <div class="lhpic">${img('pc-week', 'A teacher’s week on a computer', 'hpc')}${img('phone-home', 'The same school on a phone', 'hph')}</div>
       </section>
+      <p class="lwhy"><b>Why cbcrevisionhub.co.ke?</b> This site was first meant for CBC revision materials. It was changed to solve the timetabling problems schools face.</p>
       <section class="ltrial" id="trial"></section>
       ${featHTML()}
       <h2 class="lh" id="how">How it works</h2>
+      <p class="lswipe" aria-hidden="true">Five steps. Swipe sideways ›</p>
       <ol class="lsteps">
-        ${step(1, 'Install', 'Download your school’s PREPFIX on a Windows computer, open the folder and double-click <b>Start PREPFIX</b>. The first start needs internet.', img('desk-start', 'PREPFIX opening with the school’s name'))}
+        ${step(1, 'Install', 'Download your school’s PREPFIX on a Windows computer, open the folder and double-click <b>Start PREPFIX</b>. The first start needs internet.', '<div class="licon" aria-hidden="true"><span>📂</span><b>Your school’s folder</b><em>▶ Start PREPFIX</em></div>')}
         ${step(2, 'Import', 'Choose your timetable: a FET folder, aSc PDF, PDF, Excel or Word. PREPFIX reads it by itself and changes nothing.', img('desk-import', 'PREPFIX: importing a timetable'))}
         ${step(3, 'Preview', 'See every teacher, class and the master timetable as they will look, then print them on A4, in colour or black and white.', img('print-teacher', 'A teacher’s timetable on A4'))}
         ${step(4, 'Publish', 'One button sends it to teachers. A new version replaces the old one, and earlier versions are kept.', img('desk-publish', 'PREPFIX: publishing to teachers’ phones'))}
         ${step(5, 'On teachers’ phones', 'Teachers open your school’s link and see their lessons, who is free, who can cover, and get a reminder before each lesson. It works without internet once opened.',
           `<div class="lphones">${img('phone-home', 'The teachers’ app: now and next', 'ph')}${img('phone-day', 'A teacher’s day', 'ph')}</div>`)}
       </ol>
-      <details class="lschools" id="lfet"><summary>Schools using FET Timetable</summary><p class="muted">Loading…</p></details>
-      <section class="lcontact"><h2>Talk to Cyrus Ireri</h2>
+      <section class="lcontact" id="contact"><div><h2>Talk to Cyrus Ireri</h2>
         <p>For your school’s timetable, or to keep PREPFIX after the trial.</p>
         <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
-          <a class="btn ghost lcall" href="tel:+${tel}">Call ${esc(LOCKED_CONTACT)}</a></div></section>
+          <a class="btn ghost lcall" href="tel:+${tel}">Call ${esc(LOCKED_CONTACT)}</a></div></div><div class="lqr" id="lqr" hidden></div></section>
       <p class="lteach">Teacher? Open your timetable with the link or QR code from your school.</p>
       <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>
+      <div class="lbar" id="lbar" hidden><button type="button" class="btn lgo" data-lgo="trial">Try it free</button><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a><a class="btn lcall2" href="tel:+${tel}">📞 Call</a></div>
       <div class="lbox" id="lbox" hidden><img alt=""><button type="button" aria-label="Close">✕</button></div>`;
     const go = id => { const t = document.getElementById(id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (id === 'trial') { const b = $('#tname'); if (b) b.focus({ preventScroll: true }); } };
     el0.addEventListener('click', e => {
-      const g = e.target.closest('[data-lgo]'); if (g) return go(g.dataset.lgo);
+      const g = e.target.closest('[data-lgo]'); if (g) { e.preventDefault(); return go(g.dataset.lgo); }
       const im = e.target.closest('.lshot img'); if (im) { const bx = $('#lbox'); bx.querySelector('img').src = im.dataset.full; bx.querySelector('img').alt = im.alt; bx.hidden = false; }
     });
     $('#lbox').addEventListener('click', () => { $('#lbox').hidden = true; });
-    $('#lfet').addEventListener('toggle', async () => { const D = $('#lfet'); if (!D.open || D.dataset.ok) return; D.dataset.ok = 1; const F = await fetPageHTML(); D.innerHTML = `<summary>Schools using FET Timetable (${F.n})</summary>${F.html}`; F.wire(); });
+    if (innerWidth >= 900) qrSvg(wa).then(q => { const b = $('#lqr'); if (b && q) { b.innerHTML = `${q}<b>Scan with your phone</b><small>It opens WhatsApp</small>`; b.hidden = false; } });
+    // the phone's bar steps aside where its buttons are already on the screen (top, trial, contact)
+    if ('IntersectionObserver' in window) { const on = new Set(), io = new IntersectionObserver(L => { L.forEach(x => x.isIntersecting ? on.add(x.target) : on.delete(x.target)); $('#lbar').hidden = on.size > 0; });
+      ['.lhero', '#trial', '#contact'].forEach(q => { const n = $(q); if (n) io.observe(n); }); }
 
     // ---- the trial box
     const T = $('#trial'), mine = { get: () => { try { return JSON.parse(localStorage.getItem('pf:trial') || 'null'); } catch { return null; } }, set: v => { try { v ? localStorage.setItem('pf:trial', JSON.stringify(v)) : localStorage.removeItem('pf:trial'); } catch { } } };
     const win = /windows/i.test(navigator.userAgent), pick = t => `${location.origin}/#t=${t.code}.${t.tok}`;
     const ask = msg => {
-      T.innerHTML = `<h2>Try it free for 14 days</h2><p>Type your school’s name. That is all: no payment.</p>
+      T.innerHTML = `<h2>Try it free for 14 days</h2><p>${win ? 'Type your school’s name, then download PREPFIX on this computer. No payment.' : 'PREPFIX runs on a Windows computer. Start here, then send the link to that computer. No payment.'}</p>
         <form id="tform" autocomplete="off"><label for="tname">Name of your school</label>
           <input id="tname" maxlength="80" placeholder="MAKINI SENIOR SCHOOL" autocapitalize="characters" required aria-describedby="tmsg">
           <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="lhide">
@@ -3236,14 +3246,16 @@ const own = isOwner();
     tb.style.zoom = z; tb.style.width = ''; tb.style.minWidth = (W / z) + 'px'; wrap.classList.add('scroll2');
   }
   // Lesson boxes with free room: make the writing bigger so it fills the box (never taller than the row, never wider than the column)
-  function growCellText() {
-    const tb = $('#wk'); if (!tb || tb.classList.contains('master')) return;
+  function growCellText() {                              // gives back the smallest size used (1 = nothing was made smaller)
+    let least = 1; const tb = $('#wk'); if (!tb || tb.classList.contains('master')) return least;
     const tds = $$('td.l', tb);
     tds.forEach(td => $$('b,small', td).forEach(e => { if (e.dataset.gz) { e.style.zoom = ''; delete e.dataset.gz; } }));
     tds.forEach(td => {
       const r = td.parentElement, h0 = r.offsetHeight, els = $$('b,small', td); if (!els.length) return;
       const base = els.map(e => parseFloat(getComputedStyle(e).zoom) || 1);
-      const fitsW = () => td.scrollWidth <= td.clientWidth + 1 && els.every(e => e.scrollWidth <= e.clientWidth + 1);   // the word fits inside its own box too
+      // the word fits inside its own box too, and the letters themselves (as drawn on the screen) stay inside the lesson's box
+      const inside = () => { const q = td.getBoundingClientRect(), g = document.createRange(); return els.every(e => { g.selectNodeContents(e); const w = g.getBoundingClientRect(); return !w.width || (w.left >= q.left + 1 && w.right <= q.right - 1); }); };
+      const fitsW = () => td.scrollWidth <= td.clientWidth + 1 && els.every(e => e.scrollWidth <= e.clientWidth + 1) && inside();
       let best = 1;
       // the writing may grow a little, but never beyond the size of the day names
       const dth = $('tbody>tr>th', tb), dayPx = dth ? parseFloat(getComputedStyle(dth).fontSize) || 15 : 15;
@@ -3253,22 +3265,26 @@ const own = isOwner();
         if (r.offsetHeight <= h0 + 0.5 && td.scrollHeight <= td.clientHeight + 1 && fitsW()) { best = k; break; }
       }
       if (best === 1) {
-        for (const k of [0.92, 0.84, 0.76, 0.68, 0.6]) {
+        for (const k of [0.92, 0.84, 0.76, 0.68, 0.6, 0.52, 0.45]) {
           if (fitsW()) break;
           els.forEach((e, i) => { e.style.zoom = base[i] * k; }); best = k;
         }
+        least = Math.min(least, best);
       }
       els.forEach((e, i) => { if (best !== 1) { e.style.zoom = base[i] * best; e.dataset.gz = '1'; } else e.style.zoom = ''; });
     });
+    return least;
   }
   function fitGrid() {
     // re-fitting must never throw the person back to the start: remember where they were sliding and put them back there
     const wrap = $('#gridwrap'); let sl = 0, st = 0, sw = 1, sh = 1;
     if (wrap) { sl = wrap.scrollLeft; st = wrap.scrollTop; sw = wrap.scrollWidth || 1; sh = wrap.scrollHeight || 1; }
-    fitGridBase(); applyUserZoom(); growCellText();
+    fitGridBase(); applyUserZoom(); let least = growCellText();
+    // a tall screen made the table so big that long class names no longer fit across: a smaller table gives every column more room
+    for (let k = 0, tb = $('#wk'); k < 4 && tb && fillOn() && least < 0.9; k++) { const z = parseFloat(tb.style.zoom) || 1; if (z <= 1) break; fitGridBase(Math.max(1, z * 0.87)); applyUserZoom(); least = growCellText(); }
     if (wrap && (sl || st)) { wrap.scrollLeft = sl * (wrap.scrollWidth || 1) / sw; wrap.scrollTop = st * (wrap.scrollHeight || 1) / sh; }
   }
-  function fitGridBase() {
+  function fitGridBase(top = 1.5) {
     const wrap = $('#gridwrap'), tb = $('#wk'); if (!wrap || !tb) return;
     tb.style.minWidth = ''; wrap.classList.remove('scroll2');
     tb.style.zoom = 1; tb.style.width = '';
@@ -3276,7 +3292,7 @@ const own = isOwner();
       const W = wrap.clientWidth - 2, H = wrap.clientHeight - 18, rows = $$('tbody tr', tb);   // a little room so nothing is cut off
       rows.forEach(r => { r.style.height = ''; });
       const at = z => { tb.style.zoom = z; tb.style.width = (W / z) + 'px'; return tb.offsetHeight * z; };
-      let lo = 0.2, hi = 1.5;                            // largest size at which the whole week still fits
+      let lo = 0.2, hi = top;                            // largest size at which the whole week still fits
       for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (at(mid) <= H) lo = mid; else hi = mid; }
       const MIN = state.full ? 0.6 : 0.85;                                  // never too small to read: below this, scroll instead
       const scrollMode = () => { rows.forEach(r => { r.style.height = ''; }); tb.style.zoom = MIN; tb.style.width = ''; tb.style.minWidth = (W / MIN) + 'px'; wrap.classList.add('scroll2');
@@ -4054,10 +4070,28 @@ const own = isOwner();
   const lvOf = name => { const p = lvlParts(name); if (!p || !LV_COL[p.n]) return null; const n = +p.n;
     const word = n >= 10 || p.pre.startsWith('G') ? 'Grade' : p.pre.startsWith('F') || n <= 4 ? 'Form' : 'Grade';
     return { col: LV_COL[n], label: `${word} ${n}` }; };
+  // ONE CARD of the board: the SUBJECT is always read whole, however many are taught together; nothing is cut or lies over it.
+  // Many teachers: their names first, then their numbers, and only in a very small card how many they are.
+  function fitCard(x, f) {
+    const b = $('b', x), who = $('span[data-who]', x), sm = $('small', x), em = $('em', x); if (!b) return;
+    const names = who ? who.textContent : '', codes = who ? who.dataset.who : '', n = codes ? codes.split(',').length : 0;
+    const fits = () => x.scrollHeight <= x.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1 && (!who || who.scrollWidth <= who.clientWidth + 1);
+    const go = (text, sizes, bare) => { if (who) who.textContent = text; if (sm) sm.style.display = bare ? 'none' : ''; if (em) em.style.display = bare ? 'none' : '';
+      return sizes.some(k => { if (k < 1 && f * k < 6.5) return false; x.style.fontSize = k === 1 ? '' : k + 'em'; return fits(); }); };
+    if (go(names, n > 3 ? [1, 0.92, 0.85, 0.78] : [1, 0.92, 0.85, 0.78, 0.7, 0.62])) return;
+    if (n > 1 && go(codes, [1, 0.92, 0.85, 0.78, 0.7, 0.62, 0.55])) return;
+    if (n > 1 && go(codes, [0.85, 0.7, 0.6, 0.5, 0.42], true)) return;
+    if (go(n > 1 ? n + ' teachers' : names, [0.9, 0.8, 0.7, 0.6, 0.5, 0.42, 0.36, 0.3], true)) return;
+    x.style.overflowY = 'auto';                          // (never cut: at the very worst it can be slid)
+  }
+  // (the board's page of one form, grade or year)
   function lvStyles() {
     if (document.getElementById('lvst')) return;
     const st = document.createElement('style'); st.id = 'lvst';
-    st.textContent = '.bdtile.lv:not(.bdhi){border:4px solid var(--lv)!important}.bdtile.lv h4 span{background:var(--lv);color:#fff;border-radius:6px;padding:0 .45em}' +
+    st.textContent = '.bdrows{display:flex!important;flex-direction:column}.bdrow{flex:1 1 0;min-height:0;display:flex;gap:inherit}.bdrow .bdtile{flex:1 1 0;min-width:0}.bdrow .bdnow{align-items:stretch;justify-content:safe center}.bdrow .bdnow>*{flex:0 0 auto}.bdrow .bdnow b,.bdrow .bdnow span{display:block;-webkit-line-clamp:none;overflow:visible;overflow-wrap:normal;word-break:normal;text-overflow:clip}.bdrow .bdnow b{line-height:1.2}' +
+      '.bdtab{border-radius:10px!important;padding:0 14px;height:38px!important;border-color:var(--lv)!important;color:var(--lv)!important;font-size:15px}.bdtab small{font-size:.86em;font-weight:700}@media (max-width:899px){.bdtab:not(.on) small{display:none}}.bdtab.on{background:var(--lv)!important;color:#fff!important}' +
+      '.bdshort .bdtab{height:26px!important;font-size:12px;padding:0 9px}' +
+      '.bdtile.lv:not(.bdhi){border:4px solid var(--lv)!important}.bdtile.lv h4 span{background:var(--lv);color:#fff;border-radius:6px;padding:0 .45em}' +
       '.lvkey{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}.lvkey span{border:3px solid var(--lv);border-radius:8px;background:#fff;color:#000;font-size:13px;font-weight:800;padding:1px 8px}';
     document.head.appendChild(st);
   }
@@ -4080,38 +4114,47 @@ const own = isOwner();
     const tile = cls => {
       const L = cur >= 0 ? boardLesson(cls, d, cur) : null;
       const hi = L && HI && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code));
-      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}>${hi ? `<span class="bdhitag">★ ${esc(teacherLabel(HI))}</span>` : ''}<small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson')}</b><span>${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
+      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}>${hi ? `<span class="bdhitag">★ ${esc(teacherLabel(HI))}</span>` : ''}<small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson').replace(/\/(?=\S)/g, '/<wbr>')}</b><span data-who="${esc(String(L.c.t || '').split(',').map(x => x.trim()).filter(Boolean).join(', '))}">${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
         : `<div class="bdnow bdfree"><small>NOW</small><b>${n.status === 'break' ? 'Break' : n.status === 'lesson' ? 'No lesson' : n.status === 'after' ? 'Done for today' : '—'}</b></div>`;
       const dbl = L && L.e > L.k ? `<i class="bddbl">DOUBLE${cur > L.k ? ' · 2nd' : ' · 1st'}</i>` : '';      // a double shows it on both of its lessons
       const lv = lvOf(cls.name);
-      return `<button class="bdtile${hi ? ' bdhi' : ''}${lv ? ' lv' : ''}"${lv ? ` style="--lv:${lv.col}"` : ''} data-go="view/${esc(cls.id)}"${cur >= 0 ? ` data-vfocus="${d}|${cur}"` : ''}><h4><span>${esc(cls.name)}</span>${dbl}</h4>${nowH}</button>`;
+      return `<button class="bdtile${hi ? ' bdhi' : ''}${lv ? ' lv' : ''}"${` style="${lv ? `--lv:${lv.col};` : ''}${L && String(L.c.s || '').length > 22 ? 'flex-grow:1.5' : ''}"`} data-go="view/${esc(cls.id)}"${cur >= 0 ? ` data-vfocus="${d}|${cur}"` : ''}><h4><span>${esc(cls.name)}</span>${dbl}</h4>${nowH}</button>`;
     };
-    // 15 tiles a page: 5 across x 3 down (landscape), 3 across x 5 down (portrait). More classes: the pages turn by themselves.
-    const order = (IDX.grades && IDX.grades.length > 1) ? IDX.grades.flatMap(g => B.classes.filter(c => gradeOf(c.name) === g)).concat(B.classes.filter(c => !IDX.grades.includes(gradeOf(c.name)))) : B.classes.slice();
-    const PER = 15, pages = Math.max(1, Math.ceil(order.length / PER));
+    // EACH form, grade or year has a page of its own, named as the school writes it, and its classes fill that page: few classes = big
+    // cards. Only a group too large to be read on this screen goes on to a second page. The pages turn by themselves.
+    const gs = [...new Set([...(IDX.grades || []), ...B.classes.map(c => gradeOf(c.name))])].map(g => ({ g, c: B.classes.filter(c => gradeOf(c.name) === g) })).filter(x => x.c.length);
+    const most = Math.max(4, Math.floor((innerWidth - 16) / (innerWidth < 600 ? 112 : 150)) * Math.max(1, Math.floor((innerHeight - (short ? 110 : 230)) / (short ? 95 : 92))));
+    const PG = gs.flatMap(({ g, c }) => { const k = Math.ceil(c.length / most), per = Math.ceil(c.length / k); return Array.from({ length: k }, (_, q) => ({ name: gradeName(g) + (k > 1 ? ` (${q + 1})` : ''), of: c.length, c: c.slice(q * per, q * per + per), col: (lvOf(c[0].name) || {}).col || '#12284C' })); });
+    const pages = state.bdPages = Math.max(1, PG.length);
     if (state.bdPage == null || state.bdPage >= pages) state.bdPage = 0;
     if (HI && state.bdHi.jump) {                         // a teacher was picked: go to the page with the class they are in
-      state.bdHi.jump = false; const at = order.findIndex(c => { const L = cur >= 0 ? boardLesson(c, d, cur) : null; return L && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code)); });
-      if (at >= 0) state.bdPage = Math.floor(at / PER);
+      state.bdHi.jump = false; const at = PG.findIndex(q => q.c.some(c => { const L = cur >= 0 ? boardLesson(c, d, cur) : null; return L && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code)); }));
+      if (at >= 0) state.bdPage = at;
     }
-    const pg = state.bdPage, list = order.slice(pg * PER, pg * PER + PER);
-    order.forEach(c => { if (cur >= 0 && boardLesson(c, d, cur)) busy++; });
-    const land = innerWidth >= innerHeight, cols = land ? 5 : 3, rows = Math.max(1, Math.min(land ? 3 : 5, Math.ceil(list.length / cols)));
+    const pg = state.bdPage, here = PG[pg] || { name: '', of: 0, c: [], col: '#12284C' }, list = here.c;
+    B.classes.forEach(c => { if (cur >= 0 && boardLesson(c, d, cur)) busy++; });
     const secs = store.get('bdSecs', 10);
-    const pager = pages > 1 ? `<div class="bdpager"><button class="btn small ghost" data-bdpage="${(pg - 1 + pages) % pages}" aria-label="Previous page">‹</button>
-      ${Array.from({ length: pages }, (_, i) => `<button class="bddot ${i === pg ? 'on' : ''}" data-bdpage="${i}" aria-label="Page ${i + 1}">${i + 1}</button>`).join('')}
+    const FIND = `<button class="btn small" data-act="bdFind">${icon('search')} Find a teacher</button>`;
+    const pager = pages > 1 ? `<div class="bdpager">${FIND}<button class="btn small ghost" data-bdpage="${(pg - 1 + pages) % pages}" aria-label="Previous page">‹</button>
+      ${PG.map((q, i) => `<button class="bddot bdtab ${i === pg ? 'on' : ''}" style="--lv:${q.col}" data-bdpage="${i}" aria-pressed="${i === pg}" aria-label="${esc(q.name)}, ${q.c.length} class${q.c.length === 1 ? '' : 'es'}">${esc(q.name)}<small> (${q.c.length} class${q.c.length === 1 ? '' : 'es'})</small></button>`).join('')}
       <button class="btn small ghost" data-bdpage="${(pg + 1) % pages}" aria-label="Next page">›</button>
       <button class="btn small ghost bdsecs" data-act="bdSecs">⏱ ${secs} s a page</button></div>` : '';
     const count = cur >= 0 ? ` · ${busy} of ${B.classes.length} classes in a lesson` : '';
-    app.innerHTML = `${head(`${esc(dayLabel(d))} · ${nowTxt}${count}${pages > 1 ? ` · page ${pg + 1} of ${pages}` : ''}`)}
-      <main class="page wide bdpage${short ? ' bdshort' : ''}"><div class="bdfind"><button class="btn small" data-act="bdFind">${icon('search')} Find a teacher</button>${HI ? `<div class="bdhibar"><b>★ ${esc(teacherLabel(HI))}</b><span>${esc(whereLine(HI, d, cur, after).now)}</span><button class="btn small ghost" data-act="bdHiOff" aria-label="Stop showing">✕</button></div>` : ''}</div>${pager}<div class="lvkey">${[...new Map(order.map(c => lvOf(c.name)).filter(Boolean).map(v => [v.label, v.col]))].map(([l, c]) => `<span style="--lv:${c}">${l}</span>`).join('')}</div><div class="bdgrid bdfit" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${list.map(c => { const t = tile(c); return t; }).join('')}</div></main>`;
+    app.innerHTML = `${head(`${esc(dayLabel(d))} · ${nowTxt}${count}`)}
+      <main class="page wide bdpage${short ? ' bdshort' : ''}">${HI || pages < 2 ? `<div class="bdfind">${pages < 2 ? FIND : ''}${HI ? `<div class="bdhibar"><b>★ ${esc(teacherLabel(HI))}</b><span>${esc(whereLine(HI, d, cur, after).now)}</span><button class="btn small ghost" data-act="bdHiOff" aria-label="Stop showing">✕</button></div>` : ''}</div>` : ''}${pager}<div class="bdgrid bdfit bdrows"></div></main>`;
     const g = $('.bdfit');
-    if (g) {                                            // the page fills the screen: no scrolling, letters sized to fit
-      const bar = document.getElementById('brandbar'), bottom = bar ? bar.getBoundingClientRect().height : 0;
-      const h = Math.max(rows * (short ? 48 : 70), innerHeight - g.getBoundingClientRect().top - bottom - 6);
+    if (g && list.length) {                             // the classes of this page fill the screen: no scrolling, letters as big as they can be
+      const bar = document.getElementById('brandbar'), bottom = bar && bar.offsetHeight ? innerHeight - bar.getBoundingClientRect().top : 0, N = list.length;
+      const W = g.clientWidth, h = Math.max(short ? 48 : 70, innerHeight - g.getBoundingClientRect().top - bottom - 6);
+      let best = { f: 0, rows: 1 };                      // the number of rows that gives the biggest letters; a full last row is preferred
+      for (let rows = 1; rows <= N; rows++) { const cols = Math.ceil(N / rows), f = Math.min(h / rows / (short ? 4.2 : 6.4), W / cols / 10) * (N % rows ? 0.93 : 1); if (f > best.f) best = { f, rows }; }
+      const { rows } = best, base = Math.floor(N / rows), more = N % rows; let at = 0;
       g.style.height = h + 'px';
-      const tw = g.clientWidth / cols, th = h / rows;
-      g.style.fontSize = Math.max(8, Math.min(th / (short ? 4.2 : 6.4), tw / 10, 26)).toFixed(1) + 'px';
+      g.innerHTML = Array.from({ length: rows }, (_, q) => { const k = base + (q < more ? 1 : 0), part = list.slice(at, at + k); at += k; return `<div class="bdrow">${part.map(tile).join('')}</div>`; }).join('');
+      const cols = base + (more ? 1 : 0); let f = Math.max(8, Math.min(h / rows / (short ? 4.2 : 6.4), W / cols / 7.6, 74));
+      const over = () => $$('.bdtile h4 span', g).some(e => e.scrollWidth > e.clientWidth + 1);
+      for (let q = 0; q < 14; q++) { g.style.fontSize = f.toFixed(1) + 'px'; if (f <= 9 || !over()) break; f = Math.max(9, f * 0.92); }      // the class name is whole
+      $$('.bdnow', g).forEach(x => { fitCard(x, f); const t = $('small', x); if (t) for (const k of [0.6, 0.52, 0.45, 0.38]) { if (t.scrollWidth <= t.clientWidth + 1) break; t.style.fontSize = k + 'em'; } });
     }
     state.bdShown = Date.now(); if (!state.bdTurn) state.bdTurn = Date.now();
     boardAwake(true);
@@ -4658,9 +4701,37 @@ const own = isOwner();
         <section><h4>📱 Teachers' phone app</h4><button class="btn ghost" data-act="oDo" data-op="mobile" data-on="${x.mobile === false ? 1 : 0}" data-code="${esc(code)}">${x.mobile === false ? 'Allow the phone app' : 'Stop the phone app (PC only)'}</button></section>
         <section><h4>✎ Rename</h4><input id="oname" class="oin" value="${esc(x.name)}" maxlength="120">
           <button class="btn ghost" data-act="oDo" data-op="rename" data-code="${esc(code)}">Rename</button></section>
+        <section><h4>🗑 Delete</h4><p class="muted small">Only for a test school or a mistake. To stop a school for some time, use Suspend.</p>
+          <button class="btn danger" data-act="oDel" data-code="${esc(code)}">Delete this school…</button></section>
       </div>
       ${PWF}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  // DELETE A SCHOOL: its own page, so it is never pressed by mistake; the owner password, then it is gone (the same as on the computer)
+  function oDelSheet(code) {
+    const x = oSchool(code); if (!x) return;
+    const u = String(x.until || '').slice(0, 10), paid = !x.trial && u >= isoDay(new Date());
+    openSheet(`<div class="grab"></div><h3>🗑 Delete ${esc(x.name)}?</h3>
+      ${paid ? `<p class="warnline">⚠ This school has paid until ${esc(niceDate(u))}.</p>` : ''}
+      <ul class="odel"><li>It leaves My schools.</li><li>All its timetables are removed: its teachers can no longer open them.</li><li>Its PREPFIX can no longer publish.</li></ul>
+      <p><b>This cannot be undone.</b> Suspend stops a school and keeps everything.</p>
+      ${PWF}
+      <button class="btn danger wide" data-act="oDelGo" data-code="${esc(code)}">Delete ${esc(x.name)}</button>
+      <button class="btn ghost wide" data-act="oManage" data-code="${esc(code)}">‹ No, keep it</button>`);
+  }
+  async function oDelGo(b) {
+    const x = oSchool(b.dataset.code); if (!x || oDelGo.busy || !(await ownerPwCheck())) return;
+    oDelGo.busy = true; b.disabled = true; const was = b.textContent; b.textContent = 'Deleting…'; let r = null;
+    try {
+      for (let k = 0; k < 3; k++) {
+        try { r = await ownerCall({ op: 'delschool', code: x.code, name: x.name, push: CFG.push || '' }); } catch (e) { r = null; }
+        if (!r || r.ok || !/same moment|busy/.test(String(r.error))) break;
+        await new Promise(z => setTimeout(z, 4000));
+      }
+      if (!r || !r.ok) { b.disabled = false; b.textContent = was; return toast('Not deleted: ' + (r && r.error ? oWhyText(r.error) || r.error : 'no internet. Try again'), 5000); }
+      const st = await ownerCall({ op: 'state' }).catch(() => null); if (st && st.ok && st.dir) state.oDir = st.dir;
+      closeSheet(); toast(`🗑 ${x.name} is deleted`, 4500); await render();
+    } finally { oDelGo.busy = false; }
   }
   function oRegisterSheet() {
     openSheet(`<div class="grab"></div><h3>Register a school</h3>
@@ -6829,6 +6900,8 @@ const own = isOwner();
       case 'covNormal': store.set(covKey(), false); toast('Normal timetable', 1800); render(); break;
       case 'covClear': if (confirm('Remove your swap from this phone? The normal timetable stays.')) { covSet(x => covHere(x) && x.kind === 'swap', x => { x.drop = 1; }); toast('Swap removed', 2000); render(); } break;
       case 'oManage': oManageSheet(ds.code); break;
+      case 'oDel': oDelSheet(ds.code); break;
+      case 'oDelGo': oDelGo(b); break;
       case 'oRegister': oRegisterSheet(); break;
       case 'oDoReg': oDoReg(b); break;
       case 'oDone': oDoneSheet(ds.code); break;
@@ -7024,7 +7097,7 @@ const own = isOwner();
   setInterval(checkReminders, 15000);
   setInterval(() => {
     if (document.visibilityState !== 'visible' || !state.data || route().name !== 'board' || $('.sheet-bg')) return;
-    const now = Date.now(), many = B.classes.length > 15, secs = store.get('bdSecs', 10) * 1000;
+    const now = Date.now(), many = (state.bdPages || 1) > 1, secs = store.get('bdSecs', 10) * 1000;
     if (many && now - (state.bdTurn || 0) >= secs) { state.bdPage = (state.bdPage || 0) + 1; state.bdTurn = now; render(); return; }
     if (now - (state.bdShown || 0) >= 20000) render();
   }, 1000);
