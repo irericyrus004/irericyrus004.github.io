@@ -4932,8 +4932,13 @@ class App:
             e = ttk.Entry(d, show="" if plain else "•", width=32, font=("Segoe UI", 12))
             e.pack(padx=18, pady=(0, 8), anchor="w")
             es.append(e)
+        if not plain:                                    # many "forgotten" passwords are only typing mistakes: let them be seen
+            see = tk.BooleanVar(value=False)
+            boxes = list(es)
+            tk.Checkbutton(d, text="👁  Show what I type", variable=see, bg=U.CREAM, activebackground=U.CREAM, font=("Segoe UI", 10),
+                           command=lambda: [b.configure(show="" if see.get() else "•") for b in boxes]).pack(anchor="w", padx=14, pady=(0, 6))
         if phone_field:                                  # the admin's number: used if the password is forgotten
-            tk.Label(d, text="Your phone number (if you forget the password, you type this number to make a new one)",
+            tk.Label(d, text="Your phone number, the one you use in the teachers' app (if you forget the password, the app on that phone gives you a code)",
                      bg=U.CREAM, fg="#667085", wraplength=380, justify="left").pack(anchor="w", padx=18)
             e = ttk.Entry(d, width=32, font=("Segoe UI", 12))
             e.pack(padx=18, pady=(0, 8), anchor="w")
@@ -5084,10 +5089,17 @@ class App:
                     return
                 self.root.destroy()
                 return
-            v = self._pw_box("PREPFIX — locked", "PREPFIX locked itself after a while without use. Type your password.", err=err)
+            v = self._pw_box("PREPFIX — locked", "PREPFIX locked itself after a while without use. Type your password.", err=err, forgot=True)
             if v is None:
                 self.root.destroy()
                 return
+            if v == "FORGOT":
+                if self._forgot():
+                    SEC.login_ok()
+                    self.root.deiconify()
+                    return
+                err = ""
+                continue
             if v != "FORGOT" and self.pub.check_tk_password(v):
                 if SEC.mfa_enabled():
                     c = self._pw_box("PREPFIX — 2-step check", "Type the 6-digit code from your authenticator app.", plain=True)
@@ -5204,9 +5216,13 @@ class App:
         err = ""
         wait = SEC.lockout_left()
         if wait:                                       # too many wrong tries earlier: wait, even after closing PREPFIX
-            messagebox.showwarning("PREPFIX", f"Too many wrong passwords. Try again in {wait // 60 + 1} minute(s).")
-            return False
-        for tries in range(5):
+            if SEC.mfa_enabled():
+                messagebox.showwarning("PREPFIX", f"Too many wrong tries. Try again in {wait // 60 + 1} minute(s).")
+                return False
+            return self._forgot_in(f"Too many wrong passwords: wait {wait // 60 + 1} minute(s), or make a new one here now.")
+        for tries in range(6):
+            if tries == 5:                               # 5 wrong ones: not the end, a new password can be made here
+                return self._forgot_in("5 wrong passwords. Make a new one here.")
             v = self._pw_box("PREPFIX — sign in",
                              ("✓ PREPFIX has just updated itself to the newest version. Nothing is wrong.\n"
                               "Type your PREPFIX password to continue.") if getattr(self, "just_updated", False)
@@ -5214,39 +5230,9 @@ class App:
             if v is None:
                 return False
             if v == "FORGOT":
-                if self.pub.is_school and self.pub.has_tk_phone():
-                    perr = ""                             # a wrong number: try the number again (up to 5 times)
-                    for ptry in range(5):
-                        k = self._pw_box("Forgot password", "Type the phone number you gave when you made the password. "
-                                         "Then you make a new password.", plain=True, err=perr)
-                        if k is None:
-                            break                         # Cancel: back to the password
-                        if self.pub.check_tk_phone(k):
-                            return self._new_tk_password("Number accepted. Make a new password.")
-                        left = 4 - ptry
-                        perr = (f"That is not the phone number saved with this password. Check it and try again "
-                                f"({left} more tr{'ies' if left != 1 else 'y'}).") if left else ""
-                    else:
-                        # still stuck (number forgotten or changed): Cyrus Ireri's code for today opens it
-                        k = self._pw_box("Forgot password", "Still stuck? Call Cyrus Ireri, " + core.LOCKED_CONTACT +
-                                         ", for today's reset code, then type it here.")
-                        if k is not None and self.pub.reset_code_ok(k):
-                            return self._new_tk_password("Accepted. Make a new password.")
-                        err = "" if k is None else "That code is not right. Call Cyrus Ireri, " + core.LOCKED_CONTACT + "."
-                    continue
-                if self.pub.is_school:                    # copies made before: no number saved yet
-                    k = self._pw_box("Forgot password", "No phone number was saved with this password yet. Call Cyrus "
-                                     "Ireri, " + core.LOCKED_CONTACT + ", for today's reset code, then type it here.")
-                    ok = k is not None and self.pub.reset_code_ok(k)
-                else:
-                    k = self._pw_box("Forgot password", "Type your OWNER KEY (the same key as in Setup) to choose a new "
-                                     "password.")
-                    ok = k is not None and bool(k.strip()) and k.strip() == self.pub.owner_key()
-                if k is None:
-                    continue
-                if ok:
-                    return self._new_tk_password("Accepted.")
-                err = "That code is not right." if self.pub.is_school else "That is not your owner key."
+                if self._forgot_in(""):
+                    return True
+                err = ""
                 continue
             if self.pub.check_tk_password(v):
                 if SEC.mfa_enabled():                  # second step: the 6-digit code from the phone (or a recovery code)
@@ -5271,19 +5257,135 @@ class App:
                 return True
             SEC.login_failed()
             if SEC.lockout_left():
-                messagebox.showwarning("PREPFIX", "Too many wrong passwords. PREPFIX is locked for a while.")
-                return False
+                return self._forgot_in("5 wrong passwords. Make a new one here.")
             left = 4 - tries
-            err = f"Wrong password. {left} more tr{'ies' if left != 1 else 'y'}." if left else ""
+            err = f"Wrong password. {left} more tr{'ies' if left != 1 else 'y'}." + self.pub.pw_changed() + (" Forgotten it? Press “Forgot password?”." if tries else "") if left else ""
         return False
+
+    def _forgot_in(self, why):
+        """The same at sign-in: a new password made here opens PREPFIX."""
+        if not self._forgot(why):
+            return False
+        SEC.login_ok()
+        SEC.startup()
+        return True
+
+    def _forgot(self, why=""):
+        """FORGOT PASSWORD, all in one window: prove who you are, type the new password twice, done. Returns True when it is made.
+        A school: the code in the teachers' app on the admin's own phone (or Cyrus's code of the day). Cyrus: the code on his phone, or the owner key."""
+        school = self.pub.is_school
+        d = tk.Toplevel(self.root)
+        d.title("PREPFIX — make a new password")
+        d.configure(bg=U.CREAM)
+        d.resizable(False, False)
+        res = {"ok": False, "code": False}
+        P = dict(anchor="w", padx=18)
+        lab = lambda t, **k: tk.Label(d, text=t, bg=U.CREAM, justify="left", wraplength=430, **k)
+        lab("Make a new password", fg=U.GREEN, font=("Segoe UI Black", 15)).pack(pady=(14, 2), **P)
+        if why:
+            lab(why, fg="#B5463A", font=("Segoe UI Semibold", 11)).pack(pady=(0, 6), **P)
+        mine = bool(school and self.pub.admin_code_on())     # the admin's own phone can give the code
+        if school:
+            q = "1.  The 6-figure code on your phone" if mine else f"1.  Today's code from Cyrus Ireri. Call {core.LOCKED_CONTACT}"
+            tip = ("Open the teachers' app on the phone signed in with the number you gave with the password:  Menu  →  My sign-in  →  "
+                   f"🔑 Code for the PREPFIX password (needs internet).\nPhone lost or number changed? Call Cyrus Ireri, {core.LOCKED_CONTACT}, and type his code here.") if mine else ""
+        else:
+            q, tip = "1.  The code on your phone", "On your phone: My schools  →  🔑 New password for my PC.  Or type your owner key here."
+        lab(q, font=("Segoe UI Semibold", 11)).pack(pady=(6, 0), **P)
+        who = ttk.Entry(d, width=36, font=("Segoe UI", 13))
+        who.pack(pady=(2, 0), **P)
+        if tip:
+            lab(tip, fg="#667085", font=("Segoe UI", 10)).pack(pady=(2, 0), **P)
+        lab("2.  Your new password (at least 4 characters)", font=("Segoe UI Semibold", 11)).pack(pady=(12, 0), **P)
+        p1 = ttk.Entry(d, width=36, show="•", font=("Segoe UI", 13))
+        p1.pack(pady=(2, 0), **P)
+        lab("3.  Type it again", font=("Segoe UI Semibold", 11)).pack(pady=(10, 0), **P)
+        p2 = ttk.Entry(d, width=36, show="•", font=("Segoe UI", 13))
+        p2.pack(pady=(2, 2), **P)
+        see = tk.BooleanVar(value=False)
+        tk.Checkbutton(d, text="👁  Show what I type", variable=see, bg=U.CREAM, activebackground=U.CREAM, font=("Segoe UI", 10),
+                       command=lambda: [b.configure(show="" if see.get() else "•") for b in (p1, p2)]).pack(anchor="w", padx=14)
+        msg = lab("", fg="#B5463A", font=("Segoe UI Semibold", 11))
+        msg.pack(pady=(2, 0), **P)
+
+        def bad(t, box):
+            msg.configure(text="✖ " + t)
+            box.focus_force()
+            box.selection_range(0, "end")
+
+        def ok(_=None):                                  # what is typed stays: only the wrong box is asked again
+            a, b = p1.get(), p2.get()
+            whole = re.search(r"password:\s*([0-9A-Fa-f]{6})\b", who.get()) if school else None
+            if whole:                                    # the whole WhatsApp message was pasted: only its code is kept
+                who.delete(0, "end")
+                who.insert(0, whole.group(1))
+            if not who.get().strip():
+                return bad("Fill in number 1 first.", who)
+            if len(a) < 4:
+                return bad("The new password needs at least 4 characters.", p1)
+            if a != b:
+                return bad("The two passwords are not the same. Type it again.", p2)
+            weak = SEC.password_weakness(a)
+            if weak and res.get("weak") != a:
+                res["weak"] = a
+                return bad(f"This password is weak: {weak}. Choose a stronger one, or press Save again to keep it.", p1)
+            if self.pub.forgot_wait():
+                return bad(f"Too many wrong tries. Wait {self.pub.forgot_wait()} minute(s), then try again.", who)
+            msg.configure(text="Checking…")
+            d.update_idletasks()
+            try:
+                right = self.pub.forgot_ok(who.get())
+            except core.PublishError as e:               # no internet: not a wrong try
+                return bad(str(e), who)
+            if not right:
+                w = self.pub.forgot_wait()
+                SEC.audit("ALERT", "Forgot password: wrong proof")
+                return bad((f"Too many wrong tries. Wait {w} minute(s), then try again." if w else
+                            "That code is not right. It must come from the phone with the number saved here, and each code works once, for 10 minutes." if mine else
+                            "That code is not right. Check it and try again." + ("" if school else " This computer's time must be right too.")), who)
+            res["code"] = school and self.pub.reset_code_ok(who.get())
+            self.pub.set_tk_password(a)
+            res["ok"] = True
+            d.destroy()
+        bar = tk.Frame(d, bg=U.CREAM)
+        bar.pack(fill="x", padx=18, pady=(8, 14))
+        ttk.Button(bar, text="Save the new password", style="Accent.TButton", command=ok).pack(side="right")
+        ttk.Button(bar, text="Cancel", command=d.destroy).pack(side="right", padx=8)
+        for e in (who, p1, p2):
+            e.bind("<Return>", lambda _e, n={who: p1, p1: p2}.get(e): n.focus_set() if n else ok())
+        d.bind("<Escape>", lambda e: d.destroy())
+        sp = getattr(self.root, "_splash", None)
+        try:
+            if sp is not None and getattr(sp, "w", None) is not None:
+                sp.w.withdraw()                          # (the opening screen steps aside)
+            d.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        d.update_idletasks()
+        d.geometry(f"+{max(0, (d.winfo_screenwidth() - d.winfo_reqwidth()) // 2)}+{max(0, (d.winfo_screenheight() - d.winfo_reqheight()) // 3)}")
+        d.grab_set()
+        U.type_here(d, who)
+        self.root.wait_window(d)
+        if not res["ok"]:
+            return False
+        SEC.audit("ALERT", "a new PREPFIX password was made with Forgot password")
+        self.pub.s.set("tk_pw_forgot_at", datetime.now().isoformat(timespec="minutes"))     # told to anyone whose old password then fails
+        if school:                                       # the app's Cover list asks for the new one from now on
+            threading.Thread(target=self.pub.send_cover_pw, daemon=True).start()
+        if res["code"]:                                  # no number, or it changed: save today's, so that next time no call is needed
+            self._add_tk_phone()
+        try:
+            self.pub.autosave()
+        except Exception:
+            pass
+        return True
 
     def _add_tk_phone(self):
         """Schools whose password was made before: save the admin's number once, for a forgotten password."""
         err = ""
         while True:
-            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password. If you ever forget "
-                             "the password, you press “Forgot password?”, type this number and make a new one - no need "
-                             "to call anyone.", err=err, plain=True)
+            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password: the one you use in the teachers' app. If you "
+                             "ever forget the password, the app on that phone gives you a code to make a new one - no need to call anyone.", err=err, plain=True)
             if k is None:
                 return False
             try:
@@ -5325,9 +5427,11 @@ class App:
             SEC.audit("ALERT", f"2-step check failed for: {what[:50]}")
             messagebox.showerror("2-step check", "The code was not right. Nothing was done.")
             return False
-        v = self._pw_box("Password needed", f"{what}\n\nType your PREPFIX password to continue.")
+        v = self._pw_box("Password needed", f"{what}\n\nType your PREPFIX password to continue.", forgot=True)
         if v is None:
             return False
+        if v == "FORGOT":
+            return self._forgot()                          # who he is was proved there, and the new password typed twice
         if self.pub.check_tk_password(v):
             if SEC.mfa_enabled():                              # password AND a 6-digit code; a code covers actions until it changes
                 import time as _t
@@ -5361,8 +5465,11 @@ class App:
         if not self.need_pw("Show a password reset code for a school."):
             return
         c = self.pub.reset_code(code)
-        messagebox.showinfo("Password reset code", f"{sch['name']}\n\nToday's reset code:   {c}\n\nThe school presses "
-                            "“Forgot password?” in its PREPFIX and types this code (it works today and tomorrow).")
+        if messagebox.askyesno("Password reset code", f"{sch['name']}\n\nToday's reset code:   {c}\n\nThe school presses “Forgot "
+                               "password?” in its PREPFIX and types this code (it works today and tomorrow).\n\nCopy a message with the code, to paste in WhatsApp?"):
+            self.root.clipboard_clear()
+            self.root.clipboard_append(f"{sch['name']}\nCode for a new PREPFIX password: {c}\nIn PREPFIX press Forgot password?, type this code, then "
+                                       "your new password twice. It works today and tomorrow.")
 
     def change_tk_password(self):
         if self.need_pw("Change the PREPFIX password."):

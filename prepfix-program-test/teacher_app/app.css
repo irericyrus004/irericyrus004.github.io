@@ -2361,3 +2361,4 @@ html.theme-dark .smpbar select{border-color:#5B6782}
 .lbar .btn{min-height:50px;margin:0;padding:6px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;text-decoration:none}.lbar .lcall2{background:#fff;color:#0B1B36}
 }
 html.theme-dark .lnav{background:rgba(16,24,40,.97)}html.theme-dark .lnav a,html.theme-dark .lnks button:not(.btn),html.theme-dark .lswipe{color:#F2F5FB}html.theme-dark .lnks button:not(.btn):hover{background:#22304B}html.theme-dark .lnav a span{color:#7DB6FF}
+.opcode{font-size:clamp(34px,11vw,54px);font-weight:900;letter-spacing:.06em;text-align:center;margin:10px 0;padding:12px;border:3px solid var(--gold);border-radius:16px;background:#FFF7DD;color:#0B1B36;user-select:all}a.btn.wide{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}

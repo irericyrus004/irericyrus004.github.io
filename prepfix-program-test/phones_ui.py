@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -43,6 +44,61 @@ def _ago(iso):
     return f"{int(m // 1440)} days ago"
 
 
+def give_code(win, app, pub, code, ph, name, again):
+    """FORGOT PIN / PHONE LOST: the office gives the teacher a 6-figure code to make a new PIN on the phone they have now."""
+    if hasattr(app, "need_pw") and not app.need_pw(f"Give {name} a code for a new PIN."):
+        return
+    box = {}
+
+    def show():
+        r = box.get("r")
+        if not r or not win.winfo_exists():
+            return
+        if not r.get("code"):
+            messagebox.showinfo("Give a code", {
+                "not-signed-in": f"{name} is not signed in on any phone, so no code is needed: they type their number in the app and make a new PIN.",
+            }.get(r.get("none"), f"{name}'s number is not on the saved list yet. Press “Save the list” first."), parent=win)
+            return
+        c = str(r["code"])
+        d = tk.Toplevel(win)
+        d.title("PREPFIX — code for a new PIN")
+        d.configure(bg=U.CREAM, padx=22, pady=16)
+        d.resizable(False, False)
+        d.transient(win)
+        lab = lambda t, **k: tk.Label(d, text=t, bg=k.pop("bg", U.CREAM), wraplength=440, justify="left", **k)
+        lab(f"Code for {name}", fg=U.GREEN, font=("Segoe UI Black", 15)).pack(anchor="w")
+        lab(f"{c[:3]} {c[3:]}", bg="white", fg="#12284C", font=("Segoe UI Black", 34), padx=30, pady=8).pack(fill="x", pady=10)
+        lab("1.  In the app, the teacher types their number and presses “Forgot PIN? Use a code”.\n"
+            "2.  They type this code and make a new PIN.", font=("Segoe UI", 11)).pack(anchor="w")
+        lab("It works once, for 10 minutes. Every phone now signed in with this number is signed out.",
+            fg="#667085", font=("Segoe UI", 10)).pack(anchor="w", pady=(8, 0))
+        lab("⚠ Be sure it is really the teacher. Phone stolen? Do not send the code to the stolen phone's number.", fg="#B5463A",
+            font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(6, 10))
+        till = time.strftime("%H:%M", time.localtime(time.time() + 600))
+        school = (pub.school(code) or {}).get("name", "")
+        text = (f"{school}\nPREPFIX code for {name}: {c[:3]} {c[3:]}\nIn the timetable app, type your phone number, press “Forgot PIN? Use a code”, "
+                f"paste this code and make a new PIN. It works once, until {till}. Do not share it.")
+        done = lab("", fg="#176548", font=("Segoe UI Semibold", 10))
+        done.pack(anchor="w")
+
+        def copy(t, say):                                 # nobody has to write the code down or memorize it
+            d.clipboard_clear()
+            d.clipboard_append(t)
+            d.update()
+            done.configure(text="✔ " + say)
+        ttk.Button(d, text="Close", command=d.destroy).pack(side="right")
+        ttk.Button(d, text="📋 Copy message for WhatsApp", style="Accent.TButton",
+                   command=lambda: copy(text, "Message copied. Paste it in WhatsApp (Ctrl+V).")).pack(side="right", padx=8)
+        ttk.Button(d, text="📋 Copy code", command=lambda: copy(c, "Code copied.")).pack(side="right")
+        app.front(d)
+
+    def go():
+        box["r"] = pub.signin_code(code, ph)
+        if box["r"].get("code"):
+            app.run.log(f"🔢 A code for a new PIN was made for {name} (works once, for 10 minutes).")
+    app.run.run(go, after=lambda: (show(), again and again()))
+
+
 class Phones:
     def __init__(self, app, code):
         self.app, self.pub, self.code = app, app.pub, code
@@ -66,8 +122,8 @@ class Phones:
         self.state_lbl.pack(anchor="w", pady=(4, 2))
         ttk.Label(top, style="CardMuted.TLabel", wraplength=1000, justify="left",
                   text="Add every teacher with the phone number they registered with. On the phone the teacher types "
-                       "that number and makes their own 4-number PIN; they stay signed in until they sign out. A number "
-                       "signed in on one phone cannot sign in anywhere else. Not the right person signed in? Click the "
+                       "that number and makes their own 4-number PIN; they stay signed in until they sign out. Forgot the PIN or "
+                       "lost the phone? Click the teacher → “Give a code”. Not the right person signed in? Click the "
                        "teacher → “Remove sign-in”, and the rightful teacher signs in."
                   ).pack(anchor="w")
         bar = ttk.Frame(w, style="Card.TFrame", padding=(14, 8))
@@ -75,8 +131,11 @@ class Phones:
         for txt, cmd in (("+ Add teacher…", self.add), ("✎ Edit…", self.edit), ("🗑 Remove", self.remove),
                          ("📋 Paste a list…", self.paste), ("Fill names from the timetable", self.fill)):
             ttk.Button(bar, text=txt, command=cmd).pack(side="left", padx=(0, 6))
-        ttk.Button(bar, text="↻ Who has the app?", command=self.check).pack(side="right")
-        ttk.Button(bar, text="🔓 Remove sign-in", command=self.free).pack(side="right", padx=6)
+        bar = ttk.Frame(w, style="Card.TFrame", padding=(14, 0, 14, 8))       # its own row: nothing is cut off on a small laptop
+        bar.pack(fill="x", padx=10)
+        ttk.Button(bar, text="🔢 Give a code (forgot PIN / lost phone)", command=self.give).pack(side="left", padx=(0, 6))
+        ttk.Button(bar, text="🔓 Remove sign-in", command=self.free).pack(side="left", padx=(0, 6))
+        ttk.Button(bar, text="↻ Who has the app?", command=self.check).pack(side="left")
         mid = ttk.Frame(w)
         mid.pack(fill="both", expand=True, padx=10, pady=6)
         cols = ("name", "phone", "t", "app")
@@ -480,6 +539,17 @@ class Phones:
             self.app.run.log(f"✔ {p.get('name')}'s number sign-in was removed: the rightful teacher can now sign in.")
         self.app.run.run(go, after=self.check)
 
+    def give(self):
+        s = self.sel()
+        if not s:
+            messagebox.showinfo("Give a code", "Click the teacher first.", parent=self.win)
+            return
+        p = self.people[s[0]]
+        if not p.get("phone") or not self.sch.get("lock"):
+            messagebox.showinfo("Give a code", "Add this teacher's phone number and save the list first.", parent=self.win)
+            return
+        give_code(self.win, self.app, self.pub, self.code, LOCK.phone_hash(self.code, p["phone"]), p.get("name") or "this teacher", None)
+
     def check(self):
         if not self.sch.get("lock"):
             messagebox.showinfo("Who has the app?", "Lock the school first.", parent=self.win)
@@ -528,6 +598,7 @@ class SchoolList:
         bar.pack(fill="x", padx=10, pady=(6, 0))
         ttk.Button(bar, text="↻ Refresh", command=self.load).pack(side="left")
         ttk.Button(bar, text="🔓 Remove sign-in", command=self.free).pack(side="left", padx=6)
+        ttk.Button(bar, text="🔢 Give a code", command=self.give).pack(side="left")
         ttk.Button(bar, text="I will keep this school's list myself…", command=self.take_over).pack(side="right")
         mid = ttk.Frame(w)
         mid.pack(fill="both", expand=True, padx=10, pady=6)
@@ -585,6 +656,14 @@ class SchoolList:
                                    parent=self.win):
             return
         self.app.run.run(lambda: self.pub.free_signin(self.code, [r["ph"]]), after=self.load)
+
+    def give(self):
+        s = [int(i) for i in self.tv.selection()]
+        if not s:
+            messagebox.showinfo("Give a code", "Click the teacher first.", parent=self.win)
+            return
+        r = self.rows[s[0]]
+        give_code(self.win, self.app, self.pub, self.code, r["ph"], r.get("name") or "this teacher", None)
 
     def toggle_lock(self):
         if hasattr(self.app, "need_pw") and not self.app.need_pw("Lock or unlock a school."):
