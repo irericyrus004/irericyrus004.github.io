@@ -2412,6 +2412,46 @@ class Publisher:
         salt = secrets.token_hex(16)
         self.s.set("tk_ph_salt", salt)
         self.s.set("tk_ph_hash", self._tk_hash(n, salt))
+        if self.is_school:
+            self.s.set("tk_ph_p", LOCK.phone_hash((self.licence or {}).get("code", ""), n))      # the number as the teachers' app knows it (scrambled)
+
+    def admin_ph(self) -> str:
+        """School copy: the admin's number, scrambled as in the teachers' app. Saved before 28 Dec 2026: found once in the teachers' list."""
+        h, code = self.s.get("tk_ph_p") or "", (self.licence or {}).get("code", "")
+        if not h and self.is_school and self.has_tk_phone() and not getattr(self, "_ph_looked", False):
+            self._ph_looked = True                       # (once each time PREPFIX is opened: it takes a moment)
+            h = next((LOCK.phone_hash(code, p["phone"]) for p in self.phones(code) if p.get("phone") and self.check_tk_phone(p["phone"])), "")
+            if h:
+                self.s.set("tk_ph_p", h)
+        return h
+
+    def admin_code_on(self) -> bool:
+        """Can the admin's own phone give the code for a forgotten password? (a number is saved and teachers sign in)"""
+        return bool(self.is_school and self.lock_key((self.licence or {}).get("code", "")) and self.admin_ph())
+
+    def admin_code_ok(self, code) -> bool:
+        """The 6-figure code the teachers' app shows on the phone signed in with the admin's number (My sign-in). The service makes it at
+        random for that phone only, once, for 10 minutes - so knowing the number, or the school's key, is not enough."""
+        if not self.admin_code_on():
+            return False
+        try:
+            return self._service("/office-check", {"school": self.licence["code"], "ph": self.admin_ph(), "code": code}).get("right") is True
+        except PublishError:
+            raise PublishError(f"The code could not be checked just now. Check the internet and press Save again, or call Cyrus Ireri, {LOCKED_CONTACT}, "
+                               "for today's code (it needs no internet).")
+
+    def signin_code(self, code, ph) -> dict:
+        """The office gives a teacher who lost the phone (or forgot the PIN) a code for a new PIN: {code, exp} or {none: why}."""
+        self._not_suspended()
+        return self._service("/office-code", {"school": code, "ph": ph})
+
+    def pw_changed(self) -> str:
+        """" The password was changed on 28 Dec at 15:40." for 60 days after a new one was made with Forgot password."""
+        try:
+            at = datetime.fromisoformat(self.s.get("tk_pw_forgot_at") or "")
+            return f" The password was changed on {at:%d %b} at {at:%H:%M}." if (datetime.now() - at).days < 60 else ""
+        except ValueError:
+            return ""
 
     def check_tk_phone(self, phone: str) -> bool:
         n = LOCK.normalize_phone(phone)
@@ -2430,6 +2470,39 @@ class Publisher:
         t = (typed or "").strip().upper()
         days = [time.strftime("%Y-%m-%d"), time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))]
         return bool(t) and any(t == self.reset_code(day=d) for d in days)
+
+    def phone_code(self, step=0) -> str:
+        """Cyrus's own PREPFIX: the 8-figure code his phone shows (My schools -> New password for my PC), another one every 10 minutes.
+        Both sides work it out themselves (his phone after his owner password), so nothing is sent and no internet is needed here."""
+        ok = self.owner_key()
+        if self.is_school or not ok:
+            return ""
+        op = hashlib.sha256(f"prepfix-ownerphone|{ok}".encode()).hexdigest()[:32]
+        h = hashlib.sha256(f"{op}|pcpw|{int(time.time() // 600) + step}".encode()).hexdigest()
+        return f"{int(h[:12], 16) % 10 ** 8:08d}"
+
+    def forgot_wait(self) -> int:
+        """Minutes to wait after 5 wrong proofs in the "Forgot password" window (it survives closing PREPFIX)."""
+        return max(0, -(-(int(self.s.get("tk_fg_until") or 0) - int(time.time())) // 60))
+
+    def forgot_ok(self, typed: str) -> bool:
+        """Is it really the owner of this copy? A school: the code on the admin's phone, or Cyrus's reset code of the day.
+        Cyrus: the code on his phone, or the owner key. 5 wrong ones = wait 10 minutes."""
+        t = str(typed or "").strip()
+        if not t or self.forgot_wait():
+            return False
+        if self.is_school:
+            n = re.sub(r"\D", "", t)
+            ok = self.reset_code_ok(t) or (len(n) == 6 and self.admin_code_ok(n))
+        else:
+            n, key = re.sub(r"\D", "", t), self.owner_key()
+            ok = bool(key) and (hmac.compare_digest(t.encode("utf-8"), key.encode("utf-8"))
+                                or (len(n) == 8 and any(hmac.compare_digest(n, self.phone_code(k)) for k in (-1, 0, 1))))
+        n = 0 if ok else int(self.s.get("tk_fg_n") or 0) + 1
+        self.s.set("tk_fg_n", 0 if n >= 5 else n)
+        if n >= 5:
+            self.s.set("tk_fg_until", int(time.time()) + 600)
+        return ok
 
     def check_tk_password(self, pw: str) -> bool:
         h, salt = self.s.get("tk_pw_hash"), self.s.get("tk_pw_salt")

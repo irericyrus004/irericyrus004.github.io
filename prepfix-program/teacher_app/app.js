@@ -1577,6 +1577,25 @@ const own = isOwner();
       }
     } catch { }
   }
+  // CODES INSTEAD OF EMAIL: this signed-in phone gets a 6-figure code from the service (made at random, works once, for 10 minutes).
+  // 'rec' = a new PIN on another phone of the same teacher; 'adm' = a new PREPFIX password on the school's computer (admin's number only).
+  async function showCode(kind) {
+    const adm = kind === 'adm'; let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    if (!ph || !lockKey()) return toast('Sign in with your number first', 3000);
+    openSheet(`<div class="grab"></div><h3>🔑 ${adm ? 'Code for the PREPFIX password' : 'Code for my other phone'}</h3><p id="scMsg">Getting a code…</p>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const say = t => { const m = $('#scMsg'); if (m) m.textContent = t; };
+    try {
+      const [st, j] = await post('/my-code', { school: CODE, ph, did: DID, purpose: kind });
+      const m = $('#scMsg'); if (!m) return;
+      if (!j.ok) return say(j.error === 'not-this-phone' ? 'This phone is no longer signed in with your number. Sign in again.' : st === 404 ? 'This is not ready yet. Ask the timetable office.' : j.error === 'too-many' ? 'Too many codes. Wait a minute and try again.' : 'Could not get a code. Try again.');
+      const till = new Date(Date.now() + 6e5).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      m.outerHTML = `<p class="opcode" id="admc">${esc(j.code.slice(0, 3))} ${esc(j.code.slice(3))}</p>
+        <ol class="altips">${adm ? '<li>On the school’s computer, in PREPFIX, press <b>Forgot password?</b></li><li>Type this code, then the new password twice.</li>'
+          : '<li>On the other phone, type your number, then press <b>Forgot PIN? Use a code</b>.</li><li>Type this code and make your new PIN.</li>'}</ol>
+        <p class="muted small">Works once, until <b>${esc(till)}</b>. ${adm ? 'Only the number saved with the PREPFIX password can use it.' : 'The new PIN then works on all your phones.'} Never give this code to anyone.</p><button class="btn wide" data-act="codeCopy">📋 Copy the code</button>`;
+    } catch { say('You need the internet to get a code.'); }
+  }
   // SIGN OUT (with the member's PIN): this phone forgets the school; the number can sign in again anywhere
   function openSignOut() {
     openSheet(`<div class="grab"></div><h3>Sign out</h3><p>Your number becomes free to sign in on another phone. Type your PIN to sign out.</p>
@@ -1662,11 +1681,18 @@ const own = isOwner();
       <input id="joinpin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 numbers): make one, or type yours" aria-label="PIN" autocomplete="new-password">
       <input id="joinpin2" type="password" inputmode="numeric" maxlength="4" placeholder="Type the PIN again" aria-label="Type the PIN again" autocomplete="new-password">
       <input id="joincode" type="text" inputmode="numeric" maxlength="4" placeholder="Sign-in code on your slip (4 numbers)" aria-label="Sign-in code on your slip" autocomplete="one-time-code" ${state.needCode ? '' : 'hidden'}>
-      <button class="btn" type="submit">Open the timetables</button></form>
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
+      <button class="btn" type="submit">Open the timetables</button>
+      <button class="btn ghost" type="button" id="recbtn">🔑 Forgot PIN? Use a code</button></form>
       <p class="muted small">🔒 Your number is kept scrambled. We don't share or sell your details.</p>
-      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. New phone? If you added a recovery email, you will be offered a code by email. Forgot your PIN? On a signed-in device: menu ⋮ → Forgot your PIN?</p></details>
+      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. <b>Forgot your PIN, or a new phone?</b> Type your number, then press <b>Forgot PIN? Use a code</b>. The code comes from your other signed-in phone (menu ⋮ → My sign-in) or from the timetable office.</p></details>
       <details class="muted small"><summary>More about privacy</summary><p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></details></div>`;
+    $('#recbtn').addEventListener('click', () => {
+      const n = normPhone($('#joinph').value), msg = $('#joinmsg');
+      if (!n) { msg.textContent = 'Type your phone number first, then press “Forgot PIN? Use a code”.'; return putCursor($('#joinph'), true); }
+      if (!CFG.push) { msg.textContent = 'The timetable service is not ready yet. Please ask the school office.'; return; }
+      useCode(n);
+    });
     $('#joinf').addEventListener('submit', async ev => {
       ev.preventDefault();
       const msg = $('#joinmsg'), n = normPhone($('#joinph').value);
@@ -1688,16 +1714,12 @@ const own = isOwner();
           return;
         }
         if (j.error === 'second-pin') {             // 2nd device (e.g. a laptop): the PIN must be the one made on the 1st
-          msg.innerHTML = 'This number is already signed in on another device. <b>To use it here as well, type the PIN you made there</b> (in both boxes).' +
-            '<br><span class="muted small">Lost that device or forgot the PIN?</span><br><button type="button" class="btn small" id="recbtn">📧 Get a code by email</button>';
-          $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
+          msg.innerHTML = 'This number is already signed in on another device. <b>Type the PIN you made there</b> (in both boxes), or press “Forgot PIN? Use a code”.'; return;
         }
-        if (j.error === 'in-use') {                  // 2 devices already: sign out on one, or a code by email frees the number
-          msg.innerHTML = 'This number was signed in before the PIN was used. Ask the timetable office to remove the old sign-in, then sign in again.' +
-            '<br><button type="button" class="btn small" id="recbtn">📧 Lost a device? Get a code by email</button>' +
-            '<br><span class="muted small">No email added? Ask the timetable office to remove the old sign-in.</span>';
-          $('#recbtn').addEventListener('click', ev => { ev.currentTarget.disabled = true; recoverStart(n, pin); }); return;
+        if (j.error === 'in-use') {                  // an old sign-in without a PIN: a code lets the teacher in
+          msg.innerHTML = 'This number is already signed in on an older phone. Press “Forgot PIN? Use a code” to sign in here.'; return;
         }
+        if (j.error === 'too-many') { msg.innerHTML = 'Too many tries. Wait an hour, or press “Forgot PIN? Use a code”.'; return; }
         if (j.error === 'no-match' || j.error === 'not-registered') {
           state.notReg = $('#joinph').value.trim() || n; state.joinMsg = ''; renderJoin(); return;
         }
@@ -1718,75 +1740,50 @@ const own = isOwner();
     toast(j.second ? `✓ Signed in here too${j.name ? ', ' + j.name : ''} (2 devices)` : j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
     closeSheet(); renderEmpty(); sync('manual');
   }
-  // ---------------------------------------------------------------- RECOVERY EMAIL (free: codes sent by PREPFIX's Google script)
+  // ---------------------------------------------------------------- FORGOT PIN / NEW PHONE: a 6-figure code (from the teacher's other phone or the school's office)
   const post = async (path, body) => { const r = await fetch(CFG.push + path, { method: 'POST', body: JSON.stringify(body) }); return [r.status, await r.json().catch(() => ({}))]; };
-  const codeErr = e => e === 'wrong-code' ? 'That code is not right. Check the email and try again.' : e === 'expired' ? 'That code has expired. Ask for a new one.'
-    : e === 'too-many' ? 'Too many wrong codes. Ask for a new code and use the newest one.' : e === 'no-code' ? 'Ask for a code first.' : e === 'mail-off' ? 'Email codes are not switched on yet. Ask the timetable office.'
-    : e === 'mail-failed' ? 'The email could not be sent just now. Try again in a minute.' : 'Something went wrong. Try again.';
-  const inp = (id, ph, type = 'text', extra = '') => `<input id="${id}" type="${type}" placeholder="${ph}" ${extra} style="font:600 18px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;width:100%;margin-bottom:8px;text-align:center">`;
-  async function recoverStart(n, pin) {
-    const ph = await phoneHash(n);
-    openSheet(`<div class="grab"></div><h3>📧 New phone</h3><p id="rcMsg">Sending a code to your email…</p><div id="rcBox"></div><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
-    try {
-      const [, j] = await post('/recover-start', { school: CODE, ph });
-      const m = $('#rcMsg'); if (!m) return;
-      const rb = $('#recbtn'); if (rb) rb.disabled = false;
-      if (!j.ok && j.error !== 'too-many') { m.textContent = j.error === 'no-email' ? 'No recovery email was added for this number. Ask the timetable office to remove the old sign-in.' : codeErr(j.error); return; }
-      m.innerHTML = j.ok ? `We sent a 6-number code to <b>${esc(j.to)}</b>. Type it here. Your number will be signed out of the old phone and signed in here.`
-        : 'No more code emails can be sent for this number this hour. If you got a code in the last 15 minutes, type the <b>newest</b> one here. Otherwise wait an hour and try again.';
-      $('#rcBox').innerHTML = inp('rcCode', '6-number code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') +
-        (pin && pin.length === 4 ? '' : inp('rcPin', 'New PIN (4 numbers)', 'password', 'inputmode="numeric" maxlength="4"')) +
-        `<p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Sign in on this phone</button>`;
-      $('#rcGo').addEventListener('click', async () => {
-        const er = $('#rcErr'), code = ($('#rcCode').value || '').replace(/\D/g, ''), p2 = pin && pin.length === 4 ? pin : (($('#rcPin') || {}).value || '').replace(/\D/g, '');
-        if (code.length !== 6) { er.textContent = 'Type the 6-number code from the email.'; return; }
-        if (p2.length !== 4) { er.textContent = 'Make a PIN of 4 numbers.'; return; }
-        er.textContent = 'Checking…';
-        try {
-          const [, g] = await post('/recover-go', { school: CODE, ph, code });
-          if (!g.ok) { er.textContent = codeErr(g.error); return; }
-          const [, j2] = await post('/join', { school: CODE, ph, pin: p2, did: DID, plat: PLAT });
-          if (j2.ok && j2.key) return joinDone(j2, n);
-          er.textContent = 'Could not sign in. Try again.';
-        } catch { er.textContent = 'You need the internet for this.'; }
-      });
-    } catch { const m = $('#rcMsg'); if (m) m.textContent = 'You need the internet for this.'; }
+  const codeErr = e => e === 'wrong-code' ? 'That code is not right. Check it and try again.' : e === 'expired' ? 'That code has expired. Ask for a new one.'
+    : e === 'too-many' ? 'Too many wrong tries. Ask for a new code.' : e === 'no-code' ? 'That code is not right or was used already. Ask for a new one.'
+    : e === 'no-match' ? 'This number is not on the school’s list. Ask the timetable office.' : 'Something went wrong. Try again.';
+  const inp = (id, ph, type = 'text', extra = '') => `<input id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}" ${extra} style="font:600 18px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;width:100%;margin-bottom:8px;text-align:center">`;
+  // the code on the screen -> the phone's clipboard (no spaces), so nobody writes it down or memorizes it
+  async function copyCode() {
+    const e = $('.sheet .opcode'); if (!e) return; const c = e.textContent.replace(/\s/g, ''); let ok = false;
+    try { await navigator.clipboard.writeText(c); ok = true; } catch {
+      try { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ok = document.execCommand('copy'); } catch { } }
+    toast(ok ? '✓ Code copied. Now paste it where it is asked.' : 'Press and hold the code to copy it.', 4000);
   }
-  // add / change the recovery email (from the menu, on the teacher's own signed-in phone)
-  async function openEmailSheet() {
-    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
-    openSheet(`<div class="grab"></div><h3>📧 Recovery email</h3><p id="emMsg">Checking…</p><div id="emBox"></div><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-    let st;
-    try { [, st] = await post('/email-status', { school: CODE, ph, did: DID }); } catch { $('#emMsg').textContent = 'You need the internet for this.'; return; }
-    const m = $('#emMsg'), box = $('#emBox'); if (!m) return;
-    if (!st.ok) { m.textContent = st.error === 'not-this-phone' ? 'This phone is no longer signed in with your number.' : 'Could not check. Try again.'; return; }
-    const ask = () => {
-      m.innerHTML = (st.email ? `Your recovery email: <b>${esc(st.email)}</b> ✓<br>` : '') + 'If you get a new phone (or lose this one), a code sent to this email lets you sign in there yourself - no need to go to the office. It is free.';
-      box.innerHTML = inp('emAddr', st.email ? 'New email address' : 'Your email address', 'email', 'autocomplete="email" inputmode="email"') +
-        `<p class="joinmsg" id="emErr"></p><button class="btn wide" id="emSend">Send me a code</button>` +
-        (st.email ? '<button class="btn ghost wide" id="emDel">Remove my recovery email</button>' : '') +
-        '<p class="muted small">🔒 Your email is used only to send you these codes. It is never shown in full or shared.</p>';
-      $('#emSend').addEventListener('click', async () => {
-        const er = $('#emErr'), email = ($('#emAddr').value || '').trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { er.textContent = 'That is not an email address.'; return; }
-        er.textContent = 'Sending…';
-        try { const [, j] = await post('/email-start', { school: CODE, ph, did: DID, email }); if (!j.ok) { er.textContent = j.error === 'bad-email' ? 'That is not an email address.' : codeErr(j.error); return; } code(j.to); }
-        catch { er.textContent = 'You need the internet for this.'; }
-      });
-      const del = $('#emDel'); if (del) del.addEventListener('click', async () => { try { await post('/email-remove', { school: CODE, ph, did: DID }); st.email = ''; toast('Recovery email removed'); ask(); } catch { toast('You need the internet for this.'); } });
-    };
-    const code = to => {
-      m.innerHTML = `We sent a 6-number code to <b>${esc(to)}</b>. Type it here (check Spam too).`;
-      box.innerHTML = inp('emCode', '6-number code', 'text', 'inputmode="numeric" maxlength="6" autocomplete="one-time-code"') + `<p class="joinmsg" id="emErr"></p><button class="btn wide" id="emOk">Save my email</button>`;
-      $('#emOk').addEventListener('click', async () => {
-        const er = $('#emErr'), c = ($('#emCode').value || '').replace(/\D/g, '');
-        if (c.length !== 6) { er.textContent = 'Type the 6-number code from the email.'; return; }
-        try { const [, j] = await post('/email-verify', { school: CODE, ph, did: DID, code: c }); if (!j.ok) { er.textContent = codeErr(j.error); return; }
-          try { localStorage.setItem(`ireri:${CODE}:em`, j.email); } catch { } closeSheet(); toast('✓ Recovery email saved: ' + j.email, 4500); }
-        catch { er.textContent = 'You need the internet for this.'; }
-      });
-    };
-    ask();
+  // a code out of whatever was pasted: "379 248", or the whole message the office sent
+  const pickCode = t => { const m = /(?:^|\D)(\d{3})[ -]?(\d{3})(?!\d)/.exec(String(t || '')); return m ? m[1] + m[2] : ''; };
+  async function useCode(n) {
+    const ph = await phoneHash(n);
+    openSheet(`<div class="grab"></div><h3>🔑 Forgot PIN or new phone</h3><p>Get a 6-number code in one of these ways:</p>
+      <ul class="altips"><li><b>Another phone of yours is signed in:</b> there, open menu ⋮ → <b>My sign-in</b> → <b>Code for my other phone</b>.</li>
+      <li><b>Phone lost:</b> ask the school’s timetable office for a code.</li></ul>
+      ${inp('rcCode', '6-number code', 'text', 'inputmode="numeric" autocomplete="one-time-code"')}<button class="btn ghost wide" id="rcPaste" type="button" style="margin:0 0 10px">📋 Paste the code</button>${inp('rcPin', 'New PIN (4 numbers)', 'password', 'inputmode="numeric" maxlength="4" autocomplete="new-password"')}
+      ${inp('rcPin2', 'Type the new PIN again', 'password', 'inputmode="numeric" maxlength="4" autocomplete="new-password"')}
+      <p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Sign in on this phone</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+    const box = $('#rcCode'), put = t => { const c = pickCode(t); if (c) box.value = c; return !!c; };
+    box.addEventListener('paste', e => { if (e.clipboardData && put(e.clipboardData.getData('text'))) e.preventDefault(); });
+    box.addEventListener('input', () => { if (box.value.length > 7) put(box.value); });
+    $('#rcPaste').addEventListener('click', async () => {
+      const er = $('#rcErr');
+      try { if (put(await navigator.clipboard.readText())) { er.textContent = ''; $('#rcPin').focus(); } else er.textContent = 'There is no code copied yet. Copy it first, then press Paste.'; }
+      catch { box.focus(); er.textContent = 'Press and hold in the code box, then choose Paste.'; }
+    });
+    $('#rcGo').addEventListener('click', async ev => {
+      const er = $('#rcErr'), num = id => ($(id).value || '').replace(/\D/g, ''), code = num('#rcCode'), pin = num('#rcPin'), go = ev.currentTarget;
+      if (code.length !== 6) { er.textContent = 'Type the 6-number code.'; return; }
+      if (pin.length !== 4) { er.textContent = 'Make a PIN of 4 numbers.'; return; }
+      if (pin !== num('#rcPin2')) { er.textContent = 'The two PINs are not the same. Type them again.'; return; }
+      er.textContent = 'Checking…'; go.disabled = true;
+      try {
+        const [, j] = await post('/recover-go', { school: CODE, ph, code, pin, did: DID, plat: PLAT });
+        if (j.ok && j.key) return joinDone(j, n);
+        er.textContent = j.ok ? 'Close this and sign in with your new PIN.' : codeErr(j.error);
+      } catch { er.textContent = 'You need the internet for this.'; }
+      go.disabled = false;
+    });
   }
   const BASE = `/s/${encodeURIComponent(CODE)}/`;
   // ---- DOWNLOAD PROGRESS: a timetable shows 0 → 100 % while it comes down, and says "works offline" only once it
@@ -4569,7 +4566,7 @@ const own = isOwner();
     };
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
       <main class="page wide">
-        ${canDo ? `<div class="obar"><button class="btn" data-act="oRegister">＋ Register a school</button><button class="btn ghost" data-act="oFet">⭐ FET list &amp; features</button><button class="btn ghost" data-act="oRefresh">🔄 Refresh</button></div>${ownerJobsHTML()}`
+        ${canDo ? `<div class="obar"><button class="btn" data-act="oRegister">＋ Register a school</button><button class="btn ghost" data-act="oFet">⭐ FET list &amp; features</button><button class="btn ghost" data-act="oPcPw">🔑 New password for my PC</button><button class="btn ghost" data-act="oRefresh">🔄 Refresh</button></div>${ownerJobsHTML()}`
           : '<p class="hint-box">To register and manage schools from this phone: open PREPFIX on your computer once (it gets your phone ready), then turn owner mode on again here.</p>'}
         <div class="stats otot" id="ototals"></div>
         ${list.length > 8 ? `<div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>` : ''}
@@ -4701,11 +4698,46 @@ const own = isOwner();
         <section><h4>📱 Teachers' phone app</h4><button class="btn ghost" data-act="oDo" data-op="mobile" data-on="${x.mobile === false ? 1 : 0}" data-code="${esc(code)}">${x.mobile === false ? 'Allow the phone app' : 'Stop the phone app (PC only)'}</button></section>
         <section><h4>✎ Rename</h4><input id="oname" class="oin" value="${esc(x.name)}" maxlength="120">
           <button class="btn ghost" data-act="oDo" data-op="rename" data-code="${esc(code)}">Rename</button></section>
+        <section><h4>🔑 Forgot its PREPFIX password</h4><p class="muted small">The school makes a new one with a code from its admin's own phone (teachers' app → My sign-in). If that phone is lost, give it today's code.</p>
+          <button class="btn ghost" data-act="oReset" data-code="${esc(code)}">Show today's code</button></section>
         <section><h4>🗑 Delete</h4><p class="muted small">Only for a test school or a mistake. To stop a school for some time, use Suspend.</p>
           <button class="btn danger" data-act="oDel" data-code="${esc(code)}">Delete this school…</button></section>
       </div>
       ${PWF}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  // FORGOTTEN PASSWORDS. For Cyrus's own PC: an 8-figure code, another one every 10 minutes, worked out here and there the same way (nothing
+  // is sent). For a school: PREPFIX's reset code of the day. Both only after the owner password.
+  function oPcPwSheet() {
+    openSheet(`<div class="grab"></div><h3>🔑 New password for my PC</h3>
+      <p>Forgot the password of PREPFIX on your computer? Get a code here, then on the computer press <b>Forgot password?</b> and type it.</p>
+      ${PWF}<button class="btn wide" data-act="oPcGo">Show the code</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  async function oPcGo() {
+    if (!(await ownerPwCheck())) return;
+    const o = await ownerBox(); if (!o || !o.op) return toast('Connect to the internet and try again', 4000);
+    const code = async () => { const h = await sha256hex(`${o.op}|pcpw|${Math.floor(Date.now() / 6e5)}`); return String(parseInt(h.slice(0, 12), 16) % 1e8).padStart(8, '0'); };
+    const c = await code();
+    openSheet(`<div class="grab"></div><h3>🔑 Type this on your computer</h3><p class="opcode" id="opcode">${c.slice(0, 4)} ${c.slice(4)}</p>
+      <ol class="altips"><li>In PREPFIX press <b>Forgot password?</b></li><li>Type this code, then your new password twice.</li></ol>
+      <p class="muted small">It changes every 10 minutes. Do not show it to anyone.</p><button class="btn wide" data-act="codeCopy">📋 Copy the code</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const iv = setInterval(async () => { const e = $('#opcode'); if (!e) return clearInterval(iv); const n = await code(); e.textContent = n.slice(0, 4) + ' ' + n.slice(4); }, 5000);
+  }
+  function oResetSheet(code) {
+    const x = oSchool(code); if (!x) return;
+    openSheet(`<div class="grab"></div><h3>🔑 ${esc(x.name)}</h3><p>Give this code only to the school's own timetable office.</p>${PWF}
+      <button class="btn wide" data-act="oResetGo" data-code="${esc(code)}">Show today's code</button><button class="btn ghost wide" data-act="oManage" data-code="${esc(code)}">‹ Back</button>`);
+  }
+  async function oResetGo(b) {
+    const code = b.dataset.code, x = oSchool(code); if (!x || !(await ownerPwCheck())) return;
+    b.disabled = true; b.textContent = 'Getting it…';
+    try {
+      const o = await ownerBox(), L = await ownerCall({ op: 'licence', code, lock: ((o || {}).keys || {})[code] || '' }); if (!L || !L.ok || !L.licence.skey) throw new Error((L && L.error) || 'no answer');
+      const c = (await sha256hex(`${L.licence.skey}|reset|${isoDay(new Date())}`)).slice(0, 6).toUpperCase();
+      const t = `${x.name}\nCode for a new PREPFIX password: ${c}\nIn PREPFIX press Forgot password?, type this code, then your new password twice. It works today and tomorrow.`;
+      openSheet(`<div class="grab"></div><h3>🔑 ${esc(x.name)}</h3><p class="opcode">${c}</p><p>It works today and tomorrow, only for this school.</p><button class="btn wide" data-act="codeCopy">📋 Copy the code</button>
+        <a class="btn lwa wide" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">${icon('wa')} Send it on WhatsApp</a><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    } catch (e) { b.disabled = false; b.textContent = 'Try again'; toast('Not ready: ' + (e.message || 'no internet'), 4500); }
   }
   // DELETE A SCHOOL: its own page, so it is never pressed by mistake; the owner password, then it is gone (the same as on the computer)
   function oDelSheet(code) {
@@ -6634,10 +6666,10 @@ const own = isOwner();
       ${backBtn}`);
   }
   function openSign() {
-    let em = ''; try { em = localStorage.getItem(`ireri:${CODE}:em`) || ''; } catch { }
     openSheet(`<div class="grab"></div><h3>My sign-in</h3>
       <button class="mrow" data-act="newPin">${MI.lock}<span>Make a new PIN<small>If you forgot it. No admin needed</small></span></button>
-      <button class="mrow" data-act="emailSheet">${icon('info')}<span>Recovery email${em ? ': ' + esc(em) + ' ✓' : ''}<small>Gets you back in on a new or lost phone · free</small></span></button>
+${lockKey() && !CFG.preview ? `<button class="mrow" data-act="recCode">${MI.phone || icon('info')}<span>Code for my other phone<small>If you forgot the PIN there, or have a new phone</small></span></button>` : ''}
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="admCode">${MI.lock}<span>Code for the PREPFIX password<small>Only for the timetable office, if it forgot the password on its computer</small></span></button>` : ''}
       <button class="mrow" data-act="signOut">${mi('M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9v-3h8V6h-8V3Zm-1 5v3h6v2H9v3l-5-4 5-4Z')}<span>Sign out<small>This device only; your others stay signed in</small></span></button>
       ${backBtn}`);
   }
@@ -6650,7 +6682,7 @@ const own = isOwner();
       ${pushPossible() || meTeacher() ? `<button class="mrow" data-act="alertSheet">${icon('bell')}<span>Alerts and reminders<small>${[pushPossible() ? 'New timetables ' + (newsReady() ? 'ON' : 'OFF') : '', meTeacher() ? 'My lessons ' + (lesOn() ? 'reminder ON' : 'reminder OFF') : ''].filter(Boolean).join(' · ')}</small></span></button>` : ''}
       <button class="mrow" data-act="allSheet">${icon('print')}<span>Print or save all timetables<small>PDF or printer · colour or black &amp; white</small></span></button>
       <button class="mrow" data-act="easy">${MI.text}<span>Bigger text and sound<small>Text size · dark mode · read aloud</small></span></button>
-      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · recovery email · sign out</small></span></button>` : ''}
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · code for another phone · sign out</small></span></button>` : ''}
       <button class="mrow" data-go="fet">${MI.star}<span>Ultimate Timetabling Solution<small>FET Timetable: what it does, schools using it, sample timetables</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact and about<small>Cyrus Ireri · ${esc(LOCKED_CONTACT)}</small></span></button>
       ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: my schools<small>Open and manage every school</small></span></button><button class="txt-btn center" data-act="ownerOff">Turn off owner mode</button>` : ''}
@@ -6901,6 +6933,10 @@ const own = isOwner();
       case 'covClear': if (confirm('Remove your swap from this phone? The normal timetable stays.')) { covSet(x => covHere(x) && x.kind === 'swap', x => { x.drop = 1; }); toast('Swap removed', 2000); render(); } break;
       case 'oManage': oManageSheet(ds.code); break;
       case 'oDel': oDelSheet(ds.code); break;
+      case 'oPcPw': oPcPwSheet(); break;
+      case 'oPcGo': oPcGo(); break;
+      case 'oReset': oResetSheet(ds.code); break;
+      case 'oResetGo': oResetGo(b); break;
       case 'oDelGo': oDelGo(b); break;
       case 'oRegister': oRegisterSheet(); break;
       case 'oDoReg': oDoReg(b); break;
@@ -6950,9 +6986,11 @@ const own = isOwner();
       case 'nativeShare': try { await navigator.share({ title: 'School timetables', url: linkFor() }); } catch { } break;
       case 'about': openAbout(); break;
       case 'signOut': openSignOut(); break;
+      case 'admCode': showCode('adm'); break;
+      case 'codeCopy': copyCode(); break;
       case 'signOutGo': await signOutGo(); break;
       case 'newPin': openNewPin(); break;
-      case 'emailSheet': openEmailSheet(); break;
+      case 'recCode': showCode('rec'); break;
       case 'newPinGo': await newPinGo(); break;
       case 'nrSend': nrSend(); break;
       case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
