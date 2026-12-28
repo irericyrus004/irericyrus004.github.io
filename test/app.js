@@ -4070,11 +4070,25 @@ const own = isOwner();
   const lvOf = name => { const p = lvlParts(name); if (!p || !LV_COL[p.n]) return null; const n = +p.n;
     const word = n >= 10 || p.pre.startsWith('G') ? 'Grade' : p.pre.startsWith('F') || n <= 4 ? 'Form' : 'Grade';
     return { col: LV_COL[n], label: `${word} ${n}` }; };
+  // ONE CARD of the board: the SUBJECT is always read whole, however many are taught together; nothing is cut or lies over it.
+  // Many teachers: their names first, then their numbers, and only in a very small card how many they are.
+  function fitCard(x, f) {
+    const b = $('b', x), who = $('span[data-who]', x), sm = $('small', x), em = $('em', x); if (!b) return;
+    const names = who ? who.textContent : '', codes = who ? who.dataset.who : '', n = codes ? codes.split(',').length : 0;
+    const fits = () => x.scrollHeight <= x.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1 && (!who || who.scrollWidth <= who.clientWidth + 1);
+    const go = (text, sizes, bare) => { if (who) who.textContent = text; if (sm) sm.style.display = bare ? 'none' : ''; if (em) em.style.display = bare ? 'none' : '';
+      return sizes.some(k => { if (k < 1 && f * k < 6.5) return false; x.style.fontSize = k === 1 ? '' : k + 'em'; return fits(); }); };
+    if (go(names, n > 3 ? [1, 0.92, 0.85, 0.78] : [1, 0.92, 0.85, 0.78, 0.7, 0.62])) return;
+    if (n > 1 && go(codes, [1, 0.92, 0.85, 0.78, 0.7, 0.62, 0.55])) return;
+    if (n > 1 && go(codes, [0.85, 0.7, 0.6, 0.5, 0.42], true)) return;
+    if (go(n > 1 ? n + ' teachers' : names, [0.9, 0.8, 0.7, 0.6, 0.5, 0.42, 0.36, 0.3], true)) return;
+    x.style.overflowY = 'auto';                          // (never cut: at the very worst it can be slid)
+  }
   // (the board's page of one form, grade or year)
   function lvStyles() {
     if (document.getElementById('lvst')) return;
     const st = document.createElement('style'); st.id = 'lvst';
-    st.textContent = '.bdrows{display:flex!important;flex-direction:column}.bdrow{flex:1 1 0;min-height:0;display:flex;gap:inherit}.bdrow .bdtile{flex:1 1 0;min-width:0}.bdrow .bdnow{align-items:stretch;justify-content:safe center}.bdrow .bdnow>*{flex:0 0 auto}.bdrow .bdnow b,.bdrow .bdnow span{-webkit-line-clamp:3;overflow-wrap:anywhere;word-break:normal}.bdshort .bdrow .bdnow span{-webkit-line-clamp:1}' +
+    st.textContent = '.bdrows{display:flex!important;flex-direction:column}.bdrow{flex:1 1 0;min-height:0;display:flex;gap:inherit}.bdrow .bdtile{flex:1 1 0;min-width:0}.bdrow .bdnow{align-items:stretch;justify-content:safe center}.bdrow .bdnow>*{flex:0 0 auto}.bdrow .bdnow b,.bdrow .bdnow span{display:block;-webkit-line-clamp:none;overflow:visible;overflow-wrap:normal;word-break:normal;text-overflow:clip}.bdrow .bdnow b{line-height:1.2}' +
       '.bdtab{border-radius:10px!important;padding:0 14px;height:38px!important;border-color:var(--lv)!important;color:var(--lv)!important;font-size:15px}.bdtab small{font-size:.86em;font-weight:700}@media (max-width:899px){.bdtab:not(.on) small{display:none}}.bdtab.on{background:var(--lv)!important;color:#fff!important}' +
       '.bdshort .bdtab{height:26px!important;font-size:12px;padding:0 9px}' +
       '.bdtile.lv:not(.bdhi){border:4px solid var(--lv)!important}.bdtile.lv h4 span{background:var(--lv);color:#fff;border-radius:6px;padding:0 .45em}' +
@@ -4100,16 +4114,16 @@ const own = isOwner();
     const tile = cls => {
       const L = cur >= 0 ? boardLesson(cls, d, cur) : null;
       const hi = L && HI && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code));
-      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}>${hi ? `<span class="bdhitag">★ ${esc(teacherLabel(HI))}</span>` : ''}<small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson').replace(/\/(?=\S)/g, '/<wbr>')}</b><span>${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
+      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}>${hi ? `<span class="bdhitag">★ ${esc(teacherLabel(HI))}</span>` : ''}<small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson').replace(/\/(?=\S)/g, '/<wbr>')}</b><span data-who="${esc(String(L.c.t || '').split(',').map(x => x.trim()).filter(Boolean).join(', '))}">${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
         : `<div class="bdnow bdfree"><small>NOW</small><b>${n.status === 'break' ? 'Break' : n.status === 'lesson' ? 'No lesson' : n.status === 'after' ? 'Done for today' : '—'}</b></div>`;
       const dbl = L && L.e > L.k ? `<i class="bddbl">DOUBLE${cur > L.k ? ' · 2nd' : ' · 1st'}</i>` : '';      // a double shows it on both of its lessons
       const lv = lvOf(cls.name);
-      return `<button class="bdtile${hi ? ' bdhi' : ''}${lv ? ' lv' : ''}"${lv ? ` style="--lv:${lv.col}"` : ''} data-go="view/${esc(cls.id)}"${cur >= 0 ? ` data-vfocus="${d}|${cur}"` : ''}><h4><span>${esc(cls.name)}</span>${dbl}</h4>${nowH}</button>`;
+      return `<button class="bdtile${hi ? ' bdhi' : ''}${lv ? ' lv' : ''}"${` style="${lv ? `--lv:${lv.col};` : ''}${L && String(L.c.s || '').length > 22 ? 'flex-grow:1.5' : ''}"`} data-go="view/${esc(cls.id)}"${cur >= 0 ? ` data-vfocus="${d}|${cur}"` : ''}><h4><span>${esc(cls.name)}</span>${dbl}</h4>${nowH}</button>`;
     };
     // EACH form, grade or year has a page of its own, named as the school writes it, and its classes fill that page: few classes = big
     // cards. Only a group too large to be read on this screen goes on to a second page. The pages turn by themselves.
     const gs = [...new Set([...(IDX.grades || []), ...B.classes.map(c => gradeOf(c.name))])].map(g => ({ g, c: B.classes.filter(c => gradeOf(c.name) === g) })).filter(x => x.c.length);
-    const most = Math.max(4, Math.floor((innerWidth - 16) / (innerWidth < 600 ? 112 : 150)) * Math.max(1, Math.floor((innerHeight - (short ? 110 : 230)) / (short ? 62 : 92))));
+    const most = Math.max(4, Math.floor((innerWidth - 16) / (innerWidth < 600 ? 112 : 150)) * Math.max(1, Math.floor((innerHeight - (short ? 110 : 230)) / (short ? 95 : 92))));
     const PG = gs.flatMap(({ g, c }) => { const k = Math.ceil(c.length / most), per = Math.ceil(c.length / k); return Array.from({ length: k }, (_, q) => ({ name: gradeName(g) + (k > 1 ? ` (${q + 1})` : ''), of: c.length, c: c.slice(q * per, q * per + per), col: (lvOf(c[0].name) || {}).col || '#12284C' })); });
     const pages = state.bdPages = Math.max(1, PG.length);
     if (state.bdPage == null || state.bdPage >= pages) state.bdPage = 0;
@@ -4138,8 +4152,9 @@ const own = isOwner();
       g.style.height = h + 'px';
       g.innerHTML = Array.from({ length: rows }, (_, q) => { const k = base + (q < more ? 1 : 0), part = list.slice(at, at + k); at += k; return `<div class="bdrow">${part.map(tile).join('')}</div>`; }).join('');
       const cols = base + (more ? 1 : 0); let f = Math.max(8, Math.min(h / rows / (short ? 4.2 : 6.4), W / cols / 7.6, 74));
-      const over = () => $$('.bdnow,.bdnow b,.bdnow span,.bdtile h4 span', g).some(e => e.scrollHeight > e.clientHeight + (e.className === 'bdnow' ? 3 : 0.6 * parseFloat(getComputedStyle(e).fontSize)) || e.scrollWidth > e.clientWidth + 1);
-      for (let q = 0; q < 14; q++) { g.style.fontSize = f.toFixed(1) + 'px'; if (f <= 9 || !over()) break; f = Math.max(9, f * 0.92); }      // long subjects and names: smaller until all of it is seen
+      const over = () => $$('.bdtile h4 span', g).some(e => e.scrollWidth > e.clientWidth + 1);
+      for (let q = 0; q < 14; q++) { g.style.fontSize = f.toFixed(1) + 'px'; if (f <= 9 || !over()) break; f = Math.max(9, f * 0.92); }      // the class name is whole
+      $$('.bdnow', g).forEach(x => { fitCard(x, f); const t = $('small', x); if (t) for (const k of [0.6, 0.52, 0.45, 0.38]) { if (t.scrollWidth <= t.clientWidth + 1) break; t.style.fontSize = k + 'em'; } });
     }
     state.bdShown = Date.now(); if (!state.bdTurn) state.bdTurn = Date.now();
     boardAwake(true);
