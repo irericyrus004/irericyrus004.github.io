@@ -166,6 +166,12 @@ class App:
                       font=("Segoe UI Semibold", 11), relief="flat", padx=14, pady=4, cursor="hand2").pack(side="right", padx=6)
         except Exception:
             pass
+        self.btn_rev = None
+        if not self.pub.is_school:               # Cyrus's copy: teachers' reviews (gold when there is a new one)
+            self.btn_rev = tk.Button(self.head_right.master, text="⭐  Reviews", command=self.open_reviews, bg="#FFFFFF", fg="#1B2A4A",
+                                     font=("Segoe UI Semibold", 11), relief="flat", padx=14, pady=4, cursor="hand2")
+            self.btn_rev.pack(side="right", padx=6)
+            self.root.after(9000, self.reviews_check)
         self.sub_bar = None
         if self.pub.is_school:                   # always in sight: how long the subscription still runs
             self.sub_bar = tk.Label(root, text="", anchor="w", font=("Segoe UI Semibold", 10), padx=14, pady=5)
@@ -267,6 +273,7 @@ class App:
             else:                                    # school copy: bring the newest teachers' app to the school's site
                 def school_start():
                     self.pub.sync_app_update()                    # quietly, behind the scenes (no message)
+                    self.pub.send_cover_pw()                      # the app's Cover list is confirmed with this copy's password
                     self.pub.send_checkin()                       # tells Cyrus Ireri how this copy is (version, errors)
                     ok = self.pub.mobile_allowed_here()           # has Cyrus Ireri switched the mobile app on?
                     self._mobile_here = ok
@@ -286,6 +293,69 @@ class App:
                     self.run.ui(show)
                 self.run.run(school_start, quiet=True)
         self.root.after(50, self.apply_edition)
+        self.guide = U.Guide(root, nb, self.guide_ask, lambda: self.guide_set(False), self.guide_skip)
+        self.btn_guide = tk.Button(self.head_right.master, text="❓  Guide me", command=lambda: self.guide_set(not self.guide.on), bg="#FFF3CC", fg="#1B2A4A",
+                                   font=("Segoe UI Semibold", 11), relief="flat", padx=12, pady=4, cursor="hand2")
+        self.btn_guide.pack(side="right", padx=(6, 14))
+        self.root.after(2500, self.guide_first)
+
+    # ------------------------------------------------------------------ the GUIDE: one step at a time, with an arrow
+    def guide_first(self):
+        """A school's copy: on by itself until its first timetable has been published; then as the person left it."""
+        try:
+            want = self.pub.s.get("guide")
+            if want is None:
+                want = bool(self.pub.is_school and not any(self.pub.timetables(s["code"]) for s in self.pub.schools()))
+            if want:
+                self.guide_set(True, keep=False)
+        except Exception:
+            pass
+
+    def guide_set(self, on, keep=True):
+        if keep:
+            self.pub.s.set("guide", bool(on))
+        if on:
+            self._guide_old = self.data                  # what was already open is not "imported now"
+            self._guide_done = None
+            self.guide.start()
+            if keep:
+                self.nb.select(self.tab_imp)
+        else:
+            self.guide.stop()
+        self.btn_guide.configure(text="❓  Guide: on" if on else "❓  Guide me")
+
+    def guide_skip(self):
+        if getattr(self, "_guide_done", None) is not None:           # the last step: finished
+            self.guide_set(False)
+            self.run.log("✔ Well done: the timetable is with your teachers. For help next time press ❓ Guide me, at the top.")
+        else:
+            self._guide_noname = self.data
+
+    def guide_ask(self):
+        """The next step, from what has really been done."""
+        d = self.data if self.data is not None and self.data is not getattr(self, "_guide_old", None) else None
+        if self.run.busy:
+            return {"step": 1 if d is None else 3 if self.ran else 2, "say": "PREPFIX is working. Wait until it reaches 100 %.", "at": None}
+        done = getattr(self, "_guide_done", None)
+        if done is not None and (d is None or d is done):
+            sch = self.current_school() or {}
+            if hasattr(self, "btn_people") and not sch.get("trial") and not self.pub.s.get("sub_trial") and not self.pub.phones(sch.get("code", "")):
+                return {"step": 4, "say": "Published. Now press Teachers & phones and add your teachers.",
+                        "at": self.btn_people, "tab": self.tab_pub, "skip": "Finish"}
+            return {"step": 4, "say": "Last step: press Copy and send this link to your teachers on WhatsApp.", "at": self.btn_copy, "tab": self.tab_pub,
+                    "skip": "Finish"}
+        if d is None:
+            return {"step": 1, "say": "Press Import timetable and choose your FET folder, PDF, Excel or Word file.", "at": self.btn_import, "tab": self.tab_imp}
+        none = sum(1 for t in d.get("teachers", []) if any_timetable.nameless(t))
+        if none and not self.ran and getattr(self, "_guide_noname", None) is not d:
+            return {"step": 1, "say": f"{none} teacher{'s have' if none != 1 else ' has'} no name yet. Press Teachers' names to add them, or skip.",
+                    "at": self.btn_names, "tab": self.tab_imp, "skip": "Skip"}
+        if not self.ran:
+            return {"step": 2, "say": "Press Preview and look at the timetables. Close the preview to come back here.", "at": self.steps[0], "tab": self.tab_imp}
+        if str(self.nb.select()) == str(self.tab_pub):
+            return {"step": 3, "say": "Press Publish to send the timetable to teachers' phones.", "at": self.btn_pub, "tab": self.tab_pub}
+        return {"step": 3, "say": f"Happy with it? Open {self.nb.tab(self.tab_pub, 'text').strip()}, where the arrow shows.",
+                "at": ("tab", self.tab_pub), "tab": None}
 
     # ------------------------------------------------------------------ Publish tab
     def scrollable(self, outer):
@@ -407,12 +477,13 @@ class App:
         self.link_var = tk.StringVar()
         link_box = ttk.Entry(r2, textvariable=self.link_var, state="readonly", width=20)      # placed last: it takes what is left
         link_btns = ttk.Frame(r2, style="Card.TFrame")
-        ttk.Button(link_btns, text="Copy", command=self.copy_link).pack(side="left")
+        self.btn_copy = ttk.Button(link_btns, text="Copy", command=self.copy_link)
+        self.btn_copy.pack(side="left")
         ttk.Button(link_btns, text="Open", command=lambda: self.open_link("")).pack(side="left", padx=4)
         ttk.Button(link_btns, text="QR poster", command=lambda: self.open_link("?poster=1")).pack(side="left")
         if self.pub.is_school:                        # a school copy has no Schools tab: its teachers' list is here
-            ttk.Button(r2, text="👥  Teachers & phones…", style="Accent.TButton",
-                       command=self.open_phones).pack(side="right", padx=(14, 0))
+            self.btn_people = ttk.Button(r2, text="👥  Teachers & phones…", style="Accent.TButton", command=self.open_phones)
+            self.btn_people.pack(side="right", padx=(14, 0))
         link_btns.pack(side="right")
         link_box.pack(side="left", padx=8, fill="x", expand=True)
 
@@ -424,10 +495,10 @@ class App:
         t.pack(fill="x")
         U.title_label(t, text="1.  Add the timetable",
                   style="H.TLabel").pack(side="left")
-        ttk.Button(t, text="📥  Import timetable", style="Gold.TButton", command=self.import_timetable
-                   ).pack(side="right")
-        ttk.Button(t, text="👥  Teachers' names", command=self.import_teacher_list
-                   ).pack(side="right", padx=6)
+        self.btn_import = ttk.Button(t, text="📥  Import timetable", style="Gold.TButton", command=self.import_timetable)
+        self.btn_import.pack(side="right")
+        self.btn_names = ttk.Button(t, text="👥  Teachers' names", command=self.import_teacher_list)
+        self.btn_names.pack(side="right", padx=6)
         self.folder_lbl = ttk.Label(s1, text="One button for all: a FET folder, aSc PDFs, or a "
                                              "PDF / Excel / Word timetable.  The school's name inside the files must be "
                                              "exactly its registered name.",
@@ -464,24 +535,26 @@ class App:
         self.path_mark = {}
         self.path = "B"
         self.steps = []
-        for head, txt, cmd in (("2.  Preview", "👁  Preview", lambda: self.browser_preview(True)),
-                               ("3.  Publish", "🚀  Publish", self.goto_pub_tab)):
+        # Publishing has ONE button only, on the Publish tab: a line here says where to go after the preview.
+        for head, txt, cmd in (("2.  Preview", "👁  Preview", lambda: self.browser_preview(True)),):
             U.title_label(pf, text=head, style="H.TLabel").pack(anchor="w", pady=(6, 4))
             row = ttk.Frame(pf, style="Card.TFrame")
             row.pack(fill="x")
             b = ttk.Button(row, text=txt, command=lambda c=cmd: self.step(c),
-                           style="Accent.TButton" if txt.endswith("Publish") else "TButton")
+                           style="Accent.TButton")
             b.pack(side="left", padx=(0, 4))
             self.steps.append(b)
-            if txt.endswith("Preview") and not self.pub.is_school:   # owner's PREPFIX only: phone + computer preview
+            if txt.endswith("Preview") and (not self.pub.is_school or self.pub.is_test_copy()):   # owner's PREPFIX and TEST SCHOOL's copy
                 b2 = ttk.Button(row, text="📱  Phone & computer", command=lambda: self.step(lambda: self.browser_preview(True, devices=True)))
                 b2.pack(side="left", padx=(0, 4))
                 self.steps.append(b2)
                 self.btn_devices = b2                         # shown for test schools only (see school_changed)
+            self.go_pub = ttk.Label(pf, text="", style="CardMuted.TLabel")      # under the buttons (see update_path_steps)
+            self.go_pub.pack(anchor="w", pady=(8, 0))
         self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
                                     justify="left")
         self.pv = PS.PreviewServer()
-        PS.DEVICES["ok"] = not self.pub.is_school             # school copies never get the phone & computer view
+        PS.DEVICES["ok"] = not self.pub.is_school or self.pub.is_test_copy()   # other school copies never get the phone & computer view
         self.check_lbl = ttk.Label(s1, text="", style="Card.TLabel", wraplength=900, justify="left")
         self.check_lbl.pack(anchor="w")
         self.summary = tk.Text(s1, height=4 if self.root.winfo_screenheight() < 900 else 8, relief="flat", bg="#FBF8EF", font=("Segoe UI", 10), wrap="word",
@@ -502,7 +575,7 @@ class App:
         pass
         self.btn_pub = ttk.Button(b, text="🚀  Publish", style="Accent.TButton", command=self.publish, state="disabled")
         self.btn_pub.pack(side="right")
-        ttk.Button(b, text="↶  Undo last publish of this timetable", command=self.undo).pack(side="right", padx=8)
+        ttk.Button(b, text="↶  Undo last publish of this timetable", command=self.undo).pack(side="left")
 
         s4 = ttk.Frame(g, style="Card.TFrame", padding=14)             # what is on teachers' phones now - delete
         s4.pack(fill="both", expand=True, pady=(10, 0))
@@ -624,27 +697,41 @@ class App:
         more.pack(side="right")
         ttk.Button(row, text="▶  Restore", command=lambda: self.suspend_school(False)).pack(side="right", padx=6)
         ttk.Button(row, text="⏸  Suspend…", command=lambda: self.suspend_school(True)).pack(side="right")
-        row2 = ttk.Frame(f, style="Card.TFrame")
-        row2.pack(fill="x", pady=(0, 8))
-        # colour = what to press next; once it is done the button is plain (refresh_send_state)
-        self.btn_app_test = ttk.Button(row2, text="🧪  Send app to TEST first", command=self.push_app_test)
-        self.btn_app_test.pack(side="left", padx=(0, 6))
-        ttk.Button(row2, text="🔎  Open TEST app", command=self.open_test_app).pack(side="left", padx=(0, 6))
-        self.btn_app_live = ttk.Button(row2, text="📱  Send app to phones", command=self.push_app)
-        self.btn_app_live.pack(side="left")
-        self.btn_prog_test = ttk.Button(row2, text="🧪  Send PREPFIX to TEST first", command=self.push_program_test)
-        self.btn_prog_test.pack(side="left", padx=(6, 0))
-        self.btn_prog_live = ttk.Button(row2, text="💻  Send PREPFIX to schools", command=self.push_program)
-        self.btn_prog_live.pack(side="left", padx=(6, 0))
-        ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=6)
-        ttk.Button(row2, text="⭐  Ultimate Timetabling Solution…", command=self.edit_fet_features).pack(side="left", padx=(0, 6))
-        # WHAT HAS BEEN SENT: before and after a send never look the same
+        # TEST -> OPEN -> OK -> SEND, the same four steps for the teachers' app and for the toolkit. Colour = what to press next; once it
+        # is done the button is plain. Sending is locked until these exact files were tried and confirmed (refresh_send_state).
         self.send_box = tk.Frame(f, bg="white", highlightthickness=1, highlightbackground="#C9D3E3")
         self.send_box.pack(fill="x", pady=(0, 8))
-        self.send_app_lbl = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 11), padx=10, pady=3)
-        self.send_app_lbl.pack(fill="x")
-        self.send_prog_lbl = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 11), padx=10, pady=3)
-        self.send_prog_lbl.pack(fill="x")
+        self.send_btn = {}
+
+        def steps(kind, title, four):
+            r = tk.Frame(self.send_box, bg="white")
+            r.pack(fill="x", padx=10, pady=(6, 0))
+            tk.Label(r, text=title, bg="white", fg=U.NAVY, font=("Segoe UI Semibold", 11), width=16, anchor="w").pack(side="left")
+            for i, (txt, cmd) in enumerate(four, 1):
+                bt = ttk.Button(r, text=f"{i}  {txt}", command=cmd)
+                bt.pack(side="left", padx=(0, 6))
+                self.send_btn[kind, i] = bt
+            lb = tk.Label(self.send_box, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 10), padx=10, pady=3)
+            lb.pack(fill="x")
+            return lb
+        self.send_app_lbl = steps("app", "📱 Teachers' app", (("🧪  Send to TEST", self.push_app_test), ("🔎  Open TEST app", self.open_test_app),
+                                                             ("✓  It is OK", self.app_is_ok), ("📱  Send to phones", self.push_app)))
+        self.send_prog_lbl = steps("prog", "💻 Toolkit", (("🧪  Send to TEST", self.push_program_test), ("🔎  Open TEST toolkit", self.open_test_toolkit),
+                                                         ("✓  It is OK", self.prog_is_ok), ("💻  Send to schools", self.push_program)))
+        row2 = ttk.Frame(f, style="Card.TFrame")
+        row2.pack(fill="x", pady=(0, 8))
+        ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=(0, 6))
+        ttk.Button(row2, text="⭐  Ultimate Timetabling Solution…", command=self.edit_fet_features).pack(side="left")
+        key = tk.Frame(self.send_box, bg="white")            # what the colours mean
+        key.pack(fill="x", padx=10, pady=(0, 6))
+        for col, txt in (("#D6F0DF", "Done"), ("#6A1B9A", "Press now"), ("#FFD9B0", "Not yet")):
+            tk.Label(key, bg=col, width=2, font=("Segoe UI", 7)).pack(side="left", padx=(0, 4))
+            tk.Label(key, text=txt, bg="white", fg="#44506A", font=("Segoe UI", 9)).pack(side="left", padx=(0, 14))
+        self.not_yet_dot = tk.PhotoImage(width=12, height=12)      # orange dot on the Schools tab while something is not yet sent
+        for y in range(12):
+            for x in range(12):
+                if (x - 5.5) ** 2 + (y - 5.5) ** 2 <= 30:
+                    self.not_yet_dot.put("#F57C00", (x, y))
         self.root.after(800, self.refresh_send_state)
         row3 = ttk.Frame(f, style="Card.TFrame")              # the school's account: its own row, so no button is cut off
         row3.pack(fill="x", pady=(0, 8))
@@ -990,7 +1077,7 @@ class App:
         h = (getattr(self, "health", {}) or {}).get(code)
         if not h:
             messagebox.showinfo("School health", f"{sch['name']}\n\nNo check-in yet. The school's PREPFIX checks in each time it "
-                                "is opened with internet, once it has the newest PREPFIX (💻 Send PREPFIX to schools).")
+                                "is opened with internet, once it has the newest PREPFIX (Toolkit, 4 Send to schools).")
             return
         txt, _ = self._health_text(sch)
         lines = [sch["name"], "", txt, "",
@@ -1080,7 +1167,142 @@ class App:
         self._live_on = True
         self.root.after(self.LIVE_MS, self._live_tick)
 
+    # ---- REVIEWS from teachers: the school is named, the teacher never. Looked for at the start and every 2 minutes.
+    def reviews_check(self):
+        if getattr(self, "_rev_busy", False) or self.pub.is_school:
+            return
+        self._rev_busy = True
+
+        def work():
+            try:
+                L = self.pub.reviews()
+                self.run.ui(lambda: self._safe_ui(lambda: self.reviews_badge(L)))
+            except Exception:
+                pass                                       # no internet, or the service is not updated yet: next time
+            finally:
+                self._rev_busy = False
+        threading.Thread(target=work, daemon=True).start()
+
+    def reviews_badge(self, L):
+        new = [r for r in L if r.get("fresh")]
+        n, was = len(new), getattr(self, "_rev_new", 0)
+        self._rev_new = n
+        self.btn_rev.configure(text=f"⭐  {n} new review{'' if n == 1 else 's'}" if n else "⭐  Reviews", bg="#F2D37A" if n else "#FFFFFF")
+        if n > was:
+            self.run.log(f"⭐ {n} new review{'' if n == 1 else 's'}: " + ", ".join(dict.fromkeys(r["school"] for r in new)) + ". Press ⭐ at the top to read and reply.")
+
+    def open_reviews(self):
+        """Read every review, reply, or delete one."""
+        w = tk.Toplevel(self.root)
+        w.title("PREPFIX — teachers' reviews")
+        w.geometry("980x600")
+        w.configure(bg=U.CREAM)
+        head = U.title_label(w, text="Teachers' reviews", style="H.TLabel", background=U.CREAM)
+        head.pack(anchor="w", padx=14, pady=(12, 0))
+        tk.Label(w, text="The school is shown, the teacher is never named. Everyone using PREPFIX sees the review and your reply.",
+                 bg=U.CREAM, fg="#667085", font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(2, 6))
+        b = tk.Frame(w, bg=U.CREAM)
+        b.pack(side="bottom", fill="x", padx=14, pady=10)
+        say = tk.Label(b, text="Loading…", bg=U.CREAM, fg="#667085", font=("Segoe UI", 10))
+        ttk.Button(b, text="Close", command=w.destroy).pack(side="right")
+        low = ttk.Frame(w, style="Card.TFrame", padding=12)
+        low.pack(side="bottom", fill="x", padx=14)
+        full = tk.Label(low, text="Click a review to read it.", bg="white", fg=U.NAVY, font=("Segoe UI", 12), justify="left", anchor="w", wraplength=900)
+        full.pack(fill="x")
+        ttk.Label(low, text="Your reply:", style="Card.TLabel").pack(anchor="w", pady=(8, 2))
+        box = tk.Text(low, height=3, font=("Segoe UI", 11), wrap="word", relief="solid", bd=1, padx=8, pady=6)
+        box.pack(fill="x")
+        tv = ttk.Treeview(w, columns=("day", "school", "stars", "text", "reply"), show="headings", selectmode="browse")
+        for c, t, n in (("day", "Date", 105), ("school", "School", 240), ("stars", "Stars", 90), ("text", "Review", 360), ("reply", "Your reply", 130)):
+            tv.heading(c, text=t)
+            tv.column(c, width=n, anchor="w", stretch=c == "text")
+        tv.tag_configure("new", background="#FFF3CC")
+        tv.pack(fill="both", expand=True, padx=14, pady=(0, 8))
+        R = {}
+
+        def call(op, then, **k):
+            for x in (send, gone):
+                x.state(["disabled"])
+            say.configure(text="One moment…", fg="#667085")
+
+            def work():
+                try:
+                    out, err = self.pub.reviews(op, **k), ""
+                except Exception as e:
+                    out, err = None, str(e)
+
+                def show():
+                    if not w.winfo_exists():
+                        return
+                    for x in (send, gone):
+                        x.state(["!disabled"])
+                    if err:
+                        say.configure(text="Not done: " + err[:140], fg="#B5463A")
+                    else:
+                        then(out)
+                self.run.ui(lambda: self._safe_ui(show))
+            threading.Thread(target=work, daemon=True).start()
+
+        def fill(L):
+            R.clear()
+            tv.delete(*tv.get_children())
+            for r in L:
+                R[r["id"]] = r
+                tv.insert("", "end", iid=r["id"], tags=("new",) if r.get("fresh") else (), values=(
+                    core.nice_day(r["day"]), r["school"], "★" * int(r["stars"]), " ".join(r["text"].split()), "✓ replied" if r.get("reply") else "—"))
+            head.configure(text=f"Teachers' reviews: {len(L)}")
+            say.configure(text="No reviews yet." if not L else "", fg="#667085")
+            self.reviews_badge([])                          # seen now
+            if L:
+                tv.selection_set(L[0]["id"])
+
+        def pick(e=None):
+            r = R.get((tv.selection() or [""])[0])
+            box.delete("1.0", "end")
+            if not r:
+                full.configure(text="Click a review to read it.")
+                return
+            full.configure(text=f"{r['school']}   {'★' * int(r['stars'])}{'☆' * (5 - int(r['stars']))}\n{r['text']}")
+            box.insert("1.0", r.get("reply") or "")
+            box.focus_set()
+
+        def reply():
+            r = R.get((tv.selection() or [""])[0])
+            t = box.get("1.0", "end").strip()[:600]
+            if not r:
+                say.configure(text="Click a review first.", fg="#B5463A")
+                return
+
+            def done(_):
+                r["reply"], r["fresh"] = t, False
+                tv.item(r["id"], tags=(), values=tv.item(r["id"], "values")[:4] + ("✓ replied" if t else "—",))
+                say.configure(text="✓ Reply sent. The school sees it in the app." if t else "✓ Reply removed.", fg="#1E7F5C")
+            call("reviewReply", done, id=r["id"], text=t)
+
+        def delete():
+            r = R.get((tv.selection() or [""])[0])
+            if not r or not messagebox.askyesno("Delete review", f"Delete this review from {r['school']}?\n\nNobody will see it any more. "
+                                                "It cannot be brought back.", parent=w):
+                return
+
+            def done(_):
+                R.pop(r["id"], None)
+                tv.delete(r["id"])
+                head.configure(text=f"Teachers' reviews: {len(R)}")
+                pick()
+                say.configure(text="✓ Deleted.", fg="#1E7F5C")
+            call("reviewDel", done, id=r["id"])
+        send = ttk.Button(b, text="Send reply", style="Accent.TButton", command=reply)
+        send.pack(side="left")
+        gone = ttk.Button(b, text="🗑  Delete review…", command=delete)
+        gone.pack(side="left", padx=8)
+        say.pack(side="left", padx=8)
+        tv.bind("<<TreeviewSelect>>", pick)
+        call("reviews", fill, mark=1)
+        w.focus_force()
+
     def _live_tick(self):
+        self.reviews_check()
         try:
             busy = self.run.busy or getattr(self, "_live_busy", False) or not self.pub.ready
             hidden = self.root.state() == "iconic"
@@ -1299,7 +1521,7 @@ class App:
             self.run.ui(lambda: (self.fill_schools_local(), messagebox.showinfo(
                 "School copy updated", f"{sch['name']}:\n{root}" + (f"\n\nFlash disk copy updated:\n{disk}" if disk else "") +
                 "\n\nThe copy was written over (no new copy). A school whose PREPFIX is already installed gets these "
-                "improvements by itself when you press Send PREPFIX to schools.")))
+                "improvements by itself when you press 4 Send to schools.")))
         self.run.run(go)
 
     def make_zip(self):
@@ -1568,21 +1790,16 @@ class App:
         real timetables; teachers keep the app they have until "Send app to phones"."""
         if not self.need_pw("Send the newest teachers' app to the TEST area (teachers do not see it)."):
             return
-        try:
-            code = self.selected_code()
-        except Exception:
-            code = None
-        schools = self.pub.schools()
-        if not code or not self.pub.school(code):
-            code = next((x["code"] for x in schools if "test" in x["code"]), schools[0]["code"] if schools else None)
-
+        code = self._test_code()
         fp = self._app_fp()
+        both = self.pub.both_mark()
 
         def go():
             sha = self.pub.deploy_shell_test()
             self.pub._wait_live(sha, test=True)
             self.pub.s.set("app_tested", fp)                 # these exact app files have been put on TEST
             self.pub.s.set("app_tested_at", self._now_short())
+            self.pub.s.set("app_both", both)
             self.run.ui(self.refresh_send_state)
             link = self.pub.test_link(code) if code else ""
             name = (self.pub.school(code) or {}).get("name", "") if code else ""
@@ -1592,8 +1809,8 @@ class App:
                 if link and messagebox.askyesno("Test app ready",
                                                 f"The new app is in the TEST area. Teachers do NOT see it.\n\n"
                                                 f"Test it with {name}'s real timetables:\n{link}\n\n"
-                                                "(Any school works: add --test to its name address.)\n\nOpen it now (as an app on this computer)?"):
-                    self.open_app_window(link)
+                                                "(Any school works: add --test to its name address.)\n\nOpen it now, as a phone and a computer side by side?"):
+                    self.open_test_app()
             self.run.ui(ask)
         self.run.run(go)
 
@@ -1627,34 +1844,135 @@ class App:
             live = self._live_app_fp()
         except Exception:
             fp = live = ""
-        if fp and fp == live:
-            t, c, ok = f"📱 Teachers' app:  ✓ SENT TO PHONES — teachers have the newest{' (sent ' + g('app_live_at') + ')' if g('app_live_at') else ''}.  Nothing new to send.", "#1E7F5C", False
-        elif fp and g("app_tested") == fp:
-            t, c, ok = f"📱 Teachers' app:  🧪 TESTED{' ' + g('app_tested_at') if g('app_tested_at') else ''} — ready.  Next: press  📱 Send app to phones.", "#6A1B9A", True
-        else:
-            t, c, ok = "📱 Teachers' app:  ✏ CHANGED — not tested yet.  Next: press  🧪 Send app to TEST first.", "#B5463A", False
-        self.send_app_lbl.configure(text=t, fg=c)
+        at = lambda k: f" ({g(k)})" if g(k) else ""
+        # the step to do now: 1 TEST, 3 OK (2 = open it), 4 send, 0 = nothing to do
+        a = 0 if fp and fp == live else 1 if not fp or g("app_tested") != fp else 4 if g("app_ok") == fp else 3
+        opened = g("app_opened") == fp
+        self._paint_steps("app", a if a != 3 or opened else 2, "TestApp.TButton", ok=a == 3)      # (3 is open too: he may have tried it on his phone)
+        self.send_app_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(a, "#6A1B9A"), text={
+            0: f"✓ Sent to phones{at('app_live_at')}. Teachers have the newest. Nothing to do.",
+            1: "✏ Changed and not tested yet. Press 1.",
+            3: f"🧪 On TEST{at('app_tested_at')}. " + ("All working on the phone and the computer? Press 3." if opened else "Press 2: it opens as a phone and a computer, side by side."),
+            4: f"✓ You confirmed it is OK{at('app_ok_at')}. Press 4 when you are ready."}[a])
         try:
             ver = self.pub.program_version()
         except Exception:
             ver = ""
-        if ver and g("prog_live") == ver:
-            t, c, ok2 = f"💻 PREPFIX:  ✓ SENT TO SCHOOLS{' (' + g('prog_live_at') + ')' if g('prog_live_at') else ''} — schools have the newest.  Nothing new to send.", "#1E7F5C", False
-        elif ver and g("prog_tested") == ver:
-            t, c, ok2 = f"💻 PREPFIX:  🧪 SENT TO TEST{' ' + g('prog_tested_at') if g('prog_tested_at') else ''} — check TEST SCHOOL's PREPFIX.  Next: press  💻 Send PREPFIX to schools.", "#0D47A1", True
-        else:
-            t, c, ok2 = "💻 PREPFIX:  ✏ CHANGED — not tested yet.  Next: press  🧪 Send PREPFIX to TEST first.", "#B5463A", False
-        self.send_prog_lbl.configure(text=t, fg=c)
+        p = 0 if ver and g("prog_live") == ver else 1 if not ver or g("prog_tested") != ver else 4 if g("prog_ok") == ver else 3
+        has = p == 3 and self.test_has_newest(ver)
+        self._paint_steps("prog", p if p != 3 or has else 2, "TestProg.TButton")
+        self.send_prog_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(p, "#0D47A1"), text={
+            0: f"✓ Sent to schools{at('prog_live_at')}. They have the newest. Nothing to do.",
+            1: "✏ Changed and not tested yet. Press 1.",
+            3: f"🧪 On TEST{at('prog_tested_at')}. " + ("TEST SCHOOL's toolkit has it: try everything there. All working? Press 3." if has else
+                                                          "Press 2: TEST SCHOOL's toolkit opens and takes the newest by itself (internet needed)."),
+            4: f"✓ You confirmed it is OK{at('prog_ok_at')}. Press 4 when you are ready."}[p])
+        left = [n for n, x in (("app", a), ("toolkit", p)) if x]          # seen from every tab: what is not yet sent
         try:
-            self.btn_app_live.state(["!disabled"] if ok else ["disabled"])
-            self.btn_prog_live.state(["!disabled"] if ok2 else ["disabled"])
-            # colour only on the button to press next: changed = TEST, tested = Send, sent = none
-            app_sent, prog_sent = bool(fp and fp == live), bool(ver and g("prog_live") == ver)
-            for b, on, st in ((self.btn_app_test, not ok and not app_sent, "TestApp.TButton"), (self.btn_app_live, ok, "TestApp.TButton"),
-                              (self.btn_prog_test, not ok2 and not prog_sent, "TestProg.TButton"), (self.btn_prog_live, ok2, "TestProg.TButton")):
-                b.configure(style=st if on else "TButton")
-        except Exception:
+            t = self.nb.tab(self.tab_sch, "text").split("(")[0].strip()
+            self.nb.tab(self.tab_sch, text=f"  {t}" + (f" ({' + '.join(left)} not yet)  " if left else "  "),
+                        image=self.not_yet_dot if left else "", compound="right")
+        except tk.TclError:
             pass
+
+    def _paint_steps(self, kind, now, style, ok=False):
+        """Green = done, strong colour = press now, orange = not yet; plain when all is sent. 3 and 4 are locked until their turn."""
+        for (k, i), b in self.send_btn.items():
+            if k == kind:
+                b.configure(style=style if i == now else "TButton" if not now else "StepDone.TButton" if i < now else "StepWait.TButton")
+                b.state(["!disabled"] if i < 3 or i == now or (ok and i == 3) else ["disabled"])
+
+    # ---- THE TEST TOOLKIT: TEST SCHOOL's own copy on this computer. It is a real school copy, so what works there works in schools.
+    def _test_school(self):
+        L = [s for s in self.pub.schools() if str(s.get("name", "")).upper().split() == ["TEST", "SCHOOL"] or str(s.get("code", "")).lower().startswith("test")]
+        return next((s for s in L if self.pub.has_copy(s)), L[0] if L else None)
+
+    def test_has_newest(self, ver) -> bool:
+        """Has TEST SCHOOL's toolkit really taken these exact files (or, on another computer, said so at its last check-in)?"""
+        sch = self._test_school()
+        if not sch:
+            return False
+        if ((getattr(self, "health", None) or {}).get(sch["code"]) or {}).get("pv") == ver:
+            return True
+        d = self.pub.copy_path(sch) / "program"
+        try:
+            return d.is_dir() and all((d / rel).is_file() and (d / rel).read_bytes() == data for rel, data in self.pub._program_files().items()
+                                      if rel != "HOW TO USE.html")
+        except Exception:
+            return False
+
+    def open_test_toolkit(self):
+        """Open TEST SCHOOL's PREPFIX from here. At its start it takes what was sent to TEST, then restarts once."""
+        sch = self._test_school()
+        if not sch:
+            messagebox.showinfo("TEST toolkit", "There is no TEST SCHOOL yet.\n\nRegister a school with the name TEST SCHOOL (+ Register a school…). "
+                                "Its toolkit is then your test toolkit.")
+            return
+        ver = self.pub.program_version()
+        if self.pub.s.get("prog_tested") != ver and self.pub.s.get("prog_live") != ver and not messagebox.askyesno(
+                "TEST toolkit", "The newest changes are not on TEST yet, so the test toolkit opens WITHOUT them.\n\nTo test them: press No, then "
+                "1  Send to TEST.\n\nOpen it as it is now?", default="no"):
+            return
+        bat = self.pub.copy_path(sch) / "Start PREPFIX.bat"
+
+        def start():
+            try:
+                os.startfile(str(bat))                    # Windows: the same file a school double-clicks
+            except Exception as e:
+                messagebox.showerror("TEST toolkit", f"It could not be opened: {e}\n\nOpen it yourself: {bat}")
+                return
+            self.run.log(f"🔎 TEST toolkit opening: {sch['name']}. It updates itself and restarts once if there is something new.")
+            self._watch_test(40)
+        if bat.is_file():
+            return start()
+
+        def go():
+            self.run.log("Making TEST SCHOOL's toolkit…")
+            self.pub.make_school_copy(sch["code"], sch.get("github", ""))
+            self.run.ui(start)
+
+        def when_free():                                 # (sending to TEST may still be finishing)
+            if self.run.busy:
+                self.root.after(500, when_free)
+            else:
+                self.run.run(go)
+        when_free()
+
+    def _watch_test(self, n):
+        """While the test toolkit starts: the line under the buttons follows it (every 15 seconds, 10 minutes)."""
+        if n > 0:
+            self.refresh_send_state()
+            self.root.after(15000, lambda: self._watch_test(n - 1))
+
+    def app_is_ok(self):
+        fp = self._app_fp()
+        if self.pub.s.get("app_tested") != fp:
+            messagebox.showinfo("Test first", "The app has changed since it was put on TEST.\n\nPress  1  Send to TEST,  try it, then come back here.")
+            return self.refresh_send_state()
+        if messagebox.askyesno("Teachers' app: is it OK?", "Did you try the TEST app and does everything work?\n\n•  it opens, and the timetables show\n"
+                               "•  the new things you asked for work\n•  it also works on a phone\n\nYes = “Send to phones” is unlocked. Nothing is sent yet.",
+                               default="no"):
+            self.pub.s.set("app_ok", fp)
+            self.pub.s.set("app_ok_at", self._now_short())
+            self.run.log("✓ You confirmed the teachers' app is OK. It can now go to phones.")
+        self.refresh_send_state()
+
+    def prog_is_ok(self):
+        ver = self.pub.program_version()
+        if self.pub.s.get("prog_tested") != ver:
+            messagebox.showinfo("Test first", "The toolkit has changed since it was put on TEST.\n\nPress  1  Send to TEST,  try it, then come back here.")
+            return self.refresh_send_state()
+        if not self.test_has_newest(ver):
+            messagebox.showinfo("Open it first", "TEST SCHOOL's toolkit does not have the newest yet, so it has not been tried.\n\nPress  2  Open TEST toolkit  "
+                                "(with internet), wait for it to update and restart, then try it.")
+            return self.refresh_send_state()
+        if messagebox.askyesno("Toolkit: is it OK?", "Did you try TEST SCHOOL's toolkit and does everything work?\n\n•  it opens with its password\n"
+                               "•  Import, Preview and Publish work\n•  the timetable shows on a phone\n•  the new things you asked for work\n\n"
+                               "Yes = “Send to schools” is unlocked. Nothing is sent yet.", default="no"):
+            self.pub.s.set("prog_ok", ver)
+            self.pub.s.set("prog_ok_at", self._now_short())
+            self.run.log("✓ You confirmed the toolkit is OK. It can now go to schools.")
+        self.refresh_send_state()
 
     @staticmethod
     def _now_short():
@@ -1720,32 +2038,52 @@ class App:
         webbrowser.open(url)
         return False
 
-    def open_test_app(self):
-        """Open the TEST app straight from PREPFIX (the school clicked in the list, or TEST SCHOOL) - real timetables,
-        the newest app sent with "Send app to TEST first". Teachers never see it."""
+    def _test_code(self):
+        """TEST SCHOOL's code; without one, the school clicked in the list, or the first."""
+        t = self._test_school()
+        if t:
+            return t["code"]
         try:
             code = self.selected_code()
         except Exception:
             code = None
-        schools = self.pub.schools()
-        if not code or not self.pub.school(code):
-            code = next((x["code"] for x in schools if "test" in str(x["code"]).lower()), schools[0]["code"] if schools else None)
+        L = self.pub.schools()
+        return code if code and self.pub.school(code) else L[0]["code"] if L else None
+
+    def open_test_app(self):
+        """The TEST app of TEST SCHOOL, as an Android phone and a computer side by side: the real TEST app, with its published
+        timetables. Teachers never see it. (On a phone: the test address itself.)"""
+        code = self._test_code()
         link = self.pub.test_link(code) if code else ""
         if not link:
-            messagebox.showinfo("Open TEST app", "Click a school in the list first.")
+            messagebox.showinfo("Open TEST app", "Register TEST SCHOOL first.")
             return
-        self.open_app_window(link)
-        self.run.log(f"🔎 TEST app opened for {(self.pub.school(code) or {}).get('name', '')}: {link}")
+        fp, both = self._app_fp(), self.pub.both_mark()
+
+        def show():
+            self.open_app_window(link + "both.html?u=/")     # (?u: the app's saved copy never answers for this page)
+            if self.pub.s.get("app_tested") == fp:
+                self.pub.s.set("app_opened", fp)
+            self.refresh_send_state()
+            self.run.log(f"🔎 TEST app opened, phone and computer: {(self.pub.school(code) or {}).get('name', '')}. On your own phone: {link}")
+        if self.pub.s.get("app_both") == both:
+            return show()
+
+        def go():                                            # the page itself is not online yet: put it there once
+            self.run.log("Preparing the phone & computer view (once, about a minute)…")
+            sha = self.pub.deploy_both()
+            self.pub._wait_live(sha, test=True)
+            self.pub.s.set("app_both", both)
+            self.run.ui(show)
+        self.run.run(go)
 
     def push_app(self):
         """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched.
         LOCKED until these exact files were sent with "Send app to TEST first" and checked."""
-        if self.pub.s.get("app_tested") != self._app_fp():
-            messagebox.showwarning("Test first", "🔒 Not tested yet.\n\nThe teachers' app has changed since it was last put on "
-                                   "TEST, so it cannot go to phones.\n\nPress  🧪 Send app to TEST first,  check it on your "
-                                   "phone, then come back to  📱 Send app to phones.")
-            return
-        if not messagebox.askyesno("Send app to phones", "Did you OPEN THE TEST LINK and check that everything works?\n\n"
+        if self.pub.s.get("app_ok") != self._app_fp():
+            messagebox.showwarning("Test first", "🔒 Not confirmed yet.\n\nPress  1  Send to TEST,  try it, then press  3  It is OK.")
+            return self.refresh_send_state()
+        if not messagebox.askyesno("Send to phones", "You confirmed this app is OK.\n\n"
                                    "Yes = send the same app to teachers' PHONES now (they get it the next time they open "
                                    "the app with internet). Schools' PREPFIX on their computers is NOT changed.",
                                    icon="warning", default="no"):
@@ -1775,23 +2113,19 @@ class App:
             self.pub.s.set("prog_tested", ver)               # this exact PREPFIX has been put on TEST
             self.pub.s.set("prog_tested_at", self._now_short())
             self.run.ui(self.refresh_send_state)
-            self.run.ui(lambda: messagebox.showinfo(
-                "PREPFIX sent to TEST", "Done. Only TEST SCHOOL's PREPFIX takes it.\n\nClose TEST SCHOOL's PREPFIX and open "
-                "it again (with internet): it updates and restarts once. Check everything, then come back to  💻 Send PREPFIX "
-                "to schools."))
+            self.run.ui(lambda: messagebox.askyesno(
+                "The toolkit is on TEST", "Done. Only TEST SCHOOL's toolkit takes it; schools keep what they have.\n\nIf TEST SCHOOL's toolkit is open now, close "
+                "it first.\n\nOpen the TEST toolkit now? (It updates itself and restarts once.)") and self.open_test_toolkit())
         self.run.run(go)
 
     def push_program(self):
         """Owner: put the newest PREPFIX program on the website; every school's PREPFIX updates itself from it
         (the next time it is opened with internet - it then restarts once). Phones are NOT touched.
         LOCKED until this exact PREPFIX was sent with "Send PREPFIX to TEST first" and checked."""
-        if self.pub.s.get("prog_tested") != self.pub.program_version():
-            messagebox.showwarning("Test first", "🔒 Not tested yet.\n\nPREPFIX has changed since it was last sent to TEST, so it "
-                                   "cannot go to schools.\n\nPress  🧪 Send PREPFIX to TEST first,  open TEST SCHOOL's PREPFIX "
-                                   "and check it, then come back to  💻 Send PREPFIX to schools.")
-            return
-        if not messagebox.askyesno("Send PREPFIX to schools", "Did you open TEST SCHOOL's PREPFIX and check that everything "
-                                   "works?\n\nYes = send the same PREPFIX to SCHOOLS' COMPUTERS now. Each school's PREPFIX "
+        if self.pub.s.get("prog_ok") != self.pub.program_version():
+            messagebox.showwarning("Test first", "🔒 Not confirmed yet.\n\nPress  1  Send to TEST,  2  Open TEST toolkit,  try it, then press  3  It is OK.")
+            return self.refresh_send_state()
+        if not messagebox.askyesno("Send to schools", "You confirmed this toolkit is OK.\n\nYes = send the same PREPFIX to SCHOOLS' COMPUTERS now. Each school's PREPFIX "
                                    "updates itself the next time it is opened with internet, and restarts once. Best done in "
                                    "the holidays or at a weekend.\n\nTeachers' phones are NOT changed.",
                                    icon="warning", default="no"):
@@ -2457,7 +2791,9 @@ class App:
         """Cyrus Ireri's own schools: TEST SCHOOL (testing before release) and the TRIAL school(s) he shares for people
         to try the app. Only these get the phone & computer preview."""
         s = s if s is not None else self.current_school()
-        return bool(s) and not self.pub.is_school and (
+        if self.pub.is_school:                               # TEST SCHOOL's own toolkit has it too
+            return bool(s) and self.pub.is_test_copy()
+        return bool(s) and (
             "TEST" in core.school_words(s.get("name", "")) or str(s.get("code", "")).lower().startswith("test")
             or bool(s.get("trial")))
 
@@ -4461,7 +4797,7 @@ class App:
         self._reviewed = None
         self.reset_run()
         self.btn_run.configure(state="normal")
-        self.check_lbl.configure(text=f"✔  School: {sch['name']}.  Now 2. Preview, then 3. Publish.", style="Ok.TLabel")
+        self.check_lbl.configure(text=f"✔  School: {sch['name']}.  Now press 👁 Preview.", style="Ok.TLabel")
         self.refresh_tt_notes()
         self.after_import_check()
         if not self.move.after_load():                             # loaded from "Move lessons"? that screen opens instead
@@ -4491,8 +4827,12 @@ class App:
         if not hasattr(self, "_step_text"):
             self._step_text = [b.cget("text") for b in self.steps]
         for b, txt in zip(self.steps, self._step_text):
-            lock = not loaded or (txt.endswith("Publish") and not self.ran)    # Publish: only after the preview
-            b.configure(state="normal", text=("🔒 " if lock else "") + txt)
+            b.configure(state="normal", text=("" if loaded else "🔒 ") + txt)
+        tab = self.nb.tab(self.tab_pub, "text").strip()
+        if loaded and self.ran:
+            self.go_pub.configure(text=f"✔  Now open  “{tab}”  at the top.", style="Ok.TLabel")
+        else:
+            self.go_pub.configure(text=f"Then open  “{tab}”  at the top.", style="CardMuted.TLabel")
         if hasattr(self, "rules_state"):
             self.rules_state.configure(text="", fg=U.NAVY)          # rules are kept in FET / aSc, not here
         self.refresh_ops()
@@ -4558,7 +4898,7 @@ class App:
             return
         if devices and not self.is_test_school(sch):         # other schools: the computer view only
             devices = False
-        if devices and not self.pub.is_school:               # phone frame + computer, side by side (owner only)
+        if devices:                                          # phone frame + computer, side by side
             from urllib.parse import quote, urlsplit
             sp = urlsplit(url)
             url = f"{sp.scheme}://{sp.netloc}/__prepfix/devices?u=" + quote(sp.path + f"#pages/{start}", safe="")
@@ -4664,6 +5004,8 @@ class App:
                 continue
             try:
                 self.pub.set_tk_password(v[0])
+                if self.pub.is_school:                   # the app's Cover list asks for the new one from now on
+                    threading.Thread(target=self.pub.send_cover_pw, daemon=True).start()
                 if ask_ph:
                     self.pub.set_tk_phone(v[2])
             except core.PublishError as e:
@@ -5210,13 +5552,6 @@ class App:
         ttk.Button(bb, text="Save as text…", command=save).pack(side="left")
         ttk.Button(bb, text="Close", command=win.destroy).pack(side="right")
 
-    def goto_pub_tab(self):
-        if self.data is not None and not self.ran:            # a new timetable: the preview comes first, always
-            messagebox.showinfo("Preview first", "Press 👁 Preview first and look at the timetable.\n\n"
-                                "Publish opens as soon as the preview has opened.")
-            return
-        self.nb.select(self.tab_pub)
-
     def publish(self, auto=False):
         sch = self.current_school()
         if auto and (not self.data or not sch):              # publishing by themselves: nothing to publish here - go on
@@ -5288,6 +5623,7 @@ class App:
                 self.batch_done.append(tname)
             else:
                 res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
+            self._guide_done = d                                 # (the guide: this one is with the teachers now)
             self.run.log(f"✅ DONE — {'replaced' if res['replaced'] else 'added'} “{tname}” for {sch['name']}.  "
                          f"Link: {res['link']}")
             if self.batch_active():                      # several timetables: no box to click - straight to the next one

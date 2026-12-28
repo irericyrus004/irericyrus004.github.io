@@ -308,7 +308,23 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
 </script></body></html>"""
 
 
-DEVICES = {"ok": False}            # the phone & computer view: only Cyrus Ireri's own PREPFIX switches it on
+def online_devices_page() -> bytes:
+    """The same phone & computer view for the TEST app on the website (test/both.html, opened from TEST SCHOOL's test address): the real
+    TEST app twice. Not linked at first, because there a tap is real (a cover or a review would be sent twice)."""
+    page = DEVICES_PAGE
+    for a, b in (("<title>PREPFIX - phone and computer preview</title>", '<title>TEST app - phone and computer</title><meta name="robots" content="noindex">'),
+                 ("📱 Phone &amp; 🖥 computer preview", "🧪 TEST app: 📱 Android phone &amp; 🖥 computer"),
+                 ("'pfdev'", "'pfdev2'"), ("LINK=S.link!==false", "LINK=S.link===true"),
+                 ("(S.t==='side'?'Sideways':'Upright')+' · '", "(S.w>=700?'Tablet':'Android phone')+' · '+(S.t==='side'?'Sideways':'Upright')+' · '"),
+                 ("(S.pw===1920?'Big screen / TV':'Laptop')", "'Computer · '+(S.pw===1920?'Big screen / TV':'Laptop')"),
+                 ("fetch('/__prepfix/close',{method:'POST'}).catch(function(){});", "")):
+        if a not in page:
+            raise ValueError("phone & computer page: " + a)
+        page = page.replace(a, b)
+    return page.encode("utf-8")
+
+
+DEVICES = {"ok": False}            # the phone & computer view: only Cyrus Ireri's own PREPFIX and TEST SCHOOL's copy switch it on
 
 
 class _Handler(BaseHTTPRequestHandler):
