@@ -75,7 +75,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
     return listB[Math.min(Math.max(k,0),listB.length-1)]||null;
   }
   // ONE of the two does it: what goes out (a send, a save, a print, a voice, a file) comes only from the view that was touched
-  var LAST=null, ANS=null, ONCE=' offGo oDoReg oPeopleGo oCopyGo oDo oFinAll nrSend reviewSend reviewReply reviewDel reviewUndo ownAlOn ownAlOff newPinGo signOutGo newsToggle remToggle alertTest lesGo install appUpdate boardFull nativeShare cvSend cvAwaySend cvSaveAll cvPrintAll cvPrintOne cvAwayPrint ofPrint cpPrint printReport ',
+  var LAST=null, ANS=null, ONCE=' offGo oDoReg oPeopleGo oCopyGo oDo oFinAll nrSend reviewSend reviewReply reviewDel reviewUndo ownAlOn ownAlOff newPinGo signOutGo newsToggle alertTest install appUpdate boardFull nativeShare cvSend cvAwaySend cvSaveAll cvPrintAll cvPrintOne cvAwayPrint ofPrint cpPrint printReport ',
       THEN=' offGo oDoReg oPeopleGo oCopyGo oDo oFinAll reviewSend reviewReply reviewDel reviewUndo ownAlOn ownAlOff newPinGo signOutGo newsToggle ';
   function quiet(f){return LINK&&LAST&&LAST!==f}
   function snap(){var o={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=localStorage.getItem(k)}}catch(e){}return o}
