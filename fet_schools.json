@@ -1,6 +1,5 @@
 {
  "title": "Schools using FET Timetable Program",
- "note": "Kept by Cyrus Ireri in PREPFIX (Schools tab -> Schools using FET). Teachers see it in the app.",
  "schools": [
   "Gaichanjiru High School",
   "Kirwara High School",
@@ -62,6 +61,8 @@
   "Form Four special programmes",
   "Remedial, tuition and exam timetables",
   "Annual subscription charges",
-  "Special requests of teachers, etc."
- ]
+  "Special requests of teachers, etc"
+ ],
+ "note": "Kept by Cyrus Ireri (PREPFIX / owner phone). Teachers see it in the app.",
+ "updated": "2026-12-28T22:08:52.544Z"
 }
