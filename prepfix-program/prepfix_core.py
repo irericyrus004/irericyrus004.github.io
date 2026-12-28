@@ -2481,14 +2481,14 @@ class Publisher:
         return max(0, -(-(int(self.s.get("tk_fg_until") or 0) - int(time.time())) // 60))
 
     def forgot_ok(self, typed: str) -> bool:
-        """Is it really the owner of this copy? A school: the code on the admin's phone, or Cyrus's reset code of the day.
+        """Is it really the owner of this copy? A school: the phone number saved with the password, or Cyrus's reset code of the day.
         Cyrus: the code on his phone, or the owner key. 5 wrong ones = wait 10 minutes."""
         t = str(typed or "").strip()
         if not t or self.forgot_wait():
             return False
         if self.is_school:
             n = re.sub(r"\D", "", t)
-            ok = self.reset_code_ok(t) or (len(n) == 6 and self.admin_code_ok(n))
+            ok = self.check_tk_phone(t) or self.reset_code_ok(t) or (len(n) == 6 and self.admin_code_ok(n))      # (the last: an older app)
         else:
             n, key = re.sub(r"\D", "", t), self.owner_key()
             ok = bool(key) and (hmac.compare_digest(t.encode("utf-8"), key.encode("utf-8"))
