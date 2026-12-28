@@ -50,6 +50,12 @@ def style(root):
                  padding=(16, 8), borderwidth=1, bordercolor=GOLD)
     st.map("Gold.TButton", background=[("pressed", "#F5C400"), ("active", YELLOW)], foreground=[("active", NAVY2)])
     # the two TEST buttons, each its own colour so they are never mixed up: app = purple, PREPFIX = blue
+    # the four steps on the Schools tab: green = done, orange = not yet (strong colour below = press now)
+    st.configure("StepDone.TButton", background="#D6F0DF", foreground="#14613F")
+    st.map("StepDone.TButton", background=[("pressed", "#A9DDBD"), ("active", "#BDE6CC")], foreground=[("active", "#14613F")])
+    st.configure("StepWait.TButton", background="#FFD9B0", foreground="#8A3B00")
+    st.map("StepWait.TButton", background=[("disabled", "#FFD9B0"), ("pressed", "#FFC285"), ("active", "#FFCB96")],
+           foreground=[("disabled", "#8A3B00"), ("active", "#8A3B00")])
     st.configure("TestApp.TButton", background="#6A1B9A", foreground="white", font=SEMI,
                  padding=(14, 8), borderwidth=1, bordercolor="#6A1B9A")
     st.map("TestApp.TButton", background=[("pressed", "#4A126C"), ("active", "#8E44AD")], foreground=[("active", "white"), ("pressed", "white")])

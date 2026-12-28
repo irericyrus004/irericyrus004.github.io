@@ -544,7 +544,7 @@ class App:
                            style="Accent.TButton")
             b.pack(side="left", padx=(0, 4))
             self.steps.append(b)
-            if txt.endswith("Preview") and not self.pub.is_school:   # owner's PREPFIX only: phone + computer preview
+            if txt.endswith("Preview") and (not self.pub.is_school or self.pub.is_test_copy()):   # owner's PREPFIX and TEST SCHOOL's copy
                 b2 = ttk.Button(row, text="📱  Phone & computer", command=lambda: self.step(lambda: self.browser_preview(True, devices=True)))
                 b2.pack(side="left", padx=(0, 4))
                 self.steps.append(b2)
@@ -554,7 +554,7 @@ class App:
         self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
                                     justify="left")
         self.pv = PS.PreviewServer()
-        PS.DEVICES["ok"] = not self.pub.is_school             # school copies never get the phone & computer view
+        PS.DEVICES["ok"] = not self.pub.is_school or self.pub.is_test_copy()   # other school copies never get the phone & computer view
         self.check_lbl = ttk.Label(s1, text="", style="Card.TLabel", wraplength=900, justify="left")
         self.check_lbl.pack(anchor="w")
         self.summary = tk.Text(s1, height=4 if self.root.winfo_screenheight() < 900 else 8, relief="flat", bg="#FBF8EF", font=("Segoe UI", 10), wrap="word",
@@ -722,6 +722,16 @@ class App:
         row2.pack(fill="x", pady=(0, 8))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=(0, 6))
         ttk.Button(row2, text="⭐  Ultimate Timetabling Solution…", command=self.edit_fet_features).pack(side="left")
+        key = tk.Frame(self.send_box, bg="white")            # what the colours mean
+        key.pack(fill="x", padx=10, pady=(0, 6))
+        for col, txt in (("#D6F0DF", "Done"), ("#6A1B9A", "Press now"), ("#FFD9B0", "Not yet")):
+            tk.Label(key, bg=col, width=2, font=("Segoe UI", 7)).pack(side="left", padx=(0, 4))
+            tk.Label(key, text=txt, bg="white", fg="#44506A", font=("Segoe UI", 9)).pack(side="left", padx=(0, 14))
+        self.not_yet_dot = tk.PhotoImage(width=12, height=12)      # orange dot on the Schools tab while something is not yet sent
+        for y in range(12):
+            for x in range(12):
+                if (x - 5.5) ** 2 + (y - 5.5) ** 2 <= 30:
+                    self.not_yet_dot.put("#F57C00", (x, y))
         self.root.after(800, self.refresh_send_state)
         row3 = ttk.Frame(f, style="Card.TFrame")              # the school's account: its own row, so no button is cut off
         row3.pack(fill="x", pady=(0, 8))
@@ -1780,21 +1790,16 @@ class App:
         real timetables; teachers keep the app they have until "Send app to phones"."""
         if not self.need_pw("Send the newest teachers' app to the TEST area (teachers do not see it)."):
             return
-        try:
-            code = self.selected_code()
-        except Exception:
-            code = None
-        schools = self.pub.schools()
-        if not code or not self.pub.school(code):
-            code = next((x["code"] for x in schools if "test" in x["code"]), schools[0]["code"] if schools else None)
-
+        code = self._test_code()
         fp = self._app_fp()
+        both = self.pub.both_mark()
 
         def go():
             sha = self.pub.deploy_shell_test()
             self.pub._wait_live(sha, test=True)
             self.pub.s.set("app_tested", fp)                 # these exact app files have been put on TEST
             self.pub.s.set("app_tested_at", self._now_short())
+            self.pub.s.set("app_both", both)
             self.run.ui(self.refresh_send_state)
             link = self.pub.test_link(code) if code else ""
             name = (self.pub.school(code) or {}).get("name", "") if code else ""
@@ -1804,8 +1809,8 @@ class App:
                 if link and messagebox.askyesno("Test app ready",
                                                 f"The new app is in the TEST area. Teachers do NOT see it.\n\n"
                                                 f"Test it with {name}'s real timetables:\n{link}\n\n"
-                                                "(Any school works: add --test to its name address.)\n\nOpen it now (as an app on this computer)?"):
-                    self.open_app_window(link)
+                                                "(Any school works: add --test to its name address.)\n\nOpen it now, as a phone and a computer side by side?"):
+                    self.open_test_app()
             self.run.ui(ask)
         self.run.run(go)
 
@@ -1842,11 +1847,12 @@ class App:
         at = lambda k: f" ({g(k)})" if g(k) else ""
         # the step to do now: 1 TEST, 3 OK (2 = open it), 4 send, 0 = nothing to do
         a = 0 if fp and fp == live else 1 if not fp or g("app_tested") != fp else 4 if g("app_ok") == fp else 3
-        self._paint_steps("app", a, "TestApp.TButton")
+        opened = g("app_opened") == fp
+        self._paint_steps("app", a if a != 3 or opened else 2, "TestApp.TButton", ok=a == 3)      # (3 is open too: he may have tried it on his phone)
         self.send_app_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(a, "#6A1B9A"), text={
             0: f"✓ Sent to phones{at('app_live_at')}. Teachers have the newest. Nothing to do.",
             1: "✏ Changed and not tested yet. Press 1.",
-            3: f"🧪 On TEST{at('app_tested_at')}. Press 2, or open the TEST app on your phone, and try it. All working? Press 3.",
+            3: f"🧪 On TEST{at('app_tested_at')}. " + ("All working on the phone and the computer? Press 3." if opened else "Press 2: it opens as a phone and a computer, side by side."),
             4: f"✓ You confirmed it is OK{at('app_ok_at')}. Press 4 when you are ready."}[a])
         try:
             ver = self.pub.program_version()
@@ -1861,13 +1867,20 @@ class App:
             3: f"🧪 On TEST{at('prog_tested_at')}. " + ("TEST SCHOOL's toolkit has it: try everything there. All working? Press 3." if has else
                                                           "Press 2: TEST SCHOOL's toolkit opens and takes the newest by itself (internet needed)."),
             4: f"✓ You confirmed it is OK{at('prog_ok_at')}. Press 4 when you are ready."}[p])
+        left = [n for n, x in (("app", a), ("toolkit", p)) if x]          # seen from every tab: what is not yet sent
+        try:
+            t = self.nb.tab(self.tab_sch, "text").split("(")[0].strip()
+            self.nb.tab(self.tab_sch, text=f"  {t}" + (f" ({' + '.join(left)} not yet)  " if left else "  "),
+                        image=self.not_yet_dot if left else "", compound="right")
+        except tk.TclError:
+            pass
 
-    def _paint_steps(self, kind, now, style):
-        """Colour on the step to press now. 3 and 4 are locked until their turn."""
+    def _paint_steps(self, kind, now, style, ok=False):
+        """Green = done, strong colour = press now, orange = not yet; plain when all is sent. 3 and 4 are locked until their turn."""
         for (k, i), b in self.send_btn.items():
             if k == kind:
-                b.configure(style=style if i == now else "TButton")
-                b.state(["!disabled"] if i < 3 or i == now else ["disabled"])
+                b.configure(style=style if i == now else "TButton" if not now else "StepDone.TButton" if i < now else "StepWait.TButton")
+                b.state(["!disabled"] if i < 3 or i == now or (ok and i == 3) else ["disabled"])
 
     # ---- THE TEST TOOLKIT: TEST SCHOOL's own copy on this computer. It is a real school copy, so what works there works in schools.
     def _test_school(self):
@@ -2025,22 +2038,44 @@ class App:
         webbrowser.open(url)
         return False
 
-    def open_test_app(self):
-        """Open the TEST app straight from PREPFIX (the school clicked in the list, or TEST SCHOOL) - real timetables,
-        the newest app sent with "Send app to TEST first". Teachers never see it."""
+    def _test_code(self):
+        """TEST SCHOOL's code; without one, the school clicked in the list, or the first."""
+        t = self._test_school()
+        if t:
+            return t["code"]
         try:
             code = self.selected_code()
         except Exception:
             code = None
-        schools = self.pub.schools()
-        if not code or not self.pub.school(code):
-            code = next((x["code"] for x in schools if "test" in str(x["code"]).lower()), schools[0]["code"] if schools else None)
+        L = self.pub.schools()
+        return code if code and self.pub.school(code) else L[0]["code"] if L else None
+
+    def open_test_app(self):
+        """The TEST app of TEST SCHOOL, as an Android phone and a computer side by side: the real TEST app, with its published
+        timetables. Teachers never see it. (On a phone: the test address itself.)"""
+        code = self._test_code()
         link = self.pub.test_link(code) if code else ""
         if not link:
-            messagebox.showinfo("Open TEST app", "Click a school in the list first.")
+            messagebox.showinfo("Open TEST app", "Register TEST SCHOOL first.")
             return
-        self.open_app_window(link)
-        self.run.log(f"🔎 TEST app opened for {(self.pub.school(code) or {}).get('name', '')}: {link}")
+        fp, both = self._app_fp(), self.pub.both_mark()
+
+        def show():
+            self.open_app_window(link + "both.html?u=/")     # (?u: the app's saved copy never answers for this page)
+            if self.pub.s.get("app_tested") == fp:
+                self.pub.s.set("app_opened", fp)
+            self.refresh_send_state()
+            self.run.log(f"🔎 TEST app opened, phone and computer: {(self.pub.school(code) or {}).get('name', '')}. On your own phone: {link}")
+        if self.pub.s.get("app_both") == both:
+            return show()
+
+        def go():                                            # the page itself is not online yet: put it there once
+            self.run.log("Preparing the phone & computer view (once, about a minute)…")
+            sha = self.pub.deploy_both()
+            self.pub._wait_live(sha, test=True)
+            self.pub.s.set("app_both", both)
+            self.run.ui(show)
+        self.run.run(go)
 
     def push_app(self):
         """Owner: put the newest teachers' app on the website (phones only). Schools' PREPFIX is NOT touched.
@@ -2756,7 +2791,9 @@ class App:
         """Cyrus Ireri's own schools: TEST SCHOOL (testing before release) and the TRIAL school(s) he shares for people
         to try the app. Only these get the phone & computer preview."""
         s = s if s is not None else self.current_school()
-        return bool(s) and not self.pub.is_school and (
+        if self.pub.is_school:                               # TEST SCHOOL's own toolkit has it too
+            return bool(s) and self.pub.is_test_copy()
+        return bool(s) and (
             "TEST" in core.school_words(s.get("name", "")) or str(s.get("code", "")).lower().startswith("test")
             or bool(s.get("trial")))
 
@@ -4861,7 +4898,7 @@ class App:
             return
         if devices and not self.is_test_school(sch):         # other schools: the computer view only
             devices = False
-        if devices and not self.pub.is_school:               # phone frame + computer, side by side (owner only)
+        if devices:                                          # phone frame + computer, side by side
             from urllib.parse import quote, urlsplit
             sp = urlsplit(url)
             url = f"{sp.scheme}://{sp.netloc}/__prepfix/devices?u=" + quote(sp.path + f"#pages/{start}", safe="")

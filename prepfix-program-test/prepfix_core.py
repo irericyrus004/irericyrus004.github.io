@@ -2943,6 +2943,23 @@ class Publisher:
         self.log("  ✔ App uploaded." if sha else "  ✔ App already up to date.")
         return sha
 
+    @staticmethod
+    def _both_page() -> bytes:
+        import preview_server
+        return preview_server.online_devices_page()
+
+    def _both_files(self) -> dict:                       # (the small .json tells when the page is really online)
+        return {"test/both.html": self._both_page(), "test/both.json": compact_json({"v": self.both_mark()})}
+
+    def both_mark(self) -> str:
+        return hashlib.sha256(self._both_page()).hexdigest()[:16]
+
+    def deploy_both(self):
+        """Only the phone & computer page of the TEST area (when the TEST app itself is already there)."""
+        if self.is_school:
+            raise PublishError("Only Cyrus Ireri's edition sends a test app.")
+        return self._upload(self._both_files(), "Test app: phone and computer view")
+
     def deploy_shell_test(self):
         """Owner: the newest teachers' app goes to a TEST area of the website (/test/). Teachers never see it: it opens
         only on a school's test address, e.g. kianderi-sen-school--test.cbcrevisionhub.co.ke (real timetables).
@@ -2955,6 +2972,7 @@ class Publisher:
         cfg["test"] = True                               # the app shows an orange "TEST VERSION" strip
         files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
         up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html", "404.html")}
+        up.update(self._both_files())                     # phone + computer side by side
         self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
         sha = self._upload(up, "Test teachers' app")
         self.log("  ✔ Test app uploaded." if sha else "  ✔ Test app already up to date.")
