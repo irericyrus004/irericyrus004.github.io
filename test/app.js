@@ -642,6 +642,7 @@ const own = isOwner();
 
   // ------------------------------------------------------------------ helpers
   const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isAndroid = () => /android/i.test(navigator.userAgent);
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const platformName = () => isIOS() ? 'ios' : /android/i.test(navigator.userAgent) ? 'android' : 'desktop';
   // the link to give out ALWAYS starts with the school's name (kianderi-sen-school.cbcrevisionhub.co.ke), whichever
@@ -4598,8 +4599,7 @@ const own = isOwner();
         S.list.forEach(([c, k]) => out.push([t.code, t.name, S.name, c, k, S.periods, a.total].map(q).join(','))); }); });
     const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const nm = `${(state.data.school?.name || 'School').replace(/[^\w\- ]+/g, '').trim()}-teacher-analysis - ${stampNow()}.csv`;
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Saved to your Downloads ✓');
+    dlLink(blob, nm); toast('Saved to your Downloads ✓');
   }
 
 
@@ -5762,6 +5762,7 @@ const own = isOwner();
     }
     return drawTimetablePage0(bw, tgt, logoImg, SCALE, marks);
   }
+  const SEALBOX = 112;                                    // the box above the days: wide and high enough for a seal that is seen without zooming
   function drawTimetablePage0(bw, tgt = currentTarget(), logoImg = null, SCALE = 2.2, marks = false) {
     let title, rows, kind, own;
     if (tgt.master) {
@@ -5776,15 +5777,15 @@ const own = isOwner();
     }
     const P = IDX.P;
     const PW = 1600, PH = Math.round(1600 / Math.SQRT2);        // A4 landscape proportions
-    const mctx = document.createElement('canvas').getContext('2d');
+    const mctx = mkCv().getContext('2d');
     const nL = P.filter(p => !p.brk).length, nB = P.length - nL;
     // heading height: every time the school wrote (e.g. UPPER SENIOR and CAMBRIDGE) gets its own line
     const HH = Math.max(52, ...P.map(p => { const tw = ptw(p); if (!tw) return 52;
-      return p.brk ? 8 + tw.reduce((h, x) => h + (x.w ? 11 : 0) + 39, 0) : 34 + tw.length * 27; }));
+      return p.brk ? 8 + tw.reduce((h, x) => h + (x.w ? 11 : 0) + 39, 0) : 34 + tw.length * 27; }), kind === 'master' ? 92 : SEALBOX), HY = p => { const tw = ptw(p), h = !tw ? 52 : p.brk ? 8 + tw.reduce((a, x) => a + (x.w ? 11 : 0) + 39, 0) : 34 + tw.length * 27; return (HH - h) / 2; };
     // fit everything onto one page: shrink the drawing (f) only if the content is taller than the page
     let f = 1, lay;
     for (let it = 0; it < 8; it++) {
-      const W = PW / f, H = PH / f, pad = 28, top = 156, foot = (B && B.origin && B.origin.text) ? 66 : 46, headW = kind === 'master' ? 96 : 100, brkW = 40;
+      const W = PW / f, H = PH / f, pad = 28, top = 156, foot = (B && B.origin && B.origin.text) ? 66 : 46, headW = SEALBOX, brkW = 40;
       const colW = (W - pad * 2 - headW - nB * brkW) / nL;
       const colWs = P.map(p => p.brk ? brkW : colW);
       let S = 1;                                       // text size multiplier: as big as still fits on the page
@@ -5824,7 +5825,8 @@ const own = isOwner();
     const { W, H, pad, top, foot, headW, colWs, cellText, RH, S } = lay;
     const Y = []; RH.reduce((acc, h, i) => { Y[i] = acc; return acc + h; }, 0);
     const bodyH = RH.reduce((a, b) => a + b, 0), y0 = top;
-    const cv = document.createElement('canvas'); cv.width = Math.round(PW * SCALE); cv.height = Math.round(PH * SCALE);
+    if (VEC) SCALE = 1;
+    const cv = mkCv(); cv.width = Math.round(PW * SCALE); cv.height = Math.round(PH * SCALE);
     const ctx = cv.getContext('2d'); ctx.scale(SCALE * f, SCALE * f); ctx.textBaseline = 'alphabetic';
     const INK = '#000000', NAVY = bw ? '#000000' : '#12284C', GOLD = bw ? '#000000' : '#C9A227';
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
@@ -5861,8 +5863,8 @@ const own = isOwner();
       ctx.fillStyle = bw ? '#fff' : (p.brk ? '#E4DCC2' : '#F3EEDF'); ctx.fillRect(x, y0, w, HH);
       ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, y0, w, HH);
       ctx.textAlign = 'center'; ctx.fillStyle = INK;
-      const tw = ptw(p);
-      if (p.brk && tw) { let yy = y0 + 4;                 // each stream's break time, one under the other
+      const tw = ptw(p), y1 = y0 + HY(p);           // the words stay in the middle of the taller heading
+      if (p.brk && tw) { let yy = y1 + 4;                 // each stream's break time, one under the other
         tw.forEach((x2, k) => { const t = String(x2.t).split('-');
           if (k) { ctx.strokeStyle = '#B9AE8C'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 4, yy + 1); ctx.lineTo(x + w - 4, yy + 1); ctx.stroke(); }
           if (x2.w) { let fs = 8; ctx.font = `700 ${fs}px Poppins, Arial`; while (fs > 5 && ctx.measureText(x2.w).width > w - 4) { fs -= 0.5; ctx.font = `700 ${fs}px Poppins, Arial`; }
@@ -5870,17 +5872,17 @@ const own = isOwner();
           ctx.fillStyle = INK; ctx.font = '700 10.5px Poppins, Arial';
           ctx.fillText(t[0], x + w / 2, yy + 11, w - 3); ctx.fillText('–', x + w / 2, yy + 23); ctx.fillText(t[1] || '', x + w / 2, yy + 35, w - 3); yy += 39; }); }
       else if (p.brk) { const t = String(p.time || '').split('-'); ctx.font = '700 10.5px Poppins, Arial';
-        if (t.length === 2) { ctx.fillText(t[0], x + w / 2, y0 + 15, w - 3); ctx.fillText('–', x + w / 2, y0 + 28); ctx.fillText(t[1], x + w / 2, y0 + 41, w - 3); } }
-      else if (tw) { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y0 + 21, w - 6);
-        tw.forEach((x2, k) => { const yy = y0 + 30 + k * 27;
+        if (t.length === 2) { ctx.fillText(t[0], x + w / 2, y1 + 15, w - 3); ctx.fillText('–', x + w / 2, y1 + 28); ctx.fillText(t[1], x + w / 2, y1 + 41, w - 3); } }
+      else if (tw) { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y1 + 21, w - 6);
+        tw.forEach((x2, k) => { const yy = y1 + 30 + k * 27;
           if (x2.w) { ctx.font = '700 9.5px Poppins, Arial'; ctx.fillStyle = bw ? INK : '#7A5A00'; ctx.fillText(x2.w, x + w / 2, yy + 9, w - 6); }
           ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(x2.t, x + w / 2, yy + (x2.w ? 23 : 16), w - 6); }); }
-      else { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y0 + 22, w - 6); ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(p.time, x + w / 2, y0 + 42, w - 6); }
+      else { ctx.fillStyle = NAVY; ctx.font = '800 17px Poppins, Arial'; ctx.fillText(p.label, x + w / 2, y1 + 22, w - 6); ctx.fillStyle = INK; ctx.font = '700 13px Poppins, Arial'; ctx.fillText(p.time, x + w / 2, y1 + 42, w - 6); }
       ctx.textAlign = 'left'; x += w;
     });
     // corner box (above the days, left of the times): the school seal, solid
     ctx.fillStyle = '#ffffff'; ctx.fillRect(pad, y0, headW, HH); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(pad, y0, headW, HH);
-    drawSeal(ctx, pad + headW / 2, y0 + HH / 2, Math.min(headW, HH) / 2 * 0.94, NAVY, 1);
+    drawSealBold(ctx, pad + headW / 2, y0 + HH / 2, Math.min(headW, HH) / 2 * 0.96, NAVY, GOLD, bw);
     // rows
     rows.forEach((row, ri) => {
       const y = y0 + HH + Y[ri], rowH = RH[ri];
@@ -5889,8 +5891,9 @@ const own = isOwner();
       let hfs = (kind === 'master' ? 24 : 30) * HK; ctx.font = `900 ${hfs}px Poppins, Arial`;               // bigger and bolder, but always inside the tile
       const hwords = String(row.head || '').split(/\s+/).filter(Boolean), hmax = Math.max(1, ...hwords.map(w => ctx.measureText(w).width));
       if (hmax > headW - 10) { hfs *= (headW - 10) / hmax; ctx.font = `900 ${hfs}px Poppins, Arial`; }
-      const hlh = Math.max(18 * HK, hfs * 1.12);
-      const hl = wrapText(ctx, row.head, headW - 10); hl.forEach((ln, k) => ctx.fillText(ln, pad + headW / 2, y + rowH / 2 - (hl.length - 1) * hlh / 2 + k * hlh + hfs * 0.35, headW - 8));
+      let hl = wrapText(ctx, row.head, headW - 10); while (hfs > 9 && hl.length * hfs * 1.12 > rowH - 4) { hfs *= 0.95; ctx.font = `900 ${hfs}px Poppins, Arial`; hl = wrapText(ctx, row.head, headW - 10); }     // never taller than its row
+      const hlh = Math.min(Math.max(18 * HK, hfs * 1.12), (rowH - 4) / hl.length);
+      hl.forEach((ln, k) => ctx.fillText(ln, pad + headW / 2, y + rowH / 2 - (hl.length - 1) * hlh / 2 + k * hlh + hfs * 0.35, headW - 8));
       ctx.textAlign = 'left';
       for (let j = 0; j < P.length; j++) {
         const [cx, w] = colX[j];
@@ -6063,6 +6066,128 @@ const own = isOwner();
       drawSeal(ctx, gx + gw / 2, gy + gh / 2, Math.min(gw, gh) / 2 * 0.94, bw ? '#000000' : '#12284C', bw ? 0.065 : 0.055); }
     return cv;
   }
+  // ---- SHARP PDFs: the page is drawn as real letters and lines (not a photo), so it stays sharp at any zoom, can be searched, and is small.
+  // PdfCtx answers the same drawing orders as a canvas and writes them down as PDF orders.
+  let VEC = null;                                         // while a PDF page is drawn: { imgs, used }
+  const mkCv = () => VEC ? new PdfCanvas() : document.createElement('canvas');
+  const n2 = x => String(Math.round(x * 100) / 100);
+  const colFix = {}; let colCtx = null;
+  function pdfCol(c) {                                    // any colour the page uses -> "r g b" (0..1)
+    if (colFix[c]) return colFix[c];
+    if (!colCtx) colCtx = document.createElement('canvas').getContext('2d');
+    colCtx.fillStyle = '#000'; colCtx.fillStyle = c; const h = String(colCtx.fillStyle);
+    const v = h[0] === '#' ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : (h.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+    return colFix[c] = v.map(x => String(Math.round(x / 255 * 1000) / 1000)).join(' ');
+  }
+  const FMAP = {};
+  function pdfFont(k) { if (FMAP[k]) return FMAP[k]; const f = self.PDFFONT[k], m = new Map(); [...f.u].forEach((c, i) => m.set(c, [f.g[i], f.w[i]])); return FMAP[k] = m; }
+  class PdfCanvas { constructor() { this.width = this.height = 0; this.c = null; } getContext() { return this.c || (this.c = new PdfCtx()); } }
+  class PdfCtx {
+    constructor() { this.o = []; this.p = []; this.st = []; this.dash = []; Object.assign(this, { fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '', textAlign: 'left', textBaseline: 'alphabetic', globalAlpha: 1, filter: 'none', lineJoin: 'miter', miterLimit: 10 }); }
+    save() { const k = {}; for (const x of ['fillStyle', 'strokeStyle', 'lineWidth', 'font', 'textAlign', 'textBaseline', 'globalAlpha', 'filter', 'lineJoin', 'miterLimit', 'dash']) k[x] = this[x]; this.st.push(k); this.o.push('q'); }
+    restore() { const k = this.st.pop(); if (k) { Object.assign(this, k); this.o.push('Q'); } }
+    cm(a, b, c, d, e, f) { this.o.push([a, b, c, d, e, f].map(x => String(Math.round(x * 1e5) / 1e5)).join(' ') + ' cm'); }
+    scale(x, y) { this.cm(x, 0, 0, y, 0, 0); }
+    translate(x, y) { this.cm(1, 0, 0, 1, x, y); }
+    rotate(a) { const c = Math.cos(a), s = Math.sin(a); this.cm(c, s, -s, c, 0, 0); }
+    setLineDash(d) { this.dash = d; }
+    beginPath() { this.p = []; }
+    moveTo(x, y) { this.p.push(`${n2(x)} ${n2(y)} m`); }
+    lineTo(x, y) { this.p.push(`${n2(x)} ${n2(y)} ${this.p.length ? 'l' : 'm'}`); }
+    curve(...a) { this.p.push(a.map(n2).join(' ') + ' c'); }
+    rect(x, y, w, h) { this.p.push([x, y, w, h].map(n2).join(' ') + ' re'); }
+    closePath() { this.p.push('h'); }
+    arc(x, y, r) { const k = r * 0.5523; this.moveTo(x + r, y); this.curve(x + r, y + k, x + k, y + r, x, y + r); this.curve(x - k, y + r, x - r, y + k, x - r, y); this.curve(x - r, y - k, x - k, y - r, x, y - r); this.curve(x + k, y - r, x + r, y - k, x + r, y); this.p.push('h'); }   // full rings only
+    roundRect(x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); const k = r * 0.4477; this.moveTo(x + r, y); this.lineTo(x + w - r, y); this.curve(x + w - k, y, x + w, y + k, x + w, y + r); this.lineTo(x + w, y + h - r); this.curve(x + w, y + h - k, x + w - k, y + h, x + w - r, y + h);
+      this.lineTo(x + r, y + h); this.curve(x + k, y + h, x, y + h - k, x, y + h - r); this.lineTo(x, y + r); this.curve(x, y + k, x + k, y, x + r, y); this.p.push('h'); }
+    al() { const a = Math.round(this.globalAlpha * 1000); if (a >= 1000) return ''; VEC.al.add(a); return `/A${a} gs `; }
+    pen() { return `${pdfCol(this.strokeStyle)} RG ${n2(this.lineWidth)} w ${this.lineJoin === 'round' ? 1 : 0} j ${n2(this.miterLimit)} M ${this.dash.length ? `[${this.dash.join(' ')}] 0 d ` : ''}`; }
+    paint(path, f, st) { const a = this.al(), end = a || (st && this.dash.length); this.o.push((end ? 'q ' : '') + a + (f ? pdfCol(this.fillStyle) + ' rg ' : '') + (st ? this.pen() : '') + path + (f ? ' f' : ' S') + (end ? ' Q' : '')); }
+    fill() { this.paint(this.p.join(' '), 1, 0); }
+    stroke() { this.paint(this.p.join(' '), 0, 1); }
+    clip() { this.o.push(this.p.join(' ') + ' W n'); }
+    fillRect(x, y, w, h) { this.paint([x, y, w, h].map(n2).join(' ') + ' re', 1, 0); }
+    strokeRect(x, y, w, h) { this.paint([x, y, w, h].map(n2).join(' ') + ' re', 0, 1); }
+    fk() { const m = /(italic\s+)?(\d{3})\s+([\d.]+)px/.exec(this.font) || [0, '', '600', '10']; return [m[1] ? 'i' : +m[2] >= 700 ? 'b' : 's', +m[3]]; }
+    run(t) { const [k, z] = this.fk(), M = pdfFont(k); let w = 0, h = ''; for (const c of String(t).replace(/\s/g, ' ')) { const g = M.get(c); if (!g) throw new Error('letter'); w += g[1]; h += g[0].toString(16).padStart(4, '0'); } return { k, z, w: w * z / 1000, h }; }
+    measureText(t) { return { width: this.run(t).w }; }
+    text(t, x, y, max, st) {
+      const R = this.run(t); if (!R.h) return; const c = max != null && R.w > max ? Math.max(0.05, max / R.w) : 1, w = R.w * c;
+      const x0 = this.textAlign === 'center' ? x - w / 2 : this.textAlign === 'right' ? x - w : x; VEC.used.add(R.k); const a = this.al();
+      this.o.push((a ? 'q ' + a : '') + (st ? this.pen() + 'BT 1 Tr' : pdfCol(this.fillStyle) + ' rg BT 0 Tr') + ` /F${R.k} ${n2(R.z)} Tf ${Math.round(c * 1e4) / 1e4} 0 0 -1 ${n2(x0)} ${n2(y)} Tm <${R.h}> Tj ET` + (a ? ' Q' : ''));
+    }
+    fillText(t, x, y, max) { this.text(t, x, y, max, false); }
+    strokeText(t, x, y, max) { this.text(t, x, y, max, true); }
+    drawImage(im, x, y, w, h) { const g = this.filter !== 'none', k = g ? 'g' : 'c'; if (!VEC.imgs[k]) VEC.imgs[k] = { im, g }; this.o.push(`q ${n2(w)} 0 0 ${n2(-h)} ${n2(x)} ${n2(y + h)} cm /I${k} Do Q`); }
+  }
+  // draw = a function that draws ONE page; the answer = the page's PDF orders (null when a letter is not in our letters: then a picture is used)
+  function vecPage(doc, draw) {
+    VEC = doc;
+    try { const cv = draw(), W = cv.width, H = cv.height; doc.pages.push({ w: W, h: H, ops: cv.getContext('2d').o.join('\n') }); return true; }
+    catch (e) { if (e.message !== 'letter') console.warn(e); return false; } finally { VEC = null; }
+  }
+  const vecDoc = () => ({ pages: [], imgs: {}, used: new Set(), al: new Set() });
+  async function vecReady() { try { await loadQR(); if (!self.PDFFONT) await new Promise((ok, no) => { const x = document.createElement('script'); x.src = '/qrcode.js?f=1'; x.onload = ok; x.onerror = no; document.head.appendChild(x); }); return !!self.PDFFONT; } catch { return false; } }
+  async function vecPdf(doc, title) {
+    const enc = new TextEncoder(), parts = [], offs = []; let len = 0, next = 3;
+    const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, head, data) => { offs[n] = len; add(`${n} 0 obj\n`); if (data) { add(`<< ${head} /Length ${data.length} >>\nstream\n`); add(data); add('\nendstream'); } else add(head); add('\nendobj\n'); };
+    const b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)), str = t => '<FEFF' + [...String(t)].map(c => c.codePointAt(0) > 0xFFFF ? '' : c.charCodeAt(0).toString(16).padStart(4, '0')).join('') + '>';
+    add('%PDF-1.5\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+    const fonts = [], res = [];
+    for (const k of doc.used) {
+      const f = self.PDFFONT[k], n = next; next += 5; fonts.push(`/F${k} ${n} 0 R`);
+      const by = f.g.map((g, i) => [g, f.w[i], f.u.charCodeAt(i)]).sort((a, b) => a[0] - b[0]), hx = x => x.toString(16).padStart(4, '0');
+      obj(n, `<< /Type /Font /Subtype /Type0 /BaseFont /${f.n} /Encoding /Identity-H /DescendantFonts [${n + 1} 0 R] /ToUnicode ${n + 4} 0 R >>`);
+      obj(n + 1, `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${f.n} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${n + 2} 0 R /DW 600 /CIDToGIDMap /Identity /W [${by.map(x => `${x[0]} [${x[1]}]`).join(' ')}] >>`);
+      obj(n + 2, `<< /Type /FontDescriptor /FontName /${f.n} /Flags 32 /FontBBox [${f.b.join(' ')}] /ItalicAngle ${k === 'i' ? -9 : 0} /Ascent 1050 /Descent -350 /CapHeight 700 /StemV 140 /FontFile2 ${n + 3} 0 R >>`);
+      obj(n + 3, `/Filter /FlateDecode /Length1 ${f.l}`, b64(f.z));
+      const cm = []; for (let i = 0; i < by.length; i += 100) { const c = by.slice(i, i + 100); cm.push(`${c.length} beginbfchar\n${c.map(x => `<${hx(x[0])}> <${hx(x[2])}>`).join('\n')}\nendbfchar`); }
+      obj(n + 4, '/Filter /FlateDecode', await zip(enc.encode(`/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /P def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange\n${cm.join('\n')}\nendcmap end end`)));
+    }
+    for (const k in doc.imgs) {                           // the PREPFIX logo: once in the file, however many pages
+      const { im, g } = doc.imgs[k], h = Math.min(360, im.height), c = document.createElement('canvas'); c.height = h; c.width = Math.round(h * im.width / im.height);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, h); if (g) x.filter = 'grayscale(1) contrast(1.15)'; x.drawImage(im, 0, 0, c.width, h);
+      const n = next++; res.push(`/I${k} ${n} 0 R`); obj(n, `/Type /XObject /Subtype /Image /Width ${c.width} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, await canvasJpeg(c, 0.88));
+    }
+    const R = `<< /Font << ${fonts.join(' ')} >> /XObject << ${res.join(' ')} >> /ExtGState << ${[...doc.al].map(a => `/A${a} << /ca ${a / 1000} /CA ${a / 1000} >>`).join(' ')} >> >>`, RN = next++; obj(RN, R);
+    const kids = [];
+    for (const pg of doc.pages) {
+      const n = next; next += 2; kids.push(`${n} 0 R`);
+      const k = 841.89 / pg.w; obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 ${(pg.h * k).toFixed(2)}] /Resources ${RN} 0 R /Contents ${n + 1} 0 R >>`);
+      obj(n + 1, '/Filter /FlateDecode', await zip(enc.encode(`${k.toFixed(6)} 0 0 ${(-k).toFixed(6)} 0 ${(pg.h * k).toFixed(2)} cm\n${pg.ops}`)));
+    }
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`);
+    const I = next++; obj(I, `<< /Title ${str(title)} /Author (DEVELOPED BY CYRUS IRERI) /Creator (PREPFIX Timetables) /Producer (PREPFIX) >>`);
+    const xr = len; let x = `xref\n0 ${next}\n0000000000 65535 f \n`; for (let n = 1; n < next; n++) x += String(offs[n]).padStart(10, '0') + ' 00000 n \n';
+    add(x + `trailer\n<< /Size ${next} /Root 1 0 R /Info ${I} 0 R >>\nstartxref\n${xr}\n%%EOF`);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  // ---- SHARP SMALL PICTURES: a big page (about 400 dots an inch) kept with its 256 most used colours: as sharp as the full one, a third of the space
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  async function smallPng(cv) {
+    if (typeof CompressionStream !== 'function') return new Promise(res => cv.toBlob(res, 'image/png'));
+    const W = cv.width, H = cv.height, cx = cv.getContext('2d'), ST = 256, N = 1 << 18, cnt = new Uint32Array(N), sR = new Float64Array(N), sG = new Float64Array(N), sB = new Float64Array(N);
+    const key = v => (v & 0xFC) << 10 | (v >> 8 & 0xFC) << 4 | (v >> 16 & 0xFC) >> 2;          // v = ABGR
+    for (let y = 0; y < H; y += ST) { const d = new Uint32Array(cx.getImageData(0, y, W, Math.min(ST, H - y)).data.buffer); for (let i = 0; i < d.length; i += 3) { const v = d[i], k = key(v); cnt[k]++; sR[k] += v & 255; sG[k] += v >> 8 & 255; sB[k] += v >> 16 & 255; } await 0; }
+    const L = []; for (let k = 0; k < N; k++) if (cnt[k]) L.push([cnt[k], Math.round(sR[k] / cnt[k]), Math.round(sG[k] / cnt[k]), Math.round(sB[k] / cnt[k])]);
+    L.sort((a, b) => b[0] - a[0]); let pal = [];
+    for (const far of [900, 500, 260, 120, 50, 16, 0]) { for (const c of L) { if (pal.length >= 256) break; if (pal.every(p => (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2 + (p[3] - c[3]) ** 2 > (c[0] > W * H / 3 / 1500 ? Math.min(far, 5) : far))) pal.push(c); } if (pal.length >= 256) break; }
+    const lut = new Int16Array(N).fill(-1), near = k => { const r = (k >> 12) * 4 + 2, g = (k >> 6 & 63) * 4 + 2, b = (k & 63) * 4 + 2, c = cnt[k] ? [sR[k] / cnt[k], sG[k] / cnt[k], sB[k] / cnt[k]] : [r, g, b]; let best = 0, bd = 1e9; for (let i = 0; i < pal.length; i++) { const p = pal[i], e = (p[1] - c[0]) ** 2 + (p[2] - c[1]) ** 2 + (p[3] - c[2]) ** 2; if (e < bd) { bd = e; best = i; } } return lut[k] = best; };
+    const z = new CompressionStream('deflate'), wr = z.writable.getWriter(), got = new Response(z.readable).arrayBuffer();
+    for (let y = 0; y < H; y += ST) { const h = Math.min(ST, H - y), d = new Uint32Array(cx.getImageData(0, y, W, h).data.buffer), o = new Uint8Array((W + 1) * h); let q = 0, i = 0, last = -1, li = 0; for (let a = 0; a < h; a++) { o[q++] = 0; for (let b = 0; b < W; b++) { const v = d[i++]; if (v !== last) { last = v; const k = key(v); li = lut[k]; if (li < 0) li = near(k); } o[q++] = li; } } await wr.write(o); }
+    wr.close(); const data = new Uint8Array(await got), out = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])];
+    const chunk = (t, b) => { const u = new Uint8Array(b.length + 12), v = new DataView(u.buffer); v.setUint32(0, b.length); for (let i = 0; i < 4; i++) u[4 + i] = t.charCodeAt(i); u.set(b, 8); let c = 0xFFFFFFFF; for (let i = 4; i < b.length + 8; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); v.setUint32(b.length + 8, (c ^ 0xFFFFFFFF) >>> 0); out.push(u); };
+    const ih = new Uint8Array(13), iv = new DataView(ih.buffer); iv.setUint32(0, W); iv.setUint32(4, H); ih[8] = 8; ih[9] = 3; chunk('IHDR', ih);
+    const ph = new Uint8Array(9), pv = new DataView(ph.buffer), dpm = Math.round(W / 0.297); pv.setUint32(0, dpm); pv.setUint32(4, dpm); ph[8] = 1; chunk('pHYs', ph);      // prints at exactly A4
+    chunk('PLTE', Uint8Array.from(pal.flatMap(p => [p[1], p[2], p[3]]))); chunk('IDAT', data); chunk('IEND', new Uint8Array(0));
+    return new Blob(out, { type: 'image/png' });
+  }
+  // the biggest picture this phone can hold: 3 = 4800 dots across; an older or weaker phone gets the usual 2.2
+  async function bigPicture(draw, scales = (navigator.deviceMemory && navigator.deviceMemory < 3) || typeof CompressionStream !== 'function' ? [2.2, 1.6] : [3, 2.2, 1.6]) {
+    for (const sc of scales) { let cv = null; try { cv = draw(sc); const b = await smallPng(cv); if (b && b.size > 5000) return b; } catch (e) { console.warn(e); } finally { if (cv) cv.width = cv.height = 1; } }
+    throw new Error('this phone is low on memory. Close other apps and try again');
+  }
   // Minimal PDF writer: one A4 landscape page per picture
   function pdfFromPages(pages, titleText) {
     const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
@@ -6091,14 +6216,77 @@ const own = isOwner();
   }
   const pdfFromJpeg = (jpeg, w, h, t) => pdfFromPages([{ jpeg, w, h }], t);
   async function canvasJpeg(cv, q = 0.92) { const b = await new Promise(res => cv.toBlob(res, 'image/jpeg', q)); return new Uint8Array(await b.arrayBuffer()); }
-  function deliverFile(blob, full, label) {
-    const file = new File([blob], full, { type: blob.type });
+  async function deliverFile(blob, full, label) {
+    const file = new File([blob], full, { type: blob.type }); keepFile(blob, full);
     if (isIOS() && navigator.canShare && navigator.canShare({ files: [file] })) {
-      return navigator.share({ files: [file], title: label }).then(() => toast('Tap “Save to Files” or “Print”')).catch(() => { });
+      try { await navigator.share({ files: [file], title: label }); toast(/pdf/.test(blob.type) ? 'Saved. It is also in Menu → My downloads' : 'Tap “Save Image” to put it in Photos. It is also in Menu → My downloads', 4000); } catch { toast('It is in Menu → My downloads', 3500); }
+      return;
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = full;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
-    toast(`Saved: ${full} ✓`, 3500);
+    dlLink(blob, full); toast(`Saved: ${full} ✓ Find it in Menu → My downloads`, 4500);
+  }
+  function dlLink(blob, full) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = full; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  // ---- MY DOWNLOADS: every picture and PDF saved on this phone from this school's app, to find, open and send again.
+  // Kept inside the app (IndexedDB). Past 80 MB the oldest copies are let go; their names stay in the list.
+  const DLMAX = 80e6, dlDb = () => new Promise((ok, no) => { const q = indexedDB.open('prepfix-files', 1); q.onupgradeneeded = () => q.result.createObjectStore('f', { keyPath: 'id', autoIncrement: true }).createIndex('code', 'code'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+  async function dlDo(mode, fn) { const db = await dlDb(); try { return await new Promise((ok, no) => { const t = db.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { db.close(); } }
+  const dlAll = async () => ((await dlDo('readonly', o => o.index('code').getAll(CODE))) || []).sort((a, b) => b.at - a.at);
+  async function keepFile(blob, name) {
+    try {
+      const data = await blob.arrayBuffer();              // (plain bytes: older iPhones lose stored files)
+      await dlDo('readwrite', o => o.add({ code: CODE, name, mime: blob.type, size: blob.size, at: Date.now(), tt: (state.data && state.data.ttName) || '', data }));
+      let sum = 0; for (const f of await dlAll()) { if (!f.data) continue; sum += f.size; if (sum > DLMAX && sum > f.size) { f.data = null; await dlDo('readwrite', o => o.put(f)); } }
+    } catch (e) { console.warn('downloads', e); }
+  }
+  const dlKind = f => /^image/.test(f.mime) ? 'img' : /pdf/.test(f.mime) ? 'pdf' : 'zip', dlSize = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+  const dlTitle = f => f.name.replace(/\.[a-z]+$/i, '').replace(/ - \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}\.\d{2}\.\d{2}/, '');
+  const dlWhen = t => { const d = new Date(t), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), k = Math.round((day(n) - day(d)) / 864e5), h = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return `${k === 0 ? 'Today' : k === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${h}`; };
+  let dlL = [], dlF = 'all', dlQ = '';
+  async function openDownloads() {
+    try { dlL = await dlAll(); } catch { return toast('This browser does not let the app keep a list. Look in your Downloads folder.', 4500); }
+    dlF = 'all'; dlQ = ''; const sum = dlL.reduce((a, f) => a + (f.data ? f.size : 0), 0);
+    openSheet(`<div class="grab"></div><h3>📥 My downloads</h3>
+      <p class="muted small">${dlL.length ? `${dlL.length} file${dlL.length === 1 ? '' : 's'} · ${dlSize(sum)} in this app` : 'Nothing here yet. Open a timetable and press Save: every picture and PDF you save from now on is listed here.'}</p>
+      ${dlL.length ? `<div class="seg wide-seg sv dlseg">${[['all', 'All'], ['img', '🖼 Pictures'], ['pdf', '📄 PDFs']].map(([k, t]) => `<button class="${k === 'all' ? 'on' : ''}" data-act="dlF" data-k="${k}">${t}</button>`).join('')}</div>
+      ${dlL.length > 5 ? '<input id="dlq" class="dlq" type="search" placeholder="Search a name" aria-label="Search your downloads">' : ''}<div id="dll"></div>
+      <p class="muted small">${isIOS() ? 'Also where you saved them: <b>Photos</b> or the <b>Files</b> app.' : isAndroid() ? 'Also in your phone: <b>Files</b> app → <b>Downloads</b>.' : 'Also in your computer’s <b>Downloads</b> folder.'} Deleting here does not delete those.</p>
+      <button class="btn ghost wide" data-act="dlClear">🗑 Clear this list</button>` : ''}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const q = $('#dlq'); if (q) q.addEventListener('input', () => { dlQ = q.value.trim().toLowerCase(); dlDraw(); });
+    dlDraw();
+  }
+  function dlDraw() {
+    const box = $('#dll'); if (!box) return;
+    const L = dlL.filter(f => (dlF === 'all' || dlKind(f) === dlF) && (!dlQ || f.name.toLowerCase().includes(dlQ)));
+    box.innerHTML = L.map(f => { const k = dlKind(f); return `<div class="dlr"><i class="dlk ${k}">${k === 'img' ? 'PIC' : k === 'pdf' ? 'PDF' : 'ZIP'}</i><div><b>${esc(dlTitle(f))}</b><small>${esc(dlWhen(f.at))} · ${dlSize(f.size)}</small>
+      <div class="dlb">${f.data ? `<button class="btn small" data-act="dlOpen" data-id="${f.id}">Open</button>${navigator.canShare ? `<button class="btn small ghost" data-act="dlShare" data-id="${f.id}">Share</button>` : ''}${isIOS() ? '' : `<button class="btn small ghost" data-act="dlAgain" data-id="${f.id}">Save again</button>`}` : '<small>Old copy let go to save space. Look in your Downloads folder, or save it again.</small>'}<button class="btn small ghost" data-act="dlDel" data-id="${f.id}" aria-label="Delete ${esc(dlTitle(f))} from this list">🗑</button></div></div></div>`; }).join('') || '<p class="muted">Nothing found.</p>';
+    $$('.dlseg button').forEach(b => b.classList.toggle('on', b.dataset.k === dlF));
+  }
+  async function dlAct(act, id) {
+    const f = dlL.find(x => x.id === +id); if (!f) return; const blob = f.data && new Blob([f.data], { type: f.mime });
+    if (act === 'dlDel') { await dlDo('readwrite', o => o.delete(f.id)); dlL = dlL.filter(x => x !== f); dlDraw(); return toast('Taken off this list', 1800); }
+    if (!blob) return;
+    if (act === 'dlAgain') { dlLink(blob, f.name); return toast('Saved again in Downloads ✓', 2500); }
+    const share = async () => { const file = new File([blob], f.name, { type: f.mime }); if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: dlTitle(f) }); } catch { } return true; } return false; };
+    if (act === 'dlShare') { if (!await share()) toast('Press Save again, then attach it from Downloads', 3500); return; }
+    if (dlKind(f) === 'img') return picView(blob, dlTitle(f));
+    if (dlKind(f) === 'pdf' && !isIOS() && !isAndroid()) { const u = URL.createObjectURL(blob); if (!window.open(u, '_blank')) dlLink(blob, f.name); setTimeout(() => URL.revokeObjectURL(u), 6e5); return; }
+    if (!await share()) { dlLink(blob, f.name); toast('Saved again: tap it in your notifications to open it', 4000); }          // phones: "open with" any PDF reader
+  }
+  // a saved picture on the whole screen: two fingers, double tap or + and - to zoom
+  function picView(blob, title) {
+    const u = URL.createObjectURL(blob), d = document.createElement('div'); d.className = 'picv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', title);
+    d.innerHTML = `<header><b>${esc(title)}</b><button aria-label="Zoom out" data-z="-">−</button><button data-z="0">Fit</button><button aria-label="Zoom in" data-z="+">+</button><button aria-label="Close" data-z="x">✕</button></header><div class="picb"><img alt="${esc(title)}" src="${u}"></div>`;
+    document.body.appendChild(d); const box = d.querySelector('.picb'), im = d.querySelector('img'); let z = 1, base = 0;
+    const fit = () => { base = Math.min(box.clientWidth, box.clientHeight * im.naturalWidth / Math.max(1, im.naturalHeight)); }, set = (n, x = box.clientWidth / 2, y = box.clientHeight / 2) => { n = Math.max(1, Math.min(12, n)); const px = (box.scrollLeft + x) / z, py = (box.scrollTop + y) / z; z = n; im.style.width = base * z + 'px'; box.scrollLeft = px * z - x; box.scrollTop = py * z - y; };
+    im.onload = () => { fit(); set(1); }; const rs = () => { fit(); set(z); }; addEventListener('resize', rs);
+    const shut = () => { removeEventListener('resize', rs); document.removeEventListener('keydown', key, true); URL.revokeObjectURL(u); d.remove(); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }; document.addEventListener('keydown', key, true);
+    d.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; e.stopPropagation(); const k = b.dataset.z; if (k === 'x') shut(); else set(k === '+' ? z * 1.6 : k === '-' ? z / 1.6 : 1); });
+    im.addEventListener('dblclick', e => { const r = box.getBoundingClientRect(); set(z > 1.2 ? 1 : 4, e.clientX - r.left, e.clientY - r.top); });
+    let d0 = 0, z0 = 1; const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    box.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = gap(e.touches); z0 = z; } }, { passive: true });
+    box.addEventListener('touchmove', e => { if (e.touches.length === 2 && d0) { e.preventDefault(); const r = box.getBoundingClientRect(); set(z0 * gap(e.touches) / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top); } }, { passive: false });
+    box.addEventListener('touchend', () => { d0 = 0; }, { passive: true });
   }
   // Print straight away (opens the phone's / computer's print screen)
   function printPictures(urls, title) {
@@ -6116,7 +6304,8 @@ const own = isOwner();
   const hasPM = () => IDX.lessons.some(j => IDX.P[j].pm);
   function drawFreePage(bw, which, logoImg = null, SCALE = 1.6) {
     const W = 1600, H = Math.round(1600 / Math.SQRT2), pad = 28, top = 156, foot = 46;
-    const cv = document.createElement('canvas'); cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
+    if (VEC) SCALE = 1;
+    const cv = mkCv(); cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE);
     const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE); ctx.textBaseline = 'alphabetic';
     const INK = '#000000', NAVY = bw ? '#000000' : '#12284C', GOLD = bw ? '#000000' : '#C9A227', GREEN = bw ? '#000' : '#1E7F5C';
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
@@ -6227,11 +6416,14 @@ const own = isOwner();
     if (!T.length) return;
     await progress(1, `Starting… 0 of ${T.length}`);
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
-    const logo = await loadLogo(), pages = [], urls = [];
+    const logo = await loadLogo(), pages = [], urls = [], one = vecDoc(); let sharp = (out === 'files' || out === 'pdf') && await vecReady();
     for (let i = 0; i < T.length; i++) {
-        const cv = T[i].free ? drawFreePage(bw, T[i].free, logo, 1.6) : drawTimetablePage(bw, T[i], logo, 1.6);
+        const draw = sc => T[i].free ? drawFreePage(bw, T[i].free, logo, sc) : drawTimetablePage(bw, T[i], logo, sc);
+        if (sharp) { const doc = out === 'files' ? vecDoc() : one; if (vecPage(doc, () => draw(1))) { if (out === 'files') pages.push({ doc, t: T[i] }); await progress((i + 1) / T.length * 85, `Page ${i + 1} of ${T.length} ready`); continue; }
+          if (out === 'pdf') { sharp = false; i = -1; pages.length = 0; continue; } }           // a letter we do not have: the whole file as pictures
+        if (out === 'imgs') { pages.push({ png: new Uint8Array(await (await bigPicture(draw, [2.2, 1.6])).arrayBuffer()), t: T[i] }); await progress((i + 1) / T.length * 85, `Page ${i + 1} of ${T.length} ready`); continue; }
+        const cv = draw(1.6);
         if (out === 'print') urls.push(URL.createObjectURL(await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9))));
-        else if (out === 'imgs') pages.push({ png: new Uint8Array(await (await new Promise(res => cv.toBlob(res, 'image/png'))).arrayBuffer()), t: T[i] });
         else pages.push({ jpeg: await canvasJpeg(cv, 0.86), w: cv.width, h: cv.height, t: T[i] });
         cv.width = cv.height = 1;
         await progress((i + 1) / T.length * 85, `Page ${i + 1} of ${T.length} ready`);
@@ -6256,14 +6448,14 @@ const own = isOwner();
         let f = (folder ? folder + '/' : '') + fix(nm + (bw ? ' (B&W)' : '')), k = 2;
         while (used.has(f.toLowerCase())) f = (folder ? folder + '/' : '') + fix(nm) + ' (' + (k++) + ')';
         used.add(f.toLowerCase());
-        files.push(out === 'imgs' ? { name: f + '.png', data: pg.png } : { name: f + '.pdf', data: new Uint8Array(await pdfFromPages([pg], fix(nm)).arrayBuffer()) });
+        files.push(out === 'imgs' ? { name: f + '.png', data: pg.png } : { name: f + '.pdf', data: new Uint8Array(await (pg.doc ? await vecPdf(pg.doc, fix(nm)) : pdfFromPages([pg], fix(nm))).arrayBuffer()) });
       }
       const zname = name.replace(/ - ([^-]+)$/, (out === 'imgs' ? ' - pictures' : ' - PDFs') + ' - $1');
       deliverFile(zipStore(files), zname + '.zip', zname);
       toast(`✓ ${files.length} separate ${out === 'imgs' ? 'pictures' : 'PDF files'} in one ZIP: open it to see each timetable`, 5000);
       return;
     }
-    deliverFile(pdfFromPages(pages, name), name + '.pdf', name);
+    deliverFile(sharp ? await vecPdf(one, name) : pdfFromPages(pages, name), name + '.pdf', name);
   }
   // the USUAL timetable page with the cover marks on it (one copy per teacher): the covering teacher's cover lessons
   // in gold, or — for the teacher who is away — "COVERED BY …" / "NOT COVERED" on each of their lessons
@@ -6278,14 +6470,16 @@ const own = isOwner();
     try {
     await progress(2, `Starting… 0 of ${list.length}`);
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
-    const logo = await loadLogo(), fmt = store.get('saveFmt', 'image'), bw = store.get('saveCol', 'colour') === 'bw', pages = [];
-    for (const [id, e] of list) { const t = IDX.byId[id]; state.pageCov = { code: String(t.code), e };
+    const logo = await loadLogo(), fmt = store.get('saveFmt', 'image'), bw = store.get('saveCol', 'colour') === 'bw', pages = [], doc = vecDoc(); let sharp = fmt !== 'print' && await vecReady();
+    if (sharp) for (const [id, e] of list) { state.pageCov = { code: String(IDX.byId[id].code), e }; try { if (!vecPage(doc, () => drawTimetablePage(bw, { id }, logo))) { sharp = false; break; } } finally { state.pageCov = null; }
+      await progress(doc.pages.length / list.length * 90, `Page ${doc.pages.length} of ${list.length} ready`); }
+    if (!sharp) for (const [id, e] of list) { const t = IDX.byId[id]; state.pageCov = { code: String(t.code), e };
       try { const cv = drawTimetablePage(bw, { id }, logo); pages.push(fmt === 'print' ? { url: cv.toDataURL('image/png') } : { jpeg: await canvasJpeg(cv), w: cv.width, h: cv.height }); } finally { state.pageCov = null; }
       await progress(pages.length / list.length * 90, `Page ${pages.length} of ${list.length} ready`); }
     await progress(95, 'Saving…');
     const name = `${state.data?.school?.name || 'School'} - Cover timetables ${cpRangeTxt()}${bw ? ' (B and W)' : ''} - ${stampNow()}`.replace(/[^A-Za-z0-9 ,.-]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (fmt === 'print') { printPictures(pages.map(p => p.url), name); return; }
-    deliverFile(pdfFromPages(pages, name), name + '.pdf', name);
+    deliverFile(sharp ? await vecPdf(doc, name) : pdfFromPages(pages, name), name + '.pdf', name);
     } catch (err) { toast('Could not save: ' + err.message); } finally { progressEnd(); }
   }
   async function savePageWith(t, entries, tag) {
@@ -6317,25 +6511,16 @@ const own = isOwner();
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
     const logo = await loadLogo();
     await progress(25, 'Drawing the timetable…');
-    const cv = drawTimetablePage(bw, tgt, logo);
-    await progress(65, `Making the ${what}…`);
-    const name = saveName(tgt).base + (state.pageCov && state.pageCov.tag ? ' - ' + state.pageCov.tag : '') + (bw ? ' (B&W)' : ''), full = name + (fmt === 'pdf' ? '.pdf' : '.png');
-    if (fmt === 'print') { printPictures([cv.toDataURL('image/png')], name); return; }
-    let blob;
+    const name0 = saveName(tgt).base;
+    const name = name0 + (state.pageCov && state.pageCov.tag ? ' - ' + state.pageCov.tag : '') + (bw ? ' (B&W)' : ''), full = name + (fmt === 'pdf' ? '.pdf' : '.png');
+    if (fmt === 'print') { const cv = drawTimetablePage(bw, tgt, logo); printPictures([cv.toDataURL('image/png')], name); return; }
+    let blob = null;
     if (fmt === 'pdf') {
-      const jb = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.93));
-      blob = pdfFromJpeg(new Uint8Array(await jb.arrayBuffer()), cv.width, cv.height, name);
-    } else blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+      const doc = vecDoc(); if (await vecReady() && vecPage(doc, () => drawTimetablePage(bw, tgt, logo))) { await progress(65, 'Making the PDF…'); blob = await vecPdf(doc, name); }
+      else { const cv = drawTimetablePage(bw, tgt, logo); await progress(65, 'Making the PDF…'); blob = pdfFromJpeg(await canvasJpeg(cv, 0.93), cv.width, cv.height, name); }
+    } else { await progress(45, 'Making the picture…'); blob = await bigPicture(sc => drawTimetablePage(bw, tgt, logo, sc)); }
     await progress(95, 'Saving…');
-    const file = new File([blob], full, { type: blob.type });
-    if (isIOS() && navigator.canShare && navigator.canShare({ files: [file] })) {
-      progressEnd();
-      try { await navigator.share({ files: [file], title: name }); toast(fmt === 'pdf' ? 'Tap “Save to Files”' : 'Tap “Save Image” to put it in Photos'); } catch { }
-      return;
-    }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = full;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-    toast(`Saved: ${full} ✓`, 3500);
+    progressEnd(); await deliverFile(blob, full, name);
   }
 
   // ------------------------------------------------------------------ sheets: menu, share, poster
@@ -6696,6 +6881,31 @@ const own = isOwner();
     }
     ctx.restore();
   }
+  // the seal above the days: a dark ring with the school's name in white, gold stars, © Cyrus Ireri in the middle
+  function drawSealBold(ctx, cx, cy, R, col, gold, bw) {
+    const name = sealName(); if (!name) return;
+    const disc = (r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); };
+    ctx.save(); disc(R, col); disc(R * 0.955, bw ? '#fff' : gold); disc(R * 0.92, col); disc(R * 0.56, bw ? '#fff' : gold); disc(R * 0.525, '#fff');
+    const font = f => `900 ${f}px Poppins, Arial`, rt = R * 0.74, wOf = t => [...t].reduce((a, c) => a + ctx.measureText(c).width, 0);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
+    const arcText = (t, fs, room, low) => {              // the words round the ring: over the top, or (low) along the bottom, both read the right way up
+      ctx.font = font(fs); const cs = [...t], ws = cs.map(c => ctx.measureText(c).width), tot = ws.reduce((a, b) => a + b, 0), gap = cs.length > 1 ? Math.min((room - tot) / (cs.length - 1), fs * 0.35) : 0, sg = low ? -1 : 1;
+      let a0 = -(tot + gap * (cs.length - 1)) / 2 / rt;
+      cs.forEach((c, i) => { const a = a0 + ws[i] / 2 / rt; a0 += (ws[i] + gap) / rt; ctx.save(); ctx.translate(cx, cy); ctx.rotate(sg * a); ctx.fillText(c, 0, low ? rt + fs * 0.36 : -rt + fs * 0.36); ctx.restore(); });
+    };
+    const arc = 2 * SEAL_A * rt * 1.04, sz = (t, room) => { ctx.font = font(R * 0.3); return R * 0.3 * Math.min(1, room * 0.94 / Math.max(1, wOf(t))); };
+    const star = (a, r) => { const x = cx + rt * Math.sin(a), y = cy - rt * Math.cos(a); ctx.fillStyle = bw ? '#fff' : gold; ctx.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? r * 0.42 : r, t = -Math.PI / 2 + k * Math.PI / 5; ctx.lineTo(x + rr * Math.cos(t), y + rr * Math.sin(t)); } ctx.closePath(); ctx.fill(); };
+    const one = sz(name, arc), wd = name.split(' ');
+    if (one > R * 0.17 || wd.length < 2) { arcText(name, one, arc, false); for (const a of [Math.PI - 0.52, Math.PI, Math.PI + 0.52]) star(a, R * 0.13); }
+    else {                                                // a long name uses the whole ring: half over the top, half along the bottom
+      const h = 2 * 1.36 * rt; let best = null;
+      for (let k = 1; k < wd.length; k++) { const a = wd.slice(0, k).join(' '), b = wd.slice(k).join(' '), f = Math.min(sz(a, h), sz(b, h)); if (!best || f > best.f) best = { a, b, f }; }
+      arcText(best.a, best.f, h, false); arcText(best.b, best.f, h, true); star(Math.PI / 2, R * 0.08); star(-Math.PI / 2, R * 0.08);
+    }
+    const L = String(sealSub()).split(/\s+/); let f = R * 0.27; ctx.font = font(f); const mx = () => Math.max(...L.map(x => ctx.measureText(x).width));
+    if (mx() > R * 0.88) { f *= R * 0.88 / mx(); ctx.font = font(f); }
+    ctx.fillStyle = col; L.forEach((x, i) => ctx.fillText(x, cx, cy + (i - (L.length - 1) / 2) * f * 1.05 + f * 0.36)); ctx.restore();
+  }
   function sealSvg(col) {                               // the same seal for the screen (a see-through background)
     const name = sealName(); if (!name) return '';
     const R = 100, cx = 102, cy = 102, mctx = document.createElement('canvas').getContext('2d');
@@ -6792,6 +7002,7 @@ const own = isOwner();
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
       ${pushPossible() || meTeacher() ? `<button class="mrow" data-act="alertSheet">${icon('bell')}<span>Alerts and reminders<small>${[pushPossible() ? 'New timetables ' + (newsReady() ? 'ON' : 'OFF') : '', meTeacher() ? 'My lessons ' + (lesOn() ? 'reminder ON' : 'reminder OFF') : ''].filter(Boolean).join(' · ')}</small></span></button>` : ''}
       <button class="mrow" data-act="allSheet">${icon('print')}<span>Print or save all timetables<small>PDF or printer · colour or black &amp; white</small></span></button>
+      <button class="mrow" data-act="downloads">${icon('install')}<span>My downloads<small>The pictures and PDFs you saved: open or send again</small></span></button>
       <button class="mrow" data-act="easy">${MI.text}<span>Bigger text and sound<small>Text size · dark mode · read aloud</small></span></button>
       ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · sign out</small></span></button>` : ''}
       <button class="mrow" data-go="fet">${MI.star}<span>Ultimate Timetabling Solution<small>FET Timetable: what it does, schools using it, sample timetables</small></span></button>
@@ -7013,6 +7224,10 @@ const own = isOwner();
       case 'newsToggle': { const sh = b.closest('.sheet'); if (sh) { const on = b.classList.toggle('on'); b.setAttribute('aria-checked', on); } await newsToggle(); if (sh && $('.sheet [data-act="newsToggle"]')) openAlerts(); break; }
       case 'newsLater': store.set('ttNewsLater', Date.now()); renderBanners(); break;
       case 'bwView': { const v = !bwOn(); store.set('bwView', v); document.documentElement.classList.toggle('bwv', v); toast(v ? 'Black & white on this screen (tap Colour to go back)' : 'Colour again', 1800); render(); break; }
+      case 'downloads': closeRail(); openDownloads(); break;
+      case 'dlF': dlF = b.dataset.k; dlDraw(); break;
+      case 'dlOpen': case 'dlShare': case 'dlAgain': case 'dlDel': dlAct(ds.act, ds.id); break;
+      case 'dlClear': if (confirm('Clear the whole list? The files in your phone’s Downloads or Photos stay.')) { for (const f of dlL) await dlDo('readwrite', o => o.delete(f.id)); openDownloads(); } break;
       case 'allSheet': closeRail(); openAllSheet(); break;
       case 'printSheet': closeRail(); openSheet(`<div class="grab"></div><h3>Print</h3>
         <button class="mrow" data-go="pages/teachers">${icon('print')}<span>View pages<small>A4 pages exactly as they print</small></span></button>
