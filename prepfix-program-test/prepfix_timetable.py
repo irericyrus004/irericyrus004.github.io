@@ -644,21 +644,27 @@ class App:
         self.rec_note.pack(side="left")
         self.btn_del_up = ttk.Button(h5, text="🗑  Delete upload…", command=self.delete_upload)
         self.btn_del_up.pack(side="right")
-        ttk.Button(h5, text="↻  Put on phones…", style="Accent.TButton", command=self.republish_selected).pack(side="right", padx=8)
+        self.btn_ron = ttk.Button(h5, text="↻  Put on phones…", style="Accent.TButton", command=self.republish_selected)
+        self.btn_ron.pack(side="right", padx=8)
         ttk.Button(h5, text="📂  Open", command=self.open_recorded).pack(side="right")
-        self.rec_tree = ttk.Treeview(s5, columns=("when", "school", "name", "what", "src", "size", "now"), show="headings",
-                                     height=9, selectmode="browse")
-        for c, t, w in (("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("what", "What happened", 150),
+        self.btn_rall = ttk.Button(h5, text="☑  Tick all", command=self.rtick_all)
+        self.btn_rall.pack(side="right", padx=8)
+        self._rticks = set()                             # the ticked uploads (see _rkey)
+        self.rec_tree = ttk.Treeview(s5, columns=("tick", "when", "school", "name", "what", "src", "size", "now"), show="headings",
+                                     height=9, selectmode="none")
+        self.rec_tree.bind("<ButtonRelease-1>", self.rtick_click)
+        self.rec_tree.tag_configure("on", background="#FFF1B8")
+        for c, t, w in (("tick", "☐", 44), ("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("what", "What happened", 150),
                         ("src", "Published from", 170), ("size", "Teachers · Classes", 120), ("now", "On phones now?", 120)):
             self.rec_tree.heading(c, text=t)
             self.rec_tree.column(c, width=w, anchor="w")
         if self.pub.is_school:
-            self.rec_tree.configure(displaycolumns=("when", "name", "what", "src", "size", "now"))
+            self.rec_tree.configure(displaycolumns=("tick", "when", "name", "what", "src", "size", "now"))
         self.rec_tree.tag_configure("off", foreground="#8A8F99")
         self.rec_tree.tag_configure("wd", foreground="#B5463A")
         self.rec_tree.pack(fill="both", expand=True, pady=(6, 0))
-        ttk.Label(s5, text="👆 Click an upload, then a button. Open = preview and print it here. Put on phones = teachers get that one "
-                           "again (an older upload too).",
+        ttk.Label(s5, text="👆 Tick one or several uploads, then press a button. Open = preview and print one here. Put on phones = teachers "
+                           "get them again (older uploads too).",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
         # ---- NOTES under the timetables: paste or type, choose who it is for (own window, opened from Import & Run
@@ -3126,10 +3132,136 @@ class App:
             tag = ("wd",) if e["action"] == "withdrawn" else () if e["live"] else ("off",)
             src = (f"☁ Earlier upload{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
             self.rec_tree.insert("", "end", iid=str(i), tags=tag, values=(
-                when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
+                "☐", when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
                                                  "withdrawn": "⛔ Taken off phones", "republished": "↻ Put on phones again",
                                                  "restored": "↶ Put back"}.get(e["action"], str(e["action"]).capitalize()),
                 src, size, now))
+        self._rticks &= {self._rkey(e) for e in self._rec}
+        self.show_rticks()
+
+    @staticmethod
+    def _rkey(e):
+        return e["code"], e["tid"], str(e["when"]), e.get("src") or ""
+
+    def rtick_click(self, ev):
+        """A click anywhere on an upload ticks / unticks it; on the box at the top: all of them."""
+        tv = self.rec_tree
+        if tv.identify_region(ev.x, ev.y) == "heading":
+            return self.rtick_all() if tv.identify_column(ev.x) == "#1" else None
+        row = tv.identify_row(ev.y)
+        if row:
+            self._rticks ^= {self._rkey(self._rec[int(row)])}
+            self.show_rticks()
+
+    def rtick_all(self):
+        every = {self._rkey(e) for e in getattr(self, "_rec", [])}
+        self._rticks = set() if every and self._rticks >= every else every
+        self.show_rticks()
+
+    def show_rticks(self):
+        tv, rec = self.rec_tree, getattr(self, "_rec", [])
+        for i in tv.get_children():
+            on = self._rkey(rec[int(i)]) in self._rticks
+            tv.set(i, "tick", "☑" if on else "☐")
+            tv.item(i, tags=tuple(t for t in tv.item(i, "tags") if t != "on") + (("on",) if on else ()))
+        n, every = len(self._rticks), bool(rec) and len(self._rticks) >= len(rec)
+        tv.heading("tick", text="☑" if every else "☐")
+        self.btn_rall.configure(text="☐  Untick all" if every else "☑  Tick all", state="normal" if rec else "disabled")
+        k = f" ({n})" if n else ""
+        self.btn_ron.configure(text=f"↻  Put on phones{k}…")
+        self.btn_del_up.configure(text=f"🗑  Delete{k}…" if n > 1 else f"🗑  Delete upload{k}…")
+
+    def rticked(self, title):
+        """The ticked uploads, newest first (a message when there is none)."""
+        got = [e for e in getattr(self, "_rec", []) if self._rkey(e) in self._rticks]
+        if not got:
+            messagebox.showinfo(title, "Tick the upload (or several) in the list first.")
+        return got
+
+    def delete_uploads(self, L):
+        """Several uploads out of "All uploads" at once. Teachers' phones do not change."""
+        kept = [e for e in L if e.get("src") == "sheet" and (self.pub.is_school or not e.get("version"))]
+        L = [e for e in L if e not in kept]
+        safe = "The ones marked “Earlier upload” are safety copies kept by Cyrus Ireri. Only he can delete them, in his own PREPFIX."
+        if not L:
+            messagebox.showinfo("Delete uploads", safe if self.pub.is_school else "These cannot be deleted one by one. Tick only one of "
+                                "them, press Delete, and choose “Every upload”.")
+            return
+        rows = [{"name": f"{e['name']}   ({when(e['when'])})"} for e in L]
+        if not messagebox.askyesno("Delete uploads?", f"DELETE these {len(L)} uploads from “All uploads”?\n\n{self.tt_lines(rows)}\n\n"
+                                   "They cannot be put back afterwards. Teachers' phones do not change."
+                                   + (f"\n\n{len(kept)} more will stay. {safe}" if kept and self.pub.is_school else
+                                      f"\n\n{len(kept)} more will stay (they cannot be deleted one by one)." if kept else ""), icon="warning", default="no"):
+            return
+        if not self.need_pw("Delete uploads from the record."):
+            return
+        cloud = list(getattr(self, "_rec_sheet", []))
+
+        def go():
+            done = 0
+            for k, e in enumerate(L, 1):
+                self.run.progress(100 * k / (len(L) + 1))
+                if e.get("src") == "sheet":
+                    self.pub.sheet_delete(e["code"], e["tid"], e["version"])
+                else:
+                    self.pub.record_forget(e["code"], e["tid"], e["when"])
+                    if not self.pub.is_school and e.get("version") and any(
+                            c["code"] == e["code"] and c["tid"] == e["tid"] and c.get("version") == e["version"] for c in cloud):
+                        self.pub.sheet_delete(e["code"], e["tid"], e["version"])     # its safety copy too, or it would come back in the list
+                done += 1
+                self.run.log(f"🗑 Upload deleted: {e['name']} ({when(e['when'])}).")
+            self.run.log(f"✔ {done} upload(s) deleted. Teachers' phones did not change.")
+        self.run.run(go, after=self.fill_record)
+        self._rticks = set()
+        self.show_rticks()
+
+    def republish_many(self, L):
+        """Several uploads on phones again, one after another, in the list window (Pause, Cancel, reasons)."""
+        if self.batch_window_busy() or getattr(self.run, "busy", False):
+            return
+        if not self.pub.ready:
+            messagebox.showinfo("Put on phones", "Do the one-time Setup first.")
+            return
+        use, seen = [], set()
+        for e in L:                                      # newest first: of one timetable, only its newest ticked upload goes
+            if (e["code"], e["tid"]) not in seen and self.pub.school(e["code"]):
+                seen.add((e["code"], e["tid"]))
+                use.append(e)
+        if not use:
+            return
+        use.reverse()
+        live = {(e["code"], t["id"]) for e in use for t in self.pub.timetables(e["code"])}
+        many = len({e["code"] for e in use}) > 1
+        rows = [{"name": e["name"] + (f"  ·  {e.get('school', '')}" if many else "") + f"   ({when(e['when'])})"
+                 + ("  - replaces the one on phones now" if (e["code"], e["tid"]) in live else "")} for e in use]
+        if not messagebox.askyesno("Put on phones", f"Put these {len(use)} timetables on teachers' phones again?\n\n{self.tt_lines(rows)}"
+                                   + ("\n\nWhere you ticked several uploads of the same timetable, the newest one is used." if len(use) < len(L) else ""),
+                                   default="yes"):
+            return
+        if not self.need_pw("Put uploads on teachers' phones."):
+            return
+        self._rticks = set()
+        self.show_rticks()
+        self.batch_rows = [{"item": (e["name"], e, "again"), "name": core.tt_name(e["name"]), "st": "wait", "why": "", "fix": ""} for e in use]
+        self.batch_go(self.batch_rows)
+
+    def _batch_republish(self, e):
+        self._batch_name = None
+        self.batch_mark("send")
+
+        def go():
+            try:
+                self.pub.republish(e, progress=self.run.progress)
+            except Exception as ex:
+                msg = "The internet dropped." if isinstance(ex, (core.NetError, core.requests.RequestException)) else str(ex) or repr(ex)
+                if "no longer on this computer" in msg:
+                    msg = "Its copy could not be opened."
+                self.run.log(f"✖ “{e['name']}” was NOT put on phones: {ex}")
+                self.run.ui(lambda: (self.batch_mark("bad", msg), self.batch_after_publish()))
+                return
+            self.run.log(f"✅ “{e['name']}” is on teachers' phones again.")
+            self.run.ui(lambda: (self.batch_mark("ok"), self.school_changed(), self.batch_after_publish()))
+        self.run.run(go)
 
     def delete_published(self):
         """The timetables ticked in "On teachers' phones now": off phones and out of the uploads."""
@@ -3139,9 +3271,12 @@ class App:
 
     def delete_upload(self):
         """The upload clicked in "All uploads": just that one - or, if it is not on phones, all of that timetable's."""
-        e = self._rec_selected("Delete upload")
-        if not e:
+        L = self.rticked("Delete upload")
+        if len(L) > 1:
+            return self.delete_uploads(L)
+        if not L:
             return
+        e = L[0]
         can = not (self.pub.is_school and e.get("src") == "sheet")       # kept by Cyrus Ireri: a school cannot delete it
         m = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 11))
         m.add_command(label=f"Only this upload ({when(e['when'])})…", command=lambda: self.forget_upload(e), state="normal" if can else "disabled")
@@ -3215,14 +3350,18 @@ class App:
         self.run.run(go)
 
     def _rec_selected(self, what):
-        sel = self.rec_tree.selection() if hasattr(self, "rec_tree") else ()
-        if not sel:
-            messagebox.showinfo(what, "Click an upload in the list first.")
+        L = self.rticked(what)
+        if len(L) > 1:
+            messagebox.showinfo(what, "Only one can be opened at a time. Tick just one upload.")
             return None
-        return self._rec[int(sel[0])]
+        return L[0] if L else None
 
     def republish_selected(self, e=None):
-        e = e or self._rec_selected("Put on phones")
+        if not e:
+            L = self.rticked("Put on phones")
+            if len(L) > 1:
+                return self.republish_many(L)
+            e = L[0] if L else None
         if not e:
             return
         sch = self.pub.school(e["code"])
@@ -3687,6 +3826,8 @@ class App:
             return "This computer's disk is full.", "Make some space, then " + again
         if any(x in low for x in ("internet", "connection", "timed out", "timeout", "max retries", "getaddrinfo")):
             return "The internet dropped.", "Check the internet, then " + again
+        if low.startswith("its copy could not be opened"):
+            return "The kept copy of this one could not be opened.", "Check the internet, then " + again + " If it still fails, import the timetable's file again."
         if not m:
             return "PREPFIX could not read a timetable in this folder.", "Import it alone with 📥 Import timetable to see it."
         why = re.sub(r"\s+", " ", m)
@@ -3885,6 +4026,9 @@ class App:
         name, path, kind = self._batch_item
         k = getattr(self, "batch_total", 1) - len(q)
         self._batch_name = name
+        if kind == "again":                              # an upload from "All uploads": nothing to read, straight to the phones
+            self.run.log(f"🗂 Timetable {k} of {self.batch_total}: {core.tt_name(name)}")
+            return self._batch_republish(path)
         self.run.log(f"🗂 Timetable {k} of {self.batch_total}: {core.tt_name(name)}  ({path})")
         if q and q[0][2] == "fet":                       # read the NEXT one quietly now, so it opens at once later
             self._start_prefetch(q[0][1])

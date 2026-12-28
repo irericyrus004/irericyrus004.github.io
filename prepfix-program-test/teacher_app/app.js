@@ -1571,6 +1571,44 @@ const own = isOwner();
   const DID = (() => { try { let d = localStorage.getItem('ireri:did'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('ireri:did', d); } return d; } catch { return 'x' + Date.now(); } })();
   const PLAT = /android/i.test(navigator.userAgent) ? 'and' : /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : 'pc';
   const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  // Older iPhones (before iOS 16.4: iPhone 6s, 7, the first SE) and old browsers have no built-in unzip: this does the same by hand.
+  const unzip = async z => typeof DecompressionStream === 'function' ? new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).text()
+    : new TextDecoder().decode(inflate(new Uint8Array(z)));
+  const zip = async u => typeof CompressionStream === 'function' ? new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : zStore(u);
+  function inflate(d) {                                    // RFC 1950 / 1951
+    const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+    const DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577], ORD = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+    let p = 2, bb = 0, bn = 0, out = new Uint8Array(d.length * 6 + 1024), o = 0, last = 0;
+    const room = n => { if (o + n > out.length) { const t = new Uint8Array(Math.max(out.length * 2, o + n)); t.set(out.subarray(0, o)); out = t; } };
+    const bits = n => { while (bn < n) { if (p >= d.length) throw new Error('unzip'); bb |= d[p++] << bn; bn += 8; } const v = bb & ((1 << n) - 1); bb >>>= n; bn -= n; return v; };
+    const tree = L => { const cnt = new Uint16Array(16), off = new Uint16Array(16), sym = new Uint16Array(L.length); for (const l of L) cnt[l]++; cnt[0] = 0; for (let i = 1; i < 16; i++) off[i] = off[i - 1] + cnt[i - 1]; L.forEach((l, i) => { if (l) sym[off[l]++] = i; }); return { cnt, sym }; };
+    const read = T => { let code = 0, first = 0, at = 0; for (let l = 1; l < 16; l++) { code |= bits(1); const c = T.cnt[l]; if (code - c < first) return T.sym[at + code - first]; at += c; first = (first + c) << 1; code <<= 1; } throw new Error('unzip'); };
+    while (!last) {
+      last = bits(1); const type = bits(2);
+      if (type === 0) { bb = bn = 0; const n = d[p] | d[p + 1] << 8; p += 4; room(n); out.set(d.subarray(p, p + n), o); p += n; o += n; continue; }
+      if (type === 3) throw new Error('unzip');
+      let lit, dis;
+      if (type === 1) { lit = tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)); dis = tree(new Array(30).fill(5)); }
+      else {
+        const nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4, cl = new Array(19).fill(0); for (let i = 0; i < nc; i++) cl[ORD[i]] = bits(3);
+        const T = tree(cl), L = []; while (L.length < nl + nd) { const c = read(T); if (c < 16) L.push(c); else { const v = c === 16 ? L[L.length - 1] : 0; let n = c === 16 ? 3 + bits(2) : c === 17 ? 3 + bits(3) : 11 + bits(7); while (n--) L.push(v); } }
+        lit = tree(L.slice(0, nl)); dis = tree(L.slice(nl));
+      }
+      for (;;) {
+        const c = read(lit); if (c === 256) break;
+        if (c < 256) { if (o >= out.length) room(1); out[o++] = c; continue; }
+        const n = LB[c - 257] + bits(LX[c - 257]), k = read(dis), far = DB[k] + bits(k < 4 ? 0 : (k >> 1) - 1);
+        if (far > o) throw new Error('unzip'); room(n); for (let i = 0; i < n; i++, o++) out[o] = out[o - far];
+      }
+    }
+    return out.subarray(0, o);
+  }
+  function zStore(u) {                                     // a proper "deflate" file without making it smaller
+    const n = Math.max(1, Math.ceil(u.length / 65535)), z = new Uint8Array(u.length + n * 5 + 6); z[0] = 0x78; z[1] = 1; let o = 2, a = 1, b = 0;
+    for (let i = 0; i < n; i++) { const c = u.subarray(i * 65535, (i + 1) * 65535), L = c.length; z.set([i === n - 1 ? 1 : 0, L & 255, L >> 8, ~L & 255, (~L >> 8) & 255], o); z.set(c, o + 5); o += L + 5; }
+    for (let i = 0; i < u.length; i++) { a = (a + u[i]) % 65521; b = (b + a) % 65521; }
+    z.set([b >> 8, b & 255, a >> 8, a & 255], o); return z;
+  }
   async function openBox(key, box) {
     const k = b64d(key), S = crypto.subtle;
     const mk = new Uint8Array(await S.digest('SHA-256', new Uint8Array([...k, ...new TextEncoder().encode('|mac')])));
@@ -1580,14 +1618,14 @@ const own = isOwner();
     if (!await S.verify('HMAC', hk, mac, both)) throw new NeedJoin('key');
     const ek = await S.importKey('raw', k, 'AES-CTR', false, ['decrypt']);
     const z = await S.decrypt({ name: 'AES-CTR', counter: iv, length: 128 }, ek, ct);
-    return JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).text());
+    return JSON.parse(await unzip(z));
   }
   // the other way round: lock something with a key (the same box as PREPFIX makes on the computer)
   const b64e = u => { let t = ''; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); };
   async function lockBox(key, obj) {
     const k = b64d(key), S = crypto.subtle, iv = crypto.getRandomValues(new Uint8Array(16));
     const mk = new Uint8Array(await S.digest('SHA-256', new Uint8Array([...k, ...new TextEncoder().encode('|mac')])));
-    const z = new Uint8Array(await new Response(new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const z = await zip(new TextEncoder().encode(JSON.stringify(obj)));
     const ek = await S.importKey('raw', k, 'AES-CTR', false, ['encrypt']);
     const ct = new Uint8Array(await S.encrypt({ name: 'AES-CTR', counter: iv, length: 128 }, ek, z));
     const both = new Uint8Array(iv.length + ct.length); both.set(iv); both.set(ct, iv.length);
@@ -2526,7 +2564,7 @@ const own = isOwner();
     if (r !== was && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); }
     return r;
   }
-  const PUSH_BAD = { blocked: 'Notifications are blocked on this phone', 'ios-install': 'Add the app to your Home Screen first', unsupported: 'This browser cannot give alerts when closed', error: 'Not registered yet. Check the internet' };
+  const PUSH_BAD = { blocked: 'Notifications are blocked on this phone', 'ios-install': 'Add the app to your Home Screen first (alerts need iOS 16.4 or newer)', unsupported: 'This browser cannot give alerts when closed', error: 'Not registered yet. Check the internet' };
   const pushBad = () => PUSH_BAD[state.pushSt] || '';
   // TEST: the service sends a real alert a minute later, so that the teacher can lock the phone and see it come
   const lastPush = async () => { try { const r = await (await caches.open('prepfix-rem-log')).match('/__lastpush'); return r ? (await r.json()).at || 0 : 0; } catch { return 0; } };
@@ -2587,7 +2625,7 @@ const own = isOwner();
     try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch { }
     const ps = !pushPossible() ? 'unsupported' : perm === 'granted' ? await pushSubscribe(true, perm) : 'blocked';
     render();
-    toast({ ok: '🔔 You will be told when a new timetable is published', 'ios-install': 'On iPhone: add this app to your Home Screen first, open it from there, then turn alerts on.',
+    toast({ ok: '🔔 You will be told when a new timetable is published', 'ios-install': 'On iPhone: add this app to your Home Screen first, open it from there, then turn alerts on. Alerts need iOS 16.4 or newer; everything else works without them.',
       blocked: 'Notifications are blocked: allow them for this app in your phone settings, then try again.', unsupported: 'This browser cannot show alerts. Use Chrome or the installed app.',
       error: 'Could not reach the alert service now (check internet). It will try again next time.' }[ps] || '', 5000);
   }
