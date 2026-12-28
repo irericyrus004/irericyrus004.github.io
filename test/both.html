@@ -24,7 +24,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
 <div class="grp" id="turn"><button data-t="up" class="on">Upright</button><button data-t="side">Sideways</button></div>
 <div class="grp" id="show"><button data-s="both" class="on">Phone + computer</button><button data-s="phone">Phone only</button><button data-s="pc">Computer only</button></div>
 <div class="grp" id="pcsz"><button data-pw="1366" data-ph="768" class="on">Laptop</button><button data-pw="1920" data-ph="1080">Big screen / TV</button></div>
-<div class="grp"><button id="link" class="on" title="A tap on one is done on the other too">🔗 Linked</button></div><div class="grp" id="who"><button data-m="in" title="Start as a teacher does: number and PIN">🔑 Sign-in page</button><button data-m="open" title="Open as it was the last time, without signing in">👁 Already signed in</button></div><div class="grp"><button id="second" title="Another phone, with its own sign-in: to try Forgot PIN with a code">➕ Second phone</button></div><div class="sp"></div><button id="reload">⟳ Reload</button><button class="x" id="close">✕ Close</button></header>
+<div class="grp"><button id="link" class="on" title="A tap on one is done on the other too">🔗 Linked</button></div><div class="grp" id="who"><button data-m="in" title="Start as a teacher does: number and PIN">🔑 Sign-in page</button><button data-m="open" title="Open as it was the last time, without signing in">👁 Already signed in</button></div><div class="grp"><button id="second" title="Another phone, with its own sign-in: to try Forgot PIN">➕ Second phone</button></div><div class="sp"></div><button id="reload">⟳ Reload</button><button class="x" id="close">✕ Close</button></header>
 <main><div class="dev" id="dphone"><div class="phone" id="phone"><iframe id="fp" title="Phone" allow="fullscreen; clipboard-write; web-share"></iframe></div><small id="lp"></small></div>
 <div class="dev" id="dpc"><div class="pc" id="pc"><iframe id="fc" title="Computer" allow="fullscreen; clipboard-write; web-share"></iframe></div><div class="stand"></div><small id="lc"></small></div></main>
 <script>
@@ -32,7 +32,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
   var q=new URLSearchParams(location.search), U=q.get('u')||'/', S={w:390,h:844,t:'up',s:'both',pw:1366,ph:768};
   try{Object.assign(S,JSON.parse(localStorage.getItem('pfdev2')||'{}'))}catch(e){}
   var fp=document.getElementById('fp'), fc=document.getElementById('fc');
-  var L=localStorage, KEYS=/^ireri:(owner|okey|chk:.+|.+:(lk|ph|ownk))$/, has=function(o,x){return Object.keys(o).some(function(k){return x.test(k)})};
+  var L=localStorage, KEYS=/^ireri:(owner|okey|chk:.+|.+:(lk|ph|ownk|askd|pinat))$/, has=function(o,x){return Object.keys(o).some(function(k){return x.test(k)})};
   function mine(){var o={};for(var i=0;i<L.length;i++){var k=L.key(i);if(KEYS.test(k))o[k]=L.getItem(k)}return o}
   function kept(){try{return JSON.parse(L.getItem('pfkeep')||'{}')}catch(e){return {}}}
   function both(){fp.src=U;fc.src=U}
@@ -127,7 +127,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
       var el=e.target.closest&&e.target.closest(SEL); if(!el){var bg=e.target.closest&&e.target.closest('.sheet-bg');if(bg&&e.target===bg)el=bg;else return}
       var wb=fb.contentWindow, db; try{db=wb.document}catch(x){return}
       var act=' '+(el.getAttribute('data-act')||'')+' ', href=el.tagName==='A'?(el.getAttribute('href')||''):'';
-      if(el.id==='rcGo'||(el.type==='submit'&&el.closest('#joinf'))){   // signing in: once (a code works once); then the other view opens too
+      if(el.id==='rcGo'||(el.type==='submit'&&el.closest('#joinf'))){   // signing in: once; then the other view opens too
         var n=0, iv=setInterval(function(){if(Object.keys(localStorage).some(function(k){return /^ireri:.+:lk$/.test(k)})){clearInterval(iv);fb.contentWindow.location.reload()}else if(++n>60)clearInterval(iv)},250);return}
       if(act.length>2&&ONCE.indexOf(act)>=0){                       // done once; the other view then reads the result again
         if(THEN.indexOf(act)>=0&&!(act===' reviewDel '&&!el.dataset.sure))setTimeout(function(){try{fb.contentWindow.location.reload()}catch(x){}},4000);
