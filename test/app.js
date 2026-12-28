@@ -4070,10 +4070,14 @@ const own = isOwner();
   const lvOf = name => { const p = lvlParts(name); if (!p || !LV_COL[p.n]) return null; const n = +p.n;
     const word = n >= 10 || p.pre.startsWith('G') ? 'Grade' : p.pre.startsWith('F') || n <= 4 ? 'Form' : 'Grade';
     return { col: LV_COL[n], label: `${word} ${n}` }; };
+  // (the board's page of one form, grade or year)
   function lvStyles() {
     if (document.getElementById('lvst')) return;
     const st = document.createElement('style'); st.id = 'lvst';
-    st.textContent = '.bdtile.lv:not(.bdhi){border:4px solid var(--lv)!important}.bdtile.lv h4 span{background:var(--lv);color:#fff;border-radius:6px;padding:0 .45em}' +
+    st.textContent = '.bdrows{display:flex!important;flex-direction:column}.bdrow{flex:1 1 0;min-height:0;display:flex;gap:inherit}.bdrow .bdtile{flex:1 1 0;min-width:0}.bdrow .bdnow{align-items:stretch;justify-content:safe center}.bdrow .bdnow>*{flex:0 0 auto}.bdrow .bdnow b,.bdrow .bdnow span{-webkit-line-clamp:3;overflow-wrap:anywhere;word-break:normal}.bdshort .bdrow .bdnow span{-webkit-line-clamp:1}' +
+      '.bdtab{border-radius:10px!important;padding:0 14px;height:38px!important;border-color:var(--lv)!important;color:var(--lv)!important;font-size:15px}.bdtab small{font-size:.86em;font-weight:700}@media (max-width:899px){.bdtab:not(.on) small{display:none}}.bdtab.on{background:var(--lv)!important;color:#fff!important}' +
+      '.bdshort .bdtab{height:26px!important;font-size:12px;padding:0 9px}' +
+      '.bdtile.lv:not(.bdhi){border:4px solid var(--lv)!important}.bdtile.lv h4 span{background:var(--lv);color:#fff;border-radius:6px;padding:0 .45em}' +
       '.lvkey{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}.lvkey span{border:3px solid var(--lv);border-radius:8px;background:#fff;color:#000;font-size:13px;font-weight:800;padding:1px 8px}';
     document.head.appendChild(st);
   }
@@ -4096,38 +4100,46 @@ const own = isOwner();
     const tile = cls => {
       const L = cur >= 0 ? boardLesson(cls, d, cur) : null;
       const hi = L && HI && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code));
-      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}>${hi ? `<span class="bdhitag">★ ${esc(teacherLabel(HI))}</span>` : ''}<small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson')}</b><span>${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
+      const nowH = L ? `<div class="bdnow"${hlStyle(L.c, 'classes', cls.name)}>${hi ? `<span class="bdhitag">★ ${esc(teacherLabel(HI))}</span>` : ''}<small>NOW · ${esc(bTime(L.k, L.e))}</small><b>${esc(L.c.s || 'Lesson').replace(/\/(?=\S)/g, '/<wbr>')}</b><span>${esc(bWho(L.c) || '—')}</span>${L.c.r ? `<em>${esc(L.c.r)}</em>` : ''}</div>`
         : `<div class="bdnow bdfree"><small>NOW</small><b>${n.status === 'break' ? 'Break' : n.status === 'lesson' ? 'No lesson' : n.status === 'after' ? 'Done for today' : '—'}</b></div>`;
       const dbl = L && L.e > L.k ? `<i class="bddbl">DOUBLE${cur > L.k ? ' · 2nd' : ' · 1st'}</i>` : '';      // a double shows it on both of its lessons
       const lv = lvOf(cls.name);
       return `<button class="bdtile${hi ? ' bdhi' : ''}${lv ? ' lv' : ''}"${lv ? ` style="--lv:${lv.col}"` : ''} data-go="view/${esc(cls.id)}"${cur >= 0 ? ` data-vfocus="${d}|${cur}"` : ''}><h4><span>${esc(cls.name)}</span>${dbl}</h4>${nowH}</button>`;
     };
-    // 15 tiles a page: 5 across x 3 down (landscape), 3 across x 5 down (portrait). More classes: the pages turn by themselves.
-    const order = (IDX.grades && IDX.grades.length > 1) ? IDX.grades.flatMap(g => B.classes.filter(c => gradeOf(c.name) === g)).concat(B.classes.filter(c => !IDX.grades.includes(gradeOf(c.name)))) : B.classes.slice();
-    const PER = 15, pages = Math.max(1, Math.ceil(order.length / PER));
+    // EACH form, grade or year has a page of its own, named as the school writes it, and its classes fill that page: few classes = big
+    // cards. Only a group too large to be read on this screen goes on to a second page. The pages turn by themselves.
+    const gs = [...new Set([...(IDX.grades || []), ...B.classes.map(c => gradeOf(c.name))])].map(g => ({ g, c: B.classes.filter(c => gradeOf(c.name) === g) })).filter(x => x.c.length);
+    const most = Math.max(4, Math.floor((innerWidth - 16) / (innerWidth < 600 ? 112 : 150)) * Math.max(1, Math.floor((innerHeight - (short ? 110 : 230)) / (short ? 62 : 92))));
+    const PG = gs.flatMap(({ g, c }) => { const k = Math.ceil(c.length / most), per = Math.ceil(c.length / k); return Array.from({ length: k }, (_, q) => ({ name: gradeName(g) + (k > 1 ? ` (${q + 1})` : ''), of: c.length, c: c.slice(q * per, q * per + per), col: (lvOf(c[0].name) || {}).col || '#12284C' })); });
+    const pages = state.bdPages = Math.max(1, PG.length);
     if (state.bdPage == null || state.bdPage >= pages) state.bdPage = 0;
     if (HI && state.bdHi.jump) {                         // a teacher was picked: go to the page with the class they are in
-      state.bdHi.jump = false; const at = order.findIndex(c => { const L = cur >= 0 ? boardLesson(c, d, cur) : null; return L && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code)); });
-      if (at >= 0) state.bdPage = Math.floor(at / PER);
+      state.bdHi.jump = false; const at = PG.findIndex(q => q.c.some(c => { const L = cur >= 0 ? boardLesson(c, d, cur) : null; return L && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code)); }));
+      if (at >= 0) state.bdPage = at;
     }
-    const pg = state.bdPage, list = order.slice(pg * PER, pg * PER + PER);
-    order.forEach(c => { if (cur >= 0 && boardLesson(c, d, cur)) busy++; });
-    const land = innerWidth >= innerHeight, cols = land ? 5 : 3, rows = Math.max(1, Math.min(land ? 3 : 5, Math.ceil(list.length / cols)));
+    const pg = state.bdPage, here = PG[pg] || { name: '', of: 0, c: [], col: '#12284C' }, list = here.c;
+    B.classes.forEach(c => { if (cur >= 0 && boardLesson(c, d, cur)) busy++; });
     const secs = store.get('bdSecs', 10);
-    const pager = pages > 1 ? `<div class="bdpager"><button class="btn small ghost" data-bdpage="${(pg - 1 + pages) % pages}" aria-label="Previous page">‹</button>
-      ${Array.from({ length: pages }, (_, i) => `<button class="bddot ${i === pg ? 'on' : ''}" data-bdpage="${i}" aria-label="Page ${i + 1}">${i + 1}</button>`).join('')}
+    const FIND = `<button class="btn small" data-act="bdFind">${icon('search')} Find a teacher</button>`;
+    const pager = pages > 1 ? `<div class="bdpager">${FIND}<button class="btn small ghost" data-bdpage="${(pg - 1 + pages) % pages}" aria-label="Previous page">‹</button>
+      ${PG.map((q, i) => `<button class="bddot bdtab ${i === pg ? 'on' : ''}" style="--lv:${q.col}" data-bdpage="${i}" aria-pressed="${i === pg}" aria-label="${esc(q.name)}, ${q.c.length} class${q.c.length === 1 ? '' : 'es'}">${esc(q.name)}<small> (${q.c.length} class${q.c.length === 1 ? '' : 'es'})</small></button>`).join('')}
       <button class="btn small ghost" data-bdpage="${(pg + 1) % pages}" aria-label="Next page">›</button>
       <button class="btn small ghost bdsecs" data-act="bdSecs">⏱ ${secs} s a page</button></div>` : '';
     const count = cur >= 0 ? ` · ${busy} of ${B.classes.length} classes in a lesson` : '';
-    app.innerHTML = `${head(`${esc(dayLabel(d))} · ${nowTxt}${count}${pages > 1 ? ` · page ${pg + 1} of ${pages}` : ''}`)}
-      <main class="page wide bdpage${short ? ' bdshort' : ''}"><div class="bdfind"><button class="btn small" data-act="bdFind">${icon('search')} Find a teacher</button>${HI ? `<div class="bdhibar"><b>★ ${esc(teacherLabel(HI))}</b><span>${esc(whereLine(HI, d, cur, after).now)}</span><button class="btn small ghost" data-act="bdHiOff" aria-label="Stop showing">✕</button></div>` : ''}</div>${pager}<div class="lvkey">${[...new Map(order.map(c => lvOf(c.name)).filter(Boolean).map(v => [v.label, v.col]))].map(([l, c]) => `<span style="--lv:${c}">${l}</span>`).join('')}</div><div class="bdgrid bdfit" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${list.map(c => { const t = tile(c); return t; }).join('')}</div></main>`;
+    app.innerHTML = `${head(`${esc(dayLabel(d))} · ${nowTxt}${count}`)}
+      <main class="page wide bdpage${short ? ' bdshort' : ''}">${HI || pages < 2 ? `<div class="bdfind">${pages < 2 ? FIND : ''}${HI ? `<div class="bdhibar"><b>★ ${esc(teacherLabel(HI))}</b><span>${esc(whereLine(HI, d, cur, after).now)}</span><button class="btn small ghost" data-act="bdHiOff" aria-label="Stop showing">✕</button></div>` : ''}</div>` : ''}${pager}<div class="bdgrid bdfit bdrows"></div></main>`;
     const g = $('.bdfit');
-    if (g) {                                            // the page fills the screen: no scrolling, letters sized to fit
-      const bar = document.getElementById('brandbar'), bottom = bar ? bar.getBoundingClientRect().height : 0;
-      const h = Math.max(rows * (short ? 48 : 70), innerHeight - g.getBoundingClientRect().top - bottom - 6);
+    if (g && list.length) {                             // the classes of this page fill the screen: no scrolling, letters as big as they can be
+      const bar = document.getElementById('brandbar'), bottom = bar && bar.offsetHeight ? innerHeight - bar.getBoundingClientRect().top : 0, N = list.length;
+      const W = g.clientWidth, h = Math.max(short ? 48 : 70, innerHeight - g.getBoundingClientRect().top - bottom - 6);
+      let best = { f: 0, rows: 1 };                      // the number of rows that gives the biggest letters; a full last row is preferred
+      for (let rows = 1; rows <= N; rows++) { const cols = Math.ceil(N / rows), f = Math.min(h / rows / (short ? 4.2 : 6.4), W / cols / 10) * (N % rows ? 0.93 : 1); if (f > best.f) best = { f, rows }; }
+      const { rows } = best, base = Math.floor(N / rows), more = N % rows; let at = 0;
       g.style.height = h + 'px';
-      const tw = g.clientWidth / cols, th = h / rows;
-      g.style.fontSize = Math.max(8, Math.min(th / (short ? 4.2 : 6.4), tw / 10, 26)).toFixed(1) + 'px';
+      g.innerHTML = Array.from({ length: rows }, (_, q) => { const k = base + (q < more ? 1 : 0), part = list.slice(at, at + k); at += k; return `<div class="bdrow">${part.map(tile).join('')}</div>`; }).join('');
+      const cols = base + (more ? 1 : 0); let f = Math.max(8, Math.min(h / rows / (short ? 4.2 : 6.4), W / cols / 7.6, 74));
+      const over = () => $$('.bdnow,.bdnow b,.bdnow span,.bdtile h4 span', g).some(e => e.scrollHeight > e.clientHeight + (e.className === 'bdnow' ? 3 : 0.6 * parseFloat(getComputedStyle(e).fontSize)) || e.scrollWidth > e.clientWidth + 1);
+      for (let q = 0; q < 14; q++) { g.style.fontSize = f.toFixed(1) + 'px'; if (f <= 9 || !over()) break; f = Math.max(9, f * 0.92); }      // long subjects and names: smaller until all of it is seen
     }
     state.bdShown = Date.now(); if (!state.bdTurn) state.bdTurn = Date.now();
     boardAwake(true);
@@ -7070,7 +7082,7 @@ const own = isOwner();
   setInterval(checkReminders, 15000);
   setInterval(() => {
     if (document.visibilityState !== 'visible' || !state.data || route().name !== 'board' || $('.sheet-bg')) return;
-    const now = Date.now(), many = B.classes.length > 15, secs = store.get('bdSecs', 10) * 1000;
+    const now = Date.now(), many = (state.bdPages || 1) > 1, secs = store.get('bdSecs', 10) * 1000;
     if (many && now - (state.bdTurn || 0) >= secs) { state.bdPage = (state.bdPage || 0) + 1; state.bdTurn = now; render(); return; }
     if (now - (state.bdShown || 0) >= 20000) render();
   }, 1000);
