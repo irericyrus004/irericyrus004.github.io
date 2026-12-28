@@ -2075,7 +2075,7 @@ class App:
             return
 
         def show():
-            self.open_app_window(f"{link}both.html?u=/&t={int(time.time())}")     # (?u: the app's saved copy never answers for this page)
+            self.open_app_window(f"{link}both.html?u=/&c={code}&t={int(time.time())}")     # (?u: the app's saved copy never answers for this page)
             if self.pub.s.get("app_tested") == fp:
                 self.pub.s.set("test_seen", f"{self.pub.program_version()}|{fp}" if self.send_now not in (1, 2) else "")
             self.refresh_send_state()
