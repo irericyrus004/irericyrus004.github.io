@@ -2800,7 +2800,7 @@ class Publisher:
             "__GITHUB__", "").encode("utf-8")
         for fp in TEACHER_APP_DIR.rglob("*"):
             rel = fp.relative_to(TEACHER_APP_DIR).as_posix()
-            if fp.is_file() and not rel.startswith(("owner/", "site/")):     # site/ = Cyrus's website pictures only
+            if fp.is_file() and not rel.startswith(("owner/", "site/", "samples/")):     # site/, samples/ = on Cyrus's website only
                 out["teacher_app/" + rel] = fp.read_bytes()
         out.update(SCHOOL_NO_SECURITY)                     # self-updating school copies also get the stand-ins, never the real security
         return out
@@ -2986,10 +2986,38 @@ class Publisher:
         files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
         up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html", "404.html")}
         up.update(self._both_files())                     # phone + computer side by side
+        self.deploy_samples()
         self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
         sha = self._upload(up, "Test teachers' app")
         self.log("  ✔ Test app uploaded." if sha else "  ✔ Test app already up to date.")
         return sha
+
+    def deploy_samples(self):
+        """Owner: the sample timetables made with FET (teacher_app/samples) go to the website once, a few at a time, and
+        again only when a file changed. The app that lists them reaches teachers later, with "Send app to phones"."""
+        d = TEACHER_APP_DIR / "samples"
+        if self.is_school or not d.is_dir():
+            return
+        sent = dict(self.s.get("samples_sent") or {})
+        todo = [(p, git_blob_sha(p.read_bytes())) for p in sorted(d.glob("*.bin")) + sorted(d.glob("index.json"))]
+        todo = [(p, h) for p, h in todo if sent.get(p.name) != h]      # (index.json last: the list never names a file not there yet)
+        if not todo:
+            return
+        total, n = len(todo), 0
+        try:
+            while todo:
+                part, size = [], 0
+                while todo and (not part or size + todo[0][0].stat().st_size < 2_500_000):
+                    part.append(todo.pop(0))
+                    size += part[-1][0].stat().st_size
+                self.log(f"Sending the FET sample timetables (once): {n + 1}–{n + len(part)} of {total}…")
+                self._upload({"samples/" + p.name: p.read_bytes() for p, _ in part}, "FET sample timetables")
+                n += len(part)
+                sent.update({p.name: h for p, h in part})
+                self.s.set("samples_sent", dict(sent))
+            self.log("  ✔ FET sample timetables are on the website.")
+        except Exception as e:                           # the app itself still goes; the rest is sent the next time
+            self.log(f"  ⚠ {total - n} sample file(s) not sent yet ({e}). They go with the next “Send to TEST”.")
 
     def test_link(self, code: str) -> str:
         """A school's test address: its name address with --test (kianderi-sen-school--test.cbcrevisionhub.co.ke)."""
