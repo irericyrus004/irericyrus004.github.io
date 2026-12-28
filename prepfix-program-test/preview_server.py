@@ -308,7 +308,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
       var el=e.target.closest&&e.target.closest(SEL); if(!el){var bg=e.target.closest&&e.target.closest('.sheet-bg');if(bg&&e.target===bg)el=bg;else return}
       var wb=fb.contentWindow, db; try{db=wb.document}catch(x){return}
       var act=' '+(el.getAttribute('data-act')||'')+' ', href=el.tagName==='A'?(el.getAttribute('href')||''):'';
-      if(el.id==='rcGo'||(el.type==='submit'&&el.closest('#joinf'))){   // signing in: once (a code works once); then the other view opens too
+      if(el.id==='rcGo'||(el.type==='submit'&&el.closest('#joinf'))){   // signing in: once; then the other view opens too
         var n=0, iv=setInterval(function(){if(Object.keys(localStorage).some(function(k){return /^ireri:.+:lk$/.test(k)})){clearInterval(iv);fb.contentWindow.location.reload()}else if(++n>60)clearInterval(iv)},250);return}
       if(act.length>2&&ONCE.indexOf(act)>=0){                       // done once; the other view then reads the result again
         if(THEN.indexOf(act)>=0&&!(act===' reviewDel '&&!el.dataset.sure))setTimeout(function(){try{fb.contentWindow.location.reload()}catch(x){}},4000);
@@ -341,7 +341,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
 
 # The TEST window starts at the app's SIGN-IN page, like a teacher's new phone. What was signed in there before (a number, or Cyrus as the
 # owner) is kept aside, and "Already signed in" brings it back.
-ONLINE_SIGN_IN = """  var L=localStorage, KEYS=/^ireri:(owner|okey|chk:.+|.+:(lk|ph|ownk))$/, has=function(o,x){return Object.keys(o).some(function(k){return x.test(k)})};
+ONLINE_SIGN_IN = """  var L=localStorage, KEYS=/^ireri:(owner|okey|chk:.+|.+:(lk|ph|ownk|askd|pinat))$/, has=function(o,x){return Object.keys(o).some(function(k){return x.test(k)})};
   function mine(){var o={};for(var i=0;i<L.length;i++){var k=L.key(i);if(KEYS.test(k))o[k]=L.getItem(k)}return o}
   function kept(){try{return JSON.parse(L.getItem('pfkeep')||'{}')}catch(e){return {}}}
   function both(){fp.src=U;fc.src=U}
@@ -379,7 +379,7 @@ def online_devices_page() -> bytes:
                  ("(S.pw===1920?'Big screen / TV':'Laptop')", "'Computer · '+(S.pw===1920?'Big screen / TV':'Laptop')"),
                  ('🔗 Linked</button></div>', '🔗 Linked</button></div><div class="grp" id="who"><button data-m="in" title="Start as a teacher does: number and PIN">🔑 Sign-in page</button>'
                   '<button data-m="open" title="Open as it was the last time, without signing in">👁 Already signed in</button></div>'
-                  '<div class="grp"><button id="second" title="Another phone, with its own sign-in: to try Forgot PIN with a code">➕ Second phone</button></div>'),
+                  '<div class="grp"><button id="second" title="Another phone, with its own sign-in: to try Forgot PIN">➕ Second phone</button></div>'),
                  ("  fp.src=U; fc.src=U;\n", ONLINE_SIGN_IN),
                  ("fetch('/__prepfix/close',{method:'POST'}).catch(function(){});", "")):
         if a not in page:

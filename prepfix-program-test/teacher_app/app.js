@@ -414,8 +414,8 @@ const own = isOwner();
     // WHAT PREPFIX DOES: one real before and after, then what each person in the school gets. On a phone the lists fold.
     // Four lettered groups (A to D); the features are numbered straight through, so any of them can be named by its number.
     const wide = innerWidth > 760; let fno = 1;
-    const grp = (L0, t, who, open, L) => { const a = fno + 1, z = fno + L.length;
-      return `<details class="lgrp lg${L0}"${open || wide ? ' open' : ''}><summary><i class="lglet">${L0}</i><span class="lgt"><b>${t}</b><span>${who}</span></span><em class="lgn">${a}–${z}</em></summary><dl>${L.map(([h, d]) => `<div><i class="lno">${++fno}</i><dt>${h}</dt><dd>${d}</dd></div>`).join('')}</dl></details>`; };
+    const grp = (L0, t, who, open, L) => { fno += L.length;
+      return `<details class="lgrp lg${L0}"${open || wide ? ' open' : ''}><summary><i class="lglet">${L0}</i><span class="lgt"><b>${t}</b><span>${who}</span></span></summary><dl>${L.map(([h, d]) => `<div><dt>${h}</dt><dd>${d}</dd></div>`).join('')}</dl></details>`; };
     const GROUPS = () => `${grp('B', 'Principal and deputy', 'See and manage the whole school', false, [
         ['Live board', 'Every class on one screen: the subject and teacher now. Ideal for a staffroom TV.'],
         ['Staff workload', 'Each teacher’s lessons, classes, singles and doubles, with a report to print.'],
@@ -445,12 +445,12 @@ const own = isOwner();
         ['Guided and safe', 'An arrow shows the next step, and a backup moves everything to another computer.']])}`;
     const featHTML = () => { fno = 1; const groups = GROUPS(); return `<section class="lfeats" id="features"><h2 class="lh">What PREPFIX does for your school</h2>
       <p class="lcount">${fno} features in 4 groups: <b>A</b> Presentation · <b>B</b> Principal and deputy · <b>C</b> Every teacher · <b>D</b> School office</p>
-      <div class="lgbar lgA"><i class="lglet">A</i><span class="lgt"><b>Presentation</b><span>Your timetable at its best</span></span><em class="lgn">1</em></div>
-      <div class="lba"><div class="lbatxt"><i class="lno">1</i><b>The same timetable, beautifully presented</b><p>Your Excel, Word, PDF, FET or aSc timetable becomes clear and colourful. Every lesson, time and name stays exactly as you made it.</p></div>
+      <div class="lgbar lgA"><i class="lglet">A</i><span class="lgt"><b>Presentation</b><span>Your timetable at its best</span></span></div>
+      <div class="lba"><div class="lbatxt"><b>The same timetable, beautifully presented</b><p>Your Excel, Word, PDF, FET or aSc timetable becomes clear and colourful. Every lesson, time and name stays exactly as you made it.</p></div>
         <div>${img('feat-before', 'A class timetable in a plain Excel file')}<p class="lcap"><b>BEFORE</b> A plain Excel file</p></div>
         <div>${img('feat-after', 'The same class timetable in PREPFIX')}<p class="lcap"><b>AFTER</b> The same class in PREPFIX</p></div></div>
-      <div class="ltwo"><div>${img('feat-board', 'Live board: every class now')}<p class="lcap"><b>Feature 2</b> Live board: every class, right now</p></div>
-        <div>${img('feat-load', 'A teacher’s workload')}<p class="lcap"><b>Feature 3</b> Staff workload: each teacher’s lessons, clearly</p></div></div>
+      <div class="ltwo"><div>${img('feat-board', 'Live board: every class now')}<p class="lcap"><b>LIVE BOARD</b> Every class, right now</p></div>
+        <div>${img('feat-load', 'A teacher’s workload')}<p class="lcap"><b>STAFF WORKLOAD</b> Each teacher’s lessons, clearly</p></div></div>
       <div class="lgrps">
       ${groups}
       </div></section>`; };
@@ -462,10 +462,15 @@ const own = isOwner();
       <main class="land" id="top">
       <section class="lhero"><div class="lhtxt">
         <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
-        <h1>Your school’s timetable on every teacher’s phone</h1>
-        <p class="lsub">Made it in FET, aSc, Excel, Word or PDF? PREPFIX shows it clearly, prints it on A4 and puts it on teachers’ phones.</p>
+        <h1>Your ordinary timetable, better presented on every teacher’s phone</h1>
+        <p class="lsub">PREPFIX takes the timetable you already have, makes it clear and colourful, and adds features teachers use every day.</p>
         <div class="lcta"><button type="button" class="btn lgo" data-lgo="trial">Try it free for 14 days</button>
           <button type="button" class="btn ghost" data-lgo="features">See what it does</button></div></div>
+        <div class="lflow">
+          <div class="lfrom"><b>The timetable you have</b><p>${['FET', 'aSc', 'Excel', 'Word', 'PDF'].map(x => `<span>${x}</span>`).join('')}</p><small>Lessons, times and names stay the same.</small></div>
+          <div class="lvia"><i aria-hidden="true">↓</i><span>PREPFIX</span><i aria-hidden="true">↓</i></div>
+          <div class="lgets"><b>What each teacher gets on the phone</b><ul>${['The lesson now and the next one', 'Lesson reminders', 'Who is free, swap and cover', 'New timetable alerts', 'Works offline', 'Print or save it'].map(x => `<li>${x}</li>`).join('')}</ul></div>
+        </div>
         <div class="lhpic">${img('pc-week', 'A teacher’s week on a computer', 'hpc')}${img('phone-home', 'The same school on a phone', 'hph')}</div>
       </section>
       <p class="lwhy"><b>Why cbcrevisionhub.co.ke?</b> This site was first meant for CBC revision materials. It was changed to solve the timetabling problems schools face.</p>
@@ -1559,15 +1564,21 @@ const own = isOwner();
   // still this number's phone? Asked when online: every time the app is opened or comes back to the screen, and every
   // 2 minutes while it is open. If the timetable office changed the number, took the teacher off the list or freed
   // the sign-in, this phone forgets the school straight away and asks for the number again.
-  async function stillMine() {
+  async function stillMine(wait = 25e3) {
     if (!CFG.push || CFG.preview || !lockKey()) return;
-    const k = 'ireri:chk:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 25e3) return; } catch { }
+    const k = 'ireri:chk:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < wait) return; } catch { }
     let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
     if (!ph) return;
     try {
       const r = await fetch(CFG.push + '/check', { method: 'POST', body: JSON.stringify({ school: CODE, ph, did: DID }) });
       const j = await r.json();
       try { localStorage.setItem(k, Date.now()); } catch { }
+      if (j.pin) {                                          // the PIN was made new on another phone: say so once
+        const kp = `ireri:${CODE}:pinat`; let seen = 0; try { const v = localStorage.getItem(kp); seen = v === 'new' ? Infinity : +v || 0; localStorage.setItem(kp, j.pin); } catch { }
+        if (j.pin > seen) openSheet(`<div class="grab"></div><h3>Your PIN was changed</h3><p>A new PIN was made for your number on another phone, ${esc(new Date(j.pin).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}.</p>
+          <p><b>Was it you?</b> Then all is well.<br><b>Not you?</b> Tell your timetabler, who can remove that phone.</p><button class="btn wide" data-act="closeSheet">OK</button>`);
+      }
+      else if (j.mine) try { const kp = `ireri:${CODE}:pinat`; if (localStorage.getItem(kp) === 'new') localStorage.setItem(kp, 0); } catch { }
       if (j.ok && j.locked && j.mine === false) {
         try { [LK_KEY, PH_KEY, k].forEach(x => localStorage.removeItem(x)); Object.keys(localStorage).filter(x => x.startsWith(`ireri:${CODE}:data3:`)).forEach(x => localStorage.removeItem(x)); } catch { }
         try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
@@ -1577,23 +1588,22 @@ const own = isOwner();
       }
     } catch { }
   }
-  // CODES INSTEAD OF EMAIL: this signed-in phone gets a 6-figure code from the service (made at random, works once, for 10 minutes).
-  // 'rec' = a new PIN on another phone of the same teacher; 'adm' = a new PREPFIX password on the school's computer (admin's number only).
-  async function showCode(kind) {
-    const adm = kind === 'adm'; let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+  // THE SCHOOL'S PREPFIX PASSWORD FORGOTTEN: the admin's own signed-in phone gets a 6-figure code from the service (made at random, works
+  // once, for 10 minutes).
+  async function showCode() {
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
     if (!ph || !lockKey()) return toast('Sign in with your number first', 3000);
-    openSheet(`<div class="grab"></div><h3>🔑 ${adm ? 'Code for the PREPFIX password' : 'Code for my other phone'}</h3><p id="scMsg">Getting a code…</p>
+    openSheet(`<div class="grab"></div><h3>🔑 Code for the PREPFIX password</h3><p id="scMsg">Getting a code…</p>
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     const say = t => { const m = $('#scMsg'); if (m) m.textContent = t; };
     try {
-      const [st, j] = await post('/my-code', { school: CODE, ph, did: DID, purpose: kind });
+      const [st, j] = await post('/my-code', { school: CODE, ph, did: DID, purpose: 'adm' });
       const m = $('#scMsg'); if (!m) return;
-      if (!j.ok) return say(j.error === 'not-this-phone' ? 'This phone is no longer signed in with your number. Sign in again.' : st === 404 ? 'This is not ready yet. Ask the timetable office.' : j.error === 'too-many' ? 'Too many codes. Wait a minute and try again.' : 'Could not get a code. Try again.');
+      if (!j.ok) return say(j.error === 'not-this-phone' ? 'This phone is no longer signed in with your number. Sign in again.' : j.error === 'new-phone' ? 'This phone was signed in with “Forgot PIN?”, so it cannot give this code. Call Cyrus Ireri, 0720872582, for today’s code.' : st === 404 ? 'This is not ready yet. Ask the timetable office.' : j.error === 'too-many' ? 'Too many codes. Wait a minute and try again.' : 'Could not get a code. Try again.');
       const till = new Date(Date.now() + 6e5).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       m.outerHTML = `<p class="opcode" id="admc">${esc(j.code.slice(0, 3))} ${esc(j.code.slice(3))}</p>
-        <ol class="altips">${adm ? '<li>On the school’s computer, in PREPFIX, press <b>Forgot password?</b></li><li>Type this code, then the new password twice.</li>'
-          : '<li>On the other phone, type your number, then press <b>Forgot PIN? Use a code</b>.</li><li>Type this code and make your new PIN.</li>'}</ol>
-        <p class="muted small">Works once, until <b>${esc(till)}</b>. ${adm ? 'Only the number saved with the PREPFIX password can use it.' : 'The new PIN then works on all your phones.'} Never give this code to anyone.</p><button class="btn wide" data-act="codeCopy">📋 Copy the code</button>`;
+        <ol class="altips"><li>On the school’s computer, in PREPFIX, press <b>Forgot password?</b></li><li>Type this code, then the new password twice.</li></ol>
+        <p class="muted small">Works once, until <b>${esc(till)}</b>. Only the number saved with the PREPFIX password can use it. Never give this code to anyone.</p><button class="btn wide" data-act="codeCopy">📋 Copy the code</button>`;
     } catch { say('You need the internet to get a code.'); }
   }
   // SIGN OUT (with the member's PIN): this phone forgets the school; the number can sign in again anywhere
@@ -1674,6 +1684,7 @@ const own = isOwner();
   }
   function renderJoin() {
     if (state.notReg) return renderNotRegistered();
+    if ($('#railtab')) $('#railtab').remove();       // (the side menu tab does not cover the sign-in boxes)
     const nm = (state.joinSchool || CODE).replace(/</g, '');
     app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2${OWN() ? ' data-act="verTap"' : ''}>${esc(nm)}</h2>
       <p>Enter your phone number and a 4-number PIN. First time? Make your own PIN.</p>
@@ -1683,13 +1694,13 @@ const own = isOwner();
       <input id="joincode" type="text" inputmode="numeric" maxlength="4" placeholder="Sign-in code on your slip (4 numbers)" aria-label="Sign-in code on your slip" autocomplete="one-time-code" ${state.needCode ? '' : 'hidden'}>
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
       <button class="btn" type="submit">Open the timetables</button>
-      <button class="btn ghost" type="button" id="recbtn">🔑 Forgot PIN? Use a code</button></form>
+      <button class="btn ghost" type="button" id="recbtn">🔑 Forgot PIN?</button></form>
       <p class="muted small">🔒 Your number is kept scrambled. We don't share or sell your details.</p>
-      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. <b>Forgot your PIN, or a new phone?</b> Type your number, then press <b>Forgot PIN? Use a code</b>. The code comes from your other signed-in phone (menu ⋮ → My sign-in) or from the timetable office.</p></details>
+      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. <b>Forgot your PIN, or a new phone?</b> Type your number, press <b>Forgot PIN?</b> and make a new one. That is all.</p></details>
       <details class="muted small"><summary>More about privacy</summary><p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></details></div>`;
     $('#recbtn').addEventListener('click', () => {
       const n = normPhone($('#joinph').value), msg = $('#joinmsg');
-      if (!n) { msg.textContent = 'Type your phone number first, then press “Forgot PIN? Use a code”.'; return putCursor($('#joinph'), true); }
+      if (!n) { msg.textContent = 'Type your phone number first, then press “Forgot PIN?”.'; return putCursor($('#joinph'), true); }
       if (!CFG.push) { msg.textContent = 'The timetable service is not ready yet. Please ask the school office.'; return; }
       useCode(n);
     });
@@ -1714,12 +1725,12 @@ const own = isOwner();
           return;
         }
         if (j.error === 'second-pin') {             // 2nd device (e.g. a laptop): the PIN must be the one made on the 1st
-          msg.innerHTML = 'This number is already signed in on another device. <b>Type the PIN you made there</b> (in both boxes), or press “Forgot PIN? Use a code”.'; return;
+          msg.innerHTML = 'This number is already signed in on another device. <b>Type the PIN you made there</b> (in both boxes), or press “Forgot PIN?”.'; return;
         }
         if (j.error === 'in-use') {                  // an old sign-in without a PIN: a code lets the teacher in
-          msg.innerHTML = 'This number is already signed in on an older phone. Press “Forgot PIN? Use a code” to sign in here.'; return;
+          msg.innerHTML = 'This number is already signed in on an older phone. Press “Forgot PIN?” to sign in here.'; return;
         }
-        if (j.error === 'too-many') { msg.innerHTML = 'Too many tries. Wait an hour, or press “Forgot PIN? Use a code”.'; return; }
+        if (j.error === 'too-many') { msg.innerHTML = 'Too many tries. Wait an hour, or press “Forgot PIN?”.'; return; }
         if (j.error === 'no-match' || j.error === 'not-registered') {
           state.notReg = $('#joinph').value.trim() || n; state.joinMsg = ''; renderJoin(); return;
         }
@@ -1731,7 +1742,7 @@ const own = isOwner();
     });
   }
   async function joinDone(j, n) {
-    try { localStorage.setItem(LK_KEY, j.key); localStorage.setItem(PH_KEY, await phoneHash(n)); localStorage.setItem('ireri:chk:' + CODE, Date.now()); } catch { }
+    try { localStorage.setItem(LK_KEY, j.key); localStorage.setItem(PH_KEY, await phoneHash(n)); localStorage.setItem(`ireri:${CODE}:pinat`, 'new'); localStorage.setItem('ireri:chk:' + CODE, Date.now()); } catch { }
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { }   // keep it: do not let the browser clear it
     if (j.t) store.set('me', j.t);
     if (j.name) store.set('myname', j.name);
@@ -1740,11 +1751,8 @@ const own = isOwner();
     toast(j.second ? `✓ Signed in here too${j.name ? ', ' + j.name : ''} (2 devices)` : j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
     closeSheet(); renderEmpty(); sync('manual');
   }
-  // ---------------------------------------------------------------- FORGOT PIN / NEW PHONE: a 6-figure code (from the teacher's other phone or the school's office)
+  // ---------------------------------------------------------------- FORGOT PIN / NEW PHONE
   const post = async (path, body) => { const r = await fetch(CFG.push + path, { method: 'POST', body: JSON.stringify(body) }); return [r.status, await r.json().catch(() => ({}))]; };
-  const codeErr = e => e === 'wrong-code' ? 'That code is not right. Check it and try again.' : e === 'expired' ? 'That code has expired. Ask for a new one.'
-    : e === 'too-many' ? 'Too many wrong tries. Ask for a new code.' : e === 'no-code' ? 'That code is not right or was used already. Ask for a new one.'
-    : e === 'no-match' ? 'This number is not on the school’s list. Ask the timetable office.' : 'Something went wrong. Try again.';
   const inp = (id, ph, type = 'text', extra = '') => `<input id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}" ${extra} style="font:600 18px/1.2 Poppins,Arial,sans-serif;padding:12px;border:2px solid #12284C;border-radius:12px;width:100%;margin-bottom:8px;text-align:center">`;
   // the code on the screen -> the phone's clipboard (no spaces), so nobody writes it down or memorizes it
   async function copyCode() {
@@ -1753,36 +1761,29 @@ const own = isOwner();
       try { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ok = document.execCommand('copy'); } catch { } }
     toast(ok ? '✓ Code copied. Now paste it where it is asked.' : 'Press and hold the code to copy it.', 4000);
   }
-  // a code out of whatever was pasted: "379 248", or the whole message the office sent
-  const pickCode = t => { const m = /(?:^|\D)(\d{3})[ -]?(\d{3})(?!\d)/.exec(String(t || '')); return m ? m[1] + m[2] : ''; };
+  // FORGOT PIN: the number, a new PIN - and in. The number's other phones are told that the PIN was changed.
   async function useCode(n) {
     const ph = await phoneHash(n);
-    openSheet(`<div class="grab"></div><h3>🔑 Forgot PIN or new phone</h3><p>Get a 6-number code in one of these ways:</p>
-      <ul class="altips"><li><b>Another phone of yours is signed in:</b> there, open menu ⋮ → <b>My sign-in</b> → <b>Code for my other phone</b>.</li>
-      <li><b>Phone lost:</b> ask the school’s timetable office for a code.</li></ul>
-      ${inp('rcCode', '6-number code', 'text', 'inputmode="numeric" autocomplete="one-time-code"')}<button class="btn ghost wide" id="rcPaste" type="button" style="margin:0 0 10px">📋 Paste the code</button>${inp('rcPin', 'New PIN (4 numbers)', 'password', 'inputmode="numeric" maxlength="4" autocomplete="new-password"')}
-      ${inp('rcPin2', 'Type the new PIN again', 'password', 'inputmode="numeric" maxlength="4" autocomplete="new-password"')}
-      <p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Sign in on this phone</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
-    const box = $('#rcCode'), put = t => { const c = pickCode(t); if (c) box.value = c; return !!c; };
-    box.addEventListener('paste', e => { if (e.clipboardData && put(e.clipboardData.getData('text'))) e.preventDefault(); });
-    box.addEventListener('input', () => { if (box.value.length > 7) put(box.value); });
-    $('#rcPaste').addEventListener('click', async () => {
-      const er = $('#rcErr');
-      try { if (put(await navigator.clipboard.readText())) { er.textContent = ''; $('#rcPin').focus(); } else er.textContent = 'There is no code copied yet. Copy it first, then press Paste.'; }
-      catch { box.focus(); er.textContent = 'Press and hold in the code box, then choose Paste.'; }
-    });
+    openSheet(`<div class="grab"></div><h3>🔑 Make a new PIN</h3><p>Type 4 numbers you will remember.</p>
+      ${inp('rcPin', 'New PIN', 'tel', 'inputmode="numeric" maxlength="4" autocomplete="off"')}
+      <p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Open the timetables</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+    $('#rcPin').focus();
+    $('#rcPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#rcGo').click(); });
     $('#rcGo').addEventListener('click', async ev => {
-      const er = $('#rcErr'), num = id => ($(id).value || '').replace(/\D/g, ''), code = num('#rcCode'), pin = num('#rcPin'), go = ev.currentTarget;
-      if (code.length !== 6) { er.textContent = 'Type the 6-number code.'; return; }
-      if (pin.length !== 4) { er.textContent = 'Make a PIN of 4 numbers.'; return; }
-      if (pin !== num('#rcPin2')) { er.textContent = 'The two PINs are not the same. Type them again.'; return; }
-      er.textContent = 'Checking…'; go.disabled = true;
+      const er = $('#rcErr'), pin = ($('#rcPin').value || '').replace(/\D/g, ''), go = ev.currentTarget, bad = t => { er.textContent = t; go.disabled = false; };
+      if (pin.length !== 4) return bad('Type 4 numbers.');
+      er.textContent = 'Please wait…'; go.disabled = true;
       try {
-        const [, j] = await post('/recover-go', { school: CODE, ph, code, pin, did: DID, plat: PLAT });
-        if (j.ok && j.key) return joinDone(j, n);
-        er.textContent = j.ok ? 'Close this and sign in with your new PIN.' : codeErr(j.error);
-      } catch { er.textContent = 'You need the internet for this.'; }
-      go.disabled = false;
+        const [, j] = await post('/recover-ask', { school: CODE, ph, did: DID, plat: PLAT, pin });
+        if (j.ok && j.on === false) {                      // nobody is signed in with this number: this phone simply signs in with the new PIN
+          const [, k] = await post('/join', { school: CODE, ph, pin, did: DID, plat: PLAT });
+          if (k.ok && k.key) return joinDone(k, n);
+          return bad(k.error === 'need-code' ? 'First time on this number: press Cancel, fill in the form and use the sign-in code on your slip.' : 'Could not sign in. Try again.');
+        }
+        if (!j.ok) return bad(j.error === 'no-match' ? 'This number is not on the school’s teachers’ list. Ask the timetable office to add it.' : j.error === 'too-many' ? 'Too many tries. Wait an hour and try again.' : 'Could not do it just now. Ask the timetable office.');
+        if (j.key) return joinDone(j, n);
+        bad('Could not sign in. Try again.');
+      } catch { bad('You need the internet for this.'); }
     });
   }
   const BASE = `/s/${encodeURIComponent(CODE)}/`;
@@ -6667,8 +6668,7 @@ const own = isOwner();
   }
   function openSign() {
     openSheet(`<div class="grab"></div><h3>My sign-in</h3>
-      <button class="mrow" data-act="newPin">${MI.lock}<span>Make a new PIN<small>If you forgot it. No admin needed</small></span></button>
-${lockKey() && !CFG.preview ? `<button class="mrow" data-act="recCode">${MI.phone || icon('info')}<span>Code for my other phone<small>If you forgot the PIN there, or have a new phone</small></span></button>` : ''}
+      <button class="mrow" data-act="newPin">${MI.lock}<span>Make a new PIN<small>Forgot it? The new one works on all your phones</small></span></button>
       ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="admCode">${MI.lock}<span>Code for the PREPFIX password<small>Only for the timetable office, if it forgot the password on its computer</small></span></button>` : ''}
       <button class="mrow" data-act="signOut">${mi('M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9v-3h8V6h-8V3Zm-1 5v3h6v2H9v3l-5-4 5-4Z')}<span>Sign out<small>This device only; your others stay signed in</small></span></button>
       ${backBtn}`);
@@ -6682,7 +6682,7 @@ ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="recCode">${MI.phon
       ${pushPossible() || meTeacher() ? `<button class="mrow" data-act="alertSheet">${icon('bell')}<span>Alerts and reminders<small>${[pushPossible() ? 'New timetables ' + (newsReady() ? 'ON' : 'OFF') : '', meTeacher() ? 'My lessons ' + (lesOn() ? 'reminder ON' : 'reminder OFF') : ''].filter(Boolean).join(' · ')}</small></span></button>` : ''}
       <button class="mrow" data-act="allSheet">${icon('print')}<span>Print or save all timetables<small>PDF or printer · colour or black &amp; white</small></span></button>
       <button class="mrow" data-act="easy">${MI.text}<span>Bigger text and sound<small>Text size · dark mode · read aloud</small></span></button>
-      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · code for another phone · sign out</small></span></button>` : ''}
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · sign out</small></span></button>` : ''}
       <button class="mrow" data-go="fet">${MI.star}<span>Ultimate Timetabling Solution<small>FET Timetable: what it does, schools using it, sample timetables</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact and about<small>Cyrus Ireri · ${esc(LOCKED_CONTACT)}</small></span></button>
       ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: my schools<small>Open and manage every school</small></span></button><button class="txt-btn center" data-act="ownerOff">Turn off owner mode</button>` : ''}
@@ -6986,11 +6986,10 @@ ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="recCode">${MI.phon
       case 'nativeShare': try { await navigator.share({ title: 'School timetables', url: linkFor() }); } catch { } break;
       case 'about': openAbout(); break;
       case 'signOut': openSignOut(); break;
-      case 'admCode': showCode('adm'); break;
+      case 'admCode': showCode(); break;
       case 'codeCopy': copyCode(); break;
       case 'signOutGo': await signOutGo(); break;
       case 'newPin': openNewPin(); break;
-      case 'recCode': showCode('rec'); break;
       case 'newPinGo': await newPinGo(); break;
       case 'nrSend': nrSend(); break;
       case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
@@ -7129,8 +7128,9 @@ ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="recCode">${MI.phon
     if (Date.now() - state.lastSync > 60000) sync('visible');
     if (state.data && route().name === 'home') render();
   });
-  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && state.data) stillMine(); }, 120e3);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data) stillMine(); });
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && state.data) stillMine(); }, 60e3);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data) stillMine(5e3); });
+  addEventListener('focus', () => { if (state.data) stillMine(5e3); });
   setInterval(() => { if (document.visibilityState === 'visible' && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); } }, 60000);
   setInterval(checkReminders, 15000);
   setInterval(() => {
