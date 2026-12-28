@@ -612,16 +612,23 @@ class App:
         h4.pack(fill="x")
         U.title_label(h4, text="On teachers' phones now", style="H.TLabel").pack(side="left")
         # each job has ONE button on this tab: here = take off phones / delete; uploads below = open / put on phones
-        ttk.Button(h4, text="🗑  Delete timetable…", command=self.delete_published).pack(side="right")
-        ttk.Button(h4, text="⛔  Take off phones…", command=self.delete_timetable).pack(side="right", padx=8)
-        self.pub_tree = ttk.Treeview(s4, columns=("no", "name", "first", "updated", "times", "size"), show="headings", height=6,
-                                     selectmode="browse")
-        for c, t, w in (("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
+        self.btn_pdel = ttk.Button(h4, text="🗑  Delete timetable…", command=self.delete_published)
+        self.btn_pdel.pack(side="right")
+        self.btn_poff = ttk.Button(h4, text="⛔  Take off phones…", command=self.delete_timetable)
+        self.btn_poff.pack(side="right", padx=8)
+        self.btn_pall = ttk.Button(h4, text="☑  Tick all", command=self.tick_all)
+        self.btn_pall.pack(side="right")
+        self._ticks = set()                              # the ticked timetables (their ids)
+        self.pub_tree = ttk.Treeview(s4, columns=("tick", "no", "name", "first", "updated", "times", "size"), show="headings", height=6,
+                                     selectmode="none")
+        self.pub_tree.bind("<ButtonRelease-1>", self.tick_click)
+        self.pub_tree.tag_configure("on", background="#FFF1B8")
+        for c, t, w in (("tick", "☐", 44), ("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
                         ("times", "Times published", 110), ("size", "Teachers · Classes", 140)):
             self.pub_tree.heading(c, text=t)
             self.pub_tree.column(c, width=w, anchor="w")
         self.pub_tree.pack(fill="both", expand=True, pady=(6, 0))
-        ttk.Label(s4, text="👆 Click a timetable, then a button. Taken off phones, it stays in the uploads below.",
+        ttk.Label(s4, text="👆 Tick one or several timetables, then press a button. Taken off phones, they stay in the uploads below.",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
         s5 = ttk.Frame(g, style="Card.TFrame", padding=14)             # every upload, newest first
@@ -3000,11 +3007,56 @@ class App:
         s = s if s is not None else self.current_school()
         self.pub_tree.delete(*self.pub_tree.get_children())
         lst = sorted(self.pub.timetables(s["code"]) if s else [], key=lambda t: (t.get("created") or t.get("updated") or ""))
+        if getattr(self, "_tick_code", None) != (s or {}).get("code"):       # another school: never the last one's ticks
+            self._tick_code, self._ticks = (s or {}).get("code"), set()
+        self._ticks &= {t["id"] for t in lst}
         for n, t in enumerate(lst, 1):                    # first published at the top, the newest at the bottom
-            self.pub_tree.insert("", "end", iid=t["id"], values=(n, t["name"], when(t.get("created") or t.get("updated", "")),
+            self.pub_tree.insert("", "end", iid=t["id"], values=("☐", n, t["name"], when(t.get("created") or t.get("updated", "")),
                                                                   when(t.get("updated", "")), t.get("count", 1),
                                                                   f"{t.get('teachers', '?')} · {t.get('classes', '?')}"))
+        self.show_ticks()
         self.fill_record(s)
+
+    def tick_click(self, e):
+        """A click anywhere on a row ticks / unticks it; on the box at the top: all of them."""
+        tv = self.pub_tree
+        if tv.identify_region(e.x, e.y) == "heading":
+            return self.tick_all() if tv.identify_column(e.x) == "#1" else None
+        row = tv.identify_row(e.y)
+        if row:
+            self._ticks ^= {row}
+            self.show_ticks()
+
+    def tick_all(self):
+        rows = set(self.pub_tree.get_children())
+        self._ticks = set() if rows and self._ticks >= rows else rows
+        self.show_ticks()
+
+    def show_ticks(self):
+        tv, rows = self.pub_tree, self.pub_tree.get_children()
+        for i in rows:
+            on = i in self._ticks
+            tv.set(i, "tick", "☑" if on else "☐")
+            tv.item(i, tags=("on",) if on else ())
+        n, every = len(self._ticks), bool(rows) and self._ticks >= set(rows)
+        tv.heading("tick", text="☑" if every else "☐")
+        self.btn_pall.configure(text="☐  Untick all" if every else "☑  Tick all", state="normal" if rows else "disabled")
+        k = f" ({n})" if n else ""
+        self.btn_poff.configure(text=f"⛔  Take off phones{k}…")
+        self.btn_pdel.configure(text=f"🗑  Delete{k}…" if n > 1 else f"🗑  Delete timetable{k}…")
+
+    def ticked(self, title):
+        """The ticked timetables of the school, in the order of the list."""
+        sch = self.current_school()
+        by = {t["id"]: t for t in (self.pub.timetables(sch["code"]) if sch else [])}
+        got = [by[i] for i in self.pub_tree.get_children() if i in self._ticks and i in by]
+        if not got:
+            messagebox.showinfo(title, "Tick the timetable (or several) in the list first.")
+        return got
+
+    @staticmethod
+    def tt_lines(L):
+        return "\n".join(f"   {k}.  {t['name']}" for k, t in enumerate(L[:20], 1)) + (f"\n   … and {len(L) - 20} more" if len(L) > 20 else "")
 
     def fill_record(self, s=None):
         """Every upload: this computer's record AND everything kept in the Google Sheet (uploads made from the
@@ -3080,13 +3132,10 @@ class App:
                 src, size, now))
 
     def delete_published(self):
-        """The timetable clicked in "On teachers' phones now": off phones and out of the uploads."""
-        sch, sel = self.current_school(), self.pub_tree.selection()
-        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == sel[0]), None) if sch and sel else None
-        if not t:
-            messagebox.showinfo("Delete timetable", "Click a timetable in the list first.")
-            return
-        self.delete_forever(sch, t["id"], t["name"])
+        """The timetables ticked in "On teachers' phones now": off phones and out of the uploads."""
+        L = self.ticked("Delete timetable")
+        if L:
+            self.delete_forever(self.current_school(), L)
 
     def delete_upload(self):
         """The upload clicked in "All uploads": just that one - or, if it is not on phones, all of that timetable's."""
@@ -3097,7 +3146,7 @@ class App:
         m = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 11))
         m.add_command(label=f"Only this upload ({when(e['when'])})…", command=lambda: self.forget_upload(e), state="normal" if can else "disabled")
         if not e["live"]:                                # (on phones now: its own button in the list above)
-            m.add_command(label=f"Every upload of “{e['name']}”…", command=lambda: self.delete_forever(self.pub.school(e["code"]), e["tid"], e["name"]))
+            m.add_command(label=f"Every upload of “{e['name']}”…", command=lambda: self.delete_forever(self.pub.school(e["code"]), [{"id": e["tid"], "name": e["name"]}]))
         b = self.btn_del_up
         try:
             m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
@@ -3129,33 +3178,38 @@ class App:
         self.run.log(f"🗑 One upload of “{e['name']}” deleted from the record.")
         self.fill_record()
 
-    def delete_forever(self, sch, tid, name):
-        """Take a timetable off teachers' phones AND out of the upload record (it cannot be republished from here)."""
-        if not sch:
+    def delete_forever(self, sch, L):
+        """Take timetables off teachers' phones AND out of the upload record (they cannot be republished from here)."""
+        if not sch or not L:
             return
-        if not messagebox.askyesno("Delete completely?", f"DELETE “{name}” of {sch['name']} COMPLETELY?\n\n"
-                                   "• It is taken off the website and teachers' phones.\n"
-                                   "• Every upload of it is deleted from “All uploads”.\n\n"
-                                   "It cannot be republished from PREPFIX afterwards (the Google Sheet backup stays).\n\n"
-                                   "To only take it off phones, choose “Take off phones” instead.", icon="warning", default="no"):
+        one = len(L) == 1
+        name = L[0]["name"] if one else f"{len(L)} timetables"
+        it = "It is" if one else "They are"
+        if not messagebox.askyesno("Delete completely?", (f"DELETE “{name}” of {sch['name']} COMPLETELY?" if one else
+                                   f"DELETE these {name} of {sch['name']} COMPLETELY?\n\n{self.tt_lines(L)}") + "\n\n"
+                                   f"• {it} taken off the website and teachers' phones.\n"
+                                   f"• Every upload of {'it' if one else 'them'} is deleted from “All uploads”.\n\n"
+                                   f"{'It' if one else 'They'} cannot be republished from PREPFIX afterwards (the Google Sheet backup stays).\n\n"
+                                   f"To only take {'it' if one else 'them'} off phones, choose “Take off phones” instead.", icon="warning", default="no"):
             return
         if not self.need_pw("Delete a timetable completely."):
             return
-        live = any(x["id"] == tid for x in self.pub.timetables(sch["code"]))
+        now = {x["id"] for x in self.pub.timetables(sch["code"])}
+        live = [t["id"] for t in L if t["id"] in now]
         also_sheet = (not self.pub.is_school) and messagebox.askyesno(
             "Google Sheet copies", f"Also delete every copy of “{name}” kept in the Google Sheet?\n\n"
             "Yes = gone everywhere.   No = the Google Sheet copies stay (you can still put one back).", default="no")
 
         def go():
             if live:
-                self.pub.delete_timetable(sch["code"], tid, progress=self.run.progress)
+                self.pub.delete_timetable(sch["code"], live, progress=self.run.progress)
             if also_sheet:
                 try:
-                    k = self.pub.sheet_delete(sch["code"], tid)
+                    k = sum(self.pub.sheet_delete(sch["code"], t["id"]) for t in L)
                     self.run.log(f"🗑 {k} Google Sheet cop{'y' if k == 1 else 'ies'} of “{name}” deleted.")
                 except Exception as ex:
                     self.run.log(f"⚠ Google Sheet copies not deleted: {ex}")
-            n = self.pub.record_forget(sch["code"], tid)
+            n = sum(self.pub.record_forget(sch["code"], t["id"]) for t in L)
             self.run.log(f"🗑 “{name}” deleted for {sch['name']}" + (" (off phones)" if live else "") + f"; {n} upload(s) removed from the record.")
             self.run.ui(lambda: (self.school_changed(), self.fill_schools_local() if hasattr(self, "sch_tree") else None))
         self.run.run(go)
@@ -3251,39 +3305,37 @@ class App:
                          "the Publish tab (All uploads).")
 
     def delete_timetable(self, sch=None, tid=None):
-        """Remove a published timetable from the website (teachers' phones). The school's other timetables stay."""
+        """Remove published timetables from the website (teachers' phones): the ticked ones, or the one named. The others stay."""
         sch = sch or self.current_school()
         if not sch:
             messagebox.showinfo("Take off phones", "Choose the school first.")
             return
-        if tid is None:
-            sel = self.pub_tree.selection() if hasattr(self, "pub_tree") else ()
-            if not sel:
-                messagebox.showinfo("Take off phones", "Click the timetable in the list first.")
-                return
-            tid = sel[0]
-        t = next((x for x in self.pub.timetables(sch["code"]) if x["id"] == tid), None)
-        if not t:
+        L = self.ticked("Take off phones") if tid is None else [x for x in self.pub.timetables(sch["code"]) if x["id"] == tid]
+        if not L:
             return
+        t, one = L[0], len(L) == 1
+        them = "It is" if one else "They are"
         if not self.pub.ready:
             messagebox.showinfo("Setup", "Do the one-time Setup first.")
             return
         if not messagebox.askyesno(
                 "Take off phones?",
-                f"TAKE OFF PHONES “{t['name']}” of {sch['name']}?\n(last published {when(t.get('updated', ''))})\n\n"
-                "It is taken off the website and teachers' phones (they see the school's other timetables, if any; with "
-                "none, the app says no timetable is published now).\n\nIt stays in “All uploads”, so you can "
-                "put it back any time.\n\nTake it off phones?", icon="warning", default="no"):
+                (f"TAKE OFF PHONES “{t['name']}” of {sch['name']}?\n(last published {when(t.get('updated', ''))})" if one else
+                 f"TAKE OFF PHONES these {len(L)} timetables of {sch['name']}?\n\n{self.tt_lines(L)}") + "\n\n"
+                f"{them} taken off the website and teachers' phones (teachers see the school's other timetables, if any; with "
+                f"none, the app says no timetable is published now).\n\n{'It stays' if one else 'They stay'} in “All uploads”, so you can "
+                f"put {'it' if one else 'them'} back any time.\n\nTake {'it' if one else 'them'} off phones?", icon="warning", default="no"):
             return
         if not self.need_pw("Take a timetable off teachers' phones."):
             return
 
         def go():
-            self.pub.delete_timetable(sch["code"], tid, progress=self.run.progress)
-            self.run.log(f"⛔ “{t['name']}” taken off phones for {sch['name']} (kept in “All uploads”).")
+            self.pub.delete_timetable(sch["code"], [x["id"] for x in L], progress=self.run.progress)
+            what = f"“{t['name']}”" if one else f"{len(L)} timetables"
+            self.run.log(f"⛔ {', '.join(x['name'] for x in L)}: taken off phones for {sch['name']} (kept in “All uploads”).")
             self.run.ui(lambda: (self.school_changed(), self.fill_schools_local() if hasattr(self, "sch_tree") else None,
-                                 messagebox.showinfo("Taken off phones", f"“{t['name']}” is no longer on teachers' phones.\n\n"
-                                                     "To bring it back: click it in “All uploads”, then “Put on phones”.")))
+                                 messagebox.showinfo("Taken off phones", f"{what} {'is' if one else 'are'} no longer on teachers' phones.\n\n"
+                                                     f"To bring {'it' if one else 'one'} back: click it in “All uploads”, then “Put on phones”.")))
         self.run.run(go)
 
     def delete_timetable_picker(self):
@@ -3473,6 +3525,8 @@ class App:
     def import_timetable(self):
         """ONE button for every kind of timetable: it looks at what was chosen and reads it the right way.
         It asks: a FET folder, or files (aSc PDFs, or PDF / Excel / Word)."""
+        if self.batch_window_busy():
+            return
         win = tk.Toplevel(self.root)
         win.title("Import timetable")
         win.configure(bg=U.CREAM)
@@ -3595,19 +3649,240 @@ class App:
         self.batch = list(items)
         self.batch_total = len(items)
         self.batch_auto = bool(ans)
-        self.batch_done, self.batch_skipped = [], []
+        self.batch_rows = [{"item": it, "name": core.tt_name(it[0]), "st": "wait", "why": "", "fix": ""} for it in items]
         if self.batch_auto:
-            self.run.log(f"🗂 Publishing {len(items)} timetables by themselves - you can leave the computer.")
+            return self.batch_go(self.batch_rows)
         self.batch_next()
+
+    # ---- the window of "publish them all": every timetable with what happened to it, Pause, Cancel, Publish those left
+    _B_ICON = {"wait": "○", "read": "📖", "send": "📤", "ok": "✔", "bad": "✖", "stop": "■"}
+    _B_TEXT = {"wait": "waiting", "read": "reading the files…", "send": "publishing…", "ok": "published", "bad": "NOT PUBLISHED",
+               "stop": "not published (you cancelled)"}
+
+    def batch_go(self, rows):
+        """Publish these rows of the list by themselves, one after another."""
+        for w in rows:
+            w.update(st="wait", why="", fix="")
+        self.batch = [w["item"] for w in rows]
+        self.batch_total, self.batch_auto = len(rows), True
+        self.batch_paused = self.batch_stop = False
+        self.pub.stop_wait = False
+        self._b_say = []
+        U.QUIET = self._b_say.append
+        self.run.log(f"🗂 Publishing {len(rows)} timetables by themselves - you can leave the computer.")
+        self._bw_open()
+        self.batch_next()
+
+    @staticmethod
+    def batch_why(msg):
+        """(why it was not published, what to do) in plain words."""
+        m = str(msg or "").strip().lstrip("✖⚠ ").strip()
+        m = m.replace(" Register it, or correct the name in the file, to publish.", "")
+        low = m.lower()
+        again = "press “Publish those left”."
+        if any(x in low for x in ("winerror 5", "winerror 32", "access is denied", "permission denied", "being used by another")):
+            return ("Windows did not let PREPFIX save on this computer.",
+                    "Close any other PREPFIX window of this school, then " + again)
+        if "no space left" in low or "winerror 112" in low:
+            return "This computer's disk is full.", "Make some space, then " + again
+        if any(x in low for x in ("internet", "connection", "timed out", "timeout", "max retries", "getaddrinfo")):
+            return "The internet dropped.", "Check the internet, then " + again
+        if not m:
+            return "PREPFIX could not read a timetable in this folder.", "Import it alone with 📥 Import timetable to see it."
+        why = re.sub(r"\s+", " ", m)
+        if len(why) > 420:
+            why = why[:417].rsplit(" ", 1)[0] + " …"
+        if low.startswith("the file could not be read") or "scan" in low or "photo" in low:
+            return why, "Use the Word or Excel file, or a PDF saved from it, then " + again
+        if "folder is not a fet" in low or "_days_vertical" in low:
+            return why, "Export it from FET again into this folder, then " + again
+        if "not registered" in low or "registered school" in low or "school" in low and ("name" in low or "shows" in low or "says" in low):
+            return why, "Write the school's name in the file exactly as it is registered, then " + again
+        return why, "Correct it, then " + again
+
+    def _brow(self):
+        it = getattr(self, "_batch_item", None)
+        return next((w for w in getattr(self, "batch_rows", []) if w["item"] is it), None)
+
+    def batch_mark(self, st, msg=""):
+        w = self._brow()
+        if w:
+            w["st"] = st
+            w["why"], w["fix"] = self.batch_why(msg) if st == "bad" else ("", "")
+            if st == "bad":
+                self.run.log(f"⚠ {w['name']}: not published. {w['why']} {w['fix']}")
+        self._bw_draw()
+
+    def batch_window_busy(self) -> bool:
+        """The list is still being published (or paused): its window comes to the front, nothing else is started."""
+        if not getattr(self, "batch_auto", False):
+            return False
+        w = getattr(self, "_bw", None)
+        if w is not None and w.winfo_exists():
+            w.deiconify()
+            w.lift()
+        self._bw_head.configure(text="These are still being published. Press Cancel here first, or wait.")
+        return True
+
+    def _bw_open(self):
+        w = getattr(self, "_bw", None)
+        if w is None or not w.winfo_exists():
+            w = self._bw = tk.Toplevel(self.root)
+            w.title("PREPFIX — publishing several timetables")
+            w.configure(bg=U.CREAM)
+            w.transient(self.root)
+            w.geometry(f"760x540+{max(self.root.winfo_rootx() + (self.root.winfo_width() - 760) // 2, 0)}"
+                       f"+{max(self.root.winfo_rooty() + (self.root.winfo_height() - 540) // 3, 0)}")
+            w.minsize(620, 380)
+            self._bw_head = tk.Label(w, bg=U.CREAM, fg=U.NAVY, font=("Segoe UI Semibold", 14), anchor="w", justify="left", wraplength=720)
+            self._bw_head.pack(fill="x", padx=16, pady=(14, 2))
+            self._bw_sub = tk.Label(w, bg=U.CREAM, fg="#4A5A73", font=("Segoe UI", 10), anchor="w", justify="left", wraplength=720)
+            self._bw_sub.pack(fill="x", padx=16, pady=(0, 8))
+            bar = tk.Frame(w, bg=U.CREAM)
+            bar.pack(side="bottom", fill="x", padx=16, pady=12)
+            self._bw_b = {
+                "pause": ttk.Button(bar, text="⏸  Pause", command=self.batch_pause),
+                "stop": ttk.Button(bar, text="✖  Cancel", command=self.batch_cancel),
+                "again": ttk.Button(bar, text="↻  Publish those left", style="Accent.TButton", command=self.batch_again),
+                "copy": ttk.Button(bar, text="📋  Copy the list", command=self.batch_copy),
+                "close": ttk.Button(bar, text="Close", command=self._bw_close)}
+            box = tk.Frame(w, bg="white", highlightthickness=1, highlightbackground="#C3CCDD")
+            box.pack(fill="both", expand=True, padx=16)
+            sb = ttk.Scrollbar(box)
+            sb.pack(side="right", fill="y")
+            t = self._bw_txt = tk.Text(box, wrap="word", font=("Segoe UI", 11), bg="white", relief="flat", padx=12, pady=8,
+                                       yscrollcommand=sb.set, cursor="arrow", height=10)
+            t.pack(fill="both", expand=True)
+            sb.config(command=t.yview)
+            t.tag_configure("wait", foreground="#6B778C", spacing1=5)
+            t.tag_configure("now", foreground="#0B4FA8", font=("Segoe UI Semibold", 11), spacing1=5)
+            t.tag_configure("ok", foreground=U.GREEN, spacing1=5)
+            t.tag_configure("bad", foreground=U.RED, font=("Segoe UI Semibold", 11), spacing1=5)
+            t.tag_configure("why", foreground="#33435C", lmargin1=40, lmargin2=40)
+            t.tag_configure("fix", foreground="#0B4FA8", lmargin1=40, lmargin2=40, spacing3=4)
+            w.protocol("WM_DELETE_WINDOW", self._bw_close)
+        w.deiconify()
+        w.lift()
+        self._bw_draw()
+
+    def _bw_draw(self):
+        w = getattr(self, "_bw", None)
+        if w is None or not w.winfo_exists():
+            return
+        R, run = self.batch_rows, bool(getattr(self, "batch_auto", False))
+        n = {k: sum(1 for x in R if x["st"] == k) for k in self._B_ICON}
+        ok, left = n["ok"], len(R) - n["ok"]
+        busy = n["read"] + n["send"]
+        if not run:
+            head = f"✔  All {len(R)} timetables are published" if not left else f"{ok} of {len(R)} published  ·  {left} not published"
+            sub = "" if not left else "The reason is under each one. “Publish those left” sends only the ones without ✔."
+        elif self.batch_stop:
+            head, sub = "Stopping…", "The timetable being sent now is finished first, so that none is left half-sent."
+        elif self.batch_paused:
+            head = f"⏸  Paused  ·  {ok} of {len(R)} published" if not busy else "Pausing…"
+            sub = "Press Continue to go on, or Cancel to stop." if not busy else "It pauses when the present timetable is finished."
+        else:
+            head = f"Publishing…  {ok} of {len(R)} published" + (f"  ·  {n['bad']} not published" if n["bad"] else "")
+            sub = "You can leave the computer. A problem with one never stops the others."
+        self._bw_head.configure(text=head, fg=U.NAVY if run else U.GREEN if not left else U.RED)
+        self._bw_sub.configure(text=sub)
+        t = self._bw_txt
+        top = t.yview()[0]
+        t.configure(state="normal")
+        t.delete("1.0", "end")
+        at = None
+        for k, x in enumerate(R, 1):
+            tag = {"read": "now", "send": "now", "stop": "wait"}.get(x["st"], x["st"])
+            if tag == "now":
+                at = t.index("end-1c")
+            t.insert("end", f"{self._B_ICON[x['st']]}  {k}.  {x['name']}  —  {self._B_TEXT[x['st']]}\n", tag)
+            if x["why"]:
+                t.insert("end", f"Why: {x['why']}\n", "why")
+                t.insert("end", f"What to do: {x['fix']}\n", "fix")
+        t.configure(state="disabled")
+        t.yview_moveto(top)
+        if at:
+            t.see(at)
+        B = self._bw_b
+        for b in B.values():
+            b.pack_forget()
+        if run:
+            B["pause"].configure(text="▶  Continue" if self.batch_paused else "⏸  Pause", state="disabled" if self.batch_stop else "normal")
+            B["stop"].configure(state="disabled" if self.batch_stop else "normal")
+            B["pause"].pack(side="left")
+            B["stop"].pack(side="left", padx=8)
+        else:
+            if left:
+                B["again"].configure(text=f"↻  Publish those left ({left})")
+                B["again"].pack(side="left")
+                B["copy"].pack(side="left", padx=8)
+            B["close"].pack(side="right")
+
+    def _bw_close(self):
+        if getattr(self, "batch_auto", False):           # still publishing: the window stays (Pause and Cancel are in it)
+            self._bw_sub.configure(text="Still publishing. Press Cancel to stop, then close this window.")
+            return
+        self._bw.destroy()
+
+    def batch_pause(self):
+        self.batch_paused = not self.batch_paused
+        self.run.log("⏸ Paused." if self.batch_paused else "▶ Going on.")
+        U.QUIET = self._b_say.append
+        self._bw_draw()
+        if not self.batch_paused and not any(x["st"] in ("read", "send") for x in self.batch_rows):
+            self.batch_next()
+
+    def batch_cancel(self):
+        self.batch_stop = True
+        self.pub.stop_wait = True                        # already sent and only waiting for the website: no need to wait
+        self.run.log("✖ Cancel pressed: stopping.")
+        self._bw_draw()
+        if not any(x["st"] in ("read", "send") for x in self.batch_rows):
+            self.batch_finish()
+
+    def batch_again(self):
+        if getattr(self.run, "busy", False):
+            return self.root.after(300, self.batch_again)
+        self.batch_go([x for x in self.batch_rows if x["st"] != "ok"])
+
+    def batch_copy(self):
+        sch = self.current_school() or {}
+        L = [f"PREPFIX - {sch.get('name', '')} - {datetime.now():%d %b %Y, %H:%M}"]
+        for k, x in enumerate(self.batch_rows, 1):
+            L.append(f"{k}. {x['name']} - {self._B_TEXT[x['st']]}" + (f"\n   Why: {x['why']}\n   What to do: {x['fix']}" if x["why"] else ""))
+        self.root.clipboard_clear()
+        self.root.clipboard_append("\n".join(L))
+        self._bw_sub.configure(text="✔ Copied. Paste it on WhatsApp or in a message.")
+
+    def batch_finish(self):
+        for x in self.batch_rows:
+            if x["st"] in ("wait", "read", "send"):
+                x["st"] = "stop"
+        self.batch, self._batch_name, self._batch_item = [], None, None
+        self.batch_total, self.batch_auto = 0, False
+        self.batch_paused = self.batch_stop = False
+        self.pub.stop_wait = False
+        U.QUIET = None
+        ok = [x["name"] for x in self.batch_rows if x["st"] == "ok"]
+        no = [x["name"] for x in self.batch_rows if x["st"] != "ok"]
+        self.run.log(f"✅ DONE: {len(ok)} of {len(self.batch_rows)} published" + (f".  ⚠ Not published ({len(no)}): " + ", ".join(no) if no else "."))
+        self._bw_open()
 
     def batch_next(self):
         q = getattr(self, "batch", None) or []
+        auto = getattr(self, "batch_auto", False)
+        if auto and self.batch_stop:
+            return self.batch_finish()
+        if auto and self.batch_paused:                   # Continue starts it again (boxes are shown as usual meanwhile)
+            U.QUIET = None
+            return self._bw_draw()
         if not q:
             return
         if getattr(self.run, "busy", False):            # still finishing something: start as soon as it is done
             self.root.after(200, self.batch_next)
             return
-        name, path, kind = q.pop(0)
+        self._batch_item = q.pop(0)
+        name, path, kind = self._batch_item
         k = getattr(self, "batch_total", 1) - len(q)
         self._batch_name = name
         self.run.log(f"🗂 Timetable {k} of {self.batch_total}: {core.tt_name(name)}  ({path})")
@@ -3616,6 +3891,9 @@ class App:
         self._batch_cur = core.tt_name(name)
         if getattr(self, "batch_auto", False):
             self.data = None
+            del self._b_say[:]
+            self.check_lbl.configure(text="", style="Card.TLabel")
+            self.batch_mark("read")
             self.root.after(800, lambda: self._batch_watch(self._batch_cur, 0))
         if kind == "fet":
             return self.add_folder(str(path))
@@ -3627,13 +3905,18 @@ class App:
             return
         if getattr(self.run, "busy", False):
             return self.root.after(400, lambda: self._batch_watch(name, waited))
+        if self.batch_stop:                              # Cancel while it was being read: nothing was sent
+            return self.batch_finish()
         if self.data is not None and not getattr(self, "_batch_name", None) and core.tt_name(self.tt_var.get()) == name:
+            self.batch_mark("send")
             return self.publish(auto=True)
-        if waited < 15:                                  # reading finished a moment ago: give the window time to settle
+        said = str(self.check_lbl.cget("text"))
+        if not said.startswith(("✖", "⚠")):
+            said = (self._b_say or [""])[-1]
+        if waited < (3 if said else 15):                 # reading finished a moment ago: give the window time to settle
             return self.root.after(400, lambda: self._batch_watch(name, waited + 1))
         self._batch_name = None
-        self.run.log(f"⚠ {name}: could not be read - skipped (see the lines above). Going on with the next one.")
-        self.batch_skipped.append(name)
+        self.batch_mark("bad", said)
         self.batch_after_publish()
 
     def _start_prefetch(self, path):
@@ -3665,21 +3948,16 @@ class App:
         """After a timetable of the list is published: the next one opens straight away (no questions)."""
         q = getattr(self, "batch", None) or []
         if not q:
+            if getattr(self, "batch_auto", False):
+                return self.batch_finish()
             if getattr(self, "batch_total", 0) > 1:
-                done, skip = getattr(self, "batch_done", []), getattr(self, "batch_skipped", [])
-                if getattr(self, "batch_auto", False):
-                    self.run.log(f"✅ DONE: {len(done)} of {self.batch_total} published" +
-                                 (": " + ", ".join(done) if done else "") +
-                                 (f".  ⚠ Not published ({len(skip)}): " + ", ".join(skip) if skip else "."))
-                    self._notice("✅  All done", f"{len(done)} of {self.batch_total} timetables published" +
-                                 (f"\n⚠ {len(skip)} not published - see the log" if skip else ""), 600000, ok=not skip)
-                else:
-                    self.run.log(f"✅ All {self.batch_total} timetables of the list are done.")
-                    self._notice("✅  All done", f"All {self.batch_total} timetables of the list are published.", 4000, ok=True)
+                self.run.log(f"✅ All {self.batch_total} timetables of the list are done.")
+                self._notice("✅  All done", f"All {self.batch_total} timetables of the list are published.", 4000, ok=True)
             self.batch_total, self.batch_auto = 0, False
             return
         k = self.batch_total - len(q) + 1
-        self._notice("✅  Published", f"Next: {core.tt_name(q[0][0])}  ({k} of {self.batch_total}) - opening now…", 2500, ok=True)
+        if not getattr(self, "batch_auto", False):       # (by themselves: the list window shows it)
+            self._notice("✅  Published", f"Next: {core.tt_name(q[0][0])}  ({k} of {self.batch_total}) - opening now…", 2500, ok=True)
 
         def when_free():                                 # the publishing job must finish first, then the next one starts
             if getattr(self.run, "busy", False):
@@ -5646,9 +5924,10 @@ class App:
 
     def publish(self, auto=False):
         sch = self.current_school()
-        if auto and (not self.data or not sch):              # publishing by themselves: nothing to publish here - go on
-            self.run.log("⚠ Nothing could be published for this one - skipped.")
-            self.batch_skipped.append(getattr(self, "_batch_cur", "?"))
+        if not auto and self.batch_window_busy():
+            return
+        if auto and (not self.data or not sch or not self.pub.ready):      # publishing by themselves: nothing to publish here - go on
+            self.batch_mark("bad", "" if self.pub.ready else "The one-time Setup is not done yet.")
             return self.batch_after_publish()
         if sch and not self.data:                            # nothing imported now: publish the school's last timetable again
             return self.publish_again(sch)
@@ -5680,8 +5959,7 @@ class App:
         lock = core.suggest_lock_words(sch["name"])
         if any(not fet_reader.institution_matches(v, lock) for v in d.get("institutions", {}).values()):
             if auto:
-                self.run.log(f"⚠ {tname}: the timetable says “{d['institution']}”, not {sch['name']} - skipped.")
-                self.batch_skipped.append(tname)
+                self.batch_mark("bad", f"The timetable shows the school's name “{d['institution']}”, not {sch['name']}.")
                 return self.batch_after_publish()
             messagebox.showerror("Wrong school", f"The FET timetable says “{d['institution']}”.\n\nIt cannot be "
                                  f"published to {sch['name']}. Choose the right school, or add that school's folder.")
@@ -5710,11 +5988,11 @@ class App:
                 try:
                     res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
                 except Exception as e:
+                    msg = "The internet dropped." if isinstance(e, (core.NetError, core.requests.RequestException)) else str(e) or repr(e)
                     self.run.log(f"✖ “{tname}” was NOT published: {e}")
-                    self.batch_skipped.append(tname)
-                    self.run.ui(self.batch_after_publish)
+                    self.run.ui(lambda: (self.batch_mark("bad", msg), self.batch_after_publish()))
                     return
-                self.batch_done.append(tname)
+                self.run.ui(lambda: self.batch_mark("ok"))
             else:
                 res = self.pub.publish(sch["code"], tname, d, note, progress=self.run.progress)
             self._guide_done = d                                 # (the guide: this one is with the teachers now)
@@ -5831,6 +6109,7 @@ def tidy_folder() -> bool:
 def main():
     try:                                               # school copy: lift the folder protection while PREPFIX runs …
         if (core.APP_DIR / core.LICENCE_FILE).is_file():
+            core.mark_open()                           # (two windows of one school: the first to close must not lock the other out)
             core.unlock_folder()
             try:
                 (core.DATA_DIR / core.UNLOCK_FLAG).unlink()     # an unlock with Cyrus's code lasts until this opening

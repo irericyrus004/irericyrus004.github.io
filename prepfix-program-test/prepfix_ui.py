@@ -480,13 +480,19 @@ def _cursor_in_question(parent=None):
         pass
 
 
+QUIET = None          # publishing several timetables by themselves: boxes are not shown, their words go here (the reason in the list)
+
+
 def _wrap_messageboxes():
     from tkinter import messagebox as _mb, simpledialog as _sd
     for name in ("showinfo", "showwarning", "showerror", "askyesno", "askokcancel", "askyesnocancel", "askretrycancel",
                  "askquestion"):
         f = getattr(_mb, name, None)
         if f and not getattr(f, "_private", False):
-            def g(title=None, message=None, *a, _f=f, **k):
+            def g(title=None, message=None, *a, _f=f, _n=name, **k):
+                if QUIET is not None:
+                    QUIET(hide_private(message or title or ""))
+                    return {"askyesnocancel": None, "askquestion": "no"}.get(_n, False) if _n.startswith("ask") else "ok"
                 return _f(hide_private(title or ""), hide_private(message or ""), *a, **k)
             g._private = True
             setattr(_mb, name, g)

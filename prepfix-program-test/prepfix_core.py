@@ -149,8 +149,61 @@ def guard_open_folder(folder=None) -> bool:
     return ok
 
 
+_OPEN = {"f": None, "slot": -1}
+
+
+def _slot(i, on) -> bool:
+    """Hold / let go one byte of open.lck. Windows frees it by itself when that PREPFIX closes, even after a crash."""
+    f = _OPEN["f"]
+    try:
+        f.seek(i)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK if on else msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.lockf(f, (fcntl.LOCK_EX | fcntl.LOCK_NB) if on else fcntl.LOCK_UN, 1, i)
+        return True
+    except OSError:
+        return False
+
+
+def mark_open():
+    """This PREPFIX is open (each open window of the same school holds its own place)."""
+    try:
+        DATA_DIR.mkdir(exist_ok=True)
+        _OPEN["f"] = open(DATA_DIR / "open.lck", "a+b")
+        _OPEN["slot"] = next((i for i in range(20) if _slot(i, True)), -1)
+    except OSError:
+        _OPEN["f"] = None
+
+
+def other_open() -> bool:
+    """Is another PREPFIX window of this same school still open?"""
+    if not _OPEN["f"]:
+        return False
+    for i in range(20):
+        if i != _OPEN["slot"]:
+            if not _slot(i, True):
+                return True
+            _slot(i, False)
+    return False
+
+
+def heal_folder():
+    """The protection was put back while this PREPFIX is still open: lift it, so it can save."""
+    if (APP_DIR / LICENCE_FILE).is_file():
+        unlock_folder()
+        guard_open_folder()
+
+
+SEC.HEAL = heal_folder
+
+
 def lock_folder(folder=None) -> bool:
     """Protect the copy: nothing inside can be deleted while PREPFIX is closed."""
+    if folder is None and other_open():                  # another window of this school is still working: the last one protects it
+        return False
     folder = Path(folder or APP_DIR)
     if _SKIP_LOCK["v"]:                                  # PREPFIX is restarting into its new version: the new one runs on
         return False
@@ -434,8 +487,16 @@ class Settings:
         return default if v is None else v
 
     def set(self, k, v):
+        had, old = k in self.data, self.data.get(k)
         self.data[k] = v
-        SEC.write_secure(self.path, self.data)
+        try:
+            SEC.write_secure(self.path, self.data)
+        except Exception:                                # not saved: the window must not show it as done
+            if had:
+                self.data[k] = old
+            else:
+                self.data.pop(k, None)
+            raise
         if self.backup:
             self._mirror()
 
@@ -863,7 +924,7 @@ PACKAGE_FILES = ["prepfix_timetable.py", "prepfix_core.py", "prepfix_ui.py", "pr
                  "constraints.py", "constraints_ui.py", "move_logic.py", "move_ui.py", "checks.py", "subject_rules.py", "preview_server.py", "asc_reader.py", "asc_pdf.py", "any_timetable.py", "notes_file.py", "notes_word.py",
                  "rules_word.py", "rules_more.py", "autofix.py", "transfer.py", "transfer_ui.py", "fet_rules.py", "my_rules.py", "my_rules_ui.py", "prepfix_lock.py", "phones_ui.py", "sheet_reader.py", "pin_sheet.py",
                  "Start PREPFIX.bat", "README.txt", "SETUP GUIDE.html"]
-SCHOOL_NO_SECURITY = {"prepfix_security.py": '"""PREPFIX school copy: NO Security Centre here. This stand-in keeps the program running exactly as before v116\n(plain settings, no 2-step, no lock). The real security belongs to Cyrus Ireri\'s own copy only."""\nimport json\nfrom pathlib import Path\n\nENABLED = False\nSECURITY_HEADERS = {}\n\n\ndef read_secure(path):\n    return json.loads(Path(path).read_text("utf-8"))\n\n\ndef write_secure(path, obj):\n    path = Path(path)\n    tmp = path.with_suffix(".tmp")\n    tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False), "utf-8")\n    tmp.replace(path)\n\n\ndef guard_request(*a, **k):\n    return ""\n\n\ndef note_commit(*a, **k): pass\ndef audit(*a, **k): pass\ndef startup(*a, **k): pass\ndef login_ok(*a, **k): pass\ndef login_failed(*a, **k): pass\ndef tamper_accept(*a, **k): pass\ndef note_token_expiry(*a, **k): pass\ndef backup_now(*a, **k): return None\ndef lockout_left(*a, **k): return 0\ndef idle_minutes(*a, **k): return 0\ndef mfa_enabled(*a, **k): return False\ndef mfa_verify(*a, **k): return False\ndef nudge_due(*a, **k): return False\ndef password_weakness(*a, **k): return ""\ndef signin_report(*a, **k): return "", False\ndef tamper_check(*a, **k): return True, [], [], []\ndef key_problem(*a, **k): return False\n'.encode("utf-8"),
+SCHOOL_NO_SECURITY = {"prepfix_security.py": '"""PREPFIX school copy: NO Security Centre here. This stand-in keeps the program running exactly as before v116\n(plain settings, no 2-step, no lock). The real security belongs to Cyrus Ireri\'s own copy only."""\nimport json\nimport threading\nimport time\nfrom pathlib import Path\n\nENABLED = False\nSECURITY_HEADERS = {}\n\n\ndef read_secure(path):\n    return json.loads(Path(path).read_text("utf-8"))\n\n\nHEAL = None                       # prepfix_core puts here: lift the school copy\'s folder protection\n_WR = threading.Lock()\n\n\ndef put_file(tmp, path):\n    """tmp takes path\'s place. Windows may refuse for a moment (a virus check, another PREPFIX of the same school closing and\n    protecting the folder): lift the protection, try again, and at the very last write into the file itself."""\n    for k in range(5):\n        try:\n            Path(tmp).replace(path)\n            return\n        except PermissionError:\n            if k == 0 and HEAL:\n                try:\n                    HEAL()\n                except Exception:\n                    pass\n            time.sleep(0.15 * (k + 1))\n    Path(path).write_bytes(Path(tmp).read_bytes())\n\n\ndef write_secure(path, obj):\n    path = Path(path)\n    with _WR:\n        tmp = path.with_suffix(".tmp")\n        tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False), "utf-8")\n        put_file(tmp, path)\n\n\ndef guard_request(*a, **k):\n    return ""\n\n\ndef note_commit(*a, **k): pass\ndef audit(*a, **k): pass\ndef startup(*a, **k): pass\ndef login_ok(*a, **k): pass\ndef login_failed(*a, **k): pass\ndef tamper_accept(*a, **k): pass\ndef note_token_expiry(*a, **k): pass\ndef backup_now(*a, **k): return None\ndef lockout_left(*a, **k): return 0\ndef idle_minutes(*a, **k): return 0\ndef mfa_enabled(*a, **k): return False\ndef mfa_verify(*a, **k): return False\ndef nudge_due(*a, **k): return False\ndef password_weakness(*a, **k): return ""\ndef signin_report(*a, **k): return "", False\ndef tamper_check(*a, **k): return True, [], [], []\ndef key_problem(*a, **k): return False\n'.encode("utf-8"),
                       "security_ui.py": '"""PREPFIX school copy: no Security Centre (stand-in)."""\n\n\ndef key_gate(root):\n    return True\n\n\ndef open_centre(root, pub=None):\n    pass\n'.encode("utf-8")}
 # every program file must be in a school copy, or the copy cannot start: check it here, once, when PREPFIX opens
 _MISSING = sorted(p.name for p in APP_DIR.glob("*.py") if p.name not in PACKAGE_FILES)
@@ -2192,7 +2253,7 @@ class Publisher:
                 (tdir / t["id"]).mkdir(parents=True, exist_ok=True)
                 tmp = tdir / t["id"] / "timetable.tmp"
                 tmp.write_bytes(cur.read_bytes())
-                os.replace(tmp, tdir / t["id"] / "timetable.json")
+                SEC.put_file(tmp, tdir / t["id"] / "timetable.json")
                 keep.append(t)
         tdir.mkdir(parents=True, exist_ok=True)
         (tdir / "list.json").write_text(json.dumps({"timetables": keep}, ensure_ascii=False, indent=1), "utf-8")
@@ -2981,7 +3042,7 @@ class Publisher:
             fp.parent.mkdir(parents=True, exist_ok=True)
             tmp = fp.with_name(fp.name + ".new")
             tmp.write_bytes(data)
-            os.replace(tmp, fp)
+            SEC.put_file(tmp, fp)
         log(f"✔ PREPFIX updated ({len(got)} file(s)).")
         return len(got)
 
@@ -3363,7 +3424,11 @@ class Publisher:
             except requests.RequestException:
                 pass
             self._step(72 + 25 * min(1.0, (time.time() - start) / 420))     # 72 % -> 97 % while the website switches over
-            time.sleep(10)
+            for _ in range(20):
+                if getattr(self, "stop_wait", False):    # Cancel pressed: it is sent already, only the waiting stops
+                    self.log("  ✔ Sent. It will show on the phones within a few minutes.")
+                    return
+                time.sleep(0.5)
         self.log("  ✔ Sent. The website is still switching over; it will show within a few minutes - no need to publish again.")
 
     def existing_timetable(self, code, name):
@@ -3766,19 +3831,25 @@ class Publisher:
         progress(100)
         return {"link": self.school_link(code), "version": doc["version"], "commit": sha}
 
-    def delete_timetable(self, code: str, tid: str, progress=lambda p: None) -> dict:
-        """Remove one published timetable of a school from the website (so from teachers' phones too). The school's
-        other timetables stay. Its history stays on this computer (moved to history/<code>/deleted-<tid>-<time>)."""
+    def delete_timetable(self, code: str, tid, progress=lambda p: None) -> dict:
+        """Remove published timetables of a school from the website (so from teachers' phones too): one (its id) or several
+        (a list of ids, all in ONE upload). The school's other timetables stay. The history stays on this computer
+        (moved to history/<code>/deleted-<tid>-<time>)."""
         self._prog = progress
         sch = self.school(code)
         if not sch:
             raise PublishError("Choose a registered school first.")
         if self.is_school:
             self.verify_licence()
-        old = next((t for t in self.timetables(code) if t["id"] == tid), None)
-        if not old:
+        tids = [tid] if isinstance(tid, str) else list(tid)
+        before = list(self.timetables(code))
+        olds = [t for t in before if t["id"] in tids]
+        if not olds:
             raise PublishError("That timetable is not published.")
-        tts = [t for t in self.timetables(code) if t["id"] != tid]
+        tids = [t["id"] for t in olds]
+        old = olds[0] if len(olds) == 1 else dict(olds[0], name=f"{len(olds)} timetables")
+        names = ", ".join(t["name"] for t in olds)
+        tts = [t for t in before if t["id"] not in tids]
         idx = dict(self.s.get("timetables", {}))
         idx[code] = tts
         self.s.set("timetables", idx)
@@ -3786,38 +3857,39 @@ class Publisher:
             files = {f"s/{code}/meta.json": compact_json(school_meta(sch, tts)),
                      "schools.json": self.build_directory(event=("deleted", sch, old))}
             progress(30)
-            self.log(f"Deleting “{old['name']}” of {sch['name']} from the website…")
-            sha = self._upload(files, f"Delete {old['name']} timetable of {sch['name']}",
-                               delete_prefixes=(f"s/{code}/t/{tid}/",))
+            self.log(f"Taking “{names}” of {sch['name']} off the website…")
+            sha = self._upload(files, f"Delete {old['name']}{' timetable' if len(olds) == 1 else ''} of {sch['name']}",
+                               delete_prefixes=tuple(f"s/{code}/t/{x}/" for x in tids))
         except Exception:
             idx = dict(self.s.get("timetables", {}))
-            idx[code] = [t for t in idx.get(code, []) if t["id"] != tid] + [old]
+            idx[code] = before
             self.s.set("timetables", idx)
             raise
         progress(70)
-        try:                                                  # the record keeps the withdrawn timetable, to republish it
-            cur = DATA_DIR / "history" / code / tid / "current.json"
-            wdoc = json.loads(cur.read_text("utf-8")) if cur.exists() else None
-        except (OSError, ValueError):
-            wdoc = None
-        self.record_upload(code, tid, old["name"], "withdrawn", wdoc)
-        try:                                                  # keep the history, out of the way
-            d = DATA_DIR / "history" / code / tid
-            if d.exists():
-                d.rename(d.with_name(f"deleted-{tid}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"))
-        except OSError:
-            pass
+        for one in olds:
+            d = DATA_DIR / "history" / code / one["id"]
+            try:                                              # the record keeps the withdrawn timetable, to republish it
+                cur = d / "current.json"
+                wdoc = json.loads(cur.read_text("utf-8")) if cur.exists() else None
+            except (OSError, ValueError):
+                wdoc = None
+            self.record_upload(code, one["id"], one["name"], "withdrawn", wdoc)
+            try:                                              # keep the history, out of the way
+                if d.exists():
+                    d.rename(d.with_name(f"deleted-{one['id']}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"))
+            except OSError:
+                pass
         if sha:
             self._wait_live(sha)
         self.autosave()
         try:                                                  # the Google Sheet keeps its copies; it only notes the deletion
             auth = self._sheet_auth(code)
             if auth:
-                self._sheet(dict(auth, action="ttDeleted", school=code, schoolName=sch.get("name", ""), name=old["name"]), 20)
+                self._sheet(dict(auth, action="ttDeleted", school=code, schoolName=sch.get("name", ""), name=names), 20)
         except Exception:
             pass
         progress(100)
-        return {"commit": sha, "timetable": old["name"]}
+        return {"commit": sha, "timetable": names}
 
     # ---- GOOGLE SHEET BACKUP ----------------------------------------------------------------
     # Every timetable put on the website is also kept in Cyrus's Google Sheet (tab "TT <school code>", the newest
