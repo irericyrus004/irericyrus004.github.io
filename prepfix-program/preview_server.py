@@ -279,7 +279,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
     return listB[Math.min(Math.max(k,0),listB.length-1)]||null;
   }
   // ONE of the two does it: what goes out (a send, a save, a print, a voice, a file) comes only from the view that was touched
-  var LAST=null, ANS=null, ONCE=' offGo oDoReg oPeopleGo oCopyGo oDo oFinAll nrSend reviewSend reviewReply reviewDel reviewUndo ownAlOn ownAlOff newPinGo signOutGo newsToggle alertTest install appUpdate boardFull nativeShare cvSend cvAwaySend cvSaveAll cvPrintAll cvPrintOne cvAwayPrint ofPrint cpPrint printReport ',
+  var LAST=null, ANS=null, ONCE=' recCode admCode offGo oDoReg oPeopleGo oCopyGo oDo oFinAll nrSend reviewSend reviewReply reviewDel reviewUndo ownAlOn ownAlOff newPinGo signOutGo newsToggle alertTest install appUpdate boardFull nativeShare cvSend cvAwaySend cvSaveAll cvPrintAll cvPrintOne cvAwayPrint ofPrint cpPrint printReport ',
       THEN=' offGo oDoReg oPeopleGo oCopyGo oDo oFinAll reviewSend reviewReply reviewDel reviewUndo ownAlOn ownAlOff newPinGo signOutGo newsToggle ';
   function quiet(f){return LINK&&LAST&&LAST!==f}
   function snap(){var o={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=localStorage.getItem(k)}}catch(e){}return o}
@@ -308,6 +308,8 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
       var el=e.target.closest&&e.target.closest(SEL); if(!el){var bg=e.target.closest&&e.target.closest('.sheet-bg');if(bg&&e.target===bg)el=bg;else return}
       var wb=fb.contentWindow, db; try{db=wb.document}catch(x){return}
       var act=' '+(el.getAttribute('data-act')||'')+' ', href=el.tagName==='A'?(el.getAttribute('href')||''):'';
+      if(el.id==='rcGo'||(el.type==='submit'&&el.closest('#joinf'))){   // signing in: once; then the other view opens too
+        var n=0, iv=setInterval(function(){if(Object.keys(localStorage).some(function(k){return /^ireri:.+:lk$/.test(k)})){clearInterval(iv);fb.contentWindow.location.reload()}else if(++n>60)clearInterval(iv)},250);return}
       if(act.length>2&&ONCE.indexOf(act)>=0){                       // done once; the other view then reads the result again
         if(THEN.indexOf(act)>=0&&!(act===' reviewDel '&&!el.dataset.sure))setTimeout(function(){try{fb.contentWindow.location.reload()}catch(x){}},4000);
         return}
@@ -337,6 +339,35 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
 </script></body></html>"""
 
 
+# The TEST window starts at the app's SIGN-IN page, like a teacher's new phone. What was signed in there before (a number, or Cyrus as the
+# owner) is kept aside, and "Already signed in" brings it back.
+ONLINE_SIGN_IN = """  var L=localStorage, KEYS=/^ireri:(owner|okey|chk:.+|.+:(lk|ph|ownk|askd|pinat))$/, has=function(o,x){return Object.keys(o).some(function(k){return x.test(k)})};
+  function mine(){var o={};for(var i=0;i<L.length;i++){var k=L.key(i);if(KEYS.test(k))o[k]=L.getItem(k)}return o}
+  function kept(){try{return JSON.parse(L.getItem('pfkeep')||'{}')}catch(e){return {}}}
+  function both(){fp.src=U;fc.src=U}
+  function who(m){[].forEach.call(document.querySelectorAll('#who button'),function(b){b.classList.toggle('on',b.dataset.m===m)})}
+  function signIn(){
+    var o=mine(), k=kept();
+    if(has(o,/:lk$|:owner$/)){if(has(o,/:ph$/))Object.keys(k).forEach(function(x){if(/:ownk$/.test(x))delete k[x]});L.setItem('pfkeep',JSON.stringify(Object.assign(k,o)))}
+    fp.src='about:blank';fc.src='about:blank';who('in');
+    setTimeout(function(){                              // (the app is closed first, so it writes nothing back)
+      Object.keys(o).forEach(function(x){L.removeItem(x)});
+      for(var i=L.length-1;i>=0;i--)if(/^ireri:.+:data3:/.test(L.key(i)))L.removeItem(L.key(i));
+      (self.caches?caches.delete('ireri-data-v2').catch(function(){}):Promise.resolve()).then(both)},250);
+  }
+  function asBefore(){
+    if(!has(mine(),/:lk$/)){var k=kept();if(!has(k,/:lk$|:owner$/)){alert('Nobody has signed in here before. Sign in once with a number and PIN.');return}
+      Object.keys(k).forEach(function(x){L.setItem(x,k[x])})}
+    who('open');both();
+  }
+  document.getElementById('who').addEventListener('click',function(e){e.stopPropagation();var b=e.target.closest('button');if(b)b.dataset.m==='in'?signIn():asBefore()});
+  var C=q.get('c')||'', B2=document.getElementById('second');   // the same school's full-code address: the browser keeps its sign-in apart
+  if(!C)B2.parentNode.remove(); else B2.addEventListener('click',function(e){e.stopPropagation();
+    window.open(location.protocol+'//'+C+'--test.'+location.host.split('.').slice(1).join('.')+'/','pfsecond','popup,width=410,height=860')});
+  signIn();
+"""
+
+
 def online_devices_page() -> bytes:
     """The same phone & computer view for the TEST app on the website (test/both.html, opened from TEST SCHOOL's test address): the real
     TEST app twice, linked. A tap that SENDS something (a cover, a review, a school job) is done by the touched view only."""
@@ -346,6 +377,10 @@ def online_devices_page() -> bytes:
                  ("'pfdev'", "'pfdev2'"),
                  ("(S.t==='side'?'Sideways':'Upright')+' · '", "(S.w>=700?'Tablet':'Android phone')+' · '+(S.t==='side'?'Sideways':'Upright')+' · '"),
                  ("(S.pw===1920?'Big screen / TV':'Laptop')", "'Computer · '+(S.pw===1920?'Big screen / TV':'Laptop')"),
+                 ('🔗 Linked</button></div>', '🔗 Linked</button></div><div class="grp" id="who"><button data-m="in" title="Start as a teacher does: number and PIN">🔑 Sign-in page</button>'
+                  '<button data-m="open" title="Open as it was the last time, without signing in">👁 Already signed in</button></div>'
+                  '<div class="grp"><button id="second" title="Another phone, with its own sign-in: to try Forgot PIN">➕ Second phone</button></div>'),
+                 ("  fp.src=U; fc.src=U;\n", ONLINE_SIGN_IN),
                  ("fetch('/__prepfix/close',{method:'POST'}).catch(function(){});", "")):
         if a not in page:
             raise ValueError("phone & computer page: " + a)

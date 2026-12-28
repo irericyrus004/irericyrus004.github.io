@@ -2440,11 +2440,6 @@ class Publisher:
             raise PublishError(f"The code could not be checked just now. Check the internet and press Save again, or call Cyrus Ireri, {LOCKED_CONTACT}, "
                                "for today's code (it needs no internet).")
 
-    def signin_code(self, code, ph) -> dict:
-        """The office gives a teacher who lost the phone (or forgot the PIN) a code for a new PIN: {code, exp} or {none: why}."""
-        self._not_suspended()
-        return self._service("/office-code", {"school": code, "ph": ph})
-
     def pw_changed(self) -> str:
         """" The password was changed on 28 Dec at 15:40." for 60 days after a new one was made with Forgot password."""
         try:
