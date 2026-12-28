@@ -394,6 +394,75 @@ const own = isOwner();
     const blob = zipped instanceof Blob ? zipped : new Blob([zipped], { type: 'application/zip' });
     return new File([blob], root + '.zip', { type: 'application/zip' });
   }
+  // THE WEBSITE'S WORDS: [name, part of the page, label, the first words]. Cyrus changes them in My schools -> Edit website words; what he
+  // changed is in /site_words.json (only the changed ones) and is put over these. Words only: never HTML. *stars* = bold.
+  const SITE_WORDS = [
+    ['h1', 'Top of the page', 'Heading', 'Your ordinary timetable, better presented on every teacher’s phone'],
+    ['sub', 'Top of the page', 'Words under the heading', 'PREPFIX takes the timetable you already have, makes it clear and colourful, and adds features teachers use every day.'],
+    ['have', 'Top of the page', 'Grey box: heading', 'The timetable you have'],
+    ['same', 'Top of the page', 'Grey box: small words', 'Lessons, times and names stay the same.'],
+    ['gets', 'Top of the page', 'Green box: heading', 'What each teacher gets on the phone'],
+    ['getl', 'Top of the page', 'Green box: the list (one per line)', ['The lesson now and the next one', 'Lesson reminders', 'Who is free, swap and cover', 'New timetable alerts', 'Works offline', 'Print or save it'].join('\n')],
+    ['why', 'Top of the page', 'Why this address', '*Why cbcrevisionhub.co.ke?* This site was first meant for CBC revision materials. It was changed to solve the timetabling problems schools face.'],
+    ['feat', 'Features', 'Heading', 'What PREPFIX does for your school'],
+    ['an', 'Features', 'Group A: name', 'Presentation'],
+    ['as', 'Features', 'Group A: small words', 'Your timetable at its best'],
+    ['ah', 'Features', 'Before and after: heading', 'The same timetable, beautifully presented'],
+    ['at', 'Features', 'Before and after: words', 'Your Excel, Word, PDF, FET or aSc timetable becomes clear and colourful. Every lesson, time and name stays exactly as you made it.'],
+    ['bn', 'Features', 'Group B: name', 'Principal and deputy'],
+    ['bs', 'Features', 'Group B: small words', 'See and manage the whole school'],
+    ['bl', 'Features', 'Group B: features (one per line, Name: explanation)', [
+      'Live board: Every class on one screen: the subject and teacher now. Ideal for a staffroom TV.',
+      'Staff workload: Each teacher’s lessons, classes, singles and doubles, with a report to print.',
+      'Subject analysis: Who teaches each subject, and how many lessons it has.',
+      'Meeting finder: Choose the teachers and see when all of them are free.',
+      'Find a teacher: Where a teacher is at this moment.',
+      'Free teachers: Who is free at any lesson, and who has a free afternoon.',
+      'Get cover: When teachers are absent, see who can stand in. The lessons are shared fairly.',
+      'Official cover list: Approved with the school’s own password, then seen by every teacher.'].join('\n')],
+    ['cn', 'Features', 'Group C: name', 'Every teacher'],
+    ['cs', 'Features', 'Group C: small words', 'The timetable in your pocket'],
+    ['cl', 'Features', 'Group C: features (one per line, Name: explanation)', [
+      'My timetable: The lesson now, the next one, today and the whole week.',
+      'New timetable alert: You are told the moment the school publishes one.',
+      'Swap a lesson: See who can exchange with you without a collision.',
+      'My profile: Your subjects, classes, total lessons and busiest day.',
+      'Ask by voice: Say “Who is free on Monday lesson 3?” and get the answer.',
+      'Calendar with reminders: Your lessons and your own events, with a message and a sound before each one while the app is open.',
+      'Easy to read: Bigger text, dark mode and reading aloud.',
+      'Works offline: A timetable you have opened stays on your phone.'].join('\n')],
+    ['dn', 'Features', 'Group D: name', 'School office'],
+    ['ds', 'Features', 'Group D: small words', 'Ready in four steps'],
+    ['dl', 'Features', 'Group D: features (one per line, Name: explanation)', [
+      'Uses what you have: FET folder, aSc PDF, PDF, Excel or Word.',
+      'Every kind of timetable: Teachers, classes, labs and fields, and the whole school.',
+      'Many timetables together: Normal days, Saturday, remedial and exams, each with its own name.',
+      'Print and save: A4 in colour or black and white, as a picture or PDF, one or all at once.',
+      'Your school’s own link: With a QR code and a poster for the staffroom.',
+      'Always up to date: Publish once and every phone gets the new timetable.',
+      'Private: Only the teachers you register can sign in, with their number and own PIN.',
+      'Guided and safe: An arrow shows the next step, and a backup moves everything to another computer.'].join('\n')],
+    ['how', 'How it works', 'Heading', 'How it works'],
+    ['steps', 'How it works', 'The 5 steps (one per line, Name: explanation)', [
+      'Install: Download your school’s PREPFIX on a Windows computer, open the folder and double-click *Start PREPFIX*. The first start needs internet.',
+      'Import: Choose your timetable: a FET folder, aSc PDF, PDF, Excel or Word. PREPFIX reads it by itself and changes nothing.',
+      'Preview: See every teacher, class and the master timetable as they will look, then print them on A4, in colour or black and white.',
+      'Publish: One button sends it to teachers. A new version replaces the old one, and earlier versions are kept.',
+      'On teachers’ phones: Teachers open your school’s link and see their lessons, who is free, who can cover, and get a reminder before each lesson. It works without internet once opened.'].join('\n')],
+    ['talk', 'Contact', 'Heading', 'Talk to Cyrus Ireri'],
+    ['talkt', 'Contact', 'Words', 'For your school’s timetable, or to keep PREPFIX after the trial.'],
+    ['teach', 'Contact', 'Line for teachers', 'Teacher? Open your timetable with the link or QR code from your school.']];
+  const wBold = t => esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+  const wLines = t => String(t).split('\n').map(x => x.trim()).filter(Boolean);
+  const wPair = x => { const i = x.indexOf(':'); return i < 0 ? [x, ''] : [x.slice(0, i).trim(), x.slice(i + 1).trim()]; };
+  async function siteWords(ms) {
+    if (location.hash === '#homedraft') { try { return JSON.parse(localStorage.getItem('pf:wdraft') || '{}') || {}; } catch { return {}; } }     // "See it first"
+    try {
+      const r = await Promise.race([fetch('/site_words.json?v=' + Date.now(), { cache: 'no-store' }), new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
+      const W = r.ok ? (await r.json()).words || {} : r.status === 404 ? {} : null; if (!W) throw new Error('busy');
+      try { localStorage.setItem('pf:words', JSON.stringify(W)); } catch { } return W;
+    } catch (e) { if (ms > 5000) throw e; try { return JSON.parse(localStorage.getItem('pf:words') || '{}') || {}; } catch { return {}; } }
+  }
   // THE WEBSITE'S FRONT PAGE (cbcrevisionhub.co.ke): what PREPFIX is, in five steps, and a free 14-day trial.
   // THE TRIAL: a visitor types only the school's name. The timetable service registers it for 14 days (once for each
   // name) and gives its signed licence; the school's own PREPFIX is then put together here as one .zip. Cyrus sees it
@@ -413,40 +482,16 @@ const own = isOwner();
     const step = (n, t, d, pic) => `<li><div><i>${n}</i><b>${t}</b><p>${d}</p></div>${pic}</li>`;
     // WHAT PREPFIX DOES: one real before and after, then what each person in the school gets. On a phone the lists fold.
     // Four lettered groups (A to D); the features are numbered straight through, so any of them can be named by its number.
+    const WO = await siteWords(1800), W0 = k => (typeof WO[k] === 'string' && WO[k].trim()) || SITE_WORDS.find(x => x[0] === k)[3], w = k => wBold(W0(k));
     const wide = innerWidth > 760; let fno = 1;
     const grp = (L0, t, who, open, L) => { fno += L.length;
       return `<details class="lgrp lg${L0}"${open || wide ? ' open' : ''}><summary><i class="lglet">${L0}</i><span class="lgt"><b>${t}</b><span>${who}</span></span></summary><dl>${L.map(([h, d]) => `<div><dt>${h}</dt><dd>${d}</dd></div>`).join('')}</dl></details>`; };
-    const GROUPS = () => `${grp('B', 'Principal and deputy', 'See and manage the whole school', false, [
-        ['Live board', 'Every class on one screen: the subject and teacher now. Ideal for a staffroom TV.'],
-        ['Staff workload', 'Each teacher’s lessons, classes, singles and doubles, with a report to print.'],
-        ['Subject analysis', 'Who teaches each subject, and how many lessons it has.'],
-        ['Meeting finder', 'Choose the teachers and see when all of them are free.'],
-        ['Find a teacher', 'Where a teacher is at this moment.'],
-        ['Free teachers', 'Who is free at any lesson, and who has a free afternoon.'],
-        ['Get cover', 'When teachers are absent, see who can stand in. The lessons are shared fairly.'],
-        ['Official cover list', 'Approved with the school’s own password, then seen by every teacher.']])}
-      ${grp('C', 'Every teacher', 'The timetable in your pocket', false, [
-        ['My timetable', 'The lesson now, the next one, today and the whole week.'],
-        ['New timetable alert', 'You are told the moment the school publishes one.'],
-        ['Swap a lesson', 'See who can exchange with you without a collision.'],
-        ['My profile', 'Your subjects, classes, total lessons and busiest day.'],
-        ['Ask by voice', 'Say “Who is free on Monday lesson 3?” and get the answer.'],
-        ['Calendar with reminders', 'Your lessons and your own events, with a message and a sound before each one while the app is open.'],
-        ['Easy to read', 'Bigger text, dark mode and reading aloud.'],
-        ['Works offline', 'A timetable you have opened stays on your phone.']])}
-      ${grp('D', 'School office', 'Ready in four steps', false, [
-        ['Uses what you have', 'FET folder, aSc PDF, PDF, Excel or Word.'],
-        ['Every kind of timetable', 'Teachers, classes, labs and fields, and the whole school.'],
-        ['Many timetables together', 'Normal days, Saturday, remedial and exams, each with its own name.'],
-        ['Print and save', 'A4 in colour or black and white, as a picture or PDF, one or all at once.'],
-        ['Your school’s own link', 'With a QR code and a poster for the staffroom.'],
-        ['Always up to date', 'Publish once and every phone gets the new timetable.'],
-        ['Private', 'Only the teachers you register can sign in, with their number and own PIN.'],
-        ['Guided and safe', 'An arrow shows the next step, and a backup moves everything to another computer.']])}`;
-    const featHTML = () => { fno = 1; const groups = GROUPS(); return `<section class="lfeats" id="features"><h2 class="lh">What PREPFIX does for your school</h2>
-      <p class="lcount">${fno} features in 4 groups: <b>A</b> Presentation · <b>B</b> Principal and deputy · <b>C</b> Every teacher · <b>D</b> School office</p>
-      <div class="lgbar lgA"><i class="lglet">A</i><span class="lgt"><b>Presentation</b><span>Your timetable at its best</span></span></div>
-      <div class="lba"><div class="lbatxt"><b>The same timetable, beautifully presented</b><p>Your Excel, Word, PDF, FET or aSc timetable becomes clear and colourful. Every lesson, time and name stays exactly as you made it.</p></div>
+    const GROUPS = () => ['b', 'c', 'd'].map(k => grp(k.toUpperCase(), w(k + 'n'), w(k + 's'), false, wLines(W0(k + 'l')).map(x => wPair(x).map(wBold)))).join('\n      ');
+    const S0 = wLines(SITE_WORDS.find(x => x[0] === 'steps')[3]), S1 = wLines(W0('steps')), ST = S0.map((x, i) => wPair(S1[i] || x).map(wBold));      // always the five steps, each with its picture
+    const featHTML = () => { fno = 1; const groups = GROUPS(); return `<section class="lfeats" id="features"><h2 class="lh">${w('feat')}</h2>
+      <p class="lcount">${fno} features in 4 groups: <b>A</b> ${w('an')} · <b>B</b> ${w('bn')} · <b>C</b> ${w('cn')} · <b>D</b> ${w('dn')}</p>
+      <div class="lgbar lgA"><i class="lglet">A</i><span class="lgt"><b>${w('an')}</b><span>${w('as')}</span></span></div>
+      <div class="lba"><div class="lbatxt"><b>${w('ah')}</b><p>${w('at')}</p></div>
         <div>${img('feat-before', 'A class timetable in a plain Excel file')}<p class="lcap"><b>BEFORE</b> A plain Excel file</p></div>
         <div>${img('feat-after', 'The same class timetable in PREPFIX')}<p class="lcap"><b>AFTER</b> The same class in PREPFIX</p></div></div>
       <div class="ltwo"><div>${img('feat-board', 'Live board: every class now')}<p class="lcap"><b>LIVE BOARD</b> Every class, right now</p></div>
@@ -455,42 +500,43 @@ const own = isOwner();
       ${groups}
       </div></section>`; };
     document.body.classList.add('landpg');
+    const draft = location.hash === '#homedraft' ? '<p class="wdraft">👁 This is how it will look. It is not saved yet: close this page and press Save.</p>' : '';
     // ON A COMPUTER: a menu that stays at the top, words beside pictures, a code to scan with the phone. ON A PHONE: one short column,
     // lists that open with a tap, steps to swipe, and Try / WhatsApp / Call always under the thumb.
-    el0.innerHTML = `<nav class="lnav" aria-label="Page"><div><a href="#top" data-lgo="top"><img src="/brand/prepfix-mark.png" alt="" data-gone="img"><b>PREPFIX <span>Timetable Toolkit</span></b></a>
+    el0.innerHTML = `${draft}<nav class="lnav" aria-label="Page"><div><a href="#top" data-lgo="top"><img src="/brand/prepfix-mark.png" alt="" data-gone="img"><b>PREPFIX <span>Timetable Toolkit</span></b></a>
         <span class="lnks"><button type="button" data-lgo="features">Features</button><button type="button" data-lgo="how">How it works</button><button type="button" data-lgo="contact">Contact</button><button type="button" class="btn lgo" data-lgo="trial">Free trial</button></span></div></nav>
       <main class="land" id="top">
       <section class="lhero"><div class="lhtxt">
         <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
-        <h1>Your ordinary timetable, better presented on every teacher’s phone</h1>
-        <p class="lsub">PREPFIX takes the timetable you already have, makes it clear and colourful, and adds features teachers use every day.</p>
+        <h1>${w('h1')}</h1>
+        <p class="lsub">${w('sub')}</p>
         <div class="lcta"><button type="button" class="btn lgo" data-lgo="trial">Try it free for 14 days</button>
           <button type="button" class="btn ghost" data-lgo="features">See what it does</button></div></div>
         <div class="lflow">
-          <div class="lfrom"><b>The timetable you have</b><p>${['FET', 'aSc', 'Excel', 'Word', 'PDF'].map(x => `<span>${x}</span>`).join('')}</p><small>Lessons, times and names stay the same.</small></div>
+          <div class="lfrom"><b>${w('have')}</b><p>${['FET', 'aSc', 'Excel', 'Word', 'PDF'].map(x => `<span>${x}</span>`).join('')}</p><small>${w('same')}</small></div>
           <div class="lvia"><i aria-hidden="true">↓</i><span>PREPFIX</span><i aria-hidden="true">↓</i></div>
-          <div class="lgets"><b>What each teacher gets on the phone</b><ul>${['The lesson now and the next one', 'Lesson reminders', 'Who is free, swap and cover', 'New timetable alerts', 'Works offline', 'Print or save it'].map(x => `<li>${x}</li>`).join('')}</ul></div>
+          <div class="lgets"><b>${w('gets')}</b><ul>${wLines(W0('getl')).map(x => `<li>${wBold(x)}</li>`).join('')}</ul></div>
         </div>
         <div class="lhpic">${img('pc-week', 'A teacher’s week on a computer', 'hpc')}${img('phone-home', 'The same school on a phone', 'hph')}</div>
       </section>
-      <p class="lwhy"><b>Why cbcrevisionhub.co.ke?</b> This site was first meant for CBC revision materials. It was changed to solve the timetabling problems schools face.</p>
+      <p class="lwhy">${w('why')}</p>
       <section class="ltrial" id="trial"></section>
       ${featHTML()}
-      <h2 class="lh" id="how">How it works</h2>
+      <h2 class="lh" id="how">${w('how')}</h2>
       <p class="lswipe" aria-hidden="true">Five steps. Swipe sideways ›</p>
       <ol class="lsteps">
-        ${step(1, 'Install', 'Download your school’s PREPFIX on a Windows computer, open the folder and double-click <b>Start PREPFIX</b>. The first start needs internet.', '<div class="licon" aria-hidden="true"><span>📂</span><b>Your school’s folder</b><em>▶ Start PREPFIX</em></div>')}
-        ${step(2, 'Import', 'Choose your timetable: a FET folder, aSc PDF, PDF, Excel or Word. PREPFIX reads it by itself and changes nothing.', img('desk-import', 'PREPFIX: importing a timetable'))}
-        ${step(3, 'Preview', 'See every teacher, class and the master timetable as they will look, then print them on A4, in colour or black and white.', img('print-teacher', 'A teacher’s timetable on A4'))}
-        ${step(4, 'Publish', 'One button sends it to teachers. A new version replaces the old one, and earlier versions are kept.', img('desk-publish', 'PREPFIX: publishing to teachers’ phones'))}
-        ${step(5, 'On teachers’ phones', 'Teachers open your school’s link and see their lessons, who is free, who can cover, and get a reminder before each lesson. It works without internet once opened.',
+        ${step(1, ...ST[0], '<div class="licon" aria-hidden="true"><span>📂</span><b>Your school’s folder</b><em>▶ Start PREPFIX</em></div>')}
+        ${step(2, ...ST[1], img('desk-import', 'PREPFIX: importing a timetable'))}
+        ${step(3, ...ST[2], img('print-teacher', 'A teacher’s timetable on A4'))}
+        ${step(4, ...ST[3], img('desk-publish', 'PREPFIX: publishing to teachers’ phones'))}
+        ${step(5, ...ST[4],
           `<div class="lphones">${img('phone-home', 'The teachers’ app: now and next', 'ph')}${img('phone-day', 'A teacher’s day', 'ph')}</div>`)}
       </ol>
-      <section class="lcontact" id="contact"><div><h2>Talk to Cyrus Ireri</h2>
-        <p>For your school’s timetable, or to keep PREPFIX after the trial.</p>
+      <section class="lcontact" id="contact"><div><h2>${w('talk')}</h2>
+        <p>${w('talkt')}</p>
         <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
           <a class="btn ghost lcall" href="tel:+${tel}">Call ${esc(LOCKED_CONTACT)}</a></div></div><div class="lqr" id="lqr" hidden></div></section>
-      <p class="lteach">Teacher? Open your timetable with the link or QR code from your school.</p>
+      <p class="lteach">${w('teach')}</p>
       <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>
       <div class="lbar" id="lbar" hidden><button type="button" class="btn lgo" data-lgo="trial">Try it free</button><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a><a class="btn lcall2" href="tel:+${tel}">📞 Call</a></div>
       <div class="lbox" id="lbox" hidden><img alt=""><button type="button" aria-label="Close">✕</button></div>`;
@@ -824,7 +870,7 @@ const own = isOwner();
       `.daytabs{display:flex!important;flex-wrap:nowrap;gap:6px!important;padding:6px!important}.daytabs>button{flex:1 0 auto;min-width:64px;border:1.5px solid #C3CCDD!important;border-bottom:4px solid var(--dc)!important;background:#fff;border-radius:10px!important;padding:7px 10px!important;line-height:1.2;white-space:normal;word-break:keep-all}.daytabs>button.on{border-color:var(--dc)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)}.daytabs .dtog{flex:0 0 auto;border:1.5px dashed #2E7D32!important;border-bottom:1.5px dashed #2E7D32!important;color:#1B5E20;background:#E8F5E9;font-weight:800;min-width:auto}html.theme-dark .daytabs>button{background:transparent}` +
       `.lessonpick button[data-fc]{background:var(--fb)!important;color:#000;border-color:rgba(0,0,0,.35)}.lessonpick button[data-fc] *{color:#000}.lessonpick button[data-fc].on{border-color:#E8590C!important}.lessonpick button[data-fc] .dbltag{color:#fff!important}` +
       `.opw[hidden],.btn[hidden]{display:none!important}.oqr{display:flex;justify-content:center;margin:6px 0}.oqr svg{width:190px;height:190px;background:#fff;border-radius:12px;padding:8px}.olink{overflow-wrap:anywhere}.opl{list-style:none;margin:6px 0;padding:0;max-height:240px;overflow:auto}.opl li{padding:7px 2px;border-bottom:1px solid rgba(128,140,160,.35)}.opl label{display:flex;gap:8px;align-items:center}.opl small{margin-left:auto}.ohow{padding-left:20px;line-height:1.5}` +
-      `.obar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.obar .btn{padding:8px 10px;font-size:13.5px;flex:1 1 auto;min-width:0}.obtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ohl{display:block;font-size:12px;color:#1E7F5C;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obtns{flex:0 0 auto;flex-direction:column;align-items:stretch;gap:4px!important}.olist .orow{align-items:center;padding:8px 8px}.olist .onm b{white-space:normal;overflow:visible;line-height:1.2}.olist .onm small .odev{font-size:12px;color:var(--navy);margin:0}.olist .obtns .btn.small{padding:5px 10px;font-size:13px;min-height:0}.ohl.bad{color:#B3261E;font-weight:700}` +
+      `.owg{border:1.5px solid #C3CCDD;border-radius:12px;padding:0 12px;margin:0 0 8px;text-align:left}.owg summary{cursor:pointer;font-weight:700;font-size:16px;padding:12px 0}.owl{display:block;margin:0 0 12px}.owl span{display:block;font-size:13.5px;font-weight:600;margin:0 0 3px}.oweb{margin:0 0 8px;text-decoration:none;text-align:center}.obar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.obar .btn{padding:8px 10px;font-size:13.5px;flex:1 1 auto;min-width:0}.obtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ohl{display:block;font-size:12px;color:#1E7F5C;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obtns{flex:0 0 auto;flex-direction:column;align-items:stretch;gap:4px!important}.olist .orow{align-items:center;padding:8px 8px}.olist .onm b{white-space:normal;overflow:visible;line-height:1.2}.olist .onm small .odev{font-size:12px;color:var(--navy);margin:0}.olist .obtns .btn.small{padding:5px 10px;font-size:13px;min-height:0}.ohl.bad{color:#B3261E;font-weight:700}` +
       `.ojobs{border:1.5px solid #C9A227;background:#FFF8E1;border-radius:12px;padding:8px 12px;margin:0 0 10px}.ojobs ul{margin:4px 0 0;padding-left:18px}.ojh{margin:0;font-weight:800;color:#8A5A12}.ojh small{font-weight:600;color:#5A4A2A}.ojd summary{cursor:pointer;font-weight:700;margin-top:4px}.ojd li.ok{color:#1E7F5C}.ojd li.bad{color:#B3261E}` +
       `.omgr{display:grid;gap:10px;margin:8px 0}.omgr section{border:1.5px solid #C3CCDD;border-radius:12px;padding:10px 12px}.omgr h4{margin:0 0 4px;font-size:15px}.opw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-weight:700}.opw input,.oin,.ota{flex:1;min-width:140px;padding:10px;border:1.5px solid #8A94A8;border-radius:10px;font:600 15px Poppins,Arial}.oin,.ota{width:100%;box-sizing:border-box;margin:6px 0}.btn.danger{background:#B3261E;color:#fff}` +
       `html.theme-dark .ojobs{background:transparent}html.theme-dark .omgr section{border-color:#3A4A66}` +
@@ -1660,25 +1706,22 @@ const own = isOwner();
   }
   // NOT REGISTERED: a clear page, not a small red line - who to ask, and a ready message to send them
   function renderNotRegistered() {
-    const nm = (state.joinSchool || CODE).replace(/</g, ''), num = state.notReg || '', tel = state.joinContact || '';
+    const nm = (state.joinSchool || CODE).replace(/</g, ''), num = state.notReg || '';       // no number here: each school has its own timetabler (Cyrus's number is not for this)
     const ask = `Hello, please register my number for the ${nm} timetable app (PREPFIX).\nName: \nPhone: ${num}`;
     app.innerHTML = `<div class="splash joinbox notreg"><div class="nr-icon" aria-hidden="true">!</div>
       <h2>Not registered yet</h2>
       <p class="nr-num">${esc(num)}</p>
       <p>This number is <b>not on ${esc(nm)}'s teachers' list</b>, so the timetables cannot open on this device yet.</p>
-      <div class="nr-steps"><p class="nr-big">📞 Contact the <b>timetabler</b> to have your number registered.</p>
-        ${tel ? `<p class="nr-tel">Timetabler: <a href="tel:${esc(tel)}"><b>${esc(tel)}</b></a></p>` : ''}
+      <div class="nr-steps"><p class="nr-big">📞 Contact <b>your school’s timetabler</b> to have your number registered.</p>
         <ol><li>Give the timetabler your <b>name</b> and <b>this phone number</b>.</li>
         <li>When they tell you it is done, come back here and sign in with the same number.</li></ol></div>
-      <div class="nr-btns">${tel ? `<a class="btn" href="tel:${esc(tel)}">📞 Call the timetabler</a>` : ''}
-        <button class="btn${tel ? ' ghost' : ''}" data-act="nrSend">💬 ${tel ? 'WhatsApp the timetabler' : 'Send my request'}</button>
+      <div class="nr-btns"><button class="btn" data-act="nrSend">💬 Send a message to the timetabler</button>
         <button class="btn ghost" data-act="nrRetry">Try another number</button></div>
       <p class="nr-foot">Typed the number wrongly? Press <b>Try another number</b>.</p></div>`;
     state.notRegAsk = ask;
   }
   async function nrSend() {
-    const text = state.notRegAsk || '', tel = state.joinContact || '';
-    if (tel) { const intl = tel.replace(/^\+/, '').replace(/^0/, '254'); location.href = `https://wa.me/${intl}?text=` + encodeURIComponent(text); return; }
+    const text = state.notRegAsk || '';
     try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
     location.href = 'https://wa.me/?text=' + encodeURIComponent(text);   // WhatsApp: choose the timetabler
   }
@@ -1958,7 +2001,7 @@ const own = isOwner();
         tt = t.id; ver = t.version; path = `t/${encodeURIComponent(t.id)}/data.json`;
         if (want !== tt) store.set('tt', tt);
       }
-      state.joinSchool = meta.name || ''; state.joinContact = String(meta.contact || '').replace(/[^\d+]/g, '');
+      state.joinSchool = meta.name || '';
       if ((meta.locked || meta.benc) && !lockKey() && isOwner()) {          // owner mode: open with the owner's keys, no sign-in
         const k = await ownerKeyFor(CODE);
         if (k) { try { localStorage.setItem(LK_KEY, k); localStorage.setItem(`ireri:${CODE}:ownk`, '1'); } catch { } }
@@ -4567,6 +4610,8 @@ const own = isOwner();
     };
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
       <main class="page wide">
+        <a class="btn ghost wide oweb" href="https://cbcrevisionhub.co.ke/#home" target="_blank" rel="noopener">🌐 Open my website</a>
+        ${canDo ? '<button class="btn ghost wide oweb" data-act="owEdit">✏ Edit website words</button>' : ''}
         ${canDo ? `<div class="obar"><button class="btn" data-act="oRegister">＋ Register a school</button><button class="btn ghost" data-act="oFet">⭐ FET list &amp; features</button><button class="btn ghost" data-act="oPcPw">🔑 New password for my PC</button><button class="btn ghost" data-act="oRefresh">🔄 Refresh</button></div>${ownerJobsHTML()}`
           : '<p class="hint-box">To register and manage schools from this phone: open PREPFIX on your computer once (it gets your phone ready), then turn owner mode on again here.</p>'}
         <div class="stats otot" id="ototals"></div>
@@ -4900,6 +4945,35 @@ const own = isOwner();
         <a class="btn wide" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(copyText(L.licence.name))}">2. Open WhatsApp</a>
         <p class="muted small">Choose the school and send the message. Then in the same chat tap 📎 → <b>Document</b> → choose <b>${esc(file.name)}</b> → send.<br>Do not use email: Gmail refuses this kind of file. Google Drive or a flash disk also works.</p>`;
     } catch (e) { toast('Not made: ' + (e.message || 'no internet'), 5500); oBtn(btn, 'Try again'); }
+  }
+  // EDIT WEBSITE WORDS: only what he changed is kept (op 'words' of the timetable service -> site_words.json on the website)
+  const owRead = () => { const W = {}; $$('.sheet [data-w]').forEach(t => { const k = t.dataset.w, d = SITE_WORDS.find(x => x[0] === k)[3], v = t.value.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); if (v && v !== d) W[k] = v; }); return W; };
+  const owFive = W => { const n = W.steps ? wLines(W.steps).length : 5; if (n !== 5) toast(`How it works needs 5 lines, one for each picture. Now there ${n === 1 ? 'is 1' : 'are ' + n}.`, 5000); return n === 5; };
+  async function owEdit() {
+    let W; try { W = await siteWords(8000); } catch { return toast('The words could not be read. Check the internet and try again.', 4000); }
+    const parts = [...new Set(SITE_WORDS.map(x => x[1]))];
+    openSheet(`<div class="grab"></div><h3>✏ Edit website words</h3>
+      <p class="muted small">Change the words, look with <b>See it first</b>, then Save. A box left empty gets its first words back. A word between *stars* is bold.</p>
+      ${parts.map((g, i) => `<details class="owg"${i ? '' : ' open'}><summary>${esc(g)}</summary>${SITE_WORDS.filter(x => x[1] === g).map(([k, , l, d]) => { const v = typeof W[k] === 'string' && W[k].trim() ? W[k] : d;
+        return `<label class="owl"><span>${esc(l)}</span><textarea class="ota" data-w="${k}" rows="${Math.min(12, v.split('\n').reduce((a, x) => a + Math.ceil(x.length / 36), 0) || 1)}">${esc(v)}</textarea></label>`; }).join('')}</details>`).join('')}
+      <button class="btn ghost wide" data-act="owSee">👁 See it first</button>
+      ${PWF}
+      <button class="btn wide" data-act="owSave">Save</button>
+      <button class="btn ghost wide" data-act="owFirst">↩ Put back the first words</button>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function owSee() {
+    const W = owRead(); if (!owFive(W)) return;
+    try { localStorage.setItem('pf:wdraft', JSON.stringify(W)); } catch { return toast('This phone cannot show it first. Press Save, then open the website.', 4000); }
+    window.open(location.origin + '/#homedraft', '_blank');
+  }
+  async function owSave(b, first) {
+    const W = first ? {} : owRead(); if (!owFive(W)) return;
+    if (!(await ownerPwCheck())) return;
+    const t = b.textContent; b.disabled = true; b.textContent = 'Saving…';
+    let r = null; try { r = await ownerCall({ op: 'words', words: W }); } catch { }
+    if (!r || !r.ok) { toast('Not saved: ' + (!r ? 'no internet' : r.error === 'unknown op' ? 'the timetable service is not updated yet' : r.error === 'busy' ? 'the website is busy, try again in a minute' : r.error), 5000); b.disabled = false; b.textContent = t; return; }
+    closeSheet(); toast(first ? '✓ The first words are back. The website shows them in a few minutes.' : '✓ Saved. The website shows the new words in a few minutes.', 5500);
   }
   async function oFetSheet() {
     FET = null; const f = (await fetchFet()) || {};
@@ -6986,6 +7060,8 @@ const own = isOwner();
       case 'about': openAbout(); break;
       case 'signOut': openSignOut(); break;
       case 'admCode': showCode(); break;
+      case 'owEdit': owEdit(); break; case 'owSee': owSee(); break; case 'owSave': owSave(b); break;
+      case 'owFirst': if (confirm('Put back the first words everywhere on the website? Your own words there are removed.')) owSave(b, true); break;
       case 'codeCopy': copyCode(); break;
       case 'signOutGo': await signOutGo(); break;
       case 'newPin': openNewPin(); break;

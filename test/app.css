@@ -2268,6 +2268,7 @@ html.theme-dark .ofrows .g{color:#5FD3A0}html.theme-dark .ofrows .r,html.theme-d
 .now-card .albad{font-style:normal;color:#FFD37A;font-weight:600}.now-card .albtn{color:#FFD37A;text-align:left}
 .altips{padding-left:20px;margin:8px 0 14px;text-align:left}.altips li{margin:8px 0}
 
+.wdraft{position:sticky;top:0;z-index:60;margin:0;padding:10px 14px;background:#F5C542;color:#0B1B36;font-weight:700;font-size:15px;text-align:center}
 /* WEBSITE, top: any ordinary timetable -> PREPFIX -> the teacher's phone */
 .lflow{margin:18px 0;text-align:left}
 .lfrom,.lgets{border:1px solid var(--line);border-radius:14px;padding:11px 14px}.lfrom{background:#F6F7F9;border-style:dashed;border-color:#A9B4C4}.lgets{background:#EAF6F0;border-color:#1E7F5C}
