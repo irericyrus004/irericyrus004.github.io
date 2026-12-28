@@ -4699,7 +4699,7 @@ const own = isOwner();
         <section><h4>📱 Teachers' phone app</h4><button class="btn ghost" data-act="oDo" data-op="mobile" data-on="${x.mobile === false ? 1 : 0}" data-code="${esc(code)}">${x.mobile === false ? 'Allow the phone app' : 'Stop the phone app (PC only)'}</button></section>
         <section><h4>✎ Rename</h4><input id="oname" class="oin" value="${esc(x.name)}" maxlength="120">
           <button class="btn ghost" data-act="oDo" data-op="rename" data-code="${esc(code)}">Rename</button></section>
-        <section><h4>🔑 Forgot its PREPFIX password</h4><p class="muted small">The school makes a new one with a code from its admin's own phone (teachers' app → My sign-in). If that phone is lost, give it today's code.</p>
+        <section><h4>🔑 Forgot its PREPFIX password</h4><p class="muted small">The school makes a new one with the phone number saved with the password. If it forgot which number, give it today's code.</p>
           <button class="btn ghost" data-act="oReset" data-code="${esc(code)}">Show today's code</button></section>
         <section><h4>🗑 Delete</h4><p class="muted small">Only for a test school or a mistake. To stop a school for some time, use Suspend.</p>
           <button class="btn danger" data-act="oDel" data-code="${esc(code)}">Delete this school…</button></section>
@@ -6669,7 +6669,6 @@ const own = isOwner();
   function openSign() {
     openSheet(`<div class="grab"></div><h3>My sign-in</h3>
       <button class="mrow" data-act="newPin">${MI.lock}<span>Make a new PIN<small>Forgot it? The new one works on all your phones</small></span></button>
-      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="admCode">${MI.lock}<span>Code for the PREPFIX password<small>Only for the timetable office, if it forgot the password on its computer</small></span></button>` : ''}
       <button class="mrow" data-act="signOut">${mi('M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9v-3h8V6h-8V3Zm-1 5v3h6v2H9v3l-5-4 5-4Z')}<span>Sign out<small>This device only; your others stay signed in</small></span></button>
       ${backBtn}`);
   }
