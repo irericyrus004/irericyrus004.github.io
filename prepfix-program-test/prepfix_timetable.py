@@ -274,6 +274,11 @@ class App:
                 def school_start():
                     self.pub.sync_app_update()                    # quietly, behind the scenes (no message)
                     self.pub.send_cover_pw()                      # the app's Cover list is confirmed with this copy's password
+                    try:
+                        if self.pub.ensure_trial_lock():
+                            self.run.log("🔒 Your timetables open only for the teachers you add in Teachers & phones.")
+                    except Exception:
+                        pass
                     self.pub.send_checkin()                       # tells Cyrus Ireri how this copy is (version, errors)
                     ok = self.pub.mobile_allowed_here()           # has Cyrus Ireri switched the mobile app on?
                     self._mobile_here = ok
@@ -331,6 +336,33 @@ class App:
         else:
             self._guide_noname = self.data
 
+    def _no_teachers(self) -> bool:
+        """School copy: no teacher with a phone number typed here yet (quick: no internet used)."""
+        sch = self.current_school() or {}
+        return bool(self.pub.is_school and hasattr(self, "btn_people") and sch.get("code") and not self._roster_ok
+                    and not any(p.get("phone") for p in self.pub.phones(sch["code"])))
+
+    _roster_ok = False                                       # True: Cyrus Ireri added the teachers from his side
+
+    def teachers_first(self) -> bool:
+        """Teachers' names and phone numbers are a must before anything is published, in a trial too. True = they are there."""
+        if not self._no_teachers():
+            return True
+        self.root.configure(cursor="watch")
+        self.root.update_idletasks()
+        try:
+            self._roster_ok = self.pub.has_teachers(self.current_school()["code"])
+        finally:
+            self.root.configure(cursor="")
+        if self._roster_ok:
+            return True
+        if messagebox.askokcancel("Add your teachers first", "Before publishing, add each teacher's name and phone number.\n\n"
+                                  "Only these teachers will open the timetables, with their own number and PIN.\n\n"
+                                  "OK opens Teachers & phones. Save the list, then press Publish again."):
+            self.nb.select(self.tab_pub)
+            self.open_phones()
+        return False
+
     def guide_ask(self):
         """The next step, from what has really been done."""
         d = self.data if self.data is not None and self.data is not getattr(self, "_guide_old", None) else None
@@ -339,9 +371,6 @@ class App:
         done = getattr(self, "_guide_done", None)
         if done is not None and (d is None or d is done):
             sch = self.current_school() or {}
-            if hasattr(self, "btn_people") and not sch.get("trial") and not self.pub.s.get("sub_trial") and not self.pub.phones(sch.get("code", "")):
-                return {"step": 4, "say": "Published. Now press Teachers & phones and add your teachers.",
-                        "at": self.btn_people, "tab": self.tab_pub, "skip": "Finish"}
             return {"step": 4, "say": "Last step: press Copy and send this link to your teachers on WhatsApp.", "at": self.btn_copy, "tab": self.tab_pub,
                     "skip": "Finish"}
         if d is None:
@@ -352,6 +381,12 @@ class App:
                     "at": self.btn_names, "tab": self.tab_imp, "skip": "Skip"}
         if not self.ran:
             return {"step": 2, "say": "Press Preview and look at the timetables. Close the preview to come back here.", "at": self.steps[0], "tab": self.tab_imp}
+        if self._no_teachers():                              # needed before publishing: only they open the timetables
+            if str(self.nb.select()) != str(self.tab_pub):
+                return {"step": 3, "say": f"Next, your teachers' phone numbers. Open {self.nb.tab(self.tab_pub, 'text').strip()}, where the arrow shows.",
+                        "at": ("tab", self.tab_pub), "tab": None}
+            return {"step": 3, "say": "Now press Teachers & phones: add each teacher's name and phone number, then Save.",
+                    "at": self.btn_people, "tab": self.tab_pub}
         if str(self.nb.select()) == str(self.tab_pub):
             return {"step": 3, "say": "Press Publish to send the timetable to teachers' phones.", "at": self.btn_pub, "tab": self.tab_pub}
         return {"step": 3, "say": f"Happy with it? Open {self.nb.tab(self.tab_pub, 'text').strip()}, where the arrow shows.",
@@ -544,17 +579,11 @@ class App:
                            style="Accent.TButton")
             b.pack(side="left", padx=(0, 4))
             self.steps.append(b)
-            if txt.endswith("Preview") and (not self.pub.is_school or self.pub.is_test_copy()):   # owner's PREPFIX and TEST SCHOOL's copy
-                b2 = ttk.Button(row, text="📱  Phone & computer", command=lambda: self.step(lambda: self.browser_preview(True, devices=True)))
-                b2.pack(side="left", padx=(0, 4))
-                self.steps.append(b2)
-                self.btn_devices = b2                         # shown for test schools only (see school_changed)
             self.go_pub = ttk.Label(pf, text="", style="CardMuted.TLabel")      # under the buttons (see update_path_steps)
             self.go_pub.pack(anchor="w", pady=(8, 0))
         self.rules_state = tk.Label(pf, text="", bg="white", fg="#7A5A00", font=("Segoe UI", 9), wraplength=920,
                                     justify="left")
         self.pv = PS.PreviewServer()
-        PS.DEVICES["ok"] = not self.pub.is_school or self.pub.is_test_copy()   # other school copies never get the phone & computer view
         self.check_lbl = ttk.Label(s1, text="", style="Card.TLabel", wraplength=900, justify="left")
         self.check_lbl.pack(anchor="w")
         self.summary = tk.Text(s1, height=4 if self.root.winfo_screenheight() < 900 else 8, relief="flat", bg="#FBF8EF", font=("Segoe UI", 10), wrap="word",
@@ -2061,19 +2090,33 @@ class App:
         fp, both = self._app_fp(), self.pub.both_mark()
 
         def show():
-            self.open_app_window(link + "both.html?u=/")     # (?u: the app's saved copy never answers for this page)
+            self.open_app_window(f"{link}both.html?u=/&t={int(time.time())}")     # (?u: the app's saved copy never answers for this page)
             if self.pub.s.get("app_tested") == fp:
                 self.pub.s.set("app_opened", fp)
             self.refresh_send_state()
             self.run.log(f"🔎 TEST app opened, phone and computer: {(self.pub.school(code) or {}).get('name', '')}. On your own phone: {link}")
-        if self.pub.s.get("app_both") == both:
-            return show()
 
-        def go():                                            # the page itself is not online yet: put it there once
-            self.run.log("Preparing the phone & computer view (once, about a minute)…")
-            sha = self.pub.deploy_both()
-            self.pub._wait_live(sha, test=True)
-            self.pub.s.set("app_both", both)
+        def ready():                                         # asked at the very address that opens: just after a send it can still say "not here"
+            try:
+                a = core.requests.get(link + "both.json", params={"t": int(time.time() * 1000)}, timeout=15)
+                return a.status_code == 200 and a.json().get("v") == both
+            except Exception:
+                return False
+
+        def go():
+            if self.pub.s.get("app_both") != both:           # the page itself is not online yet: put it there once
+                self.run.log("Preparing the phone & computer view (once, about a minute)…")
+                sha = self.pub.deploy_both()
+                self.pub._wait_live(sha, test=True)
+                self.pub.s.set("app_both", both)
+            t0 = time.time()
+            while not ready():
+                if time.time() - t0 > 180:
+                    self.run.log("⏳ The TEST app is not ready yet. Check the internet, wait two minutes and press 2 again.")
+                    return
+                if time.time() - t0 < 1.5 or int(time.time() - t0) % 30 < 5:
+                    self.run.log("⏳ The website is still changing over. The TEST app opens by itself when it is ready…")
+                time.sleep(5)
             self.run.ui(show)
         self.run.run(go)
 
@@ -2268,7 +2311,7 @@ class App:
             until = self.pub.start_trial(code, days)
             self.run.ui(lambda: (self.fill_schools_local(), self._select_school_row(code), messagebox.showinfo(
                 "Trial started", f"{sch['name']} can try PREPFIX for {days} days, until {core.nice_day(until)}.\n\n"
-                "Publish their timetable as usual and send them the link and QR poster.\n"
+                "Add their teachers' names and phone numbers (Teachers & phones): only they open the timetables.\n"
                 "When they pay: 🔄 Renew 1 year… (the TRIAL marks go away).")))
         self.run.run(go)
 
@@ -2646,9 +2689,9 @@ class App:
         if not self.pub.is_school:                       # lesson reminders that reach phones when the app is closed
             rr = ttk.Frame(f, style="Card.TFrame")
             rr.pack(fill="x", pady=(10, 0))
-            U.title_label(rr, text="⏰ Lesson reminders service (Cloudflare, free)", style="H.TLabel").pack(anchor="w")
+            U.title_label(rr, text="🔔 Alerts and sign-in service (Cloudflare, free)", style="H.TLabel").pack(anchor="w")
             ttk.Label(rr, text="Paste the link of your reminder service once (see SETUP GUIDE.html, Part E). Teachers then get "
-                               "the 10-minute alert even when the app is closed. New school copies carry it too.",
+                               "an alert when a new timetable is published, even when the app is closed. New school copies carry it too.",
                       style="CardMuted.TLabel", wraplength=900, justify="left").pack(anchor="w", pady=(2, 6))
             r2 = ttk.Frame(rr, style="Card.TFrame")
             r2.pack(fill="x")
@@ -2697,8 +2740,8 @@ class App:
                 self.pub.deploy_shell()
             self.pub.autosave()
             self.run.log("✔ Reminder service saved: " + (u or "(none)"))
-            self.run.ui(lambda: messagebox.showinfo("Lesson reminders", "Saved. Teachers who switch on ‘Lesson reminder’ "
-                                                   "will now get it even when the app is closed." if u else "Reminder service removed."))
+            self.run.ui(lambda: messagebox.showinfo("Alerts service", "Saved. Teachers who allow alerts "
+                                                   "are told of each new timetable, even when the app is closed." if u else "Reminder service removed."))
         self.run.run(go)
 
     def save_owner_key(self):
@@ -2787,25 +2830,8 @@ class App:
         bg, fg = (("#FDECEA", "#8A1F14") if dl < 0 or n <= 7 else ("#FFF4E0", "#7A4A00") if n <= 30 or trial else ("#E7F6EE", "#0F4D36"))
         self.days_lbl.configure(text=txt, bg=bg, fg=fg)
 
-    def is_test_school(self, s=None):
-        """Cyrus Ireri's own schools: TEST SCHOOL (testing before release) and the TRIAL school(s) he shares for people
-        to try the app. Only these get the phone & computer preview."""
-        s = s if s is not None else self.current_school()
-        if self.pub.is_school:                               # TEST SCHOOL's own toolkit has it too
-            return bool(s) and self.pub.is_test_copy()
-        return bool(s) and (
-            "TEST" in core.school_words(s.get("name", "")) or str(s.get("code", "")).lower().startswith("test")
-            or bool(s.get("trial")))
-
     def school_changed(self):
         s = self.current_school()
-        b2 = getattr(self, "btn_devices", None)
-        if b2 is not None:                                    # phone & computer preview: test schools only
-            if self.is_test_school(s):
-                if not b2.winfo_manager():
-                    b2.pack(side="left", padx=(0, 4))
-            else:
-                b2.pack_forget()
         self.show_days_left(s)
         self.link_var.set((self.pub.school_link(s["code"]) if self.mobile_ok() else "— mobile app not switched on for this school —")
                           if s and self.pub.ready else "")
@@ -3606,6 +3632,8 @@ class App:
             f"You can leave the computer and come back to find them done.\n\nNO  =  one at a time: you look at each "
             f"one (👁 Preview) and Publish it, then the next one opens.\n\nCancel  =  do nothing.")
         if ans is None:
+            return
+        if not self.teachers_first():
             return
         self.batch = list(items)
         self.batch_total = len(items)
@@ -4875,8 +4903,9 @@ class App:
             text += f" on {st['when']}"
         return {"path": "A", "text": text}
 
-    def browser_preview(self, final=False, start="teachers", devices=False):
-        """The teachers' app on this computer (http://127.0.0.1), full screen, with the timetable as it is now."""
+    def browser_preview(self, final=False, start="teachers"):
+        """The teachers' app on this computer (http://127.0.0.1), full screen, with the timetable as it is now:
+        a phone and a computer side by side and linked, in every school's PREPFIX."""
         if PS.CLOSED["msg"]:
             messagebox.showerror("Preview", PS.CLOSED["msg"])
             return
@@ -4896,8 +4925,7 @@ class App:
         except Exception as e:
             messagebox.showerror("Preview", f"The preview could not start: {e}")
             return
-        if devices and not self.is_test_school(sch):         # other schools: the computer view only
-            devices = False
+        devices = self.mobile_ok()                           # a school without the mobile app: the computer view only
         if devices:                                          # phone frame + computer, side by side
             from urllib.parse import quote, urlsplit
             sp = urlsplit(url)
@@ -5572,6 +5600,8 @@ class App:
             if not getattr(self, "no_setup", False):
                 self.nb.select(self.tab_set)
             return
+        if not auto and not self.teachers_first():
+            return
         # (the before / after look at moved lessons is optional now: it is no longer forced before publishing)
         tname = core.tt_name(self.tt_var.get())
         if len(tname) < 2:
@@ -5639,6 +5669,8 @@ class App:
         (e.g. after adding teachers' phones, or to send it out again). Preview stays available, never a must."""
         if not self.pub.ready:
             messagebox.showinfo("Setup", "Do the one-time Setup first.")
+            return
+        if not self.teachers_first():
             return
         last = self.pub.last_published(sch["code"])
         if not last:

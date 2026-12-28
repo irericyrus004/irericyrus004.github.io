@@ -785,7 +785,7 @@ def shell_files(newest: bool = False) -> dict:
     if OWNER_PW:
         cfg["ownerPw"] = OWNER_PW                  # salt + scrambled password; the password itself is never stored
     if PUSH_URL:
-        cfg["push"] = PUSH_URL                     # lesson reminders that arrive even when the app is closed
+        cfg["push"] = PUSH_URL                     # new-timetable alerts and sign-in
     files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
     files[".nojekyll"] = b""
     files["404.html"] = NOT_FOUND_PAGE.encode("utf-8")
@@ -962,7 +962,7 @@ class Publisher:
             return None
         L = self.licence
         return {"code": L["code"], "name": L["name"], "registered": L.get("registered", ""), "github": L["github"],
-                "lock": bool(L.get("lock")), **({"trial": True, "until": L["until"]} if L.get("trial") and L.get("until") else {})}
+                "lock": bool(L.get("lock") or self.s.get("trial_lock")), **({"trial": True, "until": L["until"]} if L.get("trial") and L.get("until") else {})}
 
     def verify_licence(self):
         """School copies: check the licence against Cyrus Ireri's website."""
@@ -1571,7 +1571,7 @@ class Publisher:
             self.autosave()
         return [(n, on) for n, on, _ in done]
 
-    def start_trial(self, code: str, days: int = 14) -> str:
+    def start_trial(self, code: str, days: int = 14, until: str = "") -> str:
         """Owner only: the school TRIES the app for a few days (free). Everything works, pages say TRIAL, and on the
         last day it ends by itself (the app locks and publishing is refused) unless it is made paid (Renew)."""
         if self.is_school:
@@ -1581,7 +1581,7 @@ class Publisher:
         if not sch:
             raise PublishError("That school is not in the list.")
         days = max(1, min(60, int(days)))
-        sch["until"] = (datetime.now() + timedelta(days=days - 1)).strftime("%Y-%m-%d")
+        sch["until"] = str(until)[:10] or (datetime.now() + timedelta(days=days - 1)).strftime("%Y-%m-%d")   # (until: begun on the phone)
         sch["until_changed"] = now_iso()
         sch["trial"] = True
         self.s.set("schools", mine)
@@ -1590,13 +1590,7 @@ class Publisher:
                 event=("trial", sch, {"name": f"{days}-day trial, until " + nice_day(sch["until"])}))}, "Trial " + sch["name"]))
         self.autosave()
         self.log(f"🧪 {sch['name']}: {days}-day TRIAL — ends after {nice_day(sch['until'])}.")
-        # a trial is for showing the app: anyone with the school's link opens it, no phone number needed
-        if sch.get("lock") and self.ready:
-            try:
-                self.set_lock(code, False)
-                self.log("   Open to anyone with the link during the trial (no phone number needed).")
-            except Exception as e:
-                self.log(f"  ! Could not open it to everyone: {e}")
+        self.log("   Only the teachers whose names and phone numbers are registered open it (Teachers & phones), as in a paid school.")
         return sch["until"]
 
     def trials_ending(self, within: int = 3):
@@ -1734,13 +1728,13 @@ class Publisher:
             return []                                            # not readable now: tried again in 2 minutes
         keys, mine, got = dict(self.s.get("lock_keys", {}) or {}), list(self.s.get("schools", [])), []
         for x in new:
-            key = ring.get(x["code"])
+            key = ring.get(x["code"]) or (self.self_key(x["code"]) if x.get("self") else "")
             if key:
                 keys[x["code"]] = key
-            elif not (x.get("self") and x.get("trial")):         # (a trial started on the website is open: it has no key yet)
+            else:
                 continue
             sch = {"code": x["code"], "name": x["name"], "registered": x.get("registered") or now_iso(),
-                   "copy_id": self.copy_id, "mobile": x.get("mobile") is not False, "lock": not x.get("trial"),
+                   "copy_id": self.copy_id, "mobile": x.get("mobile") is not False, "lock": True,
                    "until": str(x.get("until") or "")[:10] or plus_years(datetime.now().strftime("%Y-%m-%d"))}
             if x.get("trial"):
                 sch["trial"] = True
@@ -1829,12 +1823,32 @@ class Publisher:
             pass                                                 # no internet, or the service is an older one
         done = dict(self.s.get("phone_jobs_done", {}) or {})
         todo = [j for j in (d.get("jobs") or []) if isinstance(j, dict) and j.get("id") and j["id"] not in done]
-        for j in todo:
+        # finished on the phone already (fin): only the LAST state is copied here, so a school suspended and restored since is
+        # never switched off again for a minute
+        last, kind = {}, {"suspend": "s", "restore": "s", "trial": "t", "renew": "t"}
+        for n, j in enumerate(todo):
+            if j.get("fin"):
+                last[j.get("code"), kind.get(j.get("op"), j.get("op"))] = n
+        for n, j in enumerate(todo):
             op, code = j.get("op"), j.get("code", "")
+            if j.get("fin") and (last[code, kind.get(op, op)] != n or (op == "lock" and todo[last.get((code, "t"), n)].get("op") == "trial" and last.get((code, "t"), -1) > n)):
+                done[j["id"]] = {"ok": True, "msg": f"{op}: done on your phone", "at": now_iso(), "op": op}
+                continue
             sch = self.school(code) if code else None
             nm = (sch or {}).get("name") or j.get("name") or ""
             try:
-                if op == "register":
+                if op == "lock":                                 # locked to its teachers on the phone: the same key here
+                    ring = self.web_keys()
+                    if not ring or not ring.get(code):
+                        continue                                 # not readable now: tried again in 2 minutes
+                    self.s.set("lock_keys", dict(self.s.get("lock_keys", {}) or {}, **{code: ring[code]}))
+                    mine = list(self.s.get("schools", []))
+                    next(x for x in mine if x["code"] == code)["lock"] = True
+                    self.s.set("schools", mine)
+                    if sch and self.has_copy(sch):
+                        self.make_school_copy(code)
+                    msg = nm + ": locked to its teachers"
+                elif op == "register":
                     s2 = self.register_school(j.get("name", ""))
                     if j.get("days"):
                         self.start_trial(s2["code"], int(j["days"]))
@@ -1842,7 +1856,12 @@ class Publisher:
                 elif not sch:
                     raise PublishError("that school is not in the list")
                 elif op == "rename":
-                    msg = "Renamed to " + self.rename_school(code, j.get("name", ""))
+                    if j.get("fin") and str(sch.get("name")) == str(j.get("name")):      # finished on the phone, the name is here already
+                        if self.has_copy(sch):
+                            self.make_school_copy(code)
+                        msg = "Renamed to " + sch["name"]
+                    else:
+                        msg = "Renamed to " + self.rename_school(code, j.get("name", ""))
                 elif op == "suspend":
                     self.set_suspended(code, True, j.get("reason", "") or "from the owner phone"); msg = "Suspended " + nm
                 elif op == "restore":
@@ -1850,7 +1869,7 @@ class Publisher:
                 elif op == "renew":
                     msg = f"{nm}: paid until " + nice_day(self.renew_school(code, until=j.get("until", "")))
                 elif op == "trial":
-                    msg = f"{nm}: trial until " + nice_day(self.start_trial(code, int(j.get("days") or 14)))
+                    msg = f"{nm}: trial until " + nice_day(self.start_trial(code, int(j.get("days") or 14), until=j.get("until", "") if j.get("fin") else ""))
                 elif op == "mobile":
                     self.set_mobile(code, bool(j.get("on"))); msg = f"{nm}: phone app " + ("ON" if j.get("on") else "OFF")
                 elif op == "fet":
@@ -2649,22 +2668,16 @@ class Publisher:
         gets its key now, and its copy in FOR_SCHOOLS is remade so the copy carries the key."""
         if self.is_school or not self.ready:
             return 0
-        for sch in [x for x in self.s.get("schools", []) if x.get("trial") and x.get("lock")]:
-            try:                                           # a trial started before trials were open: open it now
-                self.set_lock(sch["code"], False)
-                self.log(f"🧪 {sch['name']}: trial — open to anyone with the link (no phone number needed).")
-            except Exception as e:
-                self.log(f"  ! {sch['name']}: could not open the trial to everyone: {e}")
         mine, keys, n = list(self.s.get("schools", [])), dict(self.s.get("lock_keys", {}) or {}), 0
         changed = []
         for sch in mine:
             if sch.get("lock") and keys.get(sch["code"]) and sch.get("mobile"):
                 continue
-            if sch.get("trial"):                         # a TRIAL is open to anyone with the link (no numbers)
-                if not sch.get("mobile"):
-                    sch["mobile"] = True
-                    self.s.set("schools", mine)
-                continue
+            if sch.get("self") and not keys.get(sch["code"]):   # begun on the website: its own PREPFIX has this same key
+                k = self.self_key(sch["code"])
+                if not k:
+                    continue
+                keys[sch["code"]] = k
             sch["lock"] = True
             sch["mobile"] = True                         # V1: every school's teachers use the phone app
             keys.setdefault(sch["code"], LOCK.new_key())
@@ -3242,9 +3255,39 @@ class Publisher:
         return next((t for t in self.timetables(code) if t["id"] == tid), None)
 
     # ---- SCHOOL LOCK: only teachers registered by phone number open the timetables ---------------
+    def self_key(self, code) -> str:
+        """Owner: the key of a school that began by itself on the website (the same rule as selfKey_ in the Google service)."""
+        ok = self.owner_key()
+        return base64.b64encode(hashlib.sha256(f"prepfix-selfkey|{ok}|{code}".encode()).digest()).decode() if ok else ""
+
+    def ensure_trial_lock(self) -> bool:
+        """School copy of a website trial made before trials were locked: it gets its school's key once, so that only the teachers
+        it registers open the timetables. True = just received. No internet = tried again at the next start."""
+        L = self.licence or {}
+        if not self.is_school or L.get("lock") or self.s.get("trial_lock") or not L.get("skey"):
+            return False
+        r = self._sheet({"action": "ttMyKey", "school": L.get("code"), "skey": L.get("skey")})
+        if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", str(r.get("lock") or "")):
+            return False
+        self.s.set("trial_lock", r["lock"])
+        if self.has_teachers(L["code"]):                     # already typed: sent now, and the timetables are locked to them
+            self.send_roster(L["code"])
+            if self.timetables(L["code"]):
+                self.publish_lock_state(L["code"])
+        return True
+
+    def has_teachers(self, code) -> bool:
+        """At least one teacher with a phone number: here, or on the service (added by Cyrus Ireri from his phone)."""
+        if any(p.get("phone") for p in self.phones(code)):
+            return True
+        try:
+            return bool(self._service("/roster-status", {"school": code}).get("people"))
+        except Exception:
+            return False
+
     def lock_key(self, code):
         if self.is_school:
-            return (self.licence or {}).get("lock") or None
+            return (self.licence or {}).get("lock") or self.s.get("trial_lock") or None
         sch = self.school(code)
         return (self.s.get("lock_keys", {}) or {}).get(code) if sch and sch.get("lock") else None
 
@@ -3428,8 +3471,7 @@ class Publisher:
         return self._service("/roster-status", {"school": code}).get("people", [])
 
     def tried_devices(self, code) -> dict:
-        """Owner: every phone / computer that has opened a school's app (for a TRIAL: no number needed, so this is
-        how many are testing it): {devices, installed, active7, today, computers}."""
+        """Owner: every phone / computer that has opened a school's app (teachers are counted by their number): {devices, installed, active7, today, computers}."""
         return self._service("/roster-status", {"school": code}).get("tried") or {}
 
     def roster_status(self, code) -> dict:
@@ -3502,6 +3544,8 @@ class Publisher:
             self.verify_licence()
             self.check_mobile_allowed()
             self.refresh_app_from_owner()
+            if not self.has_teachers(code):
+                raise PublishError("Add your teachers first: Teachers & phones, each teacher's name and phone number. Then publish.")
         elif sch.get("suspended"):
             raise PublishError(f"{sch['name']} is SUSPENDED. Restore it on the Schools tab first.")
         elif not self.mobile_on(sch):
