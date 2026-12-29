@@ -47,8 +47,11 @@
   }
   try { new MutationObserver(L => { if (blkOn && L.some(m => [...m.addedNodes].some(n => n.nodeName === 'STYLE' || n.nodeName === 'LINK' || (n.parentNode && n.parentNode.nodeName === 'STYLE')))) [...document.styleSheets].forEach(blackSheet); }).observe(document.head, { childList: true, subtree: true }); } catch { }
   addEventListener('load', () => { if (blkOn) blackTheme(true); });
+  // the live board always has its own colours: Dark, Black and Auto change every other page, never the board
+  const onBoard = () => /^#\/?board(\/|$)/.test(location.hash);
+  let themeBoard = null;
   function applyTheme() {
-    const t = getTheme(), dark = t === 'dark' || t === 'black' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    themeBoard = onBoard(); const t = themeBoard ? 'light' : getTheme(), dark = t === 'dark' || t === 'black' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('theme-dark', dark); document.documentElement.classList.toggle('theme-black', t === 'black'); blackTheme(t === 'black');
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'black' ? '#000000' : dark ? '#0B1220' : '#12284C');
   }
@@ -2259,6 +2262,7 @@ const own = isOwner();
   try { const appEl = document.getElementById('app'); if (appEl) new MutationObserver(ms => { wrongCode(ms); readableSoon(); }).observe(appEl, { childList: true, subtree: true }); } catch { }   // lists redrawn while typing, banners…
   function render0() {
     if (POSTER) return renderPoster();
+    if (themeBoard !== onBoard()) applyTheme();
     ensureRail(); ensureAsk();
     document.documentElement.classList.toggle('on-pages', route().name === 'pages');
     document.body.classList.toggle('at-home', route().name === 'home'); trialRibbon();
@@ -4277,6 +4281,11 @@ const own = isOwner();
       '.bdtab{border-radius:10px!important;padding:0 14px;height:38px!important;border-color:var(--lv)!important;color:var(--lv)!important;font-size:15px}.bdtab small{font-size:.86em;font-weight:700}@media (max-width:899px){.bdtab:not(.on) small{display:none}}.bdtab.on{background:var(--lv)!important;color:#fff!important}' +
       '.bdshort .bdtab{height:26px!important;font-size:12px;padding:0 9px}' +
       '.bdtile.lv:not(.bdhi){border:4px solid var(--lv)!important}.bdtile.lv h4 span{background:var(--lv);color:#fff;border-radius:6px;padding:0 .45em}' +
+      '.bdpager.bdp2{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;justify-content:flex-start}.bdlv{flex:1 1 100%;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px}.bdtools{display:flex;gap:6px;flex:1 1 100%;align-items:center}.bdtools .btn{margin:0}' +
+      '.bdlb{min-width:0;min-height:48px;padding:4px 3px;border:2.5px solid var(--lv,#5A6B8F);border-radius:12px;background:#fff;color:#12284C;font-family:Poppins,Arial;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}.bdlb b{font-size:clamp(13px,3.7vw,18px);font-weight:800;max-width:100%;overflow-wrap:anywhere;text-align:center}.bdlb small{font-size:clamp(10.5px,2.9vw,12px);font-weight:600;white-space:nowrap}' +
+      '.bdlb.on:not(.all){background:var(--lv);color:#fff}.bdlb.all.on{background:#12284C;border-color:#12284C;color:#fff}.bdlb.stay{box-shadow:0 0 0 3px #F2C94C}' +
+      '@media (min-width:700px){.bdlv{flex:1 1 0}.bdtools{flex:0 0 auto}.bdpager.bdp2{flex-wrap:nowrap}}.bdshort .bdlb{min-height:32px;flex-direction:row;gap:6px}.bdshort .bdlb b{font-size:14px}.bdshort .bdlb small{display:none}' +
+      'html.theme-dark .bdlb:not(.on){background:#17233B;color:#F3F5FA}html.theme-dark .bdlb.all.on{background:#C9A227;border-color:#C9A227;color:#12284C}' +
       '.lvkey{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}.lvkey span{border:3px solid var(--lv);border-radius:8px;background:#fff;color:#000;font-size:13px;font-weight:800;padding:1px 8px}';
     document.head.appendChild(st);
   }
@@ -4307,26 +4316,33 @@ const own = isOwner();
     };
     // EACH form, grade or year has a page of its own, named as the school writes it, and its classes fill that page: few classes = big
     // cards. Only a group too large to be read on this screen goes on to a second page. The pages turn by themselves.
-    const gs = [...new Set([...(IDX.grades || []), ...B.classes.map(c => gradeOf(c.name))])].map(g => ({ g, c: B.classes.filter(c => gradeOf(c.name) === g) })).filter(x => x.c.length);
+    const tl = c => { const g = gradeOf(c.name), q = lvlParts(c.name); return /\|\*$/.test(g) && q ? q.pre + '|' + q.n : g; };
+    let gs = [...new Set([...(IDX.grades || []), ...B.classes.map(c => gradeOf(c.name))])].map(g => ({ g, c: B.classes.filter(c => gradeOf(c.name) === g) })).filter(x => x.c.length);
+    { const f = x => /^\s*f(orm|\s*\d)/i.test(gradeName(x.g)) ? 1 : 0; gs.sort((a, b) => f(a) - f(b)); }      // G10, G11 …, then FORM 3, FORM 4
+    const LV = gs.flatMap(({ g, c }) => [...new Set(c.map(tl))].map(k => { const own = c.filter(x => tl(x) === k), q = lvlParts(own[0].name); return { lv: k, n: q ? +q.n : 0, all: own.length, lab: k === g ? gradeName(g) : (q.pre + q.sep + q.n).trim(), col: (lvOf(own[0].name) || {}).col || '#12284C' }; }).sort((a, b) => a.n - b.n));
+    if (state.bdStay != null && LV.some(q => q.lv === state.bdStay)) gs = gs.flatMap(x => { const own = x.c.filter(c => tl(c) === state.bdStay); return own.length ? [{ g: state.bdStay, c: own }] : [x]; });      // a tapped level is alone on its page
     const most = Math.max(4, Math.floor((innerWidth - 16) / (innerWidth < 600 ? 112 : 150)) * Math.max(1, Math.floor((innerHeight - (short ? 110 : 230)) / (short ? 95 : 92))));
-    const PG = gs.flatMap(({ g, c }) => { const k = Math.ceil(c.length / most), per = Math.ceil(c.length / k); return Array.from({ length: k }, (_, q) => ({ name: gradeName(g) + (k > 1 ? ` (${q + 1})` : ''), of: c.length, c: c.slice(q * per, q * per + per), col: (lvOf(c[0].name) || {}).col || '#12284C' })); });
+    const PG = gs.flatMap(({ g, c }) => { const k = Math.ceil(c.length / most), per = Math.ceil(c.length / k); return Array.from({ length: k }, (_, q) => ({ lv: g, k, q, all: c.length, lab: gradeName(g), name: gradeName(g) + (k > 1 ? ` (${q + 1})` : ''), of: c.length, c: c.slice(q * per, q * per + per), col: (lvOf(c[0].name) || {}).col || '#12284C' })); });
     const pages = state.bdPages = Math.max(1, PG.length);
-    if (state.bdPage == null || state.bdPage >= pages) state.bdPage = 0;
+    if (state.bdPage == null || state.bdPage >= pages || (state.bdPage < 0 && state.bdStay == null)) state.bdPage = 0;
     if (HI && state.bdHi.jump) {                         // a teacher was picked: go to the page with the class they are in
-      state.bdHi.jump = false; const at = PG.findIndex(q => q.c.some(c => { const L = cur >= 0 ? boardLesson(c, d, cur) : null; return L && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code)); }));
-      if (at >= 0) state.bdPage = at;
+      state.bdHi.jump = false; let hit = null; const at = PG.findIndex(q => q.c.some(c => { const L = cur >= 0 ? boardLesson(c, d, cur) : null; const y = L && String(L.c.t || '').split(',').map(x => x.trim()).includes(String(HI.code)); if (y) hit = c; return y; }));
+      if (at >= 0 && PG[at].lv !== tl(hit)) { state.bdStay = tl(hit); state.bdPage = -1; return renderBoard(); }
+      if (at >= 0) { state.bdPage = at; state.bdStay = PG[at].lv; }
     }
+    if (state.bdStay != null) { const own = PG.map((q, i) => i).filter(i => PG[i].lv === state.bdStay); if (!own.length) state.bdStay = null; else if (!own.includes(state.bdPage)) state.bdPage = own[0]; }      // a level was tapped: its page stays
     const pg = state.bdPage, here = PG[pg] || { name: '', of: 0, c: [], col: '#12284C' }, list = here.c;
     B.classes.forEach(c => { if (cur >= 0 && boardLesson(c, d, cur)) busy++; });
     const secs = store.get('bdSecs', 10);
     const FIND = `<button class="btn small" data-act="bdFind">${icon('search')} Find a teacher</button>`;
-    const pager = pages > 1 ? `<div class="bdpager">${FIND}<button class="btn small ghost" data-bdpage="${(pg - 1 + pages) % pages}" aria-label="Previous page">‹</button>
-      ${PG.map((q, i) => `<button class="bddot bdtab ${i === pg ? 'on' : ''}" style="--lv:${q.col}" data-bdpage="${i}" aria-pressed="${i === pg}" aria-label="${esc(q.name)}, ${q.c.length} class${q.c.length === 1 ? '' : 'es'}">${esc(q.name)}<small> (${q.c.length} class${q.c.length === 1 ? '' : 'es'})</small></button>`).join('')}
-      <button class="btn small ghost" data-bdpage="${(pg + 1) % pages}" aria-label="Next page">›</button>
-      <button class="btn small ghost bdsecs" data-act="bdSecs">⏱ ${secs} s a page</button></div>` : '';
+    // EVERY LEVEL IN ONE STRAIGHT ROW, as the school names it: one tap opens its page and stays there; "All" lets the pages turn by themselves again
+    const n1 = LV.length + 1, per = innerWidth >= 700 || n1 <= 5 ? n1 : Math.min(5, Math.ceil(n1 / 2)), many = LV.length > 1 || pages > 1, stay = state.bdStay;
+    const pager = many ? `<div class="bdpager bdp2"><div class="bdlv" style="--n:${per}" role="group" aria-label="Forms, grades and years"><button class="bdlb all ${stay == null ? 'on' : ''}" data-bdlv="" aria-pressed="${stay == null}"><b>${stay == null ? '⏵ All' : 'All'}</b><small>turning</small></button>
+      ${LV.map(q => { const on = here.c.some(c => tl(c) === q.lv), multi = on && here.k > 1; return `<button class="bdlb ${on ? 'on' : ''}${on && stay != null ? ' stay' : ''}" style="--lv:${q.col}" data-bdlv="${esc(q.lv)}" aria-pressed="${on}" aria-label="${esc(q.lab)}, ${q.all} class${q.all === 1 ? '' : 'es'}"><b>${esc(q.lab)}</b><small>${multi ? `page ${here.q + 1} of ${here.k}` : `${q.all} class${q.all === 1 ? '' : 'es'}`}</small></button>`; }).join('')}</div>
+      <div class="bdtools">${FIND}<button class="btn small ghost bdsecs" data-act="bdSecs">⏱ ${secs} s a page</button></div></div>` : '';
     const count = cur >= 0 ? ` · ${busy} of ${B.classes.length} classes in a lesson` : '';
     app.innerHTML = `${head(`${esc(dayLabel(d))} · ${nowTxt}${count}`)}
-      <main class="page wide bdpage${short ? ' bdshort' : ''}">${HI || pages < 2 ? `<div class="bdfind">${pages < 2 ? FIND : ''}${HI ? `<div class="bdhibar"><b>★ ${esc(teacherLabel(HI))}</b><span>${esc(whereLine(HI, d, cur, after).now)}</span><button class="btn small ghost" data-act="bdHiOff" aria-label="Stop showing">✕</button></div>` : ''}</div>` : ''}${pager}<div class="bdgrid bdfit bdrows"></div></main>`;
+      <main class="page wide bdpage${short ? ' bdshort' : ''}">${HI || !many ? `<div class="bdfind">${!many ? FIND : ''}${HI ? `<div class="bdhibar"><b>★ ${esc(teacherLabel(HI))}</b><span>${esc(whereLine(HI, d, cur, after).now)}</span><button class="btn small ghost" data-act="bdHiOff" aria-label="Stop showing">✕</button></div>` : ''}</div>` : ''}${pager}<div class="bdgrid bdfit bdrows"></div></main>`;
     const g = $('.bdfit');
     if (g && list.length) {                             // the classes of this page fill the screen: no scrolling, letters as big as they can be
       const bar = document.getElementById('brandbar'), bottom = bar && bar.offsetHeight ? innerHeight - bar.getBoundingClientRect().top : 0, N = list.length;
@@ -5189,7 +5205,7 @@ const own = isOwner();
       if (b) {
         const name = b.parentElement.dataset.easy, v = b.dataset.v;
         $$('button', b.parentElement).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
-        if (name === 'theme') { try { localStorage.setItem('ireri:theme', v); } catch { } applyTheme(); }
+        if (name === 'theme') { try { localStorage.setItem('ireri:theme', v); } catch { } applyTheme(); if (onBoard()) toast('The live board keeps its own colours. The other pages change.'); }
         else { A11Y.set(name, v); applyA11y(); }
       } else if (s) {
         const name = s.dataset.easy, on = !s.classList.contains('on');
@@ -7137,7 +7153,7 @@ const own = isOwner();
     ['Find people and time', [
       ['free', 'Free teachers', 'Who has no lesson.', ['<b>Free at a lesson</b>: choose the day and the lesson.', '<b>Free afternoon</b>: who has no class after lunch.', 'The print button saves the full list.'], 'free'],
       ['pin', 'Find a teacher', 'Where a teacher is now.', ['Type the name and tap it.', '<b>Add another teacher</b> shows several together.', 'Choose another day or lesson below.'], 'where'],
-      ['tv', 'Live board', 'What every class is doing now. Good for the staffroom screen.', ['Tap <b>Live board</b>. The pages turn by themselves.', 'Tap a level to stay on it. ⏱ changes how long a page stays.', '<b>Full screen</b> fills the screen. <b>Find a teacher</b> shows who is in class.'], 'board'],
+      ['tv', 'Live board', 'What every class is doing now. Good for the staffroom screen.', ['Tap <b>Live board</b>. The pages turn by themselves.', 'The top row has every form, grade or year. Tap <b>G10</b> and all its classes open and stay.', 'Tap <b>All</b> to let the pages turn again. ⏱ changes how long each page stays.', 'The board keeps its own colours in Light, Dark and Black.', '<b>Full screen</b> fills the screen. <b>Find a teacher</b> shows who is in class.'], 'board'],
       ['classes', 'Meeting', 'A time when everybody is free.', ['Choose how many lessons long, and before or after lunch.', 'Tap the teachers who must come.', 'The times when all are free are listed below.'], 'meet'],
       ['chart', 'Staff workload', 'How many lessons each teacher and subject has.', ['Choose <b>Teachers</b>, <b>Subject analysis</b> or <b>Classes</b>.', 'Tap a subject to see who teaches it.', '<b>Print staff report</b> prints it. <b>CSV</b> opens in Excel.'], 'analysis'],
       ['search', 'Ask', 'Ask a question by voice or typing.', ['Tap the microphone and speak, or type and press <b>Ask</b>.', 'Example: “Where is Mr. Kamau now?” or “What is my next class?”'], '@askOpen'],
@@ -7439,7 +7455,7 @@ const own = isOwner();
       meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
     // nothing from last time either: who was away, the swap looked at, the last teacher/class/room opened
-    Object.assign(state, { cpPick: {}, cpLast: null, cpSheetSet: null, cvTab: null, bdPage: 0, mdFocus: null, focusKey: null, wherePick: false });
+    Object.assign(state, { cpPick: {}, cpLast: null, cpSheetSet: null, cvTab: null, bdPage: 0, bdStay: null, mdFocus: null, focusKey: null, wherePick: false });
     state.showDone = false;
     ['cpAbs', 'cpDays', 'cpFrom', 'cpUntil', 'swLast', 'last:teachers', 'last:classes', 'last:rooms', 'last:master'].forEach(k => store.del(k));
   }
@@ -7498,7 +7514,7 @@ const own = isOwner();
       else { const [jid, tid] = cpb.dataset.cppick.split('|'); state.cpPick = state.cpPick || {}; if (state.cpPick[jid] === tid) delete state.cpPick[jid]; else state.cpPick[jid] = tid; }
       render(); return; }
     const mvb = e.target.closest('[data-mview]'); if (mvb) { store.set('mView', mvb.dataset.mview); state.mdFocus = null; render(); return; }
-    const bdp = e.target.closest('[data-bdpage]'); if (bdp) { state.bdPage = +bdp.dataset.bdpage; state.bdTurn = Date.now(); render(); return; }
+    const bdl = e.target.closest('[data-bdlv]'); if (bdl) { const k = bdl.dataset.bdlv; state.bdTurn = Date.now(); if (!k) state.bdStay = null; else if (state.bdStay === k) state.bdPage = (state.bdPage || 0) + 1; else { state.bdStay = k; state.bdPage = -1; } render(); return; }
     const cvt = e.target.closest('[data-cvtab]'); if (cvt) { const t = cvt.dataset.cvtab, box = cvt.closest('.sheet-bg, main') || document; state.cvTab = t;
       box.querySelectorAll('[data-cvtab]').forEach(x => x.classList.toggle('on', x.dataset.cvtab === t)); box.querySelectorAll('[data-cvpane]').forEach(x => { x.hidden = x.dataset.cvpane !== t; }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
@@ -7676,7 +7692,7 @@ const own = isOwner();
       case 'nrSend': nrSend(); break;
       case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
       case 'contact': openContact(); break;
-      case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 4]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode', black: 'Black mode' })[t]); break; }
+      case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 4]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast((onBoard() ? 'The live board keeps its own colours. Other pages: ' : '') + ({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode', black: 'Black mode' })[t]); break; }
       case 'easy': closeRail(); openEasy(); break;
       case 'review': reviewsSheet(); break;
       case 'rvStar': $$('.rvpick button').forEach(x => { const y = +x.dataset.n <= +ds.n; x.classList.toggle('on', y); x.textContent = y ? '★' : '☆'; x.setAttribute('aria-checked', x.dataset.n === ds.n); }); break;
