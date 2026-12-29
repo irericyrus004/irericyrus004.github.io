@@ -761,6 +761,16 @@ class App:
         row2.pack(fill="x", pady=(0, 8))
         ttk.Button(row2, text="🏫  Schools using FET…", command=self.edit_fet_schools).pack(side="left", padx=(0, 6))
         ttk.Button(row2, text="⭐  Ultimate Timetabling Solution…", command=self.edit_fet_features).pack(side="left")
+        ttk.Button(row2, text="🎭  DEMO school…", command=self.open_demo_school).pack(side="left", padx=6)
+        if not self.pub.is_school:                            # Cyrus's copy: PREPFIX saved in his own Google Drive by itself
+            ttk.Button(row2, text="☁  Online backup…", command=self.open_online_backup).pack(side="left")
+            obl = tk.Label(f, text="", anchor="w", justify="left", bg="white", font=("Segoe UI Semibold", 10), wraplength=1240)
+            obl.pack(fill="x", padx=2, pady=(0, 6))
+            try:
+                import online_backup
+                online_backup.start(self, obl)
+            except Exception as e:
+                self.run.log(f"Online backup not started: {type(e).__name__}")
         key = tk.Frame(self.send_box, bg="white")            # what the colours mean
         key.pack(fill="x", padx=10, pady=(0, 6))
         for col, txt in (("#D6F0DF", "Done"), ("#6A1B9A", "Press now"), ("#FFD9B0", "Not yet")):
@@ -1720,6 +1730,18 @@ class App:
         ttk.Button(b, text="💾  Save, then what next?", style="Accent.TButton", command=lambda: save(True)).pack(side="right")
         ttk.Button(b, text="Save only", command=lambda: save(False)).pack(side="right", padx=6)
         ttk.Button(b, text="Cancel", command=w.destroy).pack(side="left")
+
+    def open_online_backup(self):
+        """Owner: the automatic backup of PREPFIX in his own Google Drive."""
+        import online_backup
+        online_backup.window(self)
+
+    def open_demo_school(self):
+        """Owner: which timetables the demo app on the website shows."""
+        if not self.pub.ready:
+            return messagebox.showinfo("DEMO school", "Finish the one-time Setup first.")
+        import demo_school
+        demo_school.window(self)
 
     def edit_fet_schools(self):
         """Owner: the list of schools using FET, shown to teachers in the app. One school per line."""

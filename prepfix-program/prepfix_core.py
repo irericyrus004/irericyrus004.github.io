@@ -819,6 +819,20 @@ img{width:150px;height:150px;border-radius:50%}h1{margin:0;font-size:22px}p{marg
 """
 
 
+# what Google shows for the website's front page. A shared link (WhatsApp) still shows "Timetable Toolkit" and the slogan.
+HOME_TITLE = "PREPFIX: school timetable app for teachers in Kenya"
+HOME_ABOUT = ("PREPFIX turns your school timetable from FET, aSc, Excel, Word or PDF into an app on every teacher's phone: "
+              "lessons now and next, reminders, free teachers, cover and swaps. Works offline. Free 14-day trial.")
+
+
+def home_page(page: bytes) -> bytes:
+    """The front page's own title and description. Only the words change; if they are not found the page stays as it was."""
+    t = page.decode("utf-8")
+    t = re.sub(r"<title>.*?</title>", lambda m: f"<title>{html.escape(HOME_TITLE)}</title>", t, count=1, flags=re.S)
+    t = re.sub(r'<meta name="description" content="[^"]*">', lambda m: f'<meta name="description" content="{html.escape(HOME_ABOUT)}">', t, count=1)
+    return t.encode("utf-8")
+
+
 def shell_files(newest: bool = False) -> dict:
     """The app itself (same for every school). newest=True: the files in teacher_app (TEST area, previews);
     otherwise, in Cyrus Ireri's PREPFIX, the app as last sent with "Send app to phones"."""
@@ -838,7 +852,7 @@ def shell_files(newest: bool = False) -> dict:
             files[k] = v
     for p in sorted((TEACHER_APP_DIR / "site").glob("*.jpg")):   # the website's front-page pictures (Cyrus's copy only)
         files["site/" + p.name] = p.read_bytes()
-    files["index.html"] = _app_bytes("index.html", newest).replace(b"__TITLE__", PRODUCT_NAME.encode())
+    files["index.html"] = home_page(_app_bytes("index.html", newest).replace(b"__TITLE__", PRODUCT_NAME.encode()))
     build = hashlib.sha1(b"".join(files[k] for k in sorted(files))).hexdigest()[:8]
     raw = {k: (_app_bytes(k, newest) if k == "index.html" else files[k]) for k in files}
     files["shell.json"] = compact_json({"build": build, "files": sorted(raw), "by": LOCKED_BRAND})
@@ -3093,10 +3107,44 @@ class Publisher:
             return True
         return False
 
+    def demo_files(self) -> dict:
+        """THE DEMO (/s/demo/): a made-up school anyone may open or install from the website, with nothing to register. It is not in the
+        list of schools. What it shows is chosen in Schools -> DEMO school (demo_school.py); until then, the built-in sample."""
+        if self.is_school:
+            return {}
+        try:
+            import demo_school
+        except ImportError:
+            return {}
+        data = demo_school.data_files(self)
+        if not data:
+            return {}
+        files = school_page_files("demo", demo_school.NAME)
+        m = json.loads(files["s/demo/manifest.webmanifest"])
+        m.update({"name": "PREPFIX Demo", "short_name": "PREPFIX Demo",
+                  "description": "See the PREPFIX timetable app: a demo school, nothing to register."})
+        files["s/demo/manifest.webmanifest"] = json.dumps(m, ensure_ascii=False, indent=2).encode("utf-8")
+        # the card a shared link shows (WhatsApp, Facebook, SMS), and the short address cbcrevisionhub.co.ke/demo
+        t, d, home = "See the PREPFIX app · Demo", "Open a demo school on your phone. Nothing to register, nothing to pay.", f"https://{NAME_DOMAIN}"
+        tags = {"og:site_name": "PREPFIX Timetable Toolkit", "og:title": t, "og:description": d, "og:image": f"{home}/site/demo-card.jpg", "og:image:width": "1200",
+                "og:image:height": "630", "og:image:alt": "The PREPFIX timetable app on a phone", "twitter:card": "summary_large_image", "twitter:title": t,
+                "twitter:description": d, "twitter:image": f"{home}/site/demo-card.jpg", "description": d}
+        page = files["s/demo/index.html"].decode("utf-8")
+        for k, v in tags.items():
+            page = re.sub(r'(<meta (?:property|name)="' + re.escape(k) + r'" content=")[^"]*(">)', lambda x, v=v: x.group(1) + html.escape(v) + x.group(2), page)
+        page = re.sub(r"<title>.*?</title>", "<title>PREPFIX Demo</title>", page, count=1, flags=re.S)
+        files["s/demo/index.html"] = page.encode("utf-8")
+        head = "".join(f'<meta {"property" if k.startswith("og:") else "name"}="{k}" content="{html.escape(v)}">' for k, v in {"og:type": "website", "og:url": f"{home}/demo/", **tags}.items())
+        files["demo/index.html"] = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{t}</title>{head}<meta name="viewport" content="width=device-width,initial-scale=1">'
+                                    f'<meta http-equiv="refresh" content="0;url=/s/demo/"></head><body style="font-family:sans-serif;text-align:center;padding:40px">'
+                                    f'<a href="/s/demo/">Open the PREPFIX demo</a></body></html>').encode("utf-8")
+        return {**files, **data}
+
     def deploy_shell(self):
         files = shell_files()
         if not self.is_school:
             files.update(owner_files())
+            files.update(self.demo_files())               # the demo school, for the website
         files["schools.json"] = self.build_directory()
         for sch in self.schools():
             files.update(school_page_files(sch["code"], sch["name"]))
@@ -3135,6 +3183,7 @@ class Publisher:
         files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
         up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html", "404.html")}
         up.update(self._both_files())                     # phone + computer side by side
+        up.update(self.demo_files())               # the demo school: can be tried on a --test address first
         self.deploy_samples()
         self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
         sha = self._upload(up, "Test teachers' app")
