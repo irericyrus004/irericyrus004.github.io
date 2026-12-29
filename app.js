@@ -51,7 +51,7 @@
   const onBoard = () => /^#\/?board(\/|$)/.test(location.hash);
   let themeBoard = null;
   function applyTheme() {
-    themeBoard = onBoard(); const t = themeBoard ? 'light' : getTheme(), dark = t === 'dark' || t === 'black' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    themeBoard = onBoard(); const t = themeBoard || document.body.classList.contains('landpg') ? 'light' : getTheme(), dark = t === 'dark' || t === 'black' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.classList.toggle('theme-dark', dark); document.documentElement.classList.toggle('theme-black', t === 'black'); blackTheme(t === 'black');
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'black' ? '#000000' : dark ? '#0B1220' : '#12284C');
   }
@@ -166,6 +166,7 @@
       `.cvlist .row{border-left:5px solid #1E8E3E}.bd.fr{background:#1E8E3E!important;color:#fff!important;font-weight:800;font-size:12px;padding:3px 8px}.cvlen{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-radius:10px;padding:8px 10px;margin:6px 0 8px;font-weight:800;font-size:14px}.cvlen.one{background:#EAF1FF;color:#1D4ED8;border:1.5px solid #3B6FD4}.cvlen.two{background:#FFF4E5;color:#8A4B00;border:1.5px solid #E8891C}.cvlen small{font-weight:600;font-size:12.5px;width:100%}` +
       `.cvneed2{background:#FDECEC;border:2px solid #C62828;color:#8E1B1B;border-radius:12px;padding:10px;margin:8px 0;font-weight:800}.cvneed2 small{display:block;font-weight:600;margin-top:3px}.cvhalf{margin:10px 0 4px;font-size:14px;color:var(--navy)}.cvsplit{margin:8px 0;border:1.5px dashed #E8891C;border-radius:12px;padding:6px 10px;background:#FFFBF4}.cvsplit summary{font-weight:800;color:#8A4B00;cursor:pointer;padding:4px 0}` +
       `body details.ttfold,body details.homemore{margin:10px 0}body details.ttfold>summary,body details.homemore>summary{display:flex!important;align-items:center;justify-content:space-between!important;gap:10px;list-style:none;padding:12px 14px!important;border-radius:12px;background:#12284C;color:#fff;font-size:16px}body details.ttfold>summary::-webkit-details-marker,body details.homemore>summary::-webkit-details-marker{display:none}body details.ttfold>summary i::after,body details.homemore>summary i::after{content:'Show ▼';font-style:normal;white-space:nowrap;background:#FFD54A;color:#12284C;border-radius:8px;padding:5px 10px;font-size:14px}body details.ttfold[open]>summary i::after,body details.homemore[open]>summary i::after{content:'Hide ▲'}body details.ttfold[open]>summary,body details.homemore[open]>summary{margin-bottom:8px}` +
+      `.demobx{background:#FFF6D6;border:2px solid #C9A227;border-radius:16px;padding:12px 14px;margin:0 0 12px;color:#12284C}.demobx b{font-size:17px}.demobx p{margin:4px 0 10px;font-size:14px;line-height:1.45}.demobx .btnrow{display:flex;flex-wrap:wrap;gap:8px}.demobx .btn{margin:0;text-decoration:none}html.theme-dark .demobx{background:#2B2410;color:#FFF3CF}.demotr{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:2px 10px;margin:0 0 10px}` +
       `.t-board .tic{background:#0E7C86}.bdtop{align-items:center;gap:10px}.bdclock{font-size:clamp(20px,3.2vw,44px);font-weight:800;color:#fff;margin-left:auto;white-space:nowrap}` +
       `.bdpage{padding-bottom:6px;max-width:none!important;width:auto}.bdg{margin:14px 0 6px}.bdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.bdfit{gap:clamp(4px,.7vmin,10px)}.bdfit .bdtile{font-size:1em;min-height:0;overflow:hidden;gap:.3em;padding:.45em;border-radius:.6em}.bdfit .bdnow{padding:.35em .5em;flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:.15em}.bdfit .bdnow b{line-height:1.15;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}.bdfit .bdnow span{line-height:1.25;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.bdfit .bdnow small{line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bdfit .bdnow em{align-self:flex-start}.bdfit .bdtile h4{flex:0 0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bdfit .bdtile h4{font-size:1.1em;line-height:1.1}.bdshort .bdnow em,.bdshort .bdnow small{display:none}.bdshort .bdnow span{-webkit-line-clamp:1}.bdshort .bdtile{gap:.2em;padding:.3em}.bdshort .bdpager{margin:0 0 3px;gap:4px}.bdshort .bddot{min-width:24px;height:24px;font-size:11px}.bdshort .bdpager .btn{padding:2px 8px;min-height:0}.bdtop.bdshort{padding-top:4px;padding-bottom:4px}.bdtop.bdshort h2{font-size:15px}.bdtop.bdshort p{font-size:11px}.bdtop.bdshort .bdclock{font-size:22px}.bdtop.bdshort .btn{padding:3px 8px;min-height:0}.bdpager{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px}.bddot{min-width:30px;height:30px;border-radius:15px;border:1.5px solid var(--navy);background:#fff;color:var(--navy);font-weight:800;cursor:pointer}.bddot.on{background:var(--navy);color:#fff}.bdsecs{margin-left:auto}` +
       `@media (min-width:1400px){.bdgrid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.bdtile{font-size:1.15em}}` +
@@ -231,6 +232,30 @@
     home: 'M12 3 2 12h3v8h5v-5h4v5h5v-8h3L12 3Z',
     wa: 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9 0-1.4.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.2 1.4 2.5 1.6.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z',
   };
+  // TILE PICTURES: every tool has its own, one that says its name (an umbrella for Get cover, a cup for Free teachers). White on the tile's
+  // colour; the soft parts are half white, and a little gold or red draws the eye.
+  const ST = (d, w = 2, x = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, SOFT = 'opacity=".5"', GOLDI = '#FFD54A';
+  const TI = {
+    me: `<path d="M5 2.500h13a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4.500a2 2 0 0 1 2-2zM5 8v2.300h3.500V8zm5 0v2.300h8V8zm-5 4v2.300h3.500V12zm5 0v2.300h8V12zm-5 4v2.300h3.500V16z" fill-rule="evenodd"/><circle cx="17" cy="16.800" r="6.300" fill="var(--tb,#F2B705)"/><path d="m17 11.800 1.600 3.200 3.500.5-2.500 2.500.6 3.500-3.200-1.700-3.200 1.700.6-3.500-2.500-2.500 3.500-.5z"/>`,
+    teachers: `<rect x="9" y="2.500" width="13.500" height="10.500" rx="1.600" ${SOFT}/><circle cx="6" cy="8.600" r="3"/><path d="M.8 21c0-4.300 2-7.300 5.200-7.300 1.500 0 2.700.6 3.600 1.800L9.900 21z"/>${ST('M8.600 15.400 15.500 7.500', 2)}`,
+    classes: `<g opacity=".6"><circle cx="5.300" cy="6.800" r="2.500"/><path d="M1 14.500c0-2.900 1.700-4.600 4.300-4.600s4.300 1.700 4.300 4.600z"/><circle cx="18.700" cy="6.800" r="2.500"/><path d="M14.400 14.500c0-2.900 1.700-4.600 4.300-4.600s4.300 1.700 4.300 4.600z"/></g><circle cx="12" cy="7.600" r="3"/><path d="M6.800 15.500c0-3 2-4.300 5.200-4.300s5.200 1.300 5.200 4.300z"/><path d="M1.500 15.500h21V18h-21z" fill="#FFD54A"/><path d="M3.500 18h2.200v4H3.500zm14.800 0h2.200v4h-2.200z"/>`,
+    master: `<path d="M12 1.300 1.300 7.800l1.200 1.900L12 4l9.500 5.700 1.200-1.900z"/><path d="M12 5.800 3.500 10.900V22h17V10.900z" opacity=".35"/><path d="M5.300 11.700h3.800v2.700H5.300zM14.900 11.700h3.800v2.700h-3.800zM10.100 15.300h3.800V18h-3.800zM5.300 18.900h3.800v2.200H5.300z"/><path d="M10.100 11.700h3.800v2.700h-3.800zM5.300 15.300h3.800V18H5.300zM14.900 18.900h3.800v2.200h-3.800z" fill="#FFD54A"/><path d="M14.900 15.300h3.800V18h-3.800zM10.100 18.900h3.800v2.200h-3.800z" fill="#7FE3C4"/>`,
+    rooms: `<path d="M9 2h6v2h-1v5l5.600 9.500A2.300 2.300 0 0 1 17.600 22H6.400a2.300 2.300 0 0 1-2-3.500L10 9V4H9z" ${SOFT}/><path d="M7.700 15h8.600l2.200 3.800a1.200 1.200 0 0 1-1 1.800H6.500a1.200 1.200 0 0 1-1-1.800z"/><circle cx="18.500" cy="5" r="1.500" fill="${GOLDI}"/><circle cx="20.500" cy="9" r="1.100" fill="${GOLDI}"/>`,
+    board: `<path d="M4 4h16a2 2 0 0 1 2 2v9.500a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm.3 2.200v9h15.400v-9z" fill-rule="evenodd"/><path d="M8 19h8v2H8z"/><path d="M6 11h3v3H6zm4.500-1.600h3V14h-3zM15 11h3v3h-3z" ${SOFT}/><circle cx="17.300" cy="8.300" r="1.700" fill="#FF6B6B"/>`,
+    free: `<path d="M3.500 10h13.700v5.500A5.500 5.500 0 0 1 11.700 21H9a5.500 5.500 0 0 1-5.500-5.500z"/>${ST('M17.200 11.700h1.300a2.500 2.500 0 0 1 0 5h-1.700', 2)}${ST('M7.300 7.300c-1-1.400 1-2.200 0-3.800M11 7.300c-1-1.400 1-2.200 0-3.800M14.600 7.300c-1-1.400 1-2.200 0-3.800', 1.600, 'opacity=".65"')}`,
+    cover: `<path d="M12 2.500C6.200 2.500 1.800 6.700 1.500 12.300c1-1.100 2.200-1.600 3.500-1.600s2.600.6 3.500 1.800c.9-1.200 2.100-1.800 3.500-1.800s2.600.6 3.500 1.800c.9-1.200 2.200-1.800 3.500-1.800s2.500.5 3.500 1.600C22.200 6.700 17.800 2.500 12 2.500z"/>${ST('M12 11v7.700a2.200 2.200 0 0 0 4.400 0', 2)}<circle cx="6.300" cy="16.300" r="1.700" fill="${GOLDI}"/><path d="M3 21.700c0-2 1.400-3.200 3.300-3.200s3.300 1.200 3.300 3.200z" fill="${GOLDI}"/>`,
+    covtt: `<path d="M8.500 3.500h7V6h-7zM6 4.500h1.500V7h9V4.500H18a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.500a2 2 0 0 1 2-2zM12 10v1.700h5V10zm0 5.500v1.700h5v-1.700z" fill-rule="evenodd"/><path d="m6.500 10.900 1.500 1.500 2.600-2.900M6.500 16.400l1.500 1.500 2.600-2.900" fill="none" stroke="var(--tb,#00796B)" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/>`,
+    swap: `<circle cx="5" cy="11" r="2.500"/><path d="M.8 18.500c0-2.700 1.700-4.300 4.200-4.300s4.200 1.600 4.200 4.300z"/><g ${SOFT}><circle cx="19" cy="11" r="2.500"/><path d="M14.800 18.500c0-2.700 1.700-4.300 4.200-4.300s4.200 1.600 4.200 4.300z"/></g><path d="M7 5.500h8.500M13.300 3l2.700 2.500L13.300 8M17 21.700H8.500M10.700 19.200 8 21.700l2.700 2.300" transform="translate(0 -.8)" fill="none" stroke="${GOLDI}" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"/>`,
+    where: `<path d="M12 1.500a7.700 7.700 0 0 0-7.700 7.700c0 5.600 7.700 13.300 7.700 13.300s7.700-7.700 7.700-13.300A7.700 7.700 0 0 0 12 1.500zm0 2a5.700 5.700 0 1 1 0 11.400 5.700 5.700 0 0 1 0-11.400z" fill-rule="evenodd"/><circle cx="12" cy="7.400" r="1.900" fill="${GOLDI}"/><path d="M8.300 12.700c.3-1.900 1.700-2.900 3.700-2.900s3.400 1 3.700 2.900a5.600 5.600 0 0 1-7.400 0z" fill="${GOLDI}"/>`,
+    meet: `<ellipse cx="12" cy="13" rx="6.300" ry="3.700"/><g opacity=".75"><circle cx="12" cy="5.500" r="2.600"/><circle cx="3.500" cy="9.800" r="2.500"/><circle cx="20.500" cy="9.800" r="2.500"/><circle cx="5.700" cy="18.900" r="2.700"/><circle cx="18.300" cy="18.900" r="2.700"/></g><path d="m9.900 13 1.500 1.400 2.700-2.700" fill="none" stroke="var(--tb,#5E35B1)" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/>`,
+    analysis: `${ST('M3.200 17.500a8.800 8.800 0 0 1 17.600 0', 3.400, SOFT)}<path d="M3.200 17.500A8.800 8.800 0 0 1 12 8.700" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/><path d="M12 17.500 17 11" stroke="${GOLDI}" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="17.500" r="2.500"/>`,
+    ask: `<rect x="8.700" y="2" width="6.600" height="12" rx="3.300"/>${ST('M5.500 11a6.500 6.500 0 0 0 13 0M12 17.700V21M8.500 21.500h7', 2)}<path d="M2.300 7.500v5M21.700 7.500v5" fill="none" stroke="${GOLDI}" stroke-width="2" stroke-linecap="round"/>`,
+    schools: `<path d="M12 3 7.500 6v15h9V6zm-1.700 5.300h3.400v2.400h-3.400zm0 4.300h3.400V15h-3.400zM10.500 21v-3.700h3V21z" fill-rule="evenodd"/><path d="M1.500 11H6.300v10H1.500zm16.200 0h4.800v10h-4.800z" opacity=".6"/><circle cx="12" cy="2.600" r="1.400" fill="${GOLDI}"/>`,
+    cal: `<path d="M7 1.800h2V4h6V1.800h2V4h2a2 2 0 0 1 2 2v4.600a6 6 0 0 0-8.300 9.900H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zM5.300 9v2.300h2.500V9zm4.300 0v2.300h2.500V9zm-4.300 4.500v2.300h2.500v-2.300z" fill-rule="evenodd"/><path d="M17 11.700c-2 0-3.300 1.500-3.300 3.400v2.400l-1.200 1.700h9l-1.200-1.700v-2.400c0-1.900-1.300-3.400-3.300-3.400zM15.500 20a1.500 1.500 0 0 0 3 0z" fill="${GOLDI}"/>`,
+    review: `<path d="M4 2.500h16a2.200 2.200 0 0 1 2.200 2.200v11a2.200 2.200 0 0 1-2.200 2.200h-6.500L8.500 22v-4.100H4a2.200 2.200 0 0 1-2.200-2.200v-11A2.200 2.200 0 0 1 4 2.500z"/><path d="m12 4.700 1.700 3.500 3.800.5-2.800 2.700.7 3.800-3.400-1.800-3.400 1.800.7-3.800-2.800-2.700 3.800-.5z" fill="var(--tb,#C2570C)"/>`,
+    print: `<path d="M7 2.500h10V7H7z" ${SOFT}/><path d="M4.500 8h15A2.500 2.500 0 0 1 22 10.500V17h-4v-3H6v3H2v-6.500A2.500 2.500 0 0 1 4.500 8z"/><path d="M7.500 15.500h9V22h-9z"/><path d="M9.300 17.700h5.400M9.300 19.800h3.700" stroke="var(--tb,#455A64)" stroke-width="1.200"/><circle cx="18.600" cy="11" r="1.200" fill="${GOLDI}"/>`,
+  };
+  const tico = (k, fallback) => TI[k] ? `<svg class="ic tico" viewBox="0 0 24 24" aria-hidden="true">${TI[k]}</svg>` : icon(fallback);
   const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n] || n}"/></svg>`;
 
   // ------------------------------------------------------------------ schools directory (works with or without a school code)
@@ -241,6 +266,7 @@
   // code if two schools share a name). A school on a website of its own keeps that site's /s/<code>/ link.
   const NAME_DOMAIN = 'cbcrevisionhub.co.ke';
   function schoolShareLink(x, list) {
+    if (x.code === 'demo') return `https://${NAME_DOMAIN}/demo`;
     const site = String(x.site || '').replace(/\/$/, ''), host = site.split('//').pop().split('/')[0].toLowerCase();
     if (site && host !== NAME_DOMAIN && host !== 'www.' + NAME_DOMAIN) return `${site}/s/${encodeURIComponent(x.code)}/`;
     const nice = String(x.code).replace(/-[0-9a-f]{4}$/, ''), twins = (list || []).some(o => o.code !== x.code && String(o.code).replace(/-[0-9a-f]{4}$/, '') === nice);
@@ -312,10 +338,13 @@ const own = isOwner();
     const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
     const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like to know more about FET Timetable, the Ultimate Timetabling Solution.')}`;
     const sch = ((f && f.schools) || []).map(x => String(x).trim()).filter(Boolean);
-    return { n, html: `<p class="hint-box"><b>FET Timetable</b> creates the school's timetable itself — effective and reliable, for every class, teacher and room, with no clashes. (PREPFIX then brings the finished timetables to teachers.) Prepared and supported by Cyrus Ireri (${esc(LOCKED_CONTACT)}).</p>
-      ${out || '<p class="muted center-t">Features will be listed here soon.</p>'}
-      ${sch.length ? `<h3 class="fethd">🏫 Schools using FET <small>(${sch.length})</small></h3><ol class="fetsch">${sch.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
-      <div id="fetsmp"></div>
+    // three parts that open with a tap: features, schools, samples (what was open stays open when coming back from a sample)
+    const O = state.fetOpen = state.fetOpen || {}, fold = (k, no, t, sub, body) => `<details class="ffold" data-ff="${k}"${O[k] ? ' open' : ''}><summary><i class="lno">${no}</i><span><b>${t}</b><small>${sub}</small></span><em aria-hidden="true"></em></summary><div class="ffin">${body}</div></details>`;
+    return { n, html: `<div class="fetlead"><p><b>Cyrus Ireri</b> has been helping schools solve all their timetable challenges and problems using the <b>FET Timetable</b> program.</p>
+        <p class="muted small">FET makes the school's timetable: every class, teacher and room, with no clashes. PREPFIX then brings it to the teachers' phones.</p></div>
+      ${fold('feat', 1, 'Features', n ? `What FET does for a school · ${n}` : 'What FET does for a school', out || '<p class="muted center-t">Features will be listed here soon.</p>')}
+      ${sch.length ? fold('sch', 2, 'Schools benefiting from FET', `${sch.length} schools`, `<ol class="fetsch">${sch.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`) : ''}
+      ${fold('smp', sch.length ? 3 : 2, 'Sample timetables', 'See what FET makes: classes, teachers, whole school', '<div id="fetsmp"><p class="muted center-t">Loading the samples…</p></div>')}
       <div class="lcta fetcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} Ask Cyrus about FET</a>
         <a class="btn ghost" href="tel:+${tel}">📞 Call ${esc(LOCKED_CONTACT)}</a></div>` };
   }
@@ -324,20 +353,20 @@ const own = isOwner();
     app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'Loading…')}<main class="page wide"><p class="muted center-t">Loading…</p></main>`;
     const F = await featPageHTML();
     if (route().name !== 'fet') return;
-    app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'FET Timetable · features, schools and samples')}<main class="page wide fetpg">${F.html}</main>`;
-    const S = await fetchSamples(), box = $('#fetsmp'); if (box && S) box.innerHTML = samplesHTML(S);
+    app.innerHTML = `${topBar('Ultimate Timetabling Solution', 'Features, schools and samples')}<main class="page wide fetpg">${F.html}</main>`;
+    $$('.ffold').forEach(d => d.addEventListener('toggle', () => { state.fetOpen[d.dataset.ff] = d.open; }));
+    const S = await fetchSamples(), box = $('#fetsmp'); if (box) box.innerHTML = S ? samplesHTML(S) : '<p class="hint-box">The samples need the internet. Check it and open this page again.</p>';
   }
   // SAMPLE TIMETABLES MADE WITH FET: exactly as FET gives them (samples/index.json, and one pack of pictures for each group). They are
   // read from the website only when opened, and are never saved on the phone.
   const smpGet = async f => { let e = null; for (const b of ['', 'https://cbcrevisionhub.co.ke']) try { const x = await fetch(`${b}/samples/${f}`, { cache: 'no-store' }); if (x.ok) return x; } catch (er) { e = er; } throw e || new Error('samples'); };
   let SMP = null; const smpPack = {};
   async function fetchSamples() { if (!SMP) try { SMP = await (await smpGet('index.json?v=' + Date.now())).json(); } catch { SMP = null; } return SMP; }
-  const samplesHTML = S => `<h3 class="fethd">📄 Sample timetables from FET</h3>
-      <p class="smpin">See how FET gives the timetables, before they are imported into PREPFIX. Tap one to open it.</p>
+  const samplesHTML = S => `<p class="smpin">See how FET gives the timetables, before they are imported into PREPFIX. Tap one to open it.</p>
       <div class="smps">${S.sets.map((s, i) => `<section class="smp"><header><i class="lno">${i + 1}</i><span><b>${esc(s.t)}</b><small>${esc(s.d)}</small></span></header>
         <div class="smpk">${s.k.map(k => `<button type="button" data-go="fet/${esc(s.id)}/${esc(k.k)}"><b>${esc(k.t)}</b><small>${k.n} ${esc(k.u)}</small></button>`).join('')}</div></section>`).join('')}</div>`;
   async function renderSample(id, kind) {
-    document.documentElement.classList.remove('smpon');
+    document.documentElement.classList.remove('smpon'); (state.fetOpen = state.fetOpen || {}).smp = true;      // back from a sample: the samples are open
     document.title = 'Sample timetables from FET';
     const still = () => { const x = route(); return x.name === 'fet' && x.set === id && x.kind === kind; };
     app.innerHTML = `${topBar('Sample timetables from FET', 'Opening…')}<main class="page wide"><p class="muted center-t">Opening the sample…</p></main>`;
@@ -425,13 +454,25 @@ const own = isOwner();
   // THE WEBSITE'S WORDS: [name, part of the page, label, the first words]. Cyrus changes them in My schools -> Edit website words; what he
   // changed is in /site_words.json (only the changed ones) and is put over these. Words only: never HTML. *stars* = bold.
   const SITE_WORDS = [
-    ['h1', 'Top of the page', 'Heading', 'Your ordinary timetable, better presented on every teacher’s phone'],
-    ['sub', 'Top of the page', 'Words under the heading', 'PREPFIX takes the timetable you already have, makes it clear and colourful, and adds features teachers use every day.'],
+    ['h1', 'Top of the page', 'Heading', 'Your school timetable, now an app that helps you every day'],
+    ['sub', 'Top of the page', 'Words under the heading', 'Teachers are used to a soft copy or a hard copy: a file on the phone, or a paper on the wall. PREPFIX turns that same timetable into an app on your phone and computer, with tools a school depends on.'],
     ['have', 'Top of the page', 'Grey box: heading', 'The timetable you have'],
     ['same', 'Top of the page', 'Grey box: small words', 'Lessons, times and names stay the same.'],
     ['gets', 'Top of the page', 'Green box: heading', 'What each teacher gets on the phone'],
     ['getl', 'Top of the page', 'Green box: the list (one per line)', ['The lesson now and the next one', 'Lesson reminders', 'Who is free, swap and cover', 'New timetable alerts', 'Works offline', 'Print or save it'].join('\n')],
-    ['why', 'Top of the page', 'Why this address', '*Why cbcrevisionhub.co.ke?* This site was first meant for CBC revision materials. It was changed to solve the timetabling problems schools face.'],
+    ['cmph', 'Copies or app', 'Heading', 'From soft and hard copies to an app you use every day'],
+    ['cmpa', 'Copies or app', 'Left side: name', 'With a soft or hard copy'],
+    ['cmpb', 'Copies or app', 'Right side: name', 'With PREPFIX'],
+    ['cmpl', 'Copies or app', 'The list (one per line, Copy: PREPFIX)', [
+      'You open the file or go to the notice board, and look for your name: Your lesson now and the next one, the moment you open the app',
+      'You try to remember the lesson: Your phone can remind you before it starts',
+      'A teacher is absent and you search the whole timetable: It shows who is free and can cover',
+      'You ask around to exchange a lesson: It shows who can swap with you, without a clash',
+      'You guess when everyone can meet: It finds the times when all are free',
+      'A new timetable is made and some still use the old copy: The app on every phone updates by itself'].join('\n')],
+    ['demoh', 'See the app now', 'Heading', 'See the app now'],
+    ['demot', 'See the app now', 'Words', 'Open a demo school on your phone or computer. Nothing to register and nothing to pay. If you like it, put it on your phone like any other app.'],
+    ['why', 'Bottom of the page', 'Why this address', '*Why cbcrevisionhub.co.ke?* This site was first meant for CBC revision materials. It was changed to solve the timetabling problems schools face.'],
     ['feat', 'Features', 'Heading', 'What PREPFIX does for your school'],
     ['an', 'Features', 'Group A: name', 'Presentation'],
     ['as', 'Features', 'Group A: small words', 'Your timetable at its best'],
@@ -477,6 +518,27 @@ const own = isOwner();
       'Preview: See every teacher, class and the master timetable as they will look, then print them on A4, in colour or black and white.',
       'Publish: One button sends it to teachers. A new version replaces the old one, and earlier versions are kept.',
       'On teachers’ phones: Teachers open your school’s link and see their lessons, who is free, who can cover, and get a reminder before each lesson. It works without internet once opened.'].join('\n')],
+    ['faqh', 'Common questions', 'Heading', 'Common questions'],
+    ['faql', 'Common questions', 'The questions (one per line, Question?: answer)', [
+      'Do we make our timetable again?: No. PREPFIX opens the timetable you already have, from FET, aSc, Excel, Word or PDF. Lessons, times and names stay the same.',
+      'What does it cost after the 14 days?: Talk to Cyrus Ireri on 0720872582. The trial itself is free.',
+      'Do teachers need internet?: Only to open a timetable the first time and to get a new one. A timetable opened once stays on the phone and works offline.',
+      'Which phones and computers work?: Teachers use Android phones, iPhones and computers. The school office needs one Windows computer to publish.',
+      'Who can see our timetable?: The teachers your school registers. Each one signs in with a phone number and a PIN only they know.',
+      'What if a teacher forgets the PIN?: The teacher types the registered phone number in the app and makes another PIN.',
+      'What if the timetable changes?: Publish it again. Every phone gets the new one by itself.'].join('\n')],
+    ['privh', 'Privacy page', 'Heading', 'Privacy: what PREPFIX keeps'],
+    ['privl', 'Privacy page', 'The page (one per line, Heading: words)', [
+      'What we keep: Each teacher’s name, phone number and timetable, as given by the school. A teacher may add an email address to get a new PIN. The app also notes the kind of phone and when it was last used.',
+      'Why we keep it: To let only registered teachers sign in, to show each one the right timetable, and to send the reminders they switch on. It is not used for anything else.',
+      'Phone numbers: The school keeps them in its own PREPFIX. The online sign-in service holds each number in scrambled form, not the number itself.',
+      'PINs: Each teacher makes their own. It is stored scrambled, so nobody can read it, not even Cyrus Ireri.',
+      'Who can see it: The school’s registered teachers see the school’s timetables. The school office manages its list. Cyrus Ireri, who runs PREPFIX, can help a school with its list. We do not sell this information.',
+      'Students: PREPFIX does not ask for students’ names.',
+      'Where it is kept: On the school’s computer, on teachers’ phones, and with the online services PREPFIX uses, whose computers may be outside Kenya.',
+      'How long: A teacher’s sign-in is removed when the school removes the teacher. Daily counts of app use are deleted after about 13 months. Anything else is removed when you ask.',
+      'Your rights: You may ask to see, correct or remove what is kept about you. Ask your school office, or call or WhatsApp Cyrus Ireri on 0720872582.'].join('\n')],
+    ['foot', 'Bottom of the page', 'Words beside the logo', 'The school timetable as an app, for teachers in Kenya. Made by Cyrus Ireri, a teacher.'],
     ['talk', 'Contact', 'Heading', 'Talk to Cyrus Ireri'],
     ['talkt', 'Contact', 'Words', 'For your school’s timetable, or to keep PREPFIX after the trial.'],
     ['teach', 'Contact', 'Line for teachers', 'Teacher? Open your timetable with the link or QR code from your school.']];
@@ -506,6 +568,8 @@ const own = isOwner();
     document.title = 'PREPFIX Timetable Toolkit — school timetables on every teacher’s phone';
     const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
     const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like PREPFIX timetables for my school.')}`;
+    const demoMsg = u => `*See the PREPFIX timetable app*\nOpen a demo school on your phone. Nothing to register, nothing to pay.\n${u}\n\nFor your school: call or WhatsApp ${LOCKED_CONTACT}`;
+    const demoUrl = `https://${NAME_DOMAIN}/demo`;
     const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" data-gone="fig"></figure>`;
     const day = iso => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
     const step = (n, t, d, pic) => `<li><div><i>${n}</i><b>${t}</b><p>${d}</p></div>${pic}</li>`;
@@ -528,29 +592,45 @@ const own = isOwner();
       <div class="lgrps">
       ${groups}
       </div></section>`; };
-    document.body.classList.add('landpg');
+    document.body.classList.add('landpg'); applyTheme();
     const draft = location.hash === '#homedraft' ? '<p class="wdraft">👁 This is how it will look. It is not saved yet: close this page and press Save.</p>' : '';
     // ON A COMPUTER: a menu that stays at the top, words beside pictures, a code to scan with the phone. ON A PHONE: one short column,
     // lists that open with a tap, steps to swipe, and Try / WhatsApp / Call always under the thumb.
+    // WIDE BANDS from edge to edge, one colour each; .lin keeps the words in the middle
+    const links = [['demo', 'Demo'], ['features', 'Features'], ['how', 'How it works'], ['faq', 'Questions'], ['contact', 'Contact']];
     el0.innerHTML = `${draft}<nav class="lnav" aria-label="Page"><div><a href="#top" data-lgo="top"><img src="/brand/prepfix-mark.png" alt="" data-gone="img"><b>PREPFIX <span>Timetable Toolkit</span></b></a>
-        <span class="lnks"><button type="button" data-lgo="features">Features</button><button type="button" data-lgo="how">How it works</button><button type="button" data-lgo="contact">Contact</button><button type="button" class="btn lgo" data-lgo="trial">Free trial</button></span></div></nav>
+        <button type="button" class="lmenu" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button>
+        <span class="lnks">${links.map(([k, t]) => `<button type="button" data-lgo="${k}">${t}</button>`).join('')}<button type="button" class="btn lgo" data-lgo="trial">Free trial</button></span></div></nav>
       <main class="land" id="top">
-      <section class="lhero"><div class="lhtxt">
-        <img class="llogo" src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit — Prepare. Perfect. Present." data-gone="img">
+      <div class="lb lbhero"><section class="lin lhero"><div class="lhtxt">
+        <p class="lkick">PREPARE. PERFECT. PRESENT.</p>
         <h1>${w('h1')}</h1>
         <p class="lsub">${w('sub')}</p>
-        <div class="lcta"><button type="button" class="btn lgo" data-lgo="trial">Try it free for 14 days</button>
-          <button type="button" class="btn ghost" data-lgo="features">See what it does</button></div></div>
+        <div class="lcta"><a class="btn lgold" href="/s/demo/">▶ See the app now</a>
+          <button type="button" class="btn lline" data-lgo="trial">Try it with my school, free</button></div></div>
+        <div class="lhpic">${img('pc-week', 'A teacher’s week on a computer', 'hpc')}${img('phone-home', 'The same school on a phone', 'hph')}</div>
+      </section></div>
+      <div class="lb lbflow"><div class="lin">
         <div class="lflow">
           <div class="lfrom"><b>${w('have')}</b><p>${['FET', 'aSc', 'Excel', 'Word', 'PDF'].map(x => `<span>${x}</span>`).join('')}</p><small>${w('same')}</small></div>
           <div class="lvia"><i aria-hidden="true">↓</i><span>PREPFIX</span><i aria-hidden="true">↓</i></div>
           <div class="lgets"><b>${w('gets')}</b><ul>${wLines(W0('getl')).map(x => `<li>${wBold(x)}</li>`).join('')}</ul></div>
         </div>
-        <div class="lhpic">${img('pc-week', 'A teacher’s week on a computer', 'hpc')}${img('phone-home', 'The same school on a phone', 'hph')}</div>
-      </section>
-      <p class="lwhy">${w('why')}</p>
-      <section class="ltrial" id="trial"></section>
-      ${featHTML()}
+      </div></div>
+      <div class="lb lbwhite"><div class="lin">
+      <section class="lcmp" id="daily"><h2 class="lh">${w('cmph')}</h2>
+        <div class="lct" role="table" aria-label="${esc(W0('cmph'))}"><div class="lcr lch" role="row"><b role="columnheader">📄 ${w('cmpa')}</b><b role="columnheader">📱 ${w('cmpb')}</b></div>
+        ${wLines(W0('cmpl')).map(x => wPair(x).map(wBold)).map(([a, b]) => `<div class="lcr" role="row"><span role="cell">${a}</span><span role="cell"><i aria-hidden="true">✓</i>${b}</span></div>`).join('')}</div></section>
+      </div></div>
+      <div class="lb lbgold"><div class="lin">
+      <section class="ldemo" id="demo"><div><h2>${w('demoh')}</h2><p>${w('demot')}</p>
+        <div class="lcta"><a class="btn lgo" href="/s/demo/">▶ Open the demo</a><a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(demoMsg(demoUrl))}">${icon('wa')} Share the demo</a></div>
+        <details class="lput"><summary>How to put it on your phone</summary><ul><li><b>Android:</b> open the demo in Chrome and press <b>Put the demo on this phone</b>, then <b>Install</b>.</li><li><b>iPhone:</b> open it in Safari, then <b>Share</b> and <b>Add to Home Screen</b>.</li><li><b>Computer:</b> open it in Chrome or Edge and press the install icon in the address bar.</li></ul></details></div>
+        ${img('phone-home', 'The teachers’ app: now and next', 'ldph')}<div class="lqr" id="ldqr" hidden></div></section>
+      </div></div>
+      <div class="lb lbnavy"><div class="lin"><section class="ltrial" id="trial"></section></div></div>
+      <div class="lb lbcream"><div class="lin">${featHTML()}</div></div>
+      <div class="lb lbwhite"><div class="lin">
       <h2 class="lh" id="how">${w('how')}</h2>
       <p class="lswipe" aria-hidden="true">Five steps. Swipe sideways ›</p>
       <ol class="lsteps">
@@ -561,24 +641,38 @@ const own = isOwner();
         ${step(5, ...ST[4],
           `<div class="lphones">${img('phone-home', 'The teachers’ app: now and next', 'ph')}${img('phone-day', 'A teacher’s day', 'ph')}</div>`)}
       </ol>
+      </div></div>
+      <div class="lb lbcream"><section class="lin lfaq" id="faq"><h2 class="lh">${w('faqh')}</h2><div>${wLines(W0('faql')).map(x => { const k = x.indexOf('?:'); return k < 0 ? wPair(x) : [x.slice(0, k + 1).trim(), x.slice(k + 2).trim()]; }).map(([q, a]) => `<details><summary>${wBold(q)}</summary><p>${wBold(a)}</p></details>`).join('')}</div></section></div>
+      <div class="lb lbnavy"><div class="lin">
       <section class="lcontact" id="contact"><div><h2>${w('talk')}</h2>
         <p>${w('talkt')}</p>
         <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
           <a class="btn ghost lcall" href="tel:+${tel}">Call ${esc(LOCKED_CONTACT)}</a></div></div><div class="lqr" id="lqr" hidden></div></section>
-      <p class="lteach">${w('teach')}</p>
-      <footer class="foot">${esc(BRAND_LINE)} · Ireri Venture</footer></main>
-      <div class="lbar" id="lbar" hidden><button type="button" class="btn lgo" data-lgo="trial">Try it free</button><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a><a class="btn lcall2" href="tel:+${tel}">📞 Call</a></div>
+      </div></div>
+      </main>
+      <article class="lpriv" id="privacy" hidden><div class="lin"><button type="button" class="btn ghost" data-lgo="top">‹ Back to the website</button><h1>${w('privh')}</h1>${wLines(W0('privl')).map(x => wPair(x).map(wBold)).map(([h, t]) => `<h2>${h}</h2><p>${t}</p>`).join('')}</div></article>
+      <footer class="lfoot" id="lfoot"><div class="lin"><div class="lfa"><span class="lflogo"><img src="/brand/prepfix-logo-600.png" alt="PREPFIX Timetable Toolkit" data-gone="img"></span><p>${w('foot')}</p></div>
+        <div><b>The website</b>${links.slice(0, 4).map(([k, t]) => `<button type="button" data-lgo="${k}">${t}</button>`).join('')}<button type="button" data-lgo="trial">Free trial</button><button type="button" data-lgo="privacy">Privacy</button></div>
+        <div><b>Contact</b><a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp ${esc(LOCKED_CONTACT)}</a><a href="tel:+${tel}">Call ${esc(LOCKED_CONTACT)}</a><p>${w('teach')}</p></div>
+        <div><p>${w('why')}</p></div></div>
+        <p class="lfend">${esc(BRAND_LINE)} · Ireri Venture · ${new Date().getFullYear()}</p></footer>
+      <div class="lbar" id="lbar" hidden><a class="btn lgo" href="/s/demo/">▶ See the app</a><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp</a><a class="btn lcall2" href="tel:+${tel}">📞 Call</a></div>
       <div class="lbox" id="lbox" hidden><img alt=""><button type="button" aria-label="Close">✕</button></div>`;
-    const go = id => { const t = document.getElementById(id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (id === 'trial') { const b = $('#tname'); if (b) b.focus({ preventScroll: true }); } };
+    const menu = on => { const n = $('.lnav'); n.classList.toggle('open', on); $('.lmenu').setAttribute('aria-expanded', String(on)); };
+    $('.lmenu').addEventListener('click', () => menu(!$('.lnav').classList.contains('open')));
+    const go = id => { menu(false); const pv = id === 'privacy'; $('#privacy').hidden = !pv; $('#top').hidden = pv; if (pv) { $('#lbar').hidden = true; return scrollTo(0, 0); }
+      const t = document.getElementById(id); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (id === 'trial') { const b = $('#tname'); if (b) b.focus({ preventScroll: true }); } };
     el0.addEventListener('click', e => {
       const g = e.target.closest('[data-lgo]'); if (g) { e.preventDefault(); return go(g.dataset.lgo); }
       const im = e.target.closest('.lshot img'); if (im) { const bx = $('#lbox'); bx.querySelector('img').src = im.dataset.full; bx.querySelector('img').alt = im.alt; bx.hidden = false; }
     });
     $('#lbox').addEventListener('click', () => { $('#lbox').hidden = true; });
+    if (innerWidth >= 900) qrSvg(demoUrl).then(q => { const b = $('#ldqr'); if (b && q) { b.innerHTML = `${q}<b>Scan with your phone</b><small>It opens the demo</small>`; b.hidden = false; } });
     if (innerWidth >= 900) qrSvg(wa).then(q => { const b = $('#lqr'); if (b && q) { b.innerHTML = `${q}<b>Scan with your phone</b><small>It opens WhatsApp</small>`; b.hidden = false; } });
     // the phone's bar steps aside where its buttons are already on the screen (top, trial, contact)
     if ('IntersectionObserver' in window) { const on = new Set(), io = new IntersectionObserver(L => { L.forEach(x => x.isIntersecting ? on.add(x.target) : on.delete(x.target)); $('#lbar').hidden = on.size > 0; });
-      ['.lhero', '#trial', '#contact'].forEach(q => { const n = $(q); if (n) io.observe(n); }); }
+      ['.lhero .lcta', '#demo', '#trial', '#contact', '#privacy', '#lfoot'].forEach(q => { const n = $(q); if (n) io.observe(n); }); }
+    if (location.hash === '#privacy') go('privacy');
 
     // ---- the trial box
     const T = $('#trial'), mine = { get: () => { try { return JSON.parse(localStorage.getItem('pf:trial') || 'null'); } catch { return null; } }, set: v => { try { v ? localStorage.setItem('pf:trial', JSON.stringify(v)) : localStorage.removeItem('pf:trial'); } catch { } } };
@@ -639,12 +733,19 @@ const own = isOwner();
   if (pathMatch && !location.pathname.endsWith('/')) { location.replace(location.pathname + '/' + location.search + location.hash); return; }
   const CODE = pathMatch ? decodeURIComponent(pathMatch[1]) : (pfCode() || null);
   const POSTER = new URLSearchParams(location.search).has('poster');
+  // THE DEMO (/s/demo/): a made-up school anyone can open or install from the website, with no registration and no sign-in. Nothing in it
+  // reaches a real school: cover is kept on the phone, no reviews, no alerts. Outside school hours its clock stands in a school morning.
+  const DEMO = CODE === 'demo';
+  const DEMO_SHIFT = (() => { if (!DEMO) return 0; const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), wd = d.getDay(); if (wd > 0 && wd < 6 && m >= 480 && m < 950) return 0;
+    const t = new Date(d); t.setDate(t.getDate() + ((2 - wd + 7) % 7)); t.setHours(9, 40, 0, 0); return t - d; })();
+  const NOW = () => new Date(Date.now() + DEMO_SHIFT);
   const store = {
     get(k, d = null) { try { const v = localStorage.getItem(`ireri:${CODE}:${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`ireri:${CODE}:${k}`, JSON.stringify(v)); } catch { } },
     del(k) { try { localStorage.removeItem(`ireri:${CODE}:${k}`); } catch { } },
   };
   if (!CODE) {
+    if (location.hash === '#demo') { location.replace('/s/demo/'); return; }      // the short link: cbcrevisionhub.co.ke/#demo
     let last = null; try { last = localStorage.getItem('ireri:last'); } catch { }
     if (last && !/^#(home|trial|t=)/.test(location.hash)) {      // the school opened last - if it is still there (with no internet: go, it is kept on the phone)
       const go = () => location.replace(`/s/${encodeURIComponent(last)}/`);
@@ -658,7 +759,7 @@ const own = isOwner();
     renderRootDirectory();
     return;
   }
-  try { localStorage.setItem('ireri:last', CODE); } catch { }
+  try { if (!DEMO) localStorage.setItem('ireri:last', CODE); } catch { }
   if (store.get('bwView', false)) document.documentElement.classList.add('bwv');
 
   const state = {
@@ -677,7 +778,7 @@ const own = isOwner();
   // the link to give out ALWAYS starts with the school's name (kianderi-sen-school.cbcrevisionhub.co.ke), whichever
   // address this phone was opened from: the old /s/… one, or the --test copy
   const knownSchools = () => { try { return (JSON.parse(localStorage.getItem('ireri:schools') || '{}') || {}).schools || []; } catch { return []; } };
-  const linkFor = () => (location.hostname === NAME_DOMAIN || location.hostname.endsWith('.' + NAME_DOMAIN)) ? schoolShareLink({ code: CODE }, knownSchools())
+  const linkFor = () => DEMO ? `https://${NAME_DOMAIN}/demo` : (location.hostname === NAME_DOMAIN || location.hostname.endsWith('.' + NAME_DOMAIN)) ? schoolShareLink({ code: CODE }, knownSchools())
     : (!pathMatch && pfCode()) ? `${location.origin}/` : `${location.origin}/s/${encodeURIComponent(CODE)}/`;
   const isLandscape = () => state.force || matchMedia('(orientation: landscape)').matches || innerWidth >= 760;
   function fmtDate(iso) {
@@ -876,6 +977,7 @@ const own = isOwner();
       `#peekbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--safe-b,0px));z-index:9000;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:94vw;background:#12284C;color:#fff;border:2px solid #C9A227;border-radius:16px;padding:8px 10px 8px 14px;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.25)}#peekbar button{border:0;background:#C9A227;color:#12284C;font:inherit;font-weight:900;border-radius:10px;padding:7px 12px;cursor:pointer}` +
       `#saycap{position:fixed;left:50%;bottom:calc(84px + var(--safe-b,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:9500;width:min(680px,94vw);transition:opacity .2s,transform .2s}#saycap.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}` +
       `#saycap .sc-in{background:#0B1B36;color:#fff;border:3px solid #C9A227;border-radius:18px;padding:14px 18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}#saycap b{display:block;font-size:22px;color:#FFD86B;margin-bottom:4px}#saycap p{margin:6px 0 0;font-size:19px;line-height:1.35;font-weight:700}#saycap small{display:block;margin-top:8px;font-size:12px;opacity:.7;text-align:right}` +
+      `#saycap .sc-ans{padding:12px 14px}#saycap .sc-tx{max-height:min(38vh,300px);overflow:auto;-webkit-overflow-scrolling:touch}#saycap.low .sc-tx{max-height:min(20vh,150px)}#saycap .sc-bt{display:flex;gap:8px;margin-top:10px}#saycap .sc-bt button{flex:1;min-height:52px;border-radius:12px;border:2px solid #C9A227;background:#1B2F55;color:#fff;font:800 17px Poppins,Arial;cursor:pointer}#saycap .sc-bt button.on{background:#F2C94C;color:#12284C}` +
       // LARGE TEXT (Easy reading): everything bigger and still lined up - rows wrap instead of running off the screen
       `html.fs-l .ttrow{flex-wrap:wrap;row-gap:4px}html.fs-l .ttrow .ttn{min-width:0;flex:1 1 140px}` +
       `html.fs-l .seg:has(>button:nth-child(4)){flex-wrap:wrap;row-gap:4px}html.fs-l .seg:has(>button:nth-child(4))>button{flex:1 1 30%}` +
@@ -966,13 +1068,13 @@ const own = isOwner();
     }
     return [[classesText(c.c), c.s].filter(Boolean).join(' · '), '', teachersText(c.t)];
   }
-  const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const nowMinutes = () => { const d = NOW(); return d.getHours() * 60 + d.getMinutes(); };
   // today: on a timetable with dates (Saturday sessions, Form 4 sessions…) the day with TODAY'S DATE, else none;
   // otherwise the day with today's weekday. A "weeks across" timetable has no dates, so no day is "today".
   function todayIndex() {
     if (B && B.layout === 'weeks') return -1;
-    if (IDX.D.some(d => d.date)) { const n = new Date(), t = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; return IDX.D.findIndex(d => d.date === t); }
-    const wd = new Date().getDay(), hit = IDX.D.map((d, i) => d.wd === wd ? i : -1).filter(i => i >= 0);
+    if (IDX.D.some(d => d.date)) { const n = NOW(), t = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; return IDX.D.findIndex(d => d.date === t); }
+    const wd = NOW().getDay(), hit = IDX.D.map((d, i) => d.wd === wd ? i : -1).filter(i => i >= 0);
     return hit.length === 1 ? hit[0] : -1;          // "SAT 1, SAT 2…" with no dates: which one is today is not known
   }
   // DATED TIMETABLES (sessions with dates, weeks with dates): which day/week to open when today is not one of them
@@ -1026,7 +1128,7 @@ const own = isOwner();
     return DAY_WORD.test(k) ? DAY_SHORT[k.slice(0, 2)] : raw;
   };
   const freeAt = (d, j) => B.teachers.filter(t => isFree(t, d, j));
-  const coverFree = (d, j) => freeAt(d, j).filter(t => !(IDX.P[j].pm && afternoonFree(t, d)));   // cover: only teachers who can really help
+  const coverFree = (d, j) => freeAt(d, j).filter(t => !lightOnly(t) && !(IDX.P[j].pm && afternoonFree(t, d)));   // cover: only teachers who can really help
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const lessonsOnDay = (t, d) => (t.grid[d] || []).filter(c => isLesson(c) || c === '^').length;
   function freeAfternoons(t) {
@@ -1099,13 +1201,22 @@ const own = isOwner();
   }
   // WHO MAY COVER: only a subject a teacher teaches ALONE counts. Where two or more teachers teach the same subject
   // in one class (together, or sharing its lessons), that class + subject qualifies none of them.
+  // P.E. and LIFE SKILLS do not count: a teacher known to a class, or to a subject, only through them is never offered for cover
+  const LIGHTW = '(?:PHE|P E|PE|PHY(?:S|SICAL)? ?ED(?:UC|UCATION)?|L S E|LSE|L S|LS|L(?:IFE)? ?SK(?:ILLS?)?(?: ED(?:UC|UCATION)?)?)';
+  const LIGHT1 = new RegExp('^' + LIGHTW + '(?: (?:AND )?(?:' + LIGHTW + '|SPORTS?|GAMES))*(?: ?(?:D|DBL|DOUBLE|\\d+))?$');
+  const isLight = s => LIGHT1.test(String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim());
+  const LIGHTT = new WeakMap();
+  function lightOnly(t) {                                // teaches nothing but P.E. / Life Skills
+    let M = LIGHTT.get(B); if (!M) { M = new Set(); B.teachers.forEach(x => { let n = 0, l = 0; (x.grid || []).forEach(row => (row || []).forEach(c => { if (isLesson(c) && !isXL(c) && c.s) { n++; if (isLight(c.s)) l++; } })); if (n && n === l) M.add(x.code); }); LIGHTT.set(B, M); }
+    return M.has(t.code);
+  }
   const SOLO = new WeakMap();
   function soloOf(t) {
     let M = SOLO.get(B);
     if (!M) {
       const who = {}, rows = [];
       B.teachers.forEach(tc => (tc.grid || []).forEach(row => (row || []).forEach(c => {
-        if (!isLesson(c) || isXL(c) || !c.s) return;
+        if (!isLesson(c) || isXL(c) || !c.s || isLight(c.s)) return;
         const sj = baseSubj(c.s);
         tokS(c.c).forEach(cl => { const k = nU(cl) + '|' + sj; (who[k] || (who[k] = new Set())).add(tc.code); rows.push([tc.code, cl, sj, k]); });
       })));
@@ -1117,7 +1228,7 @@ const own = isOwner();
     return M[t.code] || { classes: new Set(), subjects: new Set() };
   }
   // "Same subject first": any lesson in that subject counts, shared ones too.
-  const teachesSubj = (t, subj) => (t.grid || []).some(row => (row || []).some(c => isLesson(c) && !isXL(c) && c.s && baseSubj(c.s) === subj));
+  const teachesSubj = (t, subj) => !isLight(subj) && (t.grid || []).some(row => (row || []).some(c => isLesson(c) && !isXL(c) && c.s && baseSubj(c.s) === subj));
   function coverTag(t, d, cls, subj, team) {
     const solo = soloOf(t), knows = cls.some(x => solo.classes.has(x)), same = !!subj && (team ? teachesSubj(t, subj) : solo.subjects.has(subj));
     const m = meetsToday(t, d, cls);
@@ -1212,10 +1323,10 @@ const own = isOwner();
     const slots = Array.from({ length: span }, (_, k) => p + k);
     const inLesson = new Set(tokS(c.t));
     const free = B.teachers.filter(t => !inLesson.has(t.code) && !isAdminCode(t) && slots.every(k => isFree(t, d, k)) && !(IDX.P[p].pm && afternoonFree(t, d)))
-      .map(t => ({ t, comb: combOf(t), load: lessonsOnDay(t, d), same: false, knows: false, pmfree: null }))
+      .map(t => ({ t, comb: combOf(t).filter(x => !isLight(x)), load: lessonsOnDay(t, d), same: false, knows: false, pmfree: null }))
       .sort((a, b) => a.load - b.load || natural(a.t.code, b.t.code));
-    const mine = subjParts(c.s);
-    const all = [...new Set(B.teachers.flatMap(combOf))].sort();
+    const mine = subjParts(c.s).filter(x => !isLight(x));
+    const all = [...new Set(B.teachers.flatMap(combOf))].filter(x => !isLight(x)).sort();
     const group = (sj, open) => {
       const list = free.filter(x => x.comb.includes(sj));
       const rows = list.length ? coverRows(list.map(x => ({ ...x, t: { ...x.t, name: x.comb.length && !/\(/.test(x.t.name || '') ? `${x.t.name || x.t.code} (${x.comb.join('/')})` : x.t.name } })), d, p, null, span > 1 ? 'both lessons' : '')
@@ -1242,7 +1353,7 @@ const own = isOwner();
     const tt = state.data.tt, today = isoDay(new Date()), until = nextDateOf(L.d);
     const e = { d: L.d, j, span: n, s: c.s || '', c: cls, r: c.r || '', f: absent.join(', ') };
     const add = absent.map(k => ({ id: rid(), kind: 'away', tt, k, f: today, u: until, e: [{ d: e.d, j, span: n, by: t.code }] })).concat({ id: rid(), kind: 'cover', tt, k: t.code, f: today, u: until, e: [e] });
-    if (CFG.preview) { offApply(offMerge(add)((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); store.set(covKey(), true); closeSheet(); toast(`✓ In ${teacherLabel(t)}'s timetable on this computer`, 3000); return render(); }
+    if ((CFG.preview || DEMO)) { offApply(offMerge(add)((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); store.set(covKey(), true); closeSheet(); toast(`✓ In ${teacherLabel(t)}'s timetable on this computer`, 3000); return render(); }
     offSheet({ title: `${teacherLabel(t)} to cover`, btn: 'Make it official', add, change: offMerge(add), what: `${esc(cvLine(e))}<br>${esc(until === NEVER ? '' : niceDate(until) + '. ')}Every teacher will see it in the app.` });
   }
   function openCoverSheet(id, d, j) {
@@ -1695,7 +1806,7 @@ const own = isOwner();
       else if (j.mine) try { const kp = `ireri:${CODE}:pinat`; if (localStorage.getItem(kp) === 'new') localStorage.setItem(kp, 0); } catch { }
       if (j.ok && j.locked && j.mine === false) {
         try { [LK_KEY, PH_KEY, k].forEach(x => localStorage.removeItem(x)); Object.keys(localStorage).filter(x => x.startsWith(`ireri:${CODE}:data3:`)).forEach(x => localStorage.removeItem(x)); } catch { }
-        try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+        try { if ('caches' in self) { await caches.delete(DATA_CACHE); await caches.delete('prepfix-voice'); } } catch { }
         state.data = null; B = null; state.error = 'join';
         state.joinMsg = 'You have been signed out: the school\'s timetable administrator changed or removed your number. Sign in with the number now on the teachers\' list, or ask the administrator.';
         render();
@@ -1764,7 +1875,7 @@ const own = isOwner();
       if (!j.ok) { m.textContent = j.error === 'wrong-pin' ? 'That is not your PIN.' : j.error === 'too-many' ? 'Too many tries. Wait an hour.' : 'Could not sign out. Try again.'; return; }
     } catch { m.textContent = 'You need the internet to sign out.'; return; }
     try { [LK_KEY, PH_KEY].forEach(x => localStorage.removeItem(x)); Object.keys(localStorage).filter(x => x.startsWith(`ireri:${CODE}:data3:`)).forEach(x => localStorage.removeItem(x)); } catch { }
-    try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+    try { if ('caches' in self) { await caches.delete(DATA_CACHE); await caches.delete('prepfix-voice'); } } catch { }
     closeSheet(); state.data = null; B = null; state.error = 'join'; state.joinMsg = 'You have signed out.'; render();
   }
   function seenPing() {                          // so Cyrus sees who uses the app (once in 6 hours, no timetable details)
@@ -1968,7 +2079,7 @@ const own = isOwner();
   async function lockOut(msg) {
     state.error = 'locked'; state.lockMsg = msg || ''; state.data = null; B = null;
     try { localStorage.setItem(SUSP_KEY, state.lockMsg || '1'); } catch { }
-    try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+    try { if ('caches' in self) { await caches.delete(DATA_CACHE); await caches.delete('prepfix-voice'); } } catch { }
     try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
     render();
   }
@@ -2058,7 +2169,7 @@ const own = isOwner();
       try { localStorage.setItem(`ireri:${CODE}:tts`, JSON.stringify(state.tts)); } catch { }
       if (list && !list.length) {                      // none published yet, or every one withdrawn: the app still opens
         state.data = null; B = null; state.noneSchool = meta.name || '';
-        try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+        try { if ('caches' in self) { await caches.delete(DATA_CACHE); await caches.delete('prepfix-voice'); } } catch { }
         try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
         throw new NotFound('none');
       }
@@ -2112,7 +2223,7 @@ const own = isOwner();
       state.online = navigator.onLine && !(e instanceof TypeError);
       if (e instanceof NeedJoin) {                                   // not this phone's school (yet): ask for the number
         state.error = 'join'; state.data = null; B = null;
-        try { if ('caches' in self) await caches.delete(DATA_CACHE); } catch { }
+        try { if ('caches' in self) { await caches.delete(DATA_CACHE); await caches.delete('prepfix-voice'); } } catch { }
         try { Object.keys(localStorage).filter(k => k.startsWith(`ireri:${CODE}:data3:`)).forEach(k => localStorage.removeItem(k)); } catch { }
         render(); return;
       }
@@ -2172,7 +2283,7 @@ const own = isOwner();
     const rail = $('#rail'); if (!rail) return;
     if (rail.classList.contains('open')) return closeRail();
     const here = route().name;
-    rail.innerHTML = railItems().map(([k, ic, label, href]) => `<button type="button" class="ri ${here === k || (k === 'home' && here === 'home') ? 'on' : ''}" ${k === 'home' ? 'data-act="home"' : href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>${icon(ic)}<span>${label}</span></button>`).join('');
+    rail.innerHTML = railItems().map(([k, ic, label, href]) => `<button type="button" class="ri ${here === k || (k === 'home' && here === 'home') ? 'on' : ''}" ${k === 'home' ? 'data-act="home"' : href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}>${tico(k, ic)}<span>${label}</span></button>`).join('');
     rail.classList.add('open'); document.body.classList.add('rail-open'); const t = $('#railtab'); if (t) t.setAttribute('aria-expanded', 'true'); pushGuard();
   }
   function pushGuard() { try { if (!(history.state && history.state.sheet)) history.pushState({ ...(history.state || {}), sheet: 1 }, ''); } catch { } }
@@ -2405,7 +2516,7 @@ const own = isOwner();
       <main class="home pvhome">
         <nav class="tiles pvtiles">${tiles.map(([k, ic, t, sub, href]) => `
           <button class="tile t-${k}" ${k === 'printall' ? 'data-act="allSheet"' : `data-go="${href}"`}>
-            <span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}
+            <span class="tic">${tico(k, ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}
         </nav>
         <div class="instfoot">${instBlock()}</div>
         <footer class="foot">${esc(BRAND_LINE)}</footer>
@@ -2415,7 +2526,7 @@ const own = isOwner();
   function syncTap() { $$('.askt, #dkask').forEach(x => { const on = ttsOn() || !!GP; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }
   function toggleTap() {
     const on = !ttsOn(); A11Y.set('tts', on ? '1' : '0'); applyA11y(); syncTap(); tick();
-    if (on) say('Tap to read is on. Touch anything and I will read it to you.', true); else { try { speechSynthesis.cancel(); } catch { } }
+    if (on) say('Tap to read is on. Touch anything and I will read it to you.', true); else { sayStop(); hideCaption(); }
     toast(on ? '🔊 Tap to read is ON. Touch anything to hear it.' : 'Tap to read is off.', 2600);
   }
   function topBar(title, sub = '', right = '', html = '') {
@@ -2659,6 +2770,7 @@ const own = isOwner();
   setTimeout(alertResult, 4000);
   const remSum = R => { let h = 7; for (const c of JSON.stringify([R.lessons, R.dates])) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
   async function pushRegister(force, perm) {
+    if (DEMO) return 'none';
     // The reminder service wakes the phone for NEW TIMETABLES, for the lessons and events in the app's calendar (times only), and Cyrus for reviews.
     const me = meTeacher(), plan = me ? { me } : null, news = newsOn(), R = remPlan(), any = !!(R.lessons.length || R.dates.length);
     if (!news && !any) { if (store.get('pushSig')) await pushUnsubscribe(); return 'none'; }
@@ -2756,6 +2868,7 @@ const own = isOwner();
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
   function lesPhone() {
+    if (DEMO) return toast('In a real school, the teacher\'s lessons go into the phone\'s calendar and it rings before each one. The demo adds nothing to your phone.', 7000);
     const me = meTeacher(), end = ($('#lesEnd') || {}).value || '', from = ($('#lesFrom') || {}).value || '', min = +(($('#lesMin') || {}).value || REMIND_MIN), today = isoDay(new Date()), tt = state.data.tt;
     if (!me) return; if (!/^\d{4}-\d\d-\d\d$/.test(end) || end < today) return toast('Choose the last day of term', 2500); if (from > end) return toast('The first day must be before the last day', 3000);
     const L = icsLes(), first = from > today ? from : today, seq = Math.floor(Date.now() / 6e4) - 29e6, now = Date.now(), ev = [], ids = [], base = 'les-' + (CODE + '-' + tt).replace(/[^A-Za-z0-9-]/g, '') + '-' + String(me.code).replace(/[^A-Za-z0-9]/g, '');
@@ -2847,7 +2960,25 @@ const own = isOwner();
     const q = QUOTES[(day + d.getFullYear()) % QUOTES.length];
     return `<figure class="qotd" aria-label="Quote of the day"><span class="qmark" aria-hidden="true">“</span><figcaption>✦ Quote of the day</figcaption><blockquote>${esc(q)}</blockquote></figure>`;
   }
+  const DEMO_TOUR = [['me', 'My timetable', 'The lesson now, the next one and the whole week', 'view/ME'], ['board', 'Live board', 'Every class at this moment', 'board'], ['cover', 'Get cover', 'Tap a lesson: who can stand in', 'cover'],
+    ['swap', 'Swap a lesson', 'Where it can go, and with whom', 'swap'], ['meet', 'Meeting', 'When all the chosen teachers are free', 'meet'], ['analysis', 'Staff workload', 'Each teacher\'s lessons and subjects', 'analysis'],
+    ['print', 'Print or save', 'Clear A4 pages, coloured or black and white', '@printSheet'], ['ask', 'Ask by voice', '"Who is free now?"', '@askOpen'], ['info', 'Bigger text, colours, reading aloud', 'Light, Dark and Black', '@easy']];
+  function demoBox() {
+    return `<section class="demobx" aria-label="About this demo"><b>👋 This is a demo</b><p>A made-up school with made-up names. Touch anything: nothing can go wrong.${DEMO_SHIFT ? ` The demo's clock stands at ${esc(NOW().toLocaleDateString('en-GB', { weekday: 'long' }))} morning, so that lessons are going on.` : ''}</p>
+      <div class="btnrow"><button class="btn small" data-act="demoTour">▶ What to try</button>${isStandalone() ? '' : `<button class="btn small" data-act="getapp">${icon('install')} Put the demo on this ${platformName() === 'desktop' ? 'computer' : 'phone'}</button>`}<a class="btn small ghost" href="https://${NAME_DOMAIN}/#trial"${isStandalone() ? ' target="_blank" rel="noopener"' : ''}>Get it for my school</a></div></section>`;
+  }
+  function demoTour() {
+    store.set('toured', 1); const me = meTeacher();
+    openSheet(`<div class="grab"></div><h3>👋 See what PREPFIX does</h3><p class="muted small">You are ${esc(me ? teacherLabel(me) : 'a teacher')} at a made-up school. Tap one; ⌂ Home brings you back.</p>
+      <div class="demotr">${DEMO_TOUR.map(([ic, t, d, go]) => `<button class="mrow t-${ic}" ${go[0] === '@' ? `data-act="${go.slice(1)}"` : `data-go="${esc(go.replace('ME', me ? me.id : (B.teachers[0] || {}).id))}"`}>${tico(ic, ic)}<span>${esc(t)}<small>${esc(d)}</small></span></button>`).join('')}</div>
+      <button class="btn ghost wide" data-act="closeSheet">Look around by myself</button>`);
+  }
+  function demoStart() {                                  // the visitor is one of the teachers from the first moment
+    if (!DEMO || !state.data || !IDX) return; const dk = 'demoMe:' + (state.data.tt || ''); if (!meTeacher() && !store.get(dk, 0)) { store.set(dk, 1); const n = nowSlot(), L = B.teachers.filter(x => !isAdminCode(x)), t = L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j)) && isLesson(cellAt(x, n.d, n.j + 1))) || L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j))) || L[0] || B.teachers[0]; if (t) setMe(t.code); }
+    if (!store.get('toured', 0) && route().name === 'home') { store.set('toured', 1); setTimeout(() => { if (!$('.sheet-bg')) demoTour(); }, 900); }
+  }
   function renderHome() {
+    demoStart();
     const sch = state.data.school || {};
     const name = sch.name || B.school || 'School';
     const me = meTeacher();
@@ -2881,14 +3012,15 @@ const own = isOwner();
     const lastTile = store.get('lastTile', '');
     const all = groups.flatMap(([, list]) => list), DAILY = ['me', 'teachers', 'classes', 'master', 'rooms', 'board'];
     const daily = all.filter(x => DAILY.includes(x[0])), rest = all.filter(x => !DAILY.includes(x[0]));
-    const tile = ([k, ic, t, sub, href]) => `<button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}><span class="tic">${icon(ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`;
-    const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
-    const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const tile = ([k, ic, t, sub, href]) => `<button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}><span class="tic">${tico(k, ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`;
+    const hr = NOW().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
+    const today = NOW().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     app.innerHTML = `
       <header class="top htop"><div class="brandrow">
         ${homeTop(name)}</div>
       </header>
       <main class="home">
+        ${DEMO ? demoBox() : ''}
         <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
         ${nowCard()}
         ${quoteCard()}
@@ -3051,7 +3183,7 @@ const own = isOwner();
     try {
       state.appNew = await updateReady();
       if (!state.appNew) return;
-      const busy = GP || $('.sheet-bg') || $('.alarm-bg') || document.body.classList.contains('rail-open') || (window.speechSynthesis && speechSynthesis.speaking)
+      const busy = GP || $('.sheet-bg') || $('.alarm-bg') || document.body.classList.contains('rail-open') || SAYING || (window.speechSynthesis && speechSynthesis.speaking)
         || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || document.visibilityState !== 'visible';
       const lastAuto = +(store.get('appAuto') || 0), looped = Date.now() - lastAuto < 10 * 60000;   // never restart over and over
       if (!busy && !looped) { store.set('appAuto', Date.now()); await applyAppUpdate(); return; }
@@ -4014,8 +4146,8 @@ const own = isOwner();
     const T = P.out.reduce((s, o) => { if (!o.R) return s; s.l += o.R.n.lessons; s.c += o.R.n.done + o.R.list.filter(i => i.co.length && !i.shared).length; s.x += o.R.n.need - o.R.n.done; s.sh += o.R.list.filter(i => i.shared).length; return s; }, { l: 0, c: 0, x: 0, sh: 0 });
     const sum = abs.length ? `<div class="cpsum"><span><b>${T.l}</b> lesson${T.l === 1 ? '' : 's'}</span><span class="g"><b>${T.c}</b> covered</span><span class="r"><b>${T.x}</b> cannot be covered</span>${T.sh ? `<span><b>${T.sh}</b> shared · no cover</span>` : ''}</div>` : '';
     const CM = cpCoverMap(P), covT = Object.keys(CM).map(id => IDX.byId[id]).filter(Boolean).sort((a, b) => natural(a.code, b.code));
-    const ttList = covT.length ? `<div class="btnrow cpbtns cpend"><button class="btn ghost" data-act="cvSaveAll">${icon('print')} Save / print their timetables</button></div>
-      <p class="muted small">Their usual timetables, with the cover lessons on them: the teachers covering see each cover lesson; the teachers away see who takes each lesson. Until ${esc(niceDate(until))}, then back to normal.</p>` : '';
+    const ttList = covT.length ? `<div class="btnrow cpbtns cpend"><button class="btn ghost" data-act="cvSaveAll">${icon('print')} Save / print their timetables</button><button class="btn" data-act="csPlan">🎓 Students' timetables</button></div>
+      <p class="muted small">Their usual timetables, with the cover lessons on them: the teachers covering see each cover lesson; the teachers away see who takes each lesson. Until ${esc(niceDate(until))}, then back to normal. <b>Students' timetables</b>: each class, for the cover days only.</p>` : '';
     app.innerHTML = `${topBar('Get cover', 'Teachers who are away')}
       <div class="seg wide-seg cvmodes"><button data-covermode="teacher">By teacher</button><button data-covermode="time">By day &amp; time</button><button class="on" data-covermode="plan">Absent teachers</button></div>
       <main class="page cppage">
@@ -4028,9 +4160,9 @@ const own = isOwner();
         <div class="cpabs">${abs.map(a => { const t = IDX.byId[a.id]; return `<span class="cpa"><b>${esc(t.code)}</b> ${esc(teacherLabel(t))} <span class="cpw">${esc(cpDaysTxt(cpTeachDays(a)))} · ${esc(cpLesTxt(a.les))}</span><button class="cped" data-cpedit="${esc(a.id)}" aria-label="Change days and lessons">✎ When</button><button data-cpdel="${esc(a.id)}" aria-label="Remove">✕</button></span>`; }).join('')}<button class="btn small" data-act="cpAdd">＋ Add a teacher who is away</button></div>
         ${abs.length ? `<p class="muted small">Tap <b>✎ When</b> to choose a teacher's own days, or only the morning, the afternoon or certain lessons.</p>
           <h3 class="sect">3. Their lessons and who can be there</h3>${sum}
-          <div class="btnrow cpbtns">${covT.length ? `<button class="btn" data-act="cvKeepAll">📅 ${CFG.preview ? 'Keep this cover on this computer' : 'Put on the Cover list (password)'}</button>` : ''}<button class="btn ghost" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
+          <div class="btnrow cpbtns">${covT.length ? `<button class="btn" data-act="cvKeepAll">📅 ${CFG.preview || DEMO ? `Keep this cover on this ${DEMO ? 'phone' : 'computer'}` : 'Put on the Cover list (password)'}</button>` : ''}<button class="btn ghost" data-act="cpPrint">${icon('print')} Print / save</button><button class="btn ghost" data-act="cpCopy">Copy for WhatsApp</button>${Object.keys(state.cpPick || {}).length ? '<button class="btn ghost" data-act="cpReset">Undo my choices</button>' : ''}</div>
           ${html || `<p class="hint-box">They have no lessons at those times.</p>`}
-          ${covT.length && !CFG.preview ? '<p class="hint-box">This is only a plan on this phone. It becomes official, for every teacher, when it is put on the Cover list with the PREPFIX password.</p>' : ''}
+          ${covT.length && !CFG.preview && !DEMO ? '<p class="hint-box">This is only a plan on this phone. It becomes official, for every teacher, when it is put on the Cover list with the PREPFIX password.</p>' : ''}
           ${ttList}
           <p class="muted small">One teacher for every lesson. Nobody gets two lessons at the same time or more than 2 cover lessons, so the teachers share them.</p>`
         : '<p class="hint-box">Choose the day(s), then add the teacher (or teachers) who are away. Every lesson they have is listed with who is free, and the most suitable teacher is suggested for each one.</p>'}
@@ -4063,15 +4195,16 @@ const own = isOwner();
     const sect = (t, sub, L, kind) => L.length ? `<h3 class="sect">${t} · ${L.length}</h3><p class="muted small ofs">${sub}</p>${L.map(g => card(kind, g)).join('')}` : '';
     app.innerHTML = `${topBar('Cover list', away.length ? 'Official · every teacher sees it' : 'Official cover')}<main class="page">
       ${plan.length ? `<div class="hint-box"><b>Not on the list yet:</b> your plan for ${plan.map(x => esc(IDX.tByCode[x.k] ? cpWhoName(IDX.tByCode[x.k]) : x.k)).join(', ')}. Only this phone has it.<div class="btnrow"><button class="btn small" data-act="cvKeepAll">Make it official</button><button class="btn small ghost" data-act="ctPlan">Open the plan</button></div></div>` : ''}
+      ${away.length ? '<button class="btn wide" data-act="csOff">🎓 Students\' timetables for the cover days</button>' : ''}
       ${sect('Being covered', 'Teachers who are away, and who takes each lesson.', away, 'away')}${sect('Covering others', 'Teachers taking lessons for them.', cov, 'cover')}
-      ${away.length + cov.length ? '' : `<p class="hint-box">No teacher is being covered now. ${CFG.preview ? 'Plan it in Get cover, then keep it.' : 'Cover shows here for every teacher when the timetable office puts it on this list with the PREPFIX password.'}</p>`}
+      ${away.length + cov.length ? '' : `<p class="hint-box">No teacher is being covered now. ${CFG.preview || DEMO ? 'Plan it in Get cover, then keep it.' : 'Cover shows here for every teacher when the timetable office puts it on this list with the PREPFIX password.'}</p>`}
       ${plan.length ? '' : '<button class="btn ghost wide" data-act="ctPlan">＋ Plan cover for a teacher who is away</button>'}</main>`;
     $$('details[data-ofk]').forEach(el => el.addEventListener('toggle', () => { OPEN[el.dataset.ofk] = el.open ? 1 : 0; }));
   }
   function offRemove(code) {
     const gone = offOf('away', code), t = IDX.tByCode[code]; if (!gone.length) return;
     const change = list => offDrop(list, gone);
-    if (CFG.preview) { offApply(change((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); toast('Removed', 2000); return render(); }
+    if ((CFG.preview || DEMO)) { offApply(change((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); toast('Removed', 2000); return render(); }
     offSheet({ title: 'Remove this cover', btn: 'Remove for every teacher', change, what: `<b>${esc(t ? cpWhoName(t) : code)}</b> · ${esc(offDates(gone))}. The teachers covering these lessons go back to their normal timetable.` });
   }
   function cpAddSheet() {
@@ -4292,7 +4425,7 @@ const own = isOwner();
   function renderBoard() {
     lvStyles();
     const n = nowSlot(), d = n.d;
-    const clock = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const clock = NOW().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     const short = innerHeight < 520;                     // a phone held sideways: little height, so less on each tile
     const head = (sub) => `<header class="vtop bdtop${short ? ' bdshort' : ''}"><div class="vtitles"><h2>Live board</h2><p>${sub}</p></div><b class="bdclock">${esc(clock)}</b>
       <button class="btn small ghost" data-act="boardFull">${icon('rotate')} <span>${document.fullscreenElement ? 'Exit full screen' : 'Full screen'}</span></button></header>`;
@@ -5179,6 +5312,12 @@ const own = isOwner();
   }
 
   // ------------------------------------------------------------------ EASY READING sheet
+  async function natTry() {                                 // switched on: heard at once, or told plainly that it is not there
+    if (navigator.onLine === false) return toast('No internet now. The natural voice starts when you are online.', 5000);
+    natUnlock(); const t = 'Hello. This is the natural voice. I will read the timetable to you.';
+    try { const b = await natWait(natGet(t), 12000); if (natOn()) { sayStop(); await natPlay(b, sayRate() / 0.95); } }
+    catch (e) { if (e.message === 'stopped') return; NAT.bad = Date.now() + 6e4; toast('The natural voice is not available now. The phone\'s own voice will read.', 5500); say('The natural voice is not available now. I will use this voice.', true); }
+  }
   function openEasy() {
     const fs = A11Y.get('fs', 'n'), th = getTheme();
     const seg = (name, cur, opts) => `<div class="seg easyseg" data-easy="${name}">${opts.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
@@ -5189,7 +5328,9 @@ const own = isOwner();
       ${sw('hc', A11Y.get('hc', '0') === '1', 'Strong contrast', 'Darker text and thicker lines')}
       ${sw('tts', ttsOn(), '🔊 Read aloud when I touch', 'The phone says what you touch, with a soft click')}
       ${sw('sayTyped', A11Y.get('sayTyped', '0') === '1', '🔊 Read typed answers aloud', 'When you type a question in Ask, the answer is also spoken')}
+      <p class="easylab">Reading speed</p>${seg('rate', A11Y.get('rate', 'n'), [['s', 'Slow'], ['n', 'Normal'], ['f', 'Fast']])}
       <p class="easylab">Voice</p>
+      ${natCan() ? sw('nat', A11Y.get('nat', '0') === '1', '🌐 Natural voice', 'Sounds like a person. Uses the internet; without it, the phone\'s own voice reads') : ''}
       <div class="voicerow"><select id="easyvoice" aria-label="Voice"><option value="">Most natural voice on this device (recommended)</option>${enVoices().map(v => `<option value="${esc(v.name)}" ${A11Y.get('voice', '') === v.name ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft |^Google /, ''))}${/natural|neural|online/i.test(v.name) ? ' ★ natural' : ''}</option>`).join('')}</select>
         <button type="button" class="btn small" id="easyvtest">▶ Test</button></div>
       <p class="muted small">For the clearest voice: on a computer use Microsoft Edge (its "Natural" voices); on Android install "Speech Services by Google" and download a high-quality English voice.</p>
@@ -5206,12 +5347,13 @@ const own = isOwner();
         const name = b.parentElement.dataset.easy, v = b.dataset.v;
         $$('button', b.parentElement).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
         if (name === 'theme') { try { localStorage.setItem('ireri:theme', v); } catch { } applyTheme(); if (onBoard()) toast('The live board keeps its own colours. The other pages change.'); }
-        else { A11Y.set(name, v); applyA11y(); }
+        else { A11Y.set(name, v); applyA11y(); if (name === 'rate') say('This is how fast I will read to you.', true); }
       } else if (s) {
         const name = s.dataset.easy, on = !s.classList.contains('on');
         s.classList.toggle('on', on); s.setAttribute('aria-checked', on);
         A11Y.set(name, on ? '1' : '0'); applyA11y(); syncTap();
-        if (name === 'tts') { if (on) { tick(); say('Read aloud is on. Touch anything and I will read it to you.', true); } else { try { speechSynthesis.cancel(); } catch { } } }
+        if (name === 'nat') { NAT.bad = 0; if (on) natTry(); else say('The phone\'s own voice will read.', true); }
+        if (name === 'tts') { if (on) { tick(); say('Read aloud is on. Touch anything and I will read it to you.', true); } else { sayStop(); hideCaption(); } }
       }
     });
   }
@@ -5237,7 +5379,7 @@ const own = isOwner();
         w => ({ MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' })[w.slice(0, 2).toUpperCase()])   // MON / MO = Monday ...
       .replace(/\b(MRS|MR|MS|DR|MISS)\b\.?/g, w => ({ MRS: 'Mrs', MR: 'Mr', MS: 'Ms', DR: 'Doctor', MISS: 'Miss' })[w.replace('.', '')])
       .replace(/\b([A-Z]{2,6})\b/g, (m, w) => SUBJ_WORDS[w] || m)
-      .replace(/\b([A-Z][A-Z']{3,})\b/g, w => w[0] + w.slice(1).toLowerCase())     // CURRENT LESSON → Current lesson (read, not spelt)
+      .replace(/\bRED\b/g, 'Red').replace(/\b([A-Z][A-Z']{3,})\b/g, w => w[0] + w.slice(1).toLowerCase())     // CURRENT LESSON → Current lesson (read, not spelt)
       .replace(/\s*[·|]\s*/g, ', ').replace(/\s*\/\s*/g, ' and ').replace(/[●✓⚠✕✔›‹⇄🔊📞💬📧★☆]/gu, '')
       .replace(/\s*,\s*(,\s*)+/g, ', ').replace(/\s+([,.:])/g, '$1').replace(/^[,.\s]+/, '').trim();
   }
@@ -5250,13 +5392,66 @@ const own = isOwner();
       VOICE = (want && vs.find(v => v.name === want)) || vs[0] || null; } catch { }
   }
   try { pickVoice(); speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch { }
-  function say(text, force) {
-    if (!('speechSynthesis' in window) || (!force && !ttsOn())) return;
-    const t = spoken(text).slice(0, 600); if (!t) return;
-    try { const busy = speechSynthesis.speaking || speechSynthesis.pending; speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(t); if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-GB';
-      u.rate = 0.95; SAY_LAST = { t, at: Date.now() };
-      if (busy) setTimeout(() => { try { speechSynthesis.speak(u); } catch { } }, 80); else speechSynthesis.speak(u); } catch { }
+  // Everything spoken goes through here, sentence by sentence (phones cut a long speech off in the middle)
+  let SAYN = 0, SAYING = false;
+  function sayStop() { SAYN++; SAYING = false; try { speechSynthesis.cancel(); } catch { } natStop(); }
+  function sayBits(t) {
+    const out = []; (String(t).match(/[^.!?]+[.!?]*\s*/g) || []).forEach(x => {
+      while (x.length > 190) { let k = x.lastIndexOf(',', 180); if (k < 60) k = x.lastIndexOf(' ', 180); if (k < 60) k = 180; out.push(x.slice(0, k + 1)); x = x.slice(k + 1); }
+      const L = out.length - 1; if (L >= 0 && out[L].length + x.length < 110) out[L] += x; else out.push(x); });
+    return out.map(x => x.trim()).filter(x => /[a-z0-9]/i.test(x));
+  }
+  const sayRate = () => ({ s: 0.75, f: 1.2 })[A11Y.get('rate', 'n')] || 0.95;
+  const sayVoice = u => { let v = VOICE; if (v && !v.localService && navigator.onLine === false) v = enVoices().find(x => x.localService) || null;      // no internet: a voice that is on the phone
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB'; return u; };
+  function say(text, force, done) {
+    if ((!('speechSynthesis' in window) && !natOn()) || (!force && !ttsOn())) return;
+    const t = spoken(text).slice(0, 2600); if (!t) return;
+    let busy = false; try { busy = speechSynthesis.speaking || speechSynthesis.pending; } catch { }
+    sayStop(); const n = SAYN, L = sayBits(t); SAY_LAST = { t, at: Date.now() }; SAYING = true;
+    const end = () => { if (n === SAYN) { SAYING = false; if (done) done(); } };
+    const local = from => { try { const go = () => { if (n !== SAYN) return; L.slice(from).forEach((x, k, a) => { const u = sayVoice(new SpeechSynthesisUtterance(x)); u.rate = sayRate(); if (k === a.length - 1) { u.onend = end; u.onerror = end; } speechSynthesis.speak(u); SAY_U[k] = u; }); };
+      if (busy) setTimeout(go, 80); else go(); } catch { end(); } };
+    if (natOn()) natSay(L, () => n === SAYN, end, local); else local(0);
+  }
+  const SAY_U = [];                                      // (kept, or some phones forget to say that a sentence has ended)
+  // NATURAL VOICE: made on the internet by the timetable service, kept on the phone so the same words need no internet again.
+  // Slow or no internet: the phone's own voice reads at once, so nobody waits in silence.
+  const NAT = { bad: 0, au: null, url: '', off: null };
+  const natCan = () => !!CFG.push && !CFG.preview;
+  const natOn = () => natCan() && A11Y.get('nat', '0') === '1' && Date.now() > NAT.bad;
+  const natKey = t => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    return location.origin + '/voice/' + (a >>> 0).toString(16) + (b >>> 0).toString(16) + '-' + t.length; };
+  function natAudio() { if (!NAT.au) { NAT.au = new Audio(); NAT.au.preload = 'auto'; } return NAT.au; }
+  function natUnlock() {                                 // iPhones play sound only after a touch: the player is woken by the touch itself
+    if (NAT.up || !natOn()) return; NAT.up = true;
+    try { const a = natAudio(); a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; const q = a.play(); if (q && q.catch) q.catch(() => { }); } catch { }
+  }
+  function natStop() { const a = NAT.au; if (NAT.off) { const f = NAT.off; NAT.off = null; f(); } if (a) { try { a.onended = a.onerror = null; a.pause(); } catch { } } if (NAT.url) { URL.revokeObjectURL(NAT.url); NAT.url = ''; } }
+  async function natGet(t) {
+    const key = natKey(t); let C = null; try { C = await caches.open('prepfix-voice'); const h = await C.match(key); if (h) return await h.blob(); } catch { }
+    if (navigator.onLine === false) throw new Error('offline');
+    let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { }
+    const r = await fetch(CFG.push + '/say', { method: 'POST', body: JSON.stringify({ school: CODE, ph, did: DID, text: t }) });
+    if (!r.ok || !/^audio\//.test(r.headers.get('Content-Type') || '')) { const e = new Error('no voice'); e.hard = r.status !== 429 || (await r.json().catch(() => ({}))).error === 'day'; throw e; }
+    const b = await r.blob(); if (b.size < 200) throw new Error('empty');
+    try { if (C) { await C.put(key, new Response(b, { headers: { 'Content-Type': b.type } })); if (Math.random() < 0.05) { const K = await C.keys(); for (const k of K.slice(0, Math.max(0, K.length - 500))) await C.delete(k); } } } catch { }
+    return b;
+  }
+  const natWait = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
+  function natPlay(b, rate) {                             // resolves when it has been heard
+    return new Promise((ok, no) => { const a = natAudio(); natStop(); NAT.url = URL.createObjectURL(b); NAT.off = () => no(new Error('stopped')); a.onended = () => { NAT.off = null; ok(); }; a.onerror = () => { NAT.off = null; no(new Error('play')); };
+      a.src = NAT.url; try { a.preservesPitch = true; } catch { } a.defaultPlaybackRate = a.playbackRate = rate; const q = a.play(); if (q && q.catch) q.catch(e => { NAT.off = null; no(e); }); });
+  }
+  async function natSay(L, alive, end, local) {
+    const got = L.map(() => null), get = k => k < L.length ? got[k] || (got[k] = natGet(L[k]), got[k].catch(() => { }), got[k]) : null;
+    for (let k = 0; k < L.length; k++) {
+      let b; try { const q = get(k); get(k + 1); b = await natWait(q, k ? 6000 : 3500); } catch (e) { if (!alive()) return; NAT.bad = Date.now() + (e.hard ? 6e5 : 3e4); return local(k); }
+      if (!alive()) return;
+      try { await natPlay(b, sayRate() / 0.95); } catch { if (!alive()) return; NAT.bad = Date.now() + 3e4; return local(k); }
+      if (!alive()) return;
+    }
+    end();
   }
   let ACX = null;
   function tick() {                                     // the soft click when a teacher touches something
@@ -5328,6 +5523,137 @@ const own = isOwner();
     b.innerHTML = `<div class="sc-in">${parts.map((p, k) => k === 0 ? `<b>${esc(p.trim())}</b>` : `<p>${esc(p.trim())}</p>`).join('')}<small>Tap to close</small></div>`;
     b.classList.add('show'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), Math.min(20000, 5000 + String(text).length * 60));
   }
+  function hideCaption() { const b = document.getElementById('saycap'); if (b) { clearTimeout(b._t); b.classList.remove('show'); } }
+  // THE ANSWER, for a teacher who cannot see the page well: {head:[…], items:[…], tail}. Five at a time, then "More".
+  function answer(A, from = 0) {
+    if (!A) return; const all = (A.items || []).filter(Boolean), N = 5, part = all.slice(from, from + N), left = all.length - from - part.length;
+    const L = [...(from ? [] : A.head || []), ...part, left > 0 ? `${left} more. Touch More to hear ${left === 1 ? 'it' : 'them'}.` : A.tail || ''].filter(Boolean).map(x => /[.!?]$/.test(x.trim()) ? x.trim() : x.trim() + '.');
+    showCaption('.'); const b = document.getElementById('saycap'); clearTimeout(b._t);
+    const show = L.map(x => x.replace(/\.$/, ''));
+    b.innerHTML = `<div class="sc-in sc-ans"><div class="sc-tx"><b>${esc(show[0] || '')}</b>${show.slice(1).map(x => `<p>${esc(x)}</p>`).join('')}</div><div class="sc-bt"><button type="button" data-sc="again">🔁 Say again</button>${left > 0 ? `<button type="button" data-sc="more" class="on">▶ More (${left})</button>` : ''}<button type="button" data-sc="stop">✕ Stop</button></div></div>`;
+    b._a = { A, from, left }; b.classList.toggle('low', route().name === 'meet' && !$('.sheet-bg')); b.classList.add('show');
+    say(L.join(' '), false, () => { b._t = setTimeout(() => b.classList.remove('show'), 25000); });
+  }
+  document.addEventListener('click', e => {
+    const x = e.target.closest && e.target.closest('#saycap [data-sc]'); if (!x) return; e.stopImmediatePropagation(); e.preventDefault(); tick();
+    const b = document.getElementById('saycap'), a = b._a; if (!a) return;
+    if (x.dataset.sc === 'stop') { sayStop(); hideCaption(); } else answer(a.A, x.dataset.sc === 'more' ? a.from + 5 : a.from);
+  }, true);
+  // ---- WHAT TO SAY: the result of the touch, not only the name of the button
+  const sayT = t => String(teacherLabel(t)).replace(/\.$/, '');
+  const andList = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1];
+  const spanOf = (t, d, j) => { let n = 1; while ((t.grid[d] || [])[j + n] === '^') n++; return n; };
+  const sayWhen = (d, j, n = 1) => `${dayLabel(d)}, ${IDX.P[j].label}${n > 1 ? ' to ' + IDX.P[j + n - 1].label : ''}, ${bTime(j, j + n - 1)}`;
+  const sayWhat = c => [c.s || 'a lesson', classesText(c.c)].filter(Boolean).join(', ');
+  const sayCand = (x, cl) => `${sayT(x.t)}, number ${x.t.code}, ${plural(x.load, 'lesson')} that day${x.knows && x.tier === 1 ? ', already with ' + cl + ' once' : ''}`;
+  // GET COVER: who is free for this lesson
+  function coverWords(item, d, j, only) {
+    let p = j; while (p > 0 && (item.grid[d] || [])[p] === '^') p--;
+    const c = cellAt(item, d, p); if (!isLesson(c)) return null;
+    const R = candidates(item, d, p, c), cl = R.cls.join(', ') || 'this class', head = [`${sayWhen(d, p, R.span)}${R.span > 1 ? ', a double lesson' : ''}`, sayWhat(c) + (item.kind !== 'teachers' && c.t ? ', with ' + teachersText(c.t) : '')];
+    const sh = sharedTeachers(item, d, p); if (sh) return { head: [...head, `This lesson is shared by ${sh.length} teachers: ${andList(sh.map(x => swT(x).replace(/\.$/, '')))}`, 'Please talk to them about it'] };
+    const same = R.free.filter(x => x.knows), team = R.free.filter(x => !x.knows && x.same), n = same.length + team.length;
+    if (only) { const L = only === 'cls' ? same : team; return { head: [only === 'cls' ? `Teachers of ${cl}` : 'Same subject, other classes', L.length ? `${plural(L.length, 'teacher')} can cover` : 'Nobody is free'], items: L.map(x => sayCand(x, cl)) }; }
+    if (!n && R.span > 1) { const items = R.slots.flatMap((k, i) => R.parts[i].length ? R.parts[i].map(x => `For ${IDX.P[k].label}: ${sayCand(x, cl)}`) : [`For ${IDX.P[k].label}: nobody is free`]);
+      return { head: [...head, 'Nobody is free for the whole double lesson. You need one teacher for each lesson'], items }; }
+    if (!n) return { head: [...head, `Nobody who teaches ${cl} or this subject is free at this time`] };
+    const items = same.map((x, i) => (i ? '' : `Teachers of ${cl}: `) + sayCand(x, cl)).concat(team.map((x, i) => (i ? '' : 'Same subject, other classes: ') + sayCand(x, cl)));
+    return { head: [...head, `${plural(n, 'teacher')} can cover it`], items, tail: 'Touch a name on the page to choose' };
+  }
+  // SWAP: where this lesson can go, and with whom
+  function swapWords() {
+    const S = state.swap; if (!S) return null; const A = S.A, ND = IDX.D.length, dist = d => (d - A.d + ND) % ND;
+    const L = Object.entries(S.opt).filter(([, o]) => o.st === 'swap').map(([k, o]) => { const [d, p] = k.split('~').map(Number); return { d, p, o }; }).sort((a, b) => dist(a.d) - dist(b.d) || a.p - b.p);
+    const head = [`${sayWhen(A.d, A.p, A.n)}`, `${A.s || 'a lesson'}, ${A.c.join(', ')}`];
+    if (!L.length) return { head: [...head, 'There is no teacher this lesson can be swapped with'] };
+    return { head: [...head, `${plural(L.length, 'swap')} can work. The nearest first`], items: L.map(x => `${sayWhen(x.d, x.p, A.n)}, with ${x.o.other.t.every(c => A.t.includes(c)) ? 'the same teacher\'s own ' + (x.o.other.s || 'lesson') : andList(x.o.other.t.map(c => swT(c).replace(/\.$/, ''))) + ', ' + (x.o.other.s || '')}`), tail: 'Touch a teacher\'s number in the table to choose' };
+  }
+  const domWords = sel => { const x = $(sel); return x ? String(x.innerText || '').split(/\n+/).map(y => y.trim()).filter(y => /\w/.test(y)) : []; };
+  function swapPageWords() {
+    if ($('.swstop')) return { head: domWords('.cvinfo').concat(domWords('.swstop')) };
+    return $('.cvgrid') ? swapWords() : null;
+  }
+  function swapCellWords(d, p) {
+    const S = state.swap, o = S && S.opt[d + '~' + p]; if (!o) return null; const A = S.A, B2 = o.other, when = sayWhen(d, p, A.n), me = andList(A.t.map(c => swT(c).replace(/\.$/, ''))) || 'the teacher';
+    if (o.st === 'swap') return { head: [`Swap with ${andList(B2.t.map(c => swT(c).replace(/\.$/, '')))}`], items: [`${A.s || 'The lesson'} of ${me} moves to ${when}`, `${B2.s || 'The other lesson'} comes to ${sayWhen(A.d, A.p, A.n)}`, `${A.c.join(', ')} keeps all its lessons, and nobody has two lessons at one time`], tail: 'The buttons on the page keep this swap or send it on WhatsApp' };
+    return { head: [`${when}: not possible`], items: (o.why || []).slice(0, 3) };
+  }
+  // MEETING: the times when everybody chosen is free
+  function meetWords(first) {
+    const M = state.meet, T = M.ids.map(id => IDX.byId[id]).filter(Boolean), head = first ? [first] : [], part = M.part === 'am' ? ' before lunch' : M.part === 'pm' ? ' after lunch' : '', len = M.k > 1 ? `${M.k} lessons in a row` : '1 lesson';
+    if (!T.length) return { head: [...head, `Meeting of ${len}${part}. Nobody is chosen yet`, 'Touch the names of the teachers who must attend'] };
+    if (T.length < 2) return { head: [...head, `${sayT(T[0])} is chosen. Choose one more teacher and I will tell you the times`] };
+    const all = IDX.D.flatMap((_, d) => meetBlocks(d, T, M.k, M.part).map(w => ({ d, w }))), who = T.length <= 4 ? andList(T.map(sayT)) : T.length + ' teachers';
+    const at = x => sayWhen(x.d, x.w[0], x.w[x.w.length - 1] - x.w[0] + 1);
+    if (all.length) return { head: [...head, `${who}, ${len}${part}: ${plural(all.length, 'time')} when all are free`], items: all.map(at) };
+    // nobody can meet with everyone: the times when only one of them is busy, and what that teacher has
+    const LS = IDX.lessons.filter(j => M.part === 'pm' ? IDX.P[j].pm : M.part === 'am' ? !IDX.P[j].pm : true), near = [];
+    IDX.D.forEach((_, d) => { for (let i = 0; i + M.k <= LS.length; i++) { const w = LS.slice(i, i + M.k), busy = T.filter(t => !w.every(j => isFree(t, d, j))); if (busy.length === 1 && meetBlocks(d, T.filter(t => t !== busy[0]), M.k, M.part).some(x => x[0] === w[0])) near.push({ d, w, t: busy[0] }); } });
+    return { head: [...head, `${who}, ${len}${part}: there is no time when all are free`, near.length ? 'These times have only one teacher busy' : 'Try a shorter meeting, or fewer teachers'], items: near.map(x => `${at(x)}: ${sayT(x.t)} is busy`) };
+  }
+  function meetBoxWords(d, j) {
+    const T = state.meet.ids.map(id => IDX.byId[id]).filter(Boolean);
+    const L = T.map(t => { let p = j; while (p > 0 && (t.grid[d] || [])[p] === '^') p--; const c = cellAt(t, d, p); return { t, c, f: isFree(t, d, j) }; }), busy = L.filter(x => !x.f);
+    return { head: [sayWhen(d, j), busy.length ? `${busy.length} of ${T.length} are busy` : `All ${T.length} are free. You can meet at this time`], items: busy.map(x => `${sayT(x.t)}: ${isLesson(x.c) ? sayWhat(x.c) : 'not available'}`).concat(busy.length && busy.length < T.length ? [`Free: ${andList(L.filter(x => x.f).map(x => sayT(x.t)))}`] : []), tail: busy.length ? 'Touch a busy teacher to hear who can cover that lesson' : '' };
+  }
+  // the lessons to choose from, on Get cover and Swap
+  function dayWords(title, who, d, tail) {
+    const L = IDX.lessons.filter(j => isLesson(cellAt(who, d, j)) && !isCont(who, d, j));
+    return { head: [title, `${sayT(who)}, ${dayLabel(d)}: ${L.length ? plural(L.length, 'lesson') : 'no lessons'}`], items: L.map(j => { const n = spanOf(who, d, j); return `${IDX.P[j].label}${n > 1 ? ' to ' + IDX.P[j + n - 1].label : ''}, ${bTime(j, j + n - 1)}: ${sayWhat(cellAt(who, d, j))}`; }), tail: L.length ? tail : 'Touch another day' };
+  }
+  const freeWords = (d, j, L) => ({ head: [sayWhen(d, j), L.length ? `${plural(L.length, 'teacher')} ${L.length === 1 ? 'is' : 'are'} free` : 'No teacher is free'], items: L.map(t => `${sayT(t)}, ${plural(lessonsOnDay(t, d), 'lesson')} that day`) });
+  function planWords(id, only) {                          // teachers who are away: what is covered, and by whom
+    const P = state.cpLast && state.cpLast.P; if (!P || !P.A.length) return { head: ['Teachers who are away', 'Touch Add a teacher who is away. I will tell you who can take each lesson'] };
+    let les = 0, cov = 0; const items = [];
+    P.out.forEach(({ d, R }) => { if (!R || (only != null && d !== only)) return; R.list.forEach(it => { if (id && !it.abs.some(t => t.id === id)) return; les++;
+      const J = R.jobs.filter(x => x.it === it), who = it.shared ? 'shared lesson, no cover' : it.co.length ? andList(it.co.map(sayT)) + ' teaches it too' : J.some(x => x.got) ? andList(J.filter(x => x.got).map(x => sayT(x.got.t) + (J.length > 1 ? ' for ' + IDX.P[x.slots[0]].label : ''))) + (J.some(x => !x.got) ? ', part not covered' : ' will cover') : 'not covered. Nobody is free';
+      if (it.co.length && !it.shared || J.length && J.every(x => x.got)) cov++;
+      items.push(`${sayWhen(d, it.j, it.span)}, ${sayWhat(it.c)}: ${who}`); }); });
+    const nm = id ? sayT(IDX.byId[id]) : andList(P.A.map(a => sayT(IDX.byId[a.id])));
+    return { head: [`${nm} ${id || P.A.length === 1 ? 'is' : 'are'} away${only != null ? ' on ' + dayLabel(only) : ''}`, les ? `${plural(les, 'lesson')}, ${cov} covered${les - cov ? `, ${les - cov} not covered` : ''}` : 'No lessons at those times'], items };
+  }
+  function pageWords() {
+    const n = route().name;
+    if (n === 'cover') { const m = store.get('coverMode', 'teacher'); if (m === 'plan') return planWords(); if (state.cday == null) state.cday = defaultDay();
+      if (m === 'time') return { head: ['Get cover by day and time', 'Touch a box in the table. I will tell you who is free'] };
+      const who = state.coverPick ? null : state.coverTeacher ? IDX.byId[state.coverTeacher] : meTeacher();
+      return who ? dayWords('Get cover', who, state.cday, 'Touch a lesson and I will tell you who can cover it') : { head: ['Get cover', 'Touch the teacher who needs someone to stand in'] }; }
+    if (n === 'swap') { const who = state.swPick ? null : state.swWho ? IDX.byId[state.swWho] : meTeacher(); if (who && state.swSlot != null && $('.swpage .cvinfo')) return swapPageWords();
+      return who ? dayWords('Swap a lesson', who, state.swday, 'Touch a lesson and I will tell you where it can go') : { head: ['Swap a lesson', 'Touch the teacher whose lesson you want to swap'] }; }
+    if (n === 'meet') return meetWords('Meeting finder');
+    if (n === 'free') { if ((store.get('freeTab', 'now')) === 'pm') return pmWords(); const x = state.slot || defaultSlot(); return freeWords(x.d, x.j, freeAt(x.d, x.j)); }
+    if (n === 'covtt') { const L = [...document.querySelectorAll('.ofc summary')].map(x => x.innerText.replace(/\s*\n+\s*/g, ', ').replace(/▾/g, '')); return { head: ['Cover list', L.length ? plural(L.length, 'teacher') : 'No teacher is being covered now'], items: L, tail: L.length ? 'Touch a teacher to hear the lessons' : '' }; }
+    return null;
+  }
+  function pmWords() { const d = state.pmday == null ? defaultDay() : state.pmday, L = B.teachers.filter(t => afternoonFree(t, d)); return { head: [`${dayLabel(d)} afternoon`, L.length ? `${plural(L.length, 'teacher')} ${L.length === 1 ? 'is' : 'are'} free` : 'No teacher is free'], items: L.map(sayT) }; }
+  // which touches have an answer; it is worked out just after the page has changed
+  function smartTouch(el) {
+    const q = a => { const x = el.closest(a); return x; }, rn = route().name; let x;
+    if ((x = q('[data-swap]'))) return swapPageWords;
+    if ((x = q('[data-swapcell]'))) { const [d, p] = x.dataset.swapcell.split('|').map(Number); return () => swapCellWords(d, p); }
+    if ((x = q('[data-mb]'))) { const [d, j] = x.dataset.mb.split('|').map(Number); return () => meetBoxWords(d, j); }
+    if ((x = q('[data-cv]'))) { const [id, d, j] = x.dataset.cv.split('|'), it = IDX.byId[id]; if (it && isLesson(cellAt(it, +d, +j))) return () => $('.sheet-bg .cvinfo') ? coverWords(it, +d, +j) : { head: [lessonSpeech(id, +d, +j)] }; return null; }
+    if ((x = q('[data-cvtab]'))) { const t = x.dataset.cvtab, inS = !!x.closest('.sheet-bg'), S = state.cvLesson; return () => { const who = inS ? S && IDX.byId[S.id] : state.coverTeacher ? IDX.byId[state.coverTeacher] : meTeacher(); return who && coverWords(who, inS ? S.d : state.cday, inS ? S.j : state.coverSlot, t); }; }
+    if ((x = q('[data-coverslot]'))) { const j = +x.dataset.coverslot; return () => { const who = state.coverTeacher ? IDX.byId[state.coverTeacher] : meTeacher(); return who && coverWords(who, state.cday, j); }; }
+    if ((x = q('[data-swslot]'))) return swapPageWords;
+    if ((x = q('[data-covercell]'))) { const [d, j] = x.dataset.covercell.split('|').map(Number); return () => freeWords(d, j, coverFree(d, j).sort((a, b) => lessonsOnDay(a, d) - lessonsOnDay(b, d))); }
+    if (q('[data-covert],[data-swwho],[data-covermode]') || (/^(cover|swap)$/.test(rn) && q('[data-day]'))) return pageWords;
+    if (rn === 'free' && q('[data-slot],[data-sday],[data-freetab],[data-pmday]')) return pageWords;
+    if (rn === 'meet') {
+      if ((x = q('[data-mt]')) || (x = q('[data-del]'))) { const id = x.dataset.mt || x.dataset.del, t = IDX.byId[id]; return () => meetWords(t ? `${sayT(t)} ${state.meet.ids.includes(id) ? 'added' : 'removed'}` : ''); }
+      if (q('[data-addme]')) return () => meetWords('You are added');
+      if (q('[data-clear],[data-k],[data-part],[data-jump]')) return () => meetWords();
+    }
+    if (q('[data-act="cpDone"]') || (rn === 'cover' && q('[data-cpday],[data-cpdel]'))) return () => planWords();
+    if ((x = q('summary')) && (x = x.parentElement)) {
+      if (x.dataset.cpk && !x.open) { const [id, d] = x.dataset.cpk.split('|'); return () => planWords(id, d != null ? +d : null); }
+      if (x.dataset.ff && !x.open) return () => { const t = x.querySelector('summary b').innerText; return { head: [t, x.querySelector('summary small').innerText], items: [...x.querySelectorAll(x.dataset.ff === 'smp' ? '.smp header' : 'li')].map(y => y.innerText.replace(/^[✓\d\s]+/, '').replace(/\s*\n+\s*/g, ', ')), tail: x.dataset.ff === 'smp' ? 'Touch a button to open the pictures' : '' }; };
+      if (x.dataset.ofk && !x.open) return () => ({ head: [x.querySelector('summary').innerText.replace(/\s*\n+\s*/g, ', ').replace(/▾/g, '')], items: [...x.querySelectorAll('.ofrows li')].map(y => y.innerText.replace(/\s*\n+\s*/g, ', ')) });
+    }
+    if ((x = q('[data-bdwho]'))) { const t = IDX.tByCode[x.dataset.bdwho]; if (t) return () => ({ head: [itemNowSpeech(t)] }); }
+    if ((x = q('[data-go]')) && /^(cover|swap|meet|free|covtt)$/.test(x.dataset.go)) return pageWords;
+    return null;
+  }
   // What a touch reads: the WHOLE thing touched (a card, a row, a button) - never just one word of it, never twice
   function speakTarget(el) {
     if (!el || !el.closest) return '';
@@ -5348,9 +5674,15 @@ const own = isOwner();
     t = t.replace(/\b(\w[\w .'-]{0,30}?)(?:,? \1\b)+/gi, '$1');                 // "Home, HOME" → "Home"
     return t.slice(0, 400);
   }
+  let SMN = 0, WOKE = false;
+  // iPhones speak only when the first word comes from the touch itself: a silent word wakes the voice, then the answer follows
+  function sayWake() { sayStop(); if (WOKE || natOn()) return; WOKE = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { } }
   document.addEventListener('click', e => {
     if (!ttsOn() || e.target.closest('#gplay, #gphead, [data-act^="gp"], .guide .gd summary') || (GP && route().name === 'guide' && !$('.sheet-bg')) || e.target.closest('button.easysw[data-easy="tts"], [data-act="tapRead"]')) return;
-    const t = speakTarget(e.target); tick();
+    if (e.target.closest('#saycap')) return;
+    natUnlock(); const sm = B && IDX && smartTouch(e.target);
+    if (sm) { tick(); sayWake(); const n = ++SMN; setTimeout(() => { if (n !== SMN) return; let A = null; try { A = sm(); } catch (x) { console.warn('read', x); } if (A) answer(A); }, 220); return; }
+    SMN++; const t = speakTarget(e.target); tick();
     if (t && !(spoken(t) === SAY_LAST.t && Date.now() - SAY_LAST.at < 700)) say(t);   // one touch = said once
     if (t && /\b(Now|Next|Current lesson|No more lessons|Lessons are over|no lessons today)\b/.test(t)) showCaption(t);   // and written big
   }, true);
@@ -5394,7 +5726,7 @@ const own = isOwner();
       if (!SRec) { toast('This phone cannot listen here. Use the microphone on your keyboard, or type.', 5000); q.focus(); return; }
       if (!navigator.onLine) { toast('Speaking needs the internet. You can type your question.', 5000); q.focus(); return; }
       if (rec) { try { rec.stop(); } catch { } return; }
-      try { speechSynthesis.cancel(); } catch { }
+      sayStop();
       const start = lang => {
         rec = new SRec(); rec.lang = lang; rec.interimResults = true; rec.maxAlternatives = 1;
         mic.classList.add('on'); hear.hidden = false; hear.textContent = '🎤 Listening… speak now';
@@ -5497,7 +5829,7 @@ const own = isOwner();
   }
   const DAYN = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   function findDay(qn) {
-    const wd = new Date().getDay();
+    const wd = NOW().getDay();
     if (/\btomorrow\b/.test(qn)) return { wd: (wd + 1) % 7, word: 'Tomorrow' };
     if (/\btoday\b|\btonight\b/.test(qn)) return { wd, word: 'Today' };
     for (let i = 0; i < 7; i++) if (new RegExp(`\\b(${DAYN[i]}|${DAYN[i].slice(0, 3)}|${DAYN[i].slice(0, 4)})\\b`).test(qn)) return { wd: i, word: DAYN[i][0].toUpperCase() + DAYN[i].slice(1) };
@@ -5538,7 +5870,7 @@ const own = isOwner();
     }
     return null;
   }
-  const whenWord = N => N.from === todayIndex() && N.k === 0 ? 'today' : N.from === todayIndex() && N.k === 1 && dayIndexFor((new Date().getDay() + 1) % 7) === N.d ? 'tomorrow' : 'on ' + dayName(N.d);
+  const whenWord = N => N.from === todayIndex() && N.k === 0 ? 'today' : N.from === todayIndex() && N.k === 1 && dayIndexFor((NOW().getDay() + 1) % 7) === N.d ? 'tomorrow' : 'on ' + dayName(N.d);
   function nextText(item, d, after, who) {
     const N = nextLesson(item, d, after);
     if (!N) return `${who} has no lessons this week.`;
@@ -5849,6 +6181,7 @@ const own = isOwner();
   // numbers on class timetables, so class and subject never share one text colour.
   function pageLines(kind, c, own) {
     const L = cellLines(kind, c, own);
+    if (L && kind === 'classes' && (c.ccv || c.cnc)) return [L[0], L[1], c.ccv || 'NOT COVERED'];      // students: the name of the teacher who comes
     if (!L || kind !== 'teachers' || !c.c) return L;
     const o = oneDbl([L[0], c.r || '', [c.s || '', c.g || ''].filter(Boolean).join(' · ')]);
     return [o[0], o[1], o[2], [c.cov ? '' : L[2] || '', byLine(c)].filter(Boolean).join(' · ')];   // + COVER / COVERED BY … / NOT COVERED       // classes · room · subject (own box) · teachers (own box)
@@ -5901,8 +6234,8 @@ const own = isOwner();
     } else {
       const item = IDX.byId[tgt.id]; kind = item.kind;
       title = kind === 'teachers' ? `${item.code}. ${teacherLabel(item)}` : item.name;
-      rows = IDX.D.map((dd, d) => ({ head: dayShort(dd.label), item, d }));
-      own = ownerLine(kind, item);
+      rows = tgt.rows ? tgt.rows.map(x => ({ head: x.head, d: x.d, item: { ...item, grid: x.grid } })) : IDX.D.map((dd, d) => ({ head: dayShort(dd.label), item, d }));
+      own = tgt.own || ownerLine(kind, item);
     }
     const P = IDX.P;
     const PW = 1600, PH = Math.round(1600 / Math.SQRT2);        // A4 landscape proportions
@@ -5946,7 +6279,7 @@ const own = isOwner();
       let need, sum;
       for (const cand of [1.75, 1.6, 1.45, 1.32, 1.2, 1.1, 1]) { S = cand; need = calcNeed(); sum = need.reduce((a, b) => a + b, 0); if (sum <= bodyAvail * 1.001) break; }
       // only the master fills the A4 page; teachers', classes' and labs' timetables use 3/4 of it
-      const capBody = kind === 'master' ? bodyAvail : Math.min(bodyAvail, H * 0.75 - top - HH);
+      const capBody = kind === 'master' ? bodyAvail : Math.min(bodyAvail, H * 0.75 - top - HH, tgt.rows ? Math.max(sum, rows.length * 150) : 1e9);
       if (sum > capBody * 1.001 && f > 0.42) { f = Math.max(0.42, f * Math.sqrt(capBody / sum) * 0.98); continue; }
       const extra = Math.max(0, capBody - sum), RH = need.map(h => h + extra / rows.length);
       lay = { W, H, pad, top, foot, headW, brkW, colWs, cellText, RH, S }; break;
@@ -6040,7 +6373,7 @@ const own = isOwner();
         }
         if (isCont(row.item, row.d, j)) continue;
         const c = cellAt(row.item, row.d, j), T = cellText(row, j), L = T.L, cw = T.cw;
-        const fc = !bw && L ? (c.cov ? ['#FFD43B'] : colourFor(kind, c, row.item.name)) : null;
+        const fc = !bw && L ? (c.cov || c.ccv ? ['#FFD43B'] : c.cnc ? ['#FFB3AB'] : colourFor(kind, c, row.item.name)) : null;
         ctx.fillStyle = fc ? fc[0] : '#ffffff'; ctx.fillRect(cx, y, cw, rowH);
         ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(cx, y, cw, rowH);
         if (marks && L && c && typeof c === 'object' && c.cl != null && !c.bad) {   // preview only: a collision
@@ -6153,6 +6486,10 @@ const own = isOwner();
         totH = Math.max(totH, listTop + tallest + 12);
       }
     }
+    if (tgt.rows) {                                     // the students' cover page: what the colours mean
+      const ky = y0 + HH + bodyH + 34, key = (x, col, t) => { if (!bw) { ctx.fillStyle = col; ctx.fillRect(x, ky - 17, 24, 22); ctx.lineWidth = 1.2; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, ky - 17, 24, 22); x += 34; }
+        ctx.textAlign = 'left'; ctx.font = '700 18px Poppins, Arial'; ctx.fillStyle = INK; ctx.fillText(t, x, ky); return x + ctx.measureText(t).width + 40; };
+      const kx = key(pad, '#FFD43B', 'COVER = another teacher takes this lesson'); if (tgt.nc) key(kx, '#FFB3AB', 'NOT COVERED = no teacher is free'); totH = 40; }
     // notes for this class / teacher, in the space under the timetable
     const fy = H - 46 + 8;
     const nItem = tgt.master ? null : IDX.byId[tgt.id], notes = notesFor(nItem);
@@ -6611,6 +6948,106 @@ const own = isOwner();
     deliverFile(sharp ? await vecPdf(doc, name) : pdfFromPages(pages, name), name + '.pdf', name);
     } catch (err) { toast('Could not save: ' + err.message); } finally { progressEnd(); }
   }
+  // ---- STUDENTS: each class's timetable for the cover days only. A lesson of a teacher who is away shows the name of the teacher
+  // who comes instead. From the plan on this phone, or from the official Cover list; a date in both ranges is shown once.
+  function csItems(src) {
+    const out = [];
+    if (src === 'plan') { const P = state.cpLast && state.cpLast.P; if (P) { const m = cpAwayMap(P); Object.keys(m).forEach(id => m[id].forEach(e => out.push({ e, k: IDX.byId[id].code, f: cpFrom(), u: cpUntil() }))); } }
+    else offHere().filter(x => x.kind === 'away').forEach(x => (x.e || []).forEach(e => { if (!e.sh) out.push({ e, k: x.k, f: x.f || isoDay(new Date()), u: x.u }); }));
+    return out;
+  }
+  const csDate = iso => { const x = pIso(iso); return `${x.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x.getMonth()]}`; };
+  function csBuild(src) {
+    const today = isoDay(new Date()), by = {};            // class -> [{ d, date, list:[{ j, span, by, k }] }]
+    csItems(src).forEach(({ e, k, f, u }) => {
+      const t = IDX.tByCode[k]; if (!t || !IDX.D[e.d]) return; let p = e.j; while (p > 0 && (t.grid[e.d] || [])[p] === '^') p--;
+      const c = (t.grid[e.d] || [])[p]; if (!isLesson(c)) return;
+      let dates = cpDatesOf(e.d, f < today ? today : f, u); const dd = IDX.D[e.d];
+      if (!dates.length) { if (dd.date || (dd.wd != null && dd.wd >= 0)) return; dates = ['']; }      // "DAY 1", "WEEK 1": no date
+      tokS(c.c).forEach(nm => { const cl = B.classes.find(x => x.name === nm); if (!cl) return; const C = by[cl.id] || (by[cl.id] = {});
+        dates.slice(0, 60).forEach(dt => { const R = C[dt + '|' + e.d] || (C[dt + '|' + e.d] = { d: e.d, date: dt, list: [] });
+          if (!R.list.some(x => x.j === e.j && x.k === k)) R.list.push({ j: e.j, p, span: e.span || 1, by: e.by || '', k, s: c.s || '', r: c.r || '' }); }); });
+    });
+    return Object.keys(by).map(id => { const cl = IDX.byId[id], rows = [];
+      Object.values(by[id]).sort((a, b) => a.date.localeCompare(b.date) || a.d - b.d).forEach(R => { R.list.sort((a, b) => a.j - b.j);
+        const sig = R.d + JSON.stringify(R.list), same = rows.find(x => x.sig === sig); if (same) same.dates.push(R.date); else rows.push({ sig, d: R.d, dates: [R.date], list: R.list }); });      // the same cover on several weeks: one row, all its dates
+      const dates = rows.flatMap(x => x.dates).filter(Boolean).sort(), all = rows.flatMap(x => x.list);
+      return { cl, rows, nc: all.filter(x => !x.by).length, n: all.length, from: dates[0] || '', to: dates[dates.length - 1] || '' }; })
+      .sort((a, b) => B.classes.indexOf(a.cl) - B.classes.indexOf(b.cl));
+  }
+  const csDates = (L, max = 4) => L.filter(Boolean).slice(0, max).map(csDate).join(', ') + (L.length > max ? ` … ${csDate(L[L.length - 1])}` : '');
+  const csSpan = X => !X.from ? '' : X.from === X.to ? csDate(X.from) : `${csDate(X.from)} to ${csDate(X.to)}`;
+  const csName = code => String(code).split(/\s*,\s*/).filter(Boolean).map(c => { const t = IDX.tByCode[c]; return t ? teacherLabel(t).toUpperCase() + (t.name ? ` (${c})` : '') : c; }).join(', ');
+  function csGrid(cl, R) {                                // that day of the class, with the cover on it
+    const g = cl.grid.map(x => (x || []).slice()), row = g[R.d] || (g[R.d] = []);
+    R.list.forEach(x => {
+      if (row[x.j] === '^') { let p = x.j; while (p > 0 && row[p] === '^') p--; if (isLesson(row[p])) { row[x.j] = { ...cl.grid[R.d][p] }; delete row[x.j].ccv; } }      // a double shared by two teachers: two boxes
+      const c = row[x.j]; if (!isLesson(c)) return;
+      const rest = tokS(c.t).filter(k => k !== String(x.k)).map(csName);      // (others who teach at the same time stay)
+      row[x.j] = { ...c, ...(x.by ? { ccv: ['COVER: ' + csName(x.by), ...rest].join(', ') } : rest.length ? { ccv: rest.join(', ') } : { cnc: 1 }) };
+    });
+    return g;
+  }
+  const csTarget = X => ({ id: X.cl.id, nc: X.nc, own: { tag: 'CLASS', name: `${X.cl.name}  ·  COVER ${(D => D.length < 4 ? D.map(csDate).join(', ') : csSpan(X))([...new Set(X.rows.flatMap(R => R.dates).filter(Boolean))].sort()).toUpperCase()}`.replace(/\s+$/, '') },
+    rows: X.rows.map(R => ({ d: R.d, head: `${dayShort(IDX.D[R.d].label)} ${csDates(R.dates, 3)}`.trim(), grid: csGrid(X.cl, R) })) });
+  // only the lessons that change, every class on one list for the notice board
+  function csListPages(L) {
+    const rows = L.flatMap(X => X.rows.flatMap(R => R.list.map((x, i) => ({ cl: X.cl.name, first: i === 0, day: `${dayLabel(R.d)} ${csDates(R.dates, 3)}`.trim(), les: `${IDX.P[x.j].label}${x.span > 1 ? ' to ' + IDX.P[x.j + x.span - 1].label : ''}`, time: bTime(x.j, x.j + x.span - 1), s: x.s, r: x.r, by: x.by ? csName(x.by) : '', d: R.d }))));
+    const N = 19, out = []; for (let i = 0; i < rows.length; i += N) out.push(rows.slice(i, i + N)); return out;
+  }
+  function drawCsList(bw, rows, pg, of, span, logoImg = null, SCALE = 1.6) {
+    const W = 1600, H = Math.round(1600 / Math.SQRT2), pad = 28; if (VEC) SCALE = 1;
+    const cv = mkCv(); cv.width = Math.round(W * SCALE); cv.height = Math.round(H * SCALE); const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE); ctx.textBaseline = 'alphabetic';
+    const INK = '#000000', NAVY = bw ? '#000000' : '#12284C', GOLD = bw ? '#000000' : '#C9A227'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const lh = 82, lw = logoImg ? lh * logoImg.width / logoImg.height : 0; if (logoImg) { ctx.save(); if (bw) ctx.filter = 'grayscale(1) contrast(1.15)'; ctx.drawImage(logoImg, W - pad - lw, 8, lw, lh); ctx.restore(); }
+    const fit = (t, x, y, w, fs, wt, col) => { ctx.font = `${wt} ${fs}px Poppins, Arial`; while (fs > 9 && ctx.measureText(t).width > w) { fs -= 0.5; ctx.font = `${wt} ${fs}px Poppins, Arial`; } ctx.fillStyle = col; ctx.fillText(t, x, y); };
+    ctx.textAlign = 'left'; const tw = W - pad * 2 - lw - 20; fit((state.data.school?.name || '').toUpperCase(), pad, 42, tw, 34, 800, NAVY); fit((state.data.ttName || '').toUpperCase(), pad, 78, tw, 26, 800, bw ? INK : '#1E7F5C');
+    ctx.fillStyle = GOLD; ctx.fillRect(pad, 94, W - pad * 2, 4); ctx.fillStyle = NAVY; ctx.fillRect(pad, 104, W - pad * 2, 42);
+    ctx.textAlign = 'center'; fit(`LESSONS WITH ANOTHER TEACHER${span ? '  ·  ' + span.toUpperCase() : ''}${of > 1 ? `  ·  PAGE ${pg} OF ${of}` : ''}`, W / 2, 134, W - pad * 2 - 30, 26, 800, '#fff');
+    const cols = [['CLASS', 270], ['DAY', 330], ['LESSON', 120], ['TIME', 170], ['SUBJECT', 220], ['TEACHER WHO COMES', W - pad * 2 - 1110]], top = 156, rh = 42; let x = pad;
+    ctx.textAlign = 'left'; cols.forEach(([t, w]) => { ctx.fillStyle = bw ? '#fff' : '#F3EEDF'; ctx.fillRect(x, top, w, rh); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, top, w, rh); fit(t, x + 10, top + 28, w - 20, 17, 800, NAVY); x += w; });
+    let shade = false, prev = ''; rows.forEach((q, i) => { const y = top + rh * (i + 1), key = q.cl; if (key !== prev) { shade = !shade; } const v = [q.cl, q.day, q.les, q.time, [q.s, q.r].filter(Boolean).join(' · '), q.by || 'NOT COVERED']; x = pad;
+      cols.forEach(([, w], k) => { ctx.fillStyle = bw ? '#fff' : k === 5 ? (q.by ? '#FFE27A' : '#FFB3AB') : shade ? '#EEF3FB' : '#ffffff'; ctx.fillRect(x, y, w, rh); ctx.lineWidth = 1.2; ctx.strokeStyle = '#1B2333'; ctx.strokeRect(x, y, w, rh); fit(v[k], x + 10, y + 28, w - 20, 19, k === 0 || k === 5 ? 800 : 600, INK); x += w; }); prev = key; });
+    const fy = H - 38; ctx.fillStyle = NAVY; ctx.fillRect(pad, fy, W - pad * 2, 30); ctx.textAlign = 'center'; fit(BRAND_LINE, W / 2, fy + 20, 900, 14, 800, '#fff');
+    ctx.textAlign = 'right'; fit(`PREPFIX · ${new Date().toLocaleString('en-GB')}`, W - pad - 8, fy + 20, 300, 10.5, 600, '#9AA8C2'); ctx.textAlign = 'left';
+    return cv;
+  }
+  function csSheet(src) {
+    if (src) state.cs = { src, off: [] }; const S = state.cs, L = csBuild(S.src); if (!L.length) { closeSheet(); return toast('No class has a covered lesson from today on.', 3500); }
+    const on = L.filter(x => !S.off.includes(x.cl.id)), kind = store.get('csKind', 'days'), out = store.get('csOut', 'pdf'), col = store.get('saveCol', 'colour'), pages = kind === 'list' ? csListPages(on).length : on.length;
+    const seg = (n, cur, o) => `<div class="seg wide-seg sv">${o.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-csset="${n}|${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
+    const y = $('.sheet') ? $('.sheet').scrollTop : 0;
+    openSheet(`<div class="grab"></div><h3>🎓 Students' timetables for the cover days</h3>
+      <p class="muted small">${S.src === 'plan' ? 'From your plan' : 'From the Cover list'}. The teacher who comes is shown by name. The normal timetables do not change.</p>
+      <h4 class="svh">What to show</h4>${seg('csKind', kind, [['days', '📅 The whole cover days'], ['list', '📋 Only the covered lessons']])}
+      <p class="muted small">${kind === 'list' ? 'One list for the notice board: class, day, time, subject and the teacher who comes.' : 'One page for each class: only the days with cover, every lesson of those days, the covered ones in gold.'}</p>
+      <h4 class="svh">Which classes · ${on.length} of ${L.length}</h4>
+      <div class="allpick">${L.map(x => { const o = !S.off.includes(x.cl.id); return `<button class="ap ${o ? 'on' : ''}" data-cscl="${esc(x.cl.id)}" aria-pressed="${o}"><i>${o ? '✓' : ''}</i><b>${esc(x.cl.name)}</b><small>${esc([...new Set(x.rows.map(R => dayShort(IDX.D[R.d].label)))].join(', '))} · ${plural(x.n, 'lesson')}${x.nc ? ` · ${x.nc} not covered` : ''}</small></button>`; }).join('')}</div>
+      ${L.length > 2 ? `<button class="txt-btn" data-csset="all|${on.length === L.length ? 0 : 1}">${on.length === L.length ? 'Untick all' : 'Tick all'}</button>` : ''}
+      <h4 class="svh">Colour</h4>${seg('saveCol', col, [['colour', '🎨 Coloured'], ['bw', '⚫ Black & white']])}
+      <h4 class="svh">Get them as</h4>${seg('csOut', out, [['pdf', '📄 One PDF'], ['imgs', '🖼 Pictures'], ['print', '🖨 Print now']])}
+      <button class="btn wide" data-act="csGo" ${on.length ? '' : 'disabled'}>${icon('print')} ${out === 'print' ? 'Print' : 'Save'} ${plural(pages, out === 'imgs' ? 'picture' : 'page')}</button>
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    if (!src && $('.sheet')) $('.sheet').scrollTop = y;
+  }
+  async function csGo() {
+    const S = state.cs; if (!S || document.getElementById('progbox')) return;
+    const L = csBuild(S.src).filter(x => !S.off.includes(x.cl.id)), kind = store.get('csKind', 'days'), out = store.get('csOut', 'pdf'), bw = store.get('saveCol', 'colour') === 'bw'; if (!L.length) return;
+    try {
+      await progress(2, 'Starting…'); try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch { }
+      const logo = await loadLogo(), ds = L.flatMap(x => [x.from, x.to]).filter(Boolean).sort(), span = csSpan({ from: ds[0] || '', to: ds[ds.length - 1] || '' }), LP = kind === 'list' ? csListPages(L) : null;
+      const J = LP ? LP.map((q, i) => ({ nm: `Covered lessons${LP.length > 1 ? ' ' + (i + 1) : ''}`, draw: sc => drawCsList(bw, q, i + 1, LP.length, span, logo, sc) })) : L.map(X => ({ nm: X.cl.name, draw: sc => drawTimetablePage(bw, csTarget(X), logo, sc) }));
+      const fix = t => String(t).replace(/[^A-Za-z0-9 ,.()-]+/g, ' ').replace(/\s+/g, ' ').trim(), name = fix(`${state.data?.school?.name || 'School'} - Students ${kind === 'list' ? 'covered lessons' : 'cover timetables'}${L.length === 1 ? ' ' + L[0].cl.name : ''} ${span}${bw ? ' (B and W)' : ''} - ${stampNow()}`);
+      const step = i => progress((i + 1) / J.length * 88, `Page ${i + 1} of ${J.length} ready`);
+      if (out === 'print') { const U = []; for (let i = 0; i < J.length; i++) { const cv = J[i].draw(1.8); U.push(URL.createObjectURL(await new Promise(res => cv.toBlob(res, 'image/png')))); cv.width = cv.height = 1; await step(i); } printPictures(U, name); return; }
+      if (out === 'imgs') { const F = []; for (let i = 0; i < J.length; i++) { F.push({ name: fix(J[i].nm) + '.png', b: await bigPicture(J[i].draw) }); await step(i); }
+        if (F.length === 1) { await deliverFile(F[0].b, name + '.png', name); return; }
+        const Z = []; for (const x of F) Z.push({ name: x.name, data: new Uint8Array(await x.b.arrayBuffer()) }); await deliverFile(zipStore(Z), name + '.zip', name); toast(`✓ ${F.length} pictures in one ZIP`, 4000); return; }
+      const doc = vecDoc(); let sharp = await vecReady(); if (sharp) for (let i = 0; i < J.length; i++) { if (!vecPage(doc, () => J[i].draw(1))) { sharp = false; break; } await step(i); }
+      const pages = []; if (!sharp) for (let i = 0; i < J.length; i++) { const cv = J[i].draw(1.8); pages.push({ jpeg: await canvasJpeg(cv, 0.9), w: cv.width, h: cv.height }); cv.width = cv.height = 1; await step(i); }
+      await progress(95, 'Saving…'); await deliverFile(sharp ? await vecPdf(doc, name) : pdfFromPages(pages, name), name + '.pdf', name);
+    } catch (err) { toast('Could not save: ' + err.message); } finally { progressEnd(); }
+  }
   async function savePageWith(t, entries, tag) {
     state.pageCov = { code: String(t.code), e: entries, tag };
     try { await saveImage({ id: t.id }); } finally { state.pageCov = null; }
@@ -6679,7 +7116,7 @@ const own = isOwner();
         <div class="btnrow"><button class="btn small" data-act="reviewReply" data-id="${esc(r.id)}">${r.reply ? 'Change reply' : 'Send reply'}</button><button class="btn small ghost" data-act="reviewDel" data-id="${esc(r.id)}">Delete review</button></div>`
         : `${r.reply ? `<p class="rvr"><b>Cyrus Ireri replied</b> <small>${esc(niceDate(r.rday))}</small><br>${esc(r.reply)}</p>` : ''}${m ? `<button class="txt-btn" data-act="reviewUndo" data-id="${esc(r.id)}">Delete my review</button>` : ''}`}</article>`; }).join('');
     const gave = mine.find(m => m.s === CODE), here = gave && L.some(r => r.id === gave.id);
-    const form = own || CFG.preview ? '' : gave ? `<p class="hint-box">✓ You have given your review. Each teacher gives one.${here ? ' To change it, delete yours below and write it again.' : ''}</p>` : `<div class="rvform"><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
+    const form = own || CFG.preview || DEMO ? '' : gave ? `<p class="hint-box">✓ You have given your review. Each teacher gives one.${here ? ' To change it, delete yours below and write it again.' : ''}</p>` : `<div class="rvform"><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
       <textarea id="rvText" rows="3" maxlength="600" aria-label="Your review" placeholder="What do you like? What should change?"></textarea>
       <p class="muted small">Your school's name is shown. Your own name and number are never shown or kept with it. Please do not name anyone. Each teacher gives one review.</p>
       <button class="btn wide" data-act="reviewSend">Post review</button></div>`;
@@ -6853,7 +7290,7 @@ const own = isOwner();
   // THE OFFICIAL COVER: cover is used only when the timetable office puts it on the Cover list with the password of its PREPFIX.
   // Then it is on the school's website (locked like the timetables) and every teacher's phone shows it. Planning in Get cover
   // needs no password, but changes nobody's timetable. (In PREPFIX's own preview, already behind that password, it is kept there.)
-  const OFF_REV = 'covRev', offTeam = x => x.kind === 'swap' || CFG.preview || x.pub;
+  const OFF_REV = 'covRev', offTeam = x => x.kind === 'swap' || (CFG.preview || DEMO) || x.pub;
   const rid = () => Math.random().toString(36).slice(2, 10);
   function offApply(list, rev) {                                   // the phone's copy = the official list; its own swaps stay
     const today = isoDay(new Date()), old = (store.get('covTT', []) || []).filter(Boolean);
@@ -6869,7 +7306,7 @@ const own = isOwner();
   }
   let offAt = 0;
   async function offLoad(force) {
-    if (CFG.preview || !CODE || !state.data || !navigator.onLine || document.hidden || (!force && Date.now() - offAt < 60e3)) return;
+    if (CFG.preview || DEMO || !CODE || !state.data || !navigator.onLine || document.hidden || (!force && Date.now() - offAt < 60e3)) return;
     offAt = Date.now();
     try {
       const r = await fetch(`${BASE}cover.json?u=${Date.now()}`, { cache: 'no-store' }), have = +store.get(OFF_REV, 0) || 0;
@@ -6907,7 +7344,7 @@ const own = isOwner();
   }
   function offPlan() {
     const add = offPlanAdd(), n = offLines(add).length, no = add.filter(x => x.kind === 'away').reduce((a, x) => a + x.e.filter(e => e.nc).length, 0); if (!add.length) return toast('There is no cover to keep yet', 2500);
-    if (CFG.preview) { offApply(offMerge(add)((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); store.set(covKey(), true); toast('📅 Cover kept on this computer', 3000); return go('covtt'); }
+    if ((CFG.preview || DEMO)) { offApply(offMerge(add)((store.get('covTT', []) || []).filter(x => x && x.kind !== 'swap')), 0); store.set(covKey(), true); toast('📅 Cover kept', 3000); return go('covtt'); }
     offSheet({ title: 'Put this cover on the Cover list', btn: 'Make it official', add, change: offMerge(add),
       what: `<b>${plural(n, 'lesson')} covered</b>${no ? ` · <b>${no} not covered</b>` : ''} · ${esc(cpRangeTxt())}. Every teacher will see it in the app.` });
   }
@@ -7159,9 +7596,9 @@ const own = isOwner();
       ['search', 'Ask', 'Ask a question by voice or typing.', ['Tap the microphone and speak, or type and press <b>Ask</b>.', 'Example: “Where is Mr. Kamau now?” or “What is my next class?”'], '@askOpen'],
     ]],
     ['Cover and swap', [
-      ['cover', 'Get cover for one lesson', 'Who can stand in for a teacher.', ['Tap <b>Get cover</b> → <b>By teacher</b> and choose the teacher who is away.', 'Choose the day and tap the lesson. The best teachers come first.', 'Tap a teacher to see both timetables before you agree.', '<b>By day & time</b> shows how many teachers are free at each lesson.'], 'cover'],
+      ['cover', 'Get cover for one lesson', 'Who can stand in for a teacher.', ['Tap <b>Get cover</b> → <b>By teacher</b> and choose the teacher who is away.', 'Choose the day and tap the lesson. The best teachers come first.', 'Tap a teacher to see both timetables before you agree.', '<b>By day & time</b> shows how many teachers are free at each lesson.', 'P.E. and Life Skills do not count: nobody is offered because of them.'], 'cover'],
       ['cover', 'Plan cover for absent teachers', 'One teacher or many, for a day or several weeks.', ['<b>Get cover</b> → <b>Absent teachers</b>.', 'Put the dates, then add the teachers who are away.', 'The app suggests one teacher for each lesson. You can print, copy or send it.', 'To make it official, the timetable office types the PREPFIX password.'], '@ctPlan'],
-      ['cover', 'Cover list', 'The official cover. Every teacher sees it.', ['Tap <b>Cover list</b>: who is away, and who takes each lesson.', '<b>Timetable</b> opens a teacher\'s timetable; <b>Print / save</b> gives a copy.'], 'covtt'],
+      ['cover', 'Cover list', 'The official cover. Every teacher sees it.', ['Tap <b>Cover list</b>: who is away, and who takes each lesson.', '<b>Timetable</b> opens a teacher\'s timetable; <b>Print / save</b> gives a copy.', '<b>Students\' timetables</b>: print or save each class for the cover days only, or one list of the covered lessons for the notice board.'], 'covtt'],
       ['cal', 'With cover or normal', 'Appears only when you have cover or a swap.', ['On Home choose <b>With cover</b> or <b>Normal timetable</b>.', 'After the last day of the cover it goes back to normal by itself.']],
       ['swap', 'Swap a lesson', 'Exchange a lesson with another teacher, with no clash.', ['Tap <b>Swap</b>, choose the teacher, the day and the lesson.', 'A number in a box is a teacher you can swap with. ✕ is not possible.', 'Tap the number to see how it will look, and send the request on WhatsApp.', 'Agreed? Press <b>Use this swap in My timetable</b>. Only your phone changes, not the school\'s timetable.'], 'swap'],
     ]],
@@ -7181,10 +7618,10 @@ const own = isOwner();
     ]],
     ['Settings and help', [
       ['text', 'Bigger text and dark mode', 'Make the app easy on your eyes.', ['⋮ → <b>Bigger text and sound</b>.', 'Choose <b>Large</b> or <b>Strong contrast</b>.', 'Colours: <b>Light</b>, <b>Dark</b> (navy), <b>Black</b>, or the same as your phone.'], '@easy'],
-      ['speak', 'Read aloud', 'The phone reads the words for you.', ['Press <b>READ</b> at the top of a page, then touch any words.', 'Press it again to stop.', 'In this guide, READ takes you through every topic by voice.', 'Change the voice in <b>Bigger text and sound</b>.'], '@easy'],
+      ['speak', 'Read aloud', 'The phone reads the words for you.', ['Press <b>READ</b> at the top of a page, then touch any words.', '<b>Get cover</b>: touch a lesson and hear who can cover it.', '<b>Swap</b>: touch a lesson and hear where it can go, and with whom.', '<b>Meeting</b>: touch the teachers and the length, and hear the times when all are free.', '<b>Say again</b>, <b>More</b> and <b>Stop</b> are at the bottom of the screen.', 'Press READ again to stop.', 'In this guide, READ takes you through every topic by voice.', 'For a <b>Natural voice</b> or another speed: ⋮ → <b>Bigger text and sound</b>.'], '@easy'],
       ['lock', 'Make a new PIN or sign out', 'Your sign-in.', ['⋮ → <b>My sign-in</b>.', 'Signing out is for this phone only.'], '@signSheet'],
       ['star', 'Reviews', 'Say what you like, or what should change.', ['Home → <b>More tools</b> → <b>Reviews</b>.', 'Choose the stars, write, and send. Your name is not shown, only the school\'s.', 'Each teacher gives one. Replies show under it.'], '@review'],
-      ['star', 'Ultimate Timetabling Solution', 'About FET Timetable, which makes school timetables.', ['⋮ → <b>Ultimate Timetabling Solution</b>.', 'See what it does, the schools using it and sample timetables.'], 'fet'],
+      ['star', 'Ultimate Timetabling Solution', 'About FET Timetable, which makes school timetables.', ['⋮ → <b>Ultimate Timetabling Solution</b>.', 'Tap a part to open it: <b>Features</b>, <b>Schools benefiting</b> or <b>Sample timetables</b>. Tap it again to fold it.'], 'fet'],
       ['wa', 'Contact and about', 'Talk to the maker of the app.', ['⋮ → <b>Contact and about</b>: WhatsApp, call or SMS.', 'For a wrong lesson, or a number that will not sign in, ask your school\'s timetabler.'], '@contact'],
       ['cal', 'Days left', 'How long the school\'s PREPFIX is paid for.', ['It shows at the top of ⋮. The school office renews it.']],
     ]],
@@ -7309,12 +7746,16 @@ const own = isOwner();
     const li = y.li >= 0 ? d.querySelectorAll('ol li')[y.li] : d.querySelector('summary'); if (li) li.classList.add('gpli');
     if (now || y.li < 0 || li && (li.getBoundingClientRect().bottom > innerHeight - 190 || li.getBoundingClientRect().top < 90)) scrollTo({ top: Math.max(0, scrollY + (y.li > 1 ? li : d).getBoundingClientRect().top - 96), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
-  function gpHush() { if (GP) GP.tok++; clearInterval(gpHush.t); clearTimeout(gpHush.w); try { speechSynthesis.cancel(); } catch { } }
+  function gpHush() { if (GP) GP.tok++; clearInterval(gpHush.t); clearTimeout(gpHush.w); sayStop(); }
   function gpSay(y, next) {
     const P = GP, tok = ++P.tok, t = spoken(y.t); clearInterval(gpHush.t); clearTimeout(gpHush.w); let began = 0, done = false; const t0 = Date.now();
     const go = () => { if (done || GP !== P || P.tok !== tok) return; done = true; clearInterval(gpHush.t); gpHush.w = setTimeout(() => { if (GP === P && P.tok === tok && P.on) next(); }, y.hi ? 420 : 300); };      // a short breath between lines
     const no = () => { if (GP !== P || P.tok !== tok) return; gpStop(); toast('The reading voice did not start. Raise the volume, or choose another voice in ⋮ → Bigger text and sound.', 5500); };
-    const u = new SpeechSynthesisUtterance(t), sp = GP_SPEED[+A11Y.get('gpSpeed', '1')] || GP_SPEED[1]; if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-GB';
+    const sp = GP_SPEED[+A11Y.get('gpSpeed', '1')] || GP_SPEED[1];
+    if (natOn() && !y.loc) { const here = () => GP === P && P.tok === tok;
+      (async () => { let k = 0; const L = sayBits(t); try { for (; k < L.length; k++) { const q = natGet(L[k]); if (L[k + 1]) natGet(L[k + 1]).catch(() => { }); const b = await natWait(q, 5000); if (!here()) return; await natPlay(b, sp[1] / 0.95); if (!here()) return; } go(); }
+        catch (e) { if (!here()) return; NAT.bad = Date.now() + (e.hard ? 6e5 : 3e4); gpSay({ ...y, t: L.slice(k).join(' '), loc: 1 }, next); } })(); return; }
+    const u = sayVoice(new SpeechSynthesisUtterance(t));
     u.rate = sp[1] * (y.hi ? 0.97 : 1.02); u.pitch = y.hi ? 1.12 : 1; u.onstart = () => { began = Date.now(); }; u.onend = go; u.onerror = e => { if (!/interrupted|canceled/.test(e.error)) no(); };
     P.u = u; try { const w = speechSynthesis.speaking || speechSynthesis.pending; if (w) { speechSynthesis.cancel(); setTimeout(() => { if (GP === P && P.tok === tok) speechSynthesis.speak(u); }, 90); } else speechSynthesis.speak(u); } catch { return no(); }
     gpHush.t = setInterval(() => {                          // some phones never say that a line has ended, or fall asleep in the middle of one
@@ -7345,7 +7786,7 @@ const own = isOwner();
   }
   document.addEventListener('click', e => {                 // tapping a topic: jumps there while the guide is being read, or reads it when Tap to read is on
     const d = e.target.closest('.guide .gd summary'); if (!d || state.gdEdit || !(GP && !GP.one || ttsOn() || GP)) return; const box = d.parentNode, id = box.dataset.gd.slice(1);
-    e.preventDefault(); if (box.open && !(GP && GP.q[GP.i] && GP.q[GP.i].id !== id)) { box.open = false; if (GP) gpStop(); else { try { speechSynthesis.cancel(); } catch { } } return; }
+    e.preventDefault(); if (box.open && !(GP && GP.q[GP.i] && GP.q[GP.i].id !== id)) { box.open = false; if (GP) gpStop(); else sayStop(); return; }
     tick(); if (GP && !GP.one) { const n = GP.q.findIndex(x => x.id === id); if (n >= 0) { gpJumpTo(n); return; } } gpStart(id, true); }, true);
   function gpJumpTo(n) { gpHush(); GP.i = n; GP.b = 0; GP.on = true; gpGo(); }
   addEventListener('hashchange', () => { if (GP && route().name !== 'guide') gpStop(); });
@@ -7373,7 +7814,7 @@ const own = isOwner();
   async function openShare() {
     if (!knownSchools().length) await Promise.race([fetchSchools().catch(() => 0), new Promise(r => setTimeout(r, 2500))]);   // (two schools of one name: the full code)
     const link = linkFor(), name = state.data?.school?.name || 'our school';
-    const msg = `PREPFIX · ${name} timetables — open on your phone, it updates automatically: ${link}`;
+    const msg = DEMO ? `*See the PREPFIX timetable app*\nOpen a demo school on your phone. Nothing to register, nothing to pay.\n${link}\n\nFor your school: call or WhatsApp ${LOCKED_CONTACT}` : `PREPFIX · ${name} timetables — open on your phone, it updates automatically: ${link}`;
     openSheet(`<div class="grab"></div><h3>Share with colleagues</h3><div class="qr" id="qrBox"><span class="muted">Loading QR code…</span></div>
       <p class="linktext"><a href="${esc(link)}" target="_blank" rel="noopener">${esc(link.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></p>
       <div class="sharebtns"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
@@ -7455,7 +7896,7 @@ const own = isOwner();
       meet: { ids: [], q: '', k: 1, part: 'all' }, an: { tab: 'teachers', sort: 'name', subj: 'all', q: '', sm: 'form', sub: 'all', gr: 'all' } });
     store.set('freeTab', 'now'); store.set('coverMode', 'teacher');
     // nothing from last time either: who was away, the swap looked at, the last teacher/class/room opened
-    Object.assign(state, { cpPick: {}, cpLast: null, cpSheetSet: null, cvTab: null, bdPage: 0, bdStay: null, mdFocus: null, focusKey: null, wherePick: false });
+    Object.assign(state, { cpPick: {}, cpLast: null, cpSheetSet: null, cvTab: null, fetOpen: null, bdPage: 0, bdStay: null, mdFocus: null, focusKey: null, wherePick: false });
     state.showDone = false;
     ['cpAbs', 'cpDays', 'cpFrom', 'cpUntil', 'swLast', 'last:teachers', 'last:classes', 'last:rooms', 'last:master'].forEach(k => store.del(k));
   }
@@ -7515,6 +7956,10 @@ const own = isOwner();
       render(); return; }
     const mvb = e.target.closest('[data-mview]'); if (mvb) { store.set('mView', mvb.dataset.mview); state.mdFocus = null; render(); return; }
     const bdl = e.target.closest('[data-bdlv]'); if (bdl) { const k = bdl.dataset.bdlv; state.bdTurn = Date.now(); if (!k) state.bdStay = null; else if (state.bdStay === k) state.bdPage = (state.bdPage || 0) + 1; else { state.bdStay = k; state.bdPage = -1; } render(); return; }
+    const css = e.target.closest('[data-csset],[data-cscl]'); if (css && state.cs) { const S = state.cs;
+      if (css.dataset.cscl) S.off = S.off.includes(css.dataset.cscl) ? S.off.filter(x => x !== css.dataset.cscl) : [...S.off, css.dataset.cscl];
+      else { const [k, v] = css.dataset.csset.split('|'); if (k === 'all') S.off = +v ? [] : csBuild(S.src).map(x => x.cl.id); else store.set(k, v); }
+      csSheet(); return; }
     const cvt = e.target.closest('[data-cvtab]'); if (cvt) { const t = cvt.dataset.cvtab, box = cvt.closest('.sheet-bg, main') || document; state.cvTab = t;
       box.querySelectorAll('[data-cvtab]').forEach(x => x.classList.toggle('on', x.dataset.cvtab === t)); box.querySelectorAll('[data-cvpane]').forEach(x => { x.hidden = x.dataset.cvpane !== t; }); return; }
     const cv = e.target.closest('[data-cv]'); if (cv) { const [id, d, j] = cv.dataset.cv.split('|'); openCoverSheet(id, +d, +j); return; }
@@ -7558,6 +8003,9 @@ const own = isOwner();
       case 'cvPrintOne': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, cpCoverMap(P)[ds.tid] || [], 'with cover'); break; }
       case 'cvAwayPrint': { closeSheet(); const P = state.cpLast && state.cpLast.P, t = IDX.byId[ds.tid]; if (P && t) savePageWith(t, cpAwayPages(P)[ds.tid] || [], 'covered by'); break; }
       case 'cvSaveAll': cvSaveAll(); break;
+      case 'csPlan': csSheet('plan'); break;
+      case 'csOff': csSheet('off'); break;
+      case 'csGo': csGo(); break;
       case 'ofPrint': { const t = IDX.byId[ds.tid]; if (t) savePageWith(t, offHere().filter(x => String(x.k) === String(t.code)).flatMap(x => x.e || []), 'with cover'); break; }
       case 'ofDel': offRemove(ds.k); break;
       case 'ctPlan': store.set('coverMode', 'plan'); go('cover'); break;
@@ -7578,7 +8026,7 @@ const own = isOwner();
       case 'prev': stepItem(-1); break;
       case 'next': stepItem(1); break;
       case 'save': openSaveSheet(); break;
-      case 'newsToggle': { const sh = b.closest('.sheet'); if (sh) { const on = b.classList.toggle('on'); b.setAttribute('aria-checked', on); } await newsToggle(); if (sh && $('.sheet [data-act="newsToggle"]')) openAlerts(); break; }
+      case 'newsToggle': { if (DEMO) { toast('In a real school, the phone tells the teacher when a new timetable is published. The demo sends no alerts.', 6000); break; } const sh = b.closest('.sheet'); if (sh) { const on = b.classList.toggle('on'); b.setAttribute('aria-checked', on); } await newsToggle(); if (sh && $('.sheet [data-act="newsToggle"]')) openAlerts(); break; }
       case 'newsLater': store.set('ttNewsLater', Date.now()); renderBanners(); break;
       case 'bwView': { const v = !bwOn(); store.set('bwView', v); document.documentElement.classList.toggle('bwv', v); toast(v ? 'Black & white on this screen (tap Colour to go back)' : 'Colour again', 1800); render(); break; }
       case 'downloads': closeRail(); openDownloads(); break;
@@ -7655,7 +8103,7 @@ const own = isOwner();
         break;
       case 'menu': openMenu(); break;
       case 'alertSheet': openAlerts(); break;
-      case 'alertTest': alertTest(b); break;
+      case 'alertTest': if (DEMO) toast('Alerts are not sent in the demo.', 3500); else alertTest(b); break;
       case 'signSheet': openSign(); break;
       case 'toneSheet': openToneSheet(); break;
       case 'remCal': case 'lesSheet': lesSheet(); break;
@@ -7719,6 +8167,7 @@ const own = isOwner();
       case 'gpStop': gpStop(); break;
       case 'gpSpeed': A11Y.set('gpSpeed', String((+A11Y.get('gpSpeed', '1') + 1) % 3)); if (GP && GP.on) { gpHush(); GP.over ? gpStop() : gpGo(); } if (GP) gpBar(); break;
       case 'getapp': openGetApp(); break;
+      case 'demoTour': demoTour(); break;
       case 'zoomIn': setZoom(zmGet(zKind()) * 1.25); break;
       case 'zoomOut': setZoom(zmGet(zKind()) / 1.25); break;
       case 'zoomFit': setZoom(1); { const w = $('#gridwrap'); if (w) { w.scrollLeft = 0; w.scrollTop = 0; } } break;
