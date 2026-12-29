@@ -119,25 +119,39 @@ async function askNotes(plan) {
   try { const r = await fetch(plan.push + '/what', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }), signal: stop.signal }); return ((await r.json()) || {}).notes || []; }
   catch (e) { return []; } finally { clearTimeout(t); }
 }
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// tells the service again which minutes this phone must be woken at (only what is still ahead)
+async function subAgain(p, sub) {
+  if (!sub) return; const now = Date.now(), day = isoOf(new Date()), tz = new Date().getTimezoneOffset(), wm = t => { const d = new Date(t); return d.getUTCDay() * 1440 + d.getUTCHours() * 60 + d.getUTCMinutes(); };
+  const les = (p.lessons || []).filter(x => (!x.end || x.end >= day) && (x.from || '') <= day).map(x => (((x.wd * 1440 + x.start - (x.min || 10) + tz) % 10080) + 10080) % 10080), dates = (p.dates || []).filter(x => x.at > now + 6e4).map(x => x.at);
+  const alarms = [...new Set((p.lessons ? les : p.alarms || []).concat(p.dated ? [] : dates.filter(t => t < now + 6 * 864e5).map(wm)))];
+  await fetch(p.push + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms, dates, school: p.code, teacher: p.who || '', news: p.news !== false }) });
+}
 const isRv = n => /^owner-/.test(n.school || '');
 self.addEventListener('push', event => {
   event.waitUntil((async () => {
     const plans = await reminderPlans(), plan = plans.find(p => p.push) || plans[0] || null;
     try { const c = await caches.open('prepfix-rem-log'); await c.put('/__lastpush', new Response(JSON.stringify({ at: Date.now() }))); } catch (e) { }
-    // 1. A LESSON that is about to start is shown AT ONCE, from the phone's own copy: no internet is needed for it
-    const now = new Date(), wd = now.getDay(), m = now.getHours() * 60 + now.getMinutes(), due = [];
-    for (const p of plans) for (const x of (p.lessons || [])) if (x.wd === wd && x.start - m >= 0 && x.start - m <= 17) due.push({ L: x, p });
-    due.sort((a, b) => a.L.start - b.L.start);
-    const many = plans.filter(p => (p.lessons || []).length).length > 1;
-    for (const { L, p } of due.filter(d => d.L.start === due[0].L.start)) {
-      const mins = L.start - m;
-      await self.registration.showNotification(mins < 1 ? `⏰ Lesson now — ${L.label}` : `⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${L.label} at ${fmtMin(L.start)}`, {
-        body: [L.title, L.body, many && p.school ? p.school : ''].filter(Boolean).join(' · '), ...NICON,
-        tag: `lesson-${L.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: p.url || '/' } });
+    // 1. A LESSON OR AN EVENT whose reminder is due is shown AT ONCE, from the phone's own copy: no more internet is needed for it
+    const now = new Date(), t0 = now.getTime(), wd = now.getDay(), m = now.getHours() * 60 + now.getMinutes(), day = isoOf(now), due = []; let over = false;
+    for (const p of plans) for (const x of (p.lessons || [])) { const min = x.min || p.min || 10, off = Math.abs(m - (x.start - min));
+      if (x.wd !== wd || x.start < m || m < x.start - min - 5 || off > 13) continue; if ((x.from || '') > day) continue; if (x.end && x.end < day) { over = true; continue; } due.push({ L: x, p, off }); }
+    due.sort((a, b) => a.off - b.off); const evs = [];
+    for (const p of plans) for (const x of (p.dates || [])) if (t0 >= x.at - 4.5 * 6e4 && t0 <= x.at + 13 * 6e4) evs.push({ x, p });
+    let open = false; try { open = (await clients.matchAll({ type: 'window', includeUncontrolled: true })).some(c => c.visibilityState === 'visible'); } catch (e) { }      // PREPFIX is on the screen: it rings itself, so this one stays silent
+    const ring = open ? { silent: true } : { renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800] };
+    const many = plans.filter(p => (p.lessons || []).length).length > 1, lesson = (L, p, start, tag) => { const mins = Math.max(0, start - m);
+      return self.registration.showNotification(mins < 1 ? `⏰ Lesson now — ${L.label}` : `⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${L.label} at ${fmtMin(start)}`, {
+        body: [L.title, L.body, many && p.school ? p.school : ''].filter(Boolean).join(' · '), ...NICON, tag, ...ring, data: { url: p.url || '/' } }); };
+    for (const { L, p } of due.filter(d => d.L.start === due[0].L.start)) await lesson(L, p, L.start, `lesson-${L.wd}-${L.start}`);
+    for (const { x, p } of evs) {
+      if (x.kind === 'les') { if (!due.some(d => d.L.start === x.start)) await lesson(x, p, x.start, `lesson-${wd}-${x.start}`); continue; }
+      try { const c = await caches.open('prepfix-rem-log'); if (await c.match('/__ev/' + x.id)) { if (evs.length + due.length > 1) continue; } if (!open) await c.put('/__ev/' + x.id, new Response('1')); } catch (e) { }
+      await self.registration.showNotification('⏰ ' + x.title, { body: x.body, ...NICON, tag: 'event-' + x.id, ...ring, data: { url: p.url || '/' } });
     }
     // 2. then a NEW TIMETABLE or a TEST, if the service has one for this phone
     const notes = await askNotes(plan).catch(() => []), fresh = notes.filter(n => n.kind !== 'test' && !isRv(n)), revs = notes.filter(isRv);
-    if (notes.some(n => n.kind === 'test')) await self.registration.showNotification('✓ PREPFIX alerts work on this phone', { body: `This test arrived at ${fmtMin(m)}. New timetable alerts come the same way.`, ...NICON,
+    if (notes.some(n => n.kind === 'test')) await self.registration.showNotification('✓ PREPFIX alerts work on this phone', { body: `This test arrived at ${fmtMin(m)}. Lesson, event and new timetable alerts come the same way.`, ...NICON,
       tag: 'prepfix-test', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
     // 3. Cyrus's own phone (owner mode): a teacher has written a review
     if (revs.length) { const po = plans.find(p => p.code === revs[0].school) || plan || {};
@@ -149,7 +163,9 @@ self.addEventListener('push', event => {
         tag: 'newtt', renotify: true, vibrate: [200, 100, 200], data: { url: p2.url || '/' } });
       try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'newtt' })); } catch (e) { }   // an open app updates at once
     }
-    if (!due.length && !notes.length) await self.registration.showNotification('⏰ Your next lesson starts soon', { body: 'Open PREPFIX Timetables to see it.', ...NICON,
+    // times that are over (an event that has rung, the end of term) are taken away from the service by the phone itself
+    if (evs.length || (!due.length && !notes.length)) for (const p of plans) if (p.push && ((p.lessons || []).length || (p.dates || []).length)) await subAgain(p, await self.registration.pushManager.getSubscription()).catch(() => { });
+    if (!due.length && !evs.length && !notes.length) await self.registration.showNotification(over ? '📅 Your lesson reminders have ended' : '⏰ PREPFIX reminder', { body: over ? 'The last day of term has passed. Open PREPFIX to add your lessons for the new term.' : 'Open PREPFIX to see your timetable and calendar.', ...NICON,
       tag: 'lesson-next', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
   })());
 });
@@ -161,7 +177,7 @@ self.addEventListener('pushsubscriptionchange', event => {
       let sub = event.newSubscription || await self.registration.pushManager.getSubscription();
       if (!sub) { const k = (await (await fetch(plans[0].push + '/vapid')).json()).key, s = (k + '='.repeat((4 - k.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
         sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(s), c => c.charCodeAt(0)) }); }
-      for (const p of plans) if (Array.isArray(p.alarms)) await fetch(p.push + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: p.alarms, school: p.code, teacher: p.who || '', news: p.news !== false }) }).catch(() => { });
+      for (const p of plans) if (Array.isArray(p.alarms)) await subAgain(p, sub).catch(() => { });
     } catch (e) { }
   })());
 });
