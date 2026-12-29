@@ -19,13 +19,38 @@
   const BRAND_LINE = LOCKED_BRAND + ' ©Cyrus Ireri ||' + SLOGAN + '||';    // the footer everywhere: screen, saved, printed
   // Watermark over every timetable on screen and on every saved image. Built in, cannot be switched off.
   const WATERMARK = '© Cyrus Ireri';
-  // Appearance: Light / Dark / Auto (follows the phone)
-  const THEMES = ['auto', 'light', 'dark'];
+  // Appearance: Light / Dark (navy) / Black (pure black and grey) / Auto (follows the phone)
+  const THEMES = ['auto', 'light', 'dark', 'black'];
   const getTheme = () => { try { return localStorage.getItem('ireri:theme') || 'auto'; } catch { return 'auto'; } };
+  // BLACK is the Dark design with every navy turned to black or grey (and bluish greys to plain ones), wherever the colour is written: one
+  // rule for the whole app, so a new page is black too. The colours are changed in place, so nothing else about the design moves.
+  const BLKT = new Map(); let blkOn = false;
+  function blackCol(r, g, b) {
+    const M = Math.max(r, g, b) / 255, m = Math.min(r, g, b) / 255, l = (M + m) / 2, d = M - m, sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    const h = !d ? 0 : M * 255 === r ? 60 * (((g - b) / 255 / d) % 6) : M * 255 === g ? 60 * ((b - r) / 255 / d + 2) : 60 * ((r - g) / 255 / d + 4);
+    if (h < 200 || h > 248 || sat < 0.1) return null;
+    const grey = L => { const v = Math.round(L * 255); return [v, Math.round(v * 0.975), Math.min(255, Math.round(v * 1.05))]; };
+    if (l < 0.42 && !(sat > 0.5 && l > 0.32)) return grey(l <= 0.135 ? 0 : l < 0.2 ? 0.105 + (l - 0.13) * 0.3 : l < 0.3 ? 0.17 + (l - 0.2) * 0.4 : 0.25 + (l - 0.3) * 0.9);
+    if (l >= 0.42 && l < 0.93 && sat < 0.46) return grey(l);
+    return null;
+  }
+  const blackTxt = t => t.replace(/#([0-9a-f]{6})\b|rgba?\((\d+), ?(\d+), ?(\d+)(, ?[\d.]+)?\)/gi, (x, hx, r, g, b, a) => {
+    const c = hx ? [0, 2, 4].map(i => parseInt(hx.slice(i, i + 2), 16)) : [+r, +g, +b], k = blackCol(...c); return !k ? x : a ? `rgba(${k.join(', ')}${a})` : `rgb(${k.join(', ')})`; });
+  function blackSheet(sh) {
+    let R; try { R = sh.cssRules; } catch { return; }       // (the fonts' own sheet)
+    const go = L => { for (const x of L) { if (x.style && !BLKT.has(x)) { const was = x.style.cssText, now = blackTxt(was); if (now !== was) { BLKT.set(x, was); x.style.cssText = now; } } if (x.cssRules && x.cssRules.length) go(x.cssRules); } };
+    go(R);
+  }
+  function blackTheme(on) {
+    if (on) { blkOn = true; [...document.styleSheets].forEach(blackSheet); }
+    else if (blkOn) { blkOn = false; BLKT.forEach((was, x) => { x.style.cssText = was; }); BLKT.clear(); }
+  }
+  try { new MutationObserver(L => { if (blkOn && L.some(m => [...m.addedNodes].some(n => n.nodeName === 'STYLE' || n.nodeName === 'LINK' || (n.parentNode && n.parentNode.nodeName === 'STYLE')))) [...document.styleSheets].forEach(blackSheet); }).observe(document.head, { childList: true, subtree: true }); } catch { }
+  addEventListener('load', () => { if (blkOn) blackTheme(true); });
   function applyTheme() {
-    const t = getTheme(), dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.classList.toggle('theme-dark', dark);
-    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0B1220' : '#12284C');
+    const t = getTheme(), dark = t === 'dark' || t === 'black' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('theme-dark', dark); document.documentElement.classList.toggle('theme-black', t === 'black'); blackTheme(t === 'black');
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'black' ? '#000000' : dark ? '#0B1220' : '#12284C');
   }
   applyTheme();
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch { }
@@ -428,7 +453,7 @@ const own = isOwner();
       'Swap a lesson: See who can exchange with you without a collision.',
       'My profile: Your subjects, classes, total lessons and busiest day.',
       'Ask by voice: Say “Who is free on Monday lesson 3?” and get the answer.',
-      'Calendar with reminders: Your lessons and your own events, with a message and a sound before each one while the app is open.',
+      'Calendar with reminders: Your lessons and your own events, with a message and a sound before each one, even when the app is closed.',
       'Easy to read: Bigger text, dark mode and reading aloud.',
       'Works offline: A timetable you have opened stays on your phone.'].join('\n')],
     ['dn', 'Features', 'Group D: name', 'School office'],
@@ -459,7 +484,8 @@ const own = isOwner();
     if (location.hash === '#homedraft') { try { return JSON.parse(localStorage.getItem('pf:wdraft') || '{}') || {}; } catch { return {}; } }     // "See it first"
     try {
       const r = await Promise.race([fetch('/site_words.json?v=' + Date.now(), { cache: 'no-store' }), new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
-      const W = r.ok ? (await r.json()).words || {} : r.status === 404 ? {} : null; if (!W) throw new Error('busy');
+      let W = r.ok ? (await r.json()).words || {} : r.status === 404 ? {} : null; if (!W) throw new Error('busy');
+      try { const z = JSON.parse(localStorage.getItem('pf:wlast') || 'null'); if (z && Date.now() - z.at < 9e5) W = z.W; } catch { }           // saved here a moment ago: the website may still give the older ones
       try { localStorage.setItem('pf:words', JSON.stringify(W)); } catch { } return W;
     } catch (e) { if (ms > 5000) throw e; try { return JSON.parse(localStorage.getItem('pf:words') || '{}') || {}; } catch { return {}; } }
   }
@@ -2174,7 +2200,7 @@ const own = isOwner();
       if (gi && gi.a > 0.5) { layers.push({ ...gi, a: 1 }); break; }
       const c = rgbOf(cs.backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 0.99) break; }
       e = e.parentElement; }
-    let res = document.documentElement.classList.contains('theme-dark') ? { r: 11, g: 18, b: 32, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+    let res = document.documentElement.classList.contains('theme-black') ? { r: 0, g: 0, b: 0, a: 1 } : document.documentElement.classList.contains('theme-dark') ? { r: 11, g: 18, b: 32, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
     for (let i = layers.length - 1; i >= 0; i--) res = mix(layers[i], res);
     return res;
   }
@@ -2252,6 +2278,7 @@ const own = isOwner();
     if (r.name === 'view' && IDX.byId[r.id]) return renderViewer(r.id);
     if (r.name === 'analysis') { const k = r.id && IDX.byId[r.id] ? IDX.byId[r.id].kind : ''; return k === 'teachers' ? renderProfile(r.id) : k === 'classes' ? renderClassProfile(r.id) : renderAnalysis(); }
     if (r.name === 'meet') return renderMeet();
+    if (r.name === 'guide') return renderGuide();
     if (r.name === 'schools') return renderSchools();
     if (r.name === 'fetschools') return renderSchools(true);
     if (r.name === 'fet') return r.set ? renderSample(r.set, r.kind) : renderFet();
@@ -2381,7 +2408,7 @@ const own = isOwner();
       </main>`;
   }
   const ASK_TOP = () => `<button type="button" class="askt${ttsOn() ? ' on' : ''}" data-act="tapRead" aria-pressed="${ttsOn()}" aria-label="Tap to read aloud"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><em>READ</em></button>`;
-  function syncTap() { $$('.askt, #dkask').forEach(x => { x.classList.toggle('on', ttsOn()); x.setAttribute('aria-pressed', ttsOn()); }); }
+  function syncTap() { $$('.askt, #dkask').forEach(x => { const on = ttsOn() || !!GP; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }
   function toggleTap() {
     const on = !ttsOn(); A11Y.set('tts', on ? '1' : '0'); applyA11y(); syncTap(); tick();
     if (on) say('Tap to read is on. Touch anything and I will read it to you.', true); else { try { speechSynthesis.cancel(); } catch { } }
@@ -2457,13 +2484,13 @@ const own = isOwner();
       mine = `<button class="now-set" data-act="pickMe">${icon('starO')} Tap here to choose your name</button>`;
     }
     const cl = lesOn();
-    const rem = me ? `<button class="remrow ${cl ? 'on' : ''}" data-act="lesSheet"><span>⏰ <b>Lesson reminder</b><small>${cl ? `On, ${cl.min} minutes before each lesson` : 'Tap to add your lessons to the PREPFIX calendar'}</small></span><i class="remgo">${cl ? '✓' : '›'}</i></button>` : '';
+    const rem = me ? `<button class="remrow ${cl ? 'on' : ''}" data-act="lesSheet"><span>⏰ <b>Lesson reminder</b><small>${cl ? cl.phone ? (icsStale() ? '⚠ Your lessons changed. Tap to update your phone\'s calendar' : cl.phone.ok ? 'In your phone\'s calendar ✓ Works with no internet' : 'Did the test ring? Tap to finish') : `On, ${cl.min} minutes before each lesson` : 'Tap to add your lessons. Works with no internet'}</small></span><i class="remgo">${cl && (!cl.phone || (cl.phone.ok && !icsStale())) ? '✓' : '›'}</i></button>` : '';
     return `<section class="now-card"><div class="now-when">${icon('clock', 'tiny')}<span>${esc(when)}</span></div>${mine}${rem}</section>`;
   }
 
   // ------------------------------------------------------------------ LESSON REMINDER (alarm 10 minutes before a lesson)
   const REMIND_MIN = 10;
-  const remOn = () => !!lesOn();
+  const remOn = () => { const c = lesOn(); return !!(c && !c.phone); };      // (in the phone's own calendar: that one rings)
   const fired = new Set();
   function myLessonsOn(me, d) {           // [{j, start, end, lines}]
     return IDX.lessons.filter(j => isLesson(cellAt(me, d, j)) && !isCont(me, d, j) && IDX.P[j].start != null).map(j => {
@@ -2474,7 +2501,7 @@ const own = isOwner();
   const hm = m => `${Math.floor(m / 60) > 12 ? Math.floor(m / 60) - 12 : Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   function checkReminders() {
     if (!remOn() || !state.data) return;
-    const me = meTeacher(), d = todayIndex(); if (!me || d < 0) return;
+    const me = meTeacher(), d = todayIndex(); if (!me || d < 0 || (lesOn().from || '') > isoDay(new Date())) return;
     const now = nowMinutes(), day = new Date().toDateString(), min = lesOn().min;
     for (const L of myLessonsOn(me, d)) {
       const key = `${day}|${state.data.tt}|${L.j}`;
@@ -2512,7 +2539,7 @@ const own = isOwner();
       <div class="tonelist">${Object.entries(TONES).map(([k, l]) => `<button type="button" class="tone ${k === cur ? 'on' : ''}" data-tone="${k}" aria-pressed="${k === cur}"><i>${k === cur ? '✓' : ''}</i><b>${l}</b><span>▶</span></button>`).join('')}</div>
       <button type="button" class="remrow easysw ${A11Y.get('toneLong', '0') === '1' ? 'on' : ''}" data-tsw="toneLong" role="switch" aria-checked="${A11Y.get('toneLong', '0') === '1'}"><span><b>Ring longer</b><small>The sound plays 3 times</small></span><i class="sw"><em></em></i></button>
       <button type="button" class="remrow easysw ${vibOn() ? 'on' : ''}" data-tsw="toneVib" role="switch" aria-checked="${vibOn()}"><span><b>Vibrate</b><small>The phone also vibrates</small></span><i class="sw"><em></em></i></button>
-      <div class="hint-box tonenote">The lesson sound plays <b>while PREPFIX is open</b>. New-timetable alerts come with your <b>phone's own notification sound</b>. To change it on Android: <b>Settings → Apps → Chrome</b> (or the timetable app) <b>→ Notifications</b> → choose the sound. On iPhone: Settings → Sounds &amp; Haptics.</div>
+      <div class="hint-box tonenote">This sound plays <b>while PREPFIX is open</b>. When it is closed, reminders come with your <b>phone's own notification sound</b>. To change it on Android: <b>Settings → Apps → Chrome</b> (or the timetable app) <b>→ Notifications</b> → choose the sound. On iPhone: Settings → Sounds &amp; Haptics.</div>
       <button class="btn ghost wide" data-act="closeSheet">Done</button>`);
     const sh = $('.sheet'); if (!sh) return;
     sh.addEventListener('click', e => {
@@ -2523,12 +2550,13 @@ const own = isOwner();
         if (w.dataset.tsw === 'toneVib' && on) try { navigator.vibrate && navigator.vibrate([300, 120, 300]); } catch { } }
     });
   }
+  const remByService = () => state.pushSt === 'ok' && navigator.onLine;      // the phone is being woken by the service for the same lesson: not twice
   function fireReminder(L, mins) {
     const title = `⏰ Lesson in ${mins} minute${mins === 1 ? '' : 's'} — ${IDX.P[L.j].label} at ${hm(L.start)}`;
     const body = `${L.lines[0]}${L.lines[1] ? ' · ' + L.lines[1] : ''}${L.cell.r ? ' · ' + L.cell.r : ''}`;
-    try { if (vibOn()) navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 800]); } catch { }
+    try { if (vibOn() && !(document.hidden && remByService())) navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 800]); } catch { }
     try {
-      if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+      if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker && !remByService()) {
         navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: `lesson-${IDX.D[todayIndex()]?.wd}-${L.start}`, renotify: true, requireInteraction: true, vibrate: vibOn() ? [400, 150, 400, 150, 800] : [], data: { url: location.href } })).catch(() => { });
       }
     } catch { }
@@ -2548,15 +2576,50 @@ const own = isOwner();
   const PUSH = (CFG.push || '').replace(/\/$/, '');
   const pushPossible = () => !!(PUSH && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
   const b64ToBytes = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
-  async function saveReminderCache(plan, off) {
+  // WHAT RINGS WHEN PREPFIX IS CLOSED: a web app cannot wake itself, so the reminder service wakes the phone at these minutes and the phone
+  // itself knows (from this list, kept on it) which lesson or event it is. The service gets only the times, never a subject, class or event name.
+  function remPlan() {
+    const me = meTeacher(), sets = store.get('remSets', {}) || {}, known = lesAll(), today = isoDay(new Date()), c0 = lesOn(), c = c0 && !c0.phone ? c0 : null, now = Date.now();
+    if (state.data) { delete sets[state.data.tt];
+      if (me && c) { const lessons = [], dated = [];
+        IDX.D.forEach((dd, d) => { if (!lesKnown(dd)) return; for (const L of myLessonsOn(me, d)) {
+          const x = { start: L.start, min: c.min, label: IDX.P[L.j].label, title: L.lines[0], body: [L.lines[1], L.cell.r].filter(Boolean).join(' · ') };
+          if (dd.date) { const at = new Date(dd.date + 'T00:00:00').getTime() + L.start * 6e4; if (at > now && (!c.end || dd.date <= c.end) && dd.date >= (c.from || '')) dated.push({ ...x, kind: 'les', id: 'l' + at, when: at, at: at - c.min * 6e4 }); }
+          else { lessons.push({ ...x, wd: dd.wd, end: c.end || '', from: c.from || '' });
+            if ((c.from || '') > today) { const f = new Date(c.from + 'T00:00:00'); f.setDate(f.getDate() + (dd.wd - f.getDay() + 7) % 7); if (isoDay(f) <= c.end) { const at = f.getTime() + L.start * 6e4; dated.push({ ...x, kind: 'les', id: 'l' + at, when: at, at: at - c.min * 6e4 }); } } } } });      // holidays now: the first week goes as dates, and from then on the phone itself makes it weekly
+        sets[state.data.tt] = { end: c.end || '', lessons, dated }; } }
+    for (const k of Object.keys(sets)) if (!(state.data && k === state.data.tt) && (!known[k] || (sets[k].end && sets[k].end < today))) delete sets[k];
+    store.set('remSets', sets);
+    const S = Object.values(sets), lessons = S.flatMap(x => x.lessons), ev = calAll().filter(x => !x.done).map(x => { const when = new Date(x.d + 'T' + (x.h || '08:00')).getTime(); return { kind: 'ev', id: x.id, when, at: when - calMins(x) * 6e4, title: x.t, body: niceDate(x.d) + (x.h ? ' · ' + x.h : '') }; });
+    return { lessons, dates: S.flatMap(x => x.dated).concat(ev).filter(x => x.at > now && x.at < now + 365 * 864e5).sort((a, b) => a.at - b.at).slice(0, 60) };
+  }
+  const remWm = (wd, m) => (((wd * 1440 + m + new Date().getTimezoneOffset()) % 10080) + 10080) % 10080;
+  const remAlarms = L => [...new Set(L.filter(x => (x.from || '') <= isoDay(new Date())).map(x => remWm(x.wd, x.start - x.min)))];
+  const remHas = () => { const P = remPlan(); return !!(P.lessons.length || P.dates.length); };
+  async function saveReminderCache(plan, off, R = { lessons: [], dates: [] }, dated = false) {
     try { const c = await caches.open('prepfix-rem'), mine = '/__reminders/' + encodeURIComponent(CODE || 'x');
       const legacy = await c.match('/__reminders').then(r => r ? r.json() : null).catch(() => null);
       if (off) { await c.delete(mine); if (!legacy || legacy.code === CODE) await c.delete('/__reminders'); return; }
-      const body = JSON.stringify({ min: REMIND_MIN, url: location.origin + location.pathname, push: PUSH, code: CODE, teacher: plan ? teacherLabel(plan.me) : '', school: state.data?.school?.name || '', lessons: [], alarms: [], who: plan ? plan.me.code : '', news: newsOn() });
+      const body = JSON.stringify({ min: REMIND_MIN, url: location.origin + location.pathname, push: PUSH, code: CODE, teacher: plan ? teacherLabel(plan.me) : '', school: state.data?.school?.name || '', lessons: R.lessons, dates: R.dates, dated, alarms: remAlarms(R.lessons), who: plan ? plan.me.code : '', news: newsOn() });
       await c.put(mine, new Response(body, { headers: { 'Content-Type': 'application/json' } }));                 // this school's own list
       await c.put('/__reminders', new Response(body, { headers: { 'Content-Type': 'application/json' } }));      // for phones still on the older helper
     } catch { }
   }
+  // a reminder was added, changed or taken away: ask for permission if needed, tell the service, and say plainly whether it will ring when closed
+  async function remChanged(ask) {
+    if (CFG.preview) return;
+    let perm = 'Notification' in window ? Notification.permission : 'denied'; try { if (ask && perm === 'default') perm = await Notification.requestPermission(); } catch { }
+    state.pushSt = 'wait'; remShow(); await pushSubscribe(true, perm); remShow();
+  }
+  function remLine() {
+    if (CFG.preview || !remHas()) return '';
+    const st = state.pushSt === 'wait' || state.pushSt === 'ok' ? state.pushSt : !pushPossible() ? 'unsupported' : isIOS() && !isStandalone() ? 'ios-install' : Notification.permission === 'default' ? 'ask' : Notification.permission !== 'granted' ? 'blocked' : state.pushSt === 'error' ? 'error' : 'wait';
+    if (st === 'ok') return '<p class="okline">✓ Reminders come even when PREPFIX is closed or the phone is locked. The phone needs internet at that time. With no internet, use <b>your phone’s calendar</b>.</p><button class="txt-btn" data-act="alertTest">Test it with the phone locked</button>';
+    if (st === 'wait') return '<p class="muted small">Setting up reminders for when PREPFIX is closed…</p>';
+    if (st === 'ask') return '<p class="warnline">⚠ Now it rings only while PREPFIX is open.</p><button class="btn small" data-act="remAllow">🔔 Let it ring when closed too</button>';
+    return `<p class="warnline">⚠ It rings only while PREPFIX is open. ${esc(PUSH_BAD[st])}.</p>${st === 'error' || st === 'blocked' ? '<button class="btn small" data-act="remAllow">Try again</button>' : ''}`;
+  }
+  function remShow() { const b = $('#remSt'); if (b) b.innerHTML = remLine(); }
   function newsOn() { return store.get('ttNews', true) !== false; }   // alerts for NEW TIMETABLES (on unless the teacher switched them off)
   // the answer is kept and shown (a phone that cannot get alerts must never look as if it can); no answer = tried again by itself
   async function pushSubscribe(force, perm) {
@@ -2585,17 +2648,17 @@ const own = isOwner();
   async function alertResult() {
     const at = +store.get('alTest', 0) || 0; if (!at || !state.data) return;
     const got = await lastPush(), hh = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    if (got > at) { store.del('alTest'); openSheet(`<div class="grab"></div><h3>✓ Alerts work on this phone</h3><p class="okline">The test was asked for at ${hh(at)} and arrived at ${hh(got)}.</p>${got - at > 3 * 60e3 ? `<p class="warnline">It came late. Your phone is holding alerts back to save battery:</p>${ALERT_TIPS()}` : '<p class="muted small">New timetable alerts come the same way.</p>'}<button class="btn wide" data-act="closeSheet">Done</button>`); }
+    if (got > at) { store.del('alTest'); openSheet(`<div class="grab"></div><h3>✓ Alerts work on this phone</h3><p class="okline">The test was asked for at ${hh(at)} and arrived at ${hh(got)}.</p>${got - at > 3 * 60e3 ? `<p class="warnline">It came late. Your phone is holding alerts back to save battery:</p>${ALERT_TIPS()}` : '<p class="muted small">Lesson, event and new timetable alerts come the same way.</p>'}<button class="btn wide" data-act="closeSheet">Done</button>`); }
     else if (Date.now() - at > 3.5 * 60e3) { store.del('alTest'); openSheet(`<div class="grab"></div><h3>⚠ The test alert has not come</h3><p>It was sent for, but it did not reach this phone. Most often the phone is saving battery. Do these once, then test again:</p>${ALERT_TIPS()}<button class="btn wide" data-act="alertTest">Test again</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(alertResult, 600); });
   setTimeout(alertResult, 4000);
+  const remSum = R => { let h = 7; for (const c of JSON.stringify([R.lessons, R.dates])) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
   async function pushRegister(force, perm) {
-    // The reminder service tells phones about NEW TIMETABLES (and Cyrus about reviews). Lessons are in the app's own
-    // calendar (lesSheet), so no lesson times are sent: what an older version of the app had sent is taken away here.
-    const me = meTeacher(), plan = me ? { me } : null, news = newsOn();
-    if (!news) { if (store.get('pushSig')) await pushUnsubscribe(); return 'none'; }
-    await saveReminderCache(plan);
+    // The reminder service wakes the phone for NEW TIMETABLES, for the lessons and events in the app's calendar (times only), and Cyrus for reviews.
+    const me = meTeacher(), plan = me ? { me } : null, news = newsOn(), R = remPlan(), any = !!(R.lessons.length || R.dates.length);
+    if (!news && !any) { if (store.get('pushSig')) await pushUnsubscribe(); return 'none'; }
+    await saveReminderCache(plan, false, R, store.get('pushDated', false));
     if (!pushPossible()) return 'unsupported';
     if (isIOS() && !isStandalone()) return 'ios-install';
     if ((perm || Notification.permission) !== 'granted') return 'blocked';
@@ -2603,11 +2666,15 @@ const own = isOwner();
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
       // checked again every day, and whenever the phone's push address changes: a lost registration mends itself
-      const sig = `${state.data.tt}|${state.data.version}|${plan ? plan.me.code : ''}|-|N|${sub ? sub.endpoint.slice(-24) : '-'}|${new Date().toDateString()}`;
+      const sig = `${state.data.tt}|${state.data.version}|${plan ? plan.me.code : ''}|${remSum(R)}|${news ? 'N' : 'n'}|${sub ? sub.endpoint.slice(-24) : '-'}|${new Date().toDateString()}`;
       if (!force && sub && store.get('pushSig') === sig) return 'ok';
       if (!sub) { const k = await (await fetch(PUSH + '/vapid')).json(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k.key) }); }
-      const r = await fetch(PUSH + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: [], school: CODE, teacher: plan ? plan.me.code : '', news }) });
+      const r = await fetch(PUSH + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: remAlarms(R.lessons), dates: R.dates.map(x => x.at), school: CODE, teacher: plan ? plan.me.code : '', news }) });
       if (!r.ok) throw new Error('service');
+      const dated = (await r.json().catch(() => ({}))).dates != null, near = R.dates.filter(x => x.at < Date.now() + 6 * 864e5);
+      if (dated !== store.get('pushDated', false)) { store.set('pushDated', dated); await saveReminderCache(plan, false, R, dated); }
+      if (!dated && near.length) {                        // an older service knows only weekly times: the events of the next 6 days go as those
+        const r2 = await fetch(PUSH + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), alarms: remAlarms(R.lessons).concat(near.map(x => { const d = new Date(x.at); return d.getUTCDay() * 1440 + d.getUTCHours() * 60 + d.getUTCMinutes(); })), school: CODE, teacher: plan ? plan.me.code : '', news }) }); if (!r2.ok) throw new Error('service'); }
       store.set('pushSig', sig.replace(/\|[^|]*\|[^|]*$/, '') + '|' + sub.endpoint.slice(-24) + '|' + new Date().toDateString()); return 'ok';
     } catch { return 'error'; }
   }
@@ -2620,7 +2687,7 @@ const own = isOwner();
   }
   async function newsToggle() {
     if (newsOn() && store.get('ttNewsAsked', false) && pushPossible() && Notification.permission === 'granted') {
-      store.set('ttNews', false); pushUnsubscribe(); toast('New timetable alerts OFF'); render(); return; }
+      store.set('ttNews', false); remHas() ? pushSubscribe(true) : pushUnsubscribe(); toast('New timetable alerts OFF'); render(); return; }
     store.set('ttNews', true); store.set('ttNewsAsked', true);
     let perm = 'default';
     try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch { }
@@ -2635,10 +2702,10 @@ const own = isOwner();
   // PREPFIX is open. They are read from the timetable itself, so when it is published again the calendar and the reminders follow.
   const lesKnown = dd => dd.date ? true : B.layout !== 'weeks' && dd.wd >= 0 && IDX.D.filter(x => x.wd === dd.wd).length === 1;      // ("SAT 1, SAT 2" with no dates: which Saturday is not known, so left out)
   const lesAll = () => store.get('calLesT', {}) || {};      // each published timetable has its own { end, min }
-  const lesOf = id => { const c = lesAll()[id]; return c && c.end >= isoDay(new Date()) ? { end: c.end, min: +c.min || REMIND_MIN } : null; };
+  const lesOf = id => { const c = lesAll()[id]; return c && c.end >= isoDay(new Date()) ? { end: c.end, from: c.from || '', min: +c.min || REMIND_MIN, phone: c.phone || null } : null; };
   const lesOn = () => state.data ? lesOf(state.data.tt) || (store.get('remind', false) && !lesAll()[state.data.tt] ? { end: '', min: REMIND_MIN } : null) : null;      // (remind: switched on in an older version)
   function lesDay(iso) {                                    // my lessons on a date
-    const me = meTeacher(), c = lesAll()[(state.data || {}).tt]; if (!me || !state.data || (c && c.end && iso > c.end)) return [];
+    const me = meTeacher(), c = lesAll()[(state.data || {}).tt]; if (!me || !state.data || (c && c.end && iso > c.end) || (c && c.from && iso < c.from)) return [];
     const wd = new Date(iso + 'T12:00:00').getDay(), d = IDX.D.findIndex(x => lesKnown(x) && (x.date ? x.date === iso : x.wd === wd));
     return d < 0 ? [] : myLessonsOn(me, d);
   }
@@ -2656,25 +2723,63 @@ const own = isOwner();
     if (!me) { openSheet(`<div class="grab"></div><h3>📅 My lessons</h3><p>First choose your own timetable: Home, then <b>My timetable</b>.</p><button class="btn wide" data-act="pickMe">Choose my name</button><button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`); return; }
     const c = lesOn(), t = new Date(); t.setDate(t.getDate() + 13 * 7);
     const n = IDX.D.reduce((a, dd, d) => a + (lesKnown(dd) ? myLessonsOn(me, d).length : 0), 0), dated = IDX.D.some(dd => dd.date), today = isoDay(new Date()), end = (c && c.end) || isoDay(t), min = c ? c.min : REMIND_MIN;
-    openSheet(`<div class="grab"></div><h3>📅 My lessons in the PREPFIX calendar</h3>
+    openSheet(`<div class="grab"></div><h3>⏰ Remind me of my lessons</h3>
       ${state.tts && state.tts.length > 1 ? `<p class="lestt">${esc(state.data.ttName || '')}</p>` : ''}
-      ${c ? '<p class="okline">✓ Your lessons are in the calendar and the reminder is on. If the timetable changes, they change by themselves.</p>' : ''}
-      <p>PREPFIX shows a message and rings before each lesson <b>while it is open</b>.</p>
-      <div class="lesf"><label>Last day of term<input id="lesEnd" type="date" value="${end}" min="${today}"></label>
+      ${!c ? '' : c.phone ? (icsStale() ? '<p class="warnline">⚠ Your lessons have changed since you added them. Press the green button again, and delete the old ones in your phone’s calendar if they show twice.</p>' : c.phone.ok ? '<p class="okline">✓ Your lessons are in your phone’s own calendar, and the test rang.</p>' : '<p class="warnline">Did the test ring on this phone?</p><div class="btnrow"><button class="btn small" data-act="icsOk">✓ Yes, it rang</button></div><p class="muted small">No? Press the green button again and follow the steps.</p>') : '<p class="okline">✓ PREPFIX’s own reminder is on. It needs internet when PREPFIX is closed.</p>'}
+      ${c && !c.phone ? `<div id="remSt">${remLine()}</div>` : ''}
+      <p>Your phone’s own calendar rings before each lesson, <b>with no internet and PREPFIX closed</b>.</p>
+      <div class="lesf"><label>First day of lessons<input id="lesFrom" type="date" value="${(c && c.from) || today}" max="${end}"></label><label>Last day of term<input id="lesEnd" type="date" value="${end}" min="${today}"></label>
       <label>Remind me<select id="lesMin">${[5, 10, 15, 20, 30].map(m => `<option value="${m}"${m === min ? ' selected' : ''}>${m} minutes before</option>`).join('')}</select></label></div>
-      <button class="btn wide" data-act="lesGo" ${n ? '' : 'disabled'}>${c ? 'Save' : `Add my ${n} lesson${n === 1 ? '' : 's'}${dated ? '' : ' a week'}`}</button>
-      ${c ? '<button class="btn ghost wide" data-act="toneSheet">🔔 Choose the sound</button><button class="btn ghost wide" data-act="lesOff">Turn the reminder off</button>' : ''}
+      <button class="btn wide" data-act="lesPhone" ${n ? '' : 'disabled'}>📅 ${c && c.phone ? 'Add them again to' : `Add my ${n} lesson${n === 1 ? '' : 's'}${dated ? '' : ' a week'} to`} my phone’s calendar</button>
+      <button class="btn ghost wide" data-act="lesGo" ${n ? '' : 'disabled'}>${c && !c.phone ? 'Save PREPFIX’s own reminder' : 'Use PREPFIX’s own reminder (needs internet)'}</button>
+      ${c && c.phone ? '<button class="btn ghost wide" data-act="lesOff">I removed them from my phone’s calendar</button>' : c ? '<button class="btn ghost wide" data-act="toneSheet">🔔 Choose the sound</button><button class="btn ghost wide" data-act="lesOff">Turn the reminder off</button>' : ''}
       <button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`);
   }
+  // LESSONS IN THE PHONE'S OWN CALENDAR: one file with every lesson repeating each week from the first to the last day, each with its reminder. The phone
+  // rings by itself: no internet, no PREPFIX. A test in the same file rings about 3 minutes later, so the teacher knows at once that this phone does it.
+  const icsLes = () => { const me = meTeacher(), o = []; if (me && state.data) IDX.D.forEach((dd, d) => { if (lesKnown(dd)) for (const L of myLessonsOn(me, d)) o.push({ d, wd: dd.wd, date: dd.date || '', start: L.start, end: L.end || L.start + 40, label: IDX.P[L.j].label, t: L.lines.filter(Boolean).join(' · '), r: L.cell.r || '' }); }); return o; };
+  const icsSig = L => remSum({ lessons: L.map(x => [x.wd, x.date, x.start, x.end, x.t, x.r]), dates: [] });
+  const icsStale = () => { const c = lesOn(); return !!(c && c.phone && c.phone.sig !== icsSig(icsLes())); };
+  const icsT = ms => new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', icsEsc = t => String(t).replace(/([\\,;])/g, '\\$1').replace(/\n/g, ' ');
+  const icsFold = l => { let o = '', n = 0; for (const c of l) { const b = c.codePointAt(0) < 128 ? 1 : c.codePointAt(0) < 2048 ? 2 : c.codePointAt(0) < 65536 ? 3 : 4; if (n + b > 73) { o += '\r\n '; n = 1; } o += c; n += b; } return o; };
+  function icsEvent(x) {                                    // { id, at, to, t, note, min, until, seq, gone }
+    return ['BEGIN:VEVENT', 'UID:' + x.id + '@prepfix', 'DTSTAMP:' + icsT(Date.now()), 'SEQUENCE:' + x.seq, 'DTSTART:' + icsT(x.at), 'DTEND:' + icsT(x.to), ...(x.until ? ['RRULE:FREQ=WEEKLY;UNTIL=' + icsT(x.until)] : []), 'SUMMARY:' + icsEsc(x.t), ...(x.note ? ['DESCRIPTION:' + icsEsc(x.note)] : []),
+      ...(x.gone ? ['STATUS:CANCELLED'] : ['STATUS:CONFIRMED', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(x.t), 'TRIGGER:-PT' + x.min + 'M', 'END:VALARM']), 'END:VEVENT'].map(icsFold);
+  }
+  const icsFile = ev => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PREPFIX//Timetable//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+  function icsOpen(txt, name) {                             // Android and computers: saved, then opened with the calendar. iPhone: Safari shows "Add All" itself
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/calendar;charset=utf-8' })); if (!isIOS()) a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  function lesPhone() {
+    const me = meTeacher(), end = ($('#lesEnd') || {}).value || '', from = ($('#lesFrom') || {}).value || '', min = +(($('#lesMin') || {}).value || REMIND_MIN), today = isoDay(new Date()), tt = state.data.tt;
+    if (!me) return; if (!/^\d{4}-\d\d-\d\d$/.test(end) || end < today) return toast('Choose the last day of term', 2500); if (from > end) return toast('The first day must be before the last day', 3000);
+    const L = icsLes(), first = from > today ? from : today, seq = Math.floor(Date.now() / 6e4) - 29e6, now = Date.now(), ev = [], ids = [], base = 'les-' + (CODE + '-' + tt).replace(/[^A-Za-z0-9-]/g, '') + '-' + String(me.code).replace(/[^A-Za-z0-9]/g, '');
+    for (const x of L) {
+      const f = new Date((x.date || first) + 'T00:00:00'); if (x.date) { if (x.date < first || x.date > end) continue; } else f.setDate(f.getDate() + (x.wd - f.getDay() + 7) % 7);
+      if (isoDay(f) > end) continue; const at = f.getTime() + x.start * 6e4, id = `${base}-${x.date ? x.date.replace(/-/g, '') : x.wd}-${x.start}`;
+      ids.push([id, at]); ev.push(...icsEvent({ id, at, to: at + (x.end - x.start) * 6e4, t: x.t, note: [x.label, x.r, 'PREPFIX: ' + (state.data.ttName || 'Timetable')].filter(Boolean).join(' · '), min, until: x.date ? 0 : new Date(end + 'T23:59:00').getTime(), seq }));
+    }
+    if (!ids.length) return toast('No lessons between those days', 3000);
+    const old = (lesAll()[tt] || {}).phone; if (old) for (const [id, at] of old.ids || []) if (!ids.some(x => x[0] === id)) ev.push(...icsEvent({ id, at, to: at + 24e5, t: 'Old lesson (delete)', min, until: 0, seq, gone: 1 }));      // a lesson no longer there: calendars that can, take it away
+    const test = now + (min + 3) * 6e4; ev.push(...icsEvent({ id: 'test-' + now, at: test, to: test + 3e5, t: 'PREPFIX test: your reminders work', note: 'You can delete this one.', min, until: 0, seq }));
+    store.set('calLesT', { ...lesAll(), [tt]: { end, min, ...(from > today ? { from } : {}), phone: { sig: icsSig(L), ids, ok: 0 } } }); store.set('remind', false); store.set('lesMoved', true); markSeen(tt); remChanged(); render();
+    const t = new Date(now + 3 * 6e4).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const how = isIOS() ? ['The lessons open on the screen. Tap <b>Add All</b>, then <b>Done</b>.', 'If they do not open: use Safari, not the Home Screen app, for this one step.'] : isAndroid() ? ['Tap the file <b>My lessons</b> in your notifications, or in <b>Files → Downloads</b>.', 'Choose <b>Google Calendar</b> (or your phone’s Calendar), then <b>Add</b>.'] : ['Open the file <b>My lessons</b> from your Downloads.', 'Your calendar asks you: press <b>Import</b> or <b>Add</b>.'];
+    openSheet(`<div class="grab"></div><h3>Now add them to your calendar</h3><ol class="ohow">${how.map(x => `<li>${x}</li>`).join('')}<li>Lock the phone. A <b>test</b> rings at about <b>${t}</b>. Add the lessons before then.</li></ol>
+      <p class="hint-box"><b>No ring at ${t}?</b> ${isIOS() ? 'Settings → Notifications → Calendar: allow, with sound.' : `Open Google Calendar → ☰ → <b>Settings</b> → your account’s <b>Events</b> → add a notification of <b>${min} minutes</b>, then add the lessons again. Also allow Calendar’s notifications in the phone’s settings.`}</p>
+      <button class="btn wide" data-act="icsOk">✓ Yes, it rang</button><button class="btn ghost wide" data-act="icsAgain">Open the file again</button><button class="btn ghost wide" data-act="calBack">Later</button>`);
+    state.icsNow = icsFile(ev); icsOpen(state.icsNow, 'My lessons.ics');
+  }
   async function lesGo() {
-    const me = meTeacher(), end = ($('#lesEnd') || {}).value || '', min = +(($('#lesMin') || {}).value || REMIND_MIN), today = isoDay(new Date());
+    const me = meTeacher(), end = ($('#lesEnd') || {}).value || '', from = ($('#lesFrom') || {}).value || '', min = +(($('#lesMin') || {}).value || REMIND_MIN), today = isoDay(new Date());
     if (!me) return;
     if (!/^\d{4}-\d\d-\d\d$/.test(end) || end < today) return toast('Choose the last day of term', 2500);
-    store.set('calLesT', { ...lesAll(), [state.data.tt]: { end, min } }); store.set('remind', false); store.set('lesMoved', true); markSeen(state.data.tt); render();
-    calMonth = calDay = today; calSheet(); toast(`✓ Your lessons are in the calendar. PREPFIX reminds you ${min} minutes before`, 3500); checkReminders();
-    try { if ('Notification' in window && Notification.permission === 'default' && !CFG.preview) await Notification.requestPermission(); } catch { }      // so it also shows when PREPFIX is open behind another app
+    if (from > end) return toast('The first day must be before the last day', 3000);
+    store.set('calLesT', { ...lesAll(), [state.data.tt]: { end, min, ...(from > today ? { from } : {}) } }); store.set('remind', false); store.set('lesMoved', true); markSeen(state.data.tt); render();
+    calMonth = calDay = today; const ask = remChanged(true); calSheet(); toast(`✓ Your lessons are in the calendar. PREPFIX reminds you ${min} minutes before${from > today ? ', from ' + niceDate(from) : ''}`, 3500); checkReminders(); await ask;
   }
-  function lesOff() { const a = { ...lesAll() }; delete a[state.data.tt]; store.set('calLesT', a); store.set('remind', false); render(); calSheet(); toast('Lesson reminder: OFF', 2500); }
+  function lesOff() { const a = { ...lesAll() }; delete a[state.data.tt]; store.set('calLesT', a); store.set('remind', false); remChanged(); render(); calSheet(); toast('Lesson reminder: OFF', 2500); }
   function schoolsCount() {
     try { const j = JSON.parse(localStorage.getItem('ireri:schools') || 'null'); const n = j && j.schools ? j.schools.length : 0; if (n) return `${n} school${n === 1 ? '' : 's'}`; } catch { }
     fetchSchools().then(j => { const el = document.querySelector('.t-schools small'); if (el && j && j.schools) el.textContent = `${j.schools.length} school${j.schools.length === 1 ? '' : 's'}`; });
@@ -2792,7 +2897,7 @@ const own = isOwner();
         <footer class="foot">${esc(BRAND_LINE)}</footer>
       </main>`;
     renderStatus(); renderBanners(); reviewWatch(); if (isOwner() && navigator.onLine) ownerAlerts();
-    if (store.get('remind', false) && !store.get('lesMoved', false)) { store.set('lesMoved', true); setTimeout(() => toast('⏰ Your lessons are now in the PREPFIX calendar. It rings while PREPFIX is open.', 9000), 1500); }      // had the older alerts: told once
+    if (store.get('remind', false) && !store.get('lesMoved', false)) { store.set('lesMoved', true); setTimeout(() => toast('⏰ Your lessons are now in the PREPFIX calendar. It rings before each one.', 9000), 1500); }      // had the older alerts: told once
     const fold = $('.ttfold'); if (fold) fold.addEventListener('toggle', () => { state.ttOpen = fold.open; });
     const more = $('.homemore'); if (more) more.addEventListener('toggle', () => { state.moreOpen = more.open; });
     const on = $('.ttchip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -2942,7 +3047,7 @@ const own = isOwner();
     try {
       state.appNew = await updateReady();
       if (!state.appNew) return;
-      const busy = $('.sheet-bg') || $('.alarm-bg') || document.body.classList.contains('rail-open') || (window.speechSynthesis && speechSynthesis.speaking)
+      const busy = GP || $('.sheet-bg') || $('.alarm-bg') || document.body.classList.contains('rail-open') || (window.speechSynthesis && speechSynthesis.speaking)
         || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || document.visibilityState !== 'visible';
       const lastAuto = +(store.get('appAuto') || 0), looped = Date.now() - lastAuto < 10 * 60000;   // never restart over and over
       if (!busy && !looped) { store.set('appAuto', Date.now()); await applyAppUpdate(); return; }
@@ -2958,9 +3063,9 @@ const own = isOwner();
     if (false && state.appNew) out.push(`<div class="banner new"><div><strong>⬆ PREPFIX has been improved</strong><span>Tap Update to get the newest version — your timetables stay as they are.</span></div><div class="banner-actions"><button class="btn small" data-act="appUpdate">Update</button></div></div>`);
     const fresh = (state.tts && state.tts.length ? state.tts : [{ id: state.data.tt, version: state.data.version, name: state.data.ttName, updated: B.published, note: state.data.school?.note }]).filter(isNewTT);
     if (fresh.length) {
-      const again = t => seenMap()[t.id] != null, here = t => !!(state.data.tt === t.id ? lesOn() : lesOf(t.id));
+      const again = t => seenMap()[t.id] != null, here = t => { const c = state.data.tt === t.id ? lesOn() : lesOf(t.id); return !!c && (!c.phone || (state.data.tt === t.id && !icsStale())); };
       out.push(`<div class="banner new pubnew"><div><strong>🆕 ${fresh.length > 1 ? 'Timetables published' : again(fresh[0]) ? 'Timetable published again' : 'New timetable published'}</strong>
-        ${fresh.map(t => `<div class="ttn1"><span><b>${esc(t.name || 'Timetable')}</b> · ${esc(fmtDate(t.updated))}${t.note ? ' — ' + esc(t.note) : ''}${here(t) ? '<br>✓ Your calendar and reminders now follow it.' : ''}</span>${here(t) ? '' : `<button class="btn small" data-act="lesFor" data-id="${esc(t.id)}">⏰ Add for reminders</button>`}</div>`).join('')}</div>
+        ${fresh.map(t => `<div class="ttn1"><span><b>${esc(t.name || 'Timetable')}</b> · ${esc(fmtDate(t.updated))}${t.note ? ' — ' + esc(t.note) : ''}${here(t) ? '<br>✓ Your reminders are right for it.' : ''}</span>${here(t) ? '' : `<button class="btn small" data-act="lesFor" data-id="${esc(t.id)}">⏰ ${lesOf(t.id) ? 'Update reminders' : 'Add for reminders'}</button>`}</div>`).join('')}</div>
         <button class="txt-btn" data-act="seen">${fresh.every(here) ? 'Got it' : 'Not now'}</button></div>`);
     }
     if (pushPossible() && !newsReady() && 'Notification' in window && Notification.permission !== 'denied' && !(isIOS() && !isStandalone())
@@ -4649,7 +4754,7 @@ const own = isOwner();
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
       <main class="page wide">
         <a class="btn ghost wide oweb" href="https://cbcrevisionhub.co.ke/#home" target="_blank" rel="noopener">🌐 Open my website</a>
-        ${canDo ? '<button class="btn ghost wide oweb" data-act="owEdit">✏ Edit website words</button>' : ''}
+        ${canDo ? '<button class="btn ghost wide oweb" data-act="owEdit">✏ Edit website words</button>' + (state.data ? '<button class="btn ghost wide oweb" data-go="guide">✏ Edit the app guide</button>' : '') : ''}
         ${canDo ? `<div class="obar"><button class="btn" data-act="oRegister">＋ Register a school</button><button class="btn ghost" data-act="oFet">⭐ FET list &amp; features</button><button class="btn ghost" data-act="oPcPw">🔑 New password for my PC</button><button class="btn ghost" data-act="oRefresh">🔄 Refresh</button></div>${ownerJobsHTML()}`
           : '<p class="hint-box">To register and manage schools from this phone: open PREPFIX on your computer once (it gets your phone ready), then turn owner mode on again here.</p>'}
         <div class="stats otot" id="ototals"></div>
@@ -4984,6 +5089,14 @@ const own = isOwner();
         <p class="muted small">Choose the school and send the message. Then in the same chat tap 📎 → <b>Document</b> → choose <b>${esc(file.name)}</b> → send.<br>Do not use email: Gmail refuses this kind of file. Google Drive or a flash disk also works.</p>`;
     } catch (e) { toast('Not made: ' + (e.message || 'no internet'), 5500); oBtn(btn, 'Try again'); }
   }
+  // the website's words and the app guide's words live in ONE file: each editor changes its own and keeps the other's
+  async function wordsSave(change) {
+    let W; try { W = change(await siteWords(8000)); } catch { return { error: 'the words now on the website could not be read. Check the internet' }; }
+    let r = null; try { r = await ownerCall({ op: 'words', words: W }); } catch { }
+    if (r && r.ok) try { localStorage.setItem('pf:words', JSON.stringify(W)); localStorage.setItem('pf:wlast', JSON.stringify({ at: Date.now(), W })); } catch { }
+    return r;
+  }
+  const wordsWhy = r => !r ? 'no internet' : r.error === 'unknown op' ? 'the timetable service is not updated yet' : r.error === 'busy' ? 'the website is busy, try again in a minute' : r.error;
   // EDIT WEBSITE WORDS: only what he changed is kept (op 'words' of the timetable service -> site_words.json on the website)
   const owRead = () => { const W = {}; $$('.sheet [data-w]').forEach(t => { const k = t.dataset.w, d = SITE_WORDS.find(x => x[0] === k)[3], v = t.value.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); if (v && v !== d) W[k] = v; }); return W; };
   const owFive = W => { const n = W.steps ? wLines(W.steps).length : 5; if (n !== 5) toast(`How it works needs 5 lines, one for each picture. Now there ${n === 1 ? 'is 1' : 'are ' + n}.`, 5000); return n === 5; };
@@ -5009,8 +5122,8 @@ const own = isOwner();
     const W = first ? {} : owRead(); if (!owFive(W)) return;
     if (!(await ownerPwCheck())) return;
     const t = b.textContent; b.disabled = true; b.textContent = 'Saving…';
-    let r = null; try { r = await ownerCall({ op: 'words', words: W }); } catch { }
-    if (!r || !r.ok) { toast('Not saved: ' + (!r ? 'no internet' : r.error === 'unknown op' ? 'the timetable service is not updated yet' : r.error === 'busy' ? 'the website is busy, try again in a minute' : r.error), 5000); b.disabled = false; b.textContent = t; return; }
+    const r = await wordsSave(all => ({ ...gdOnly(all), ...W }));
+    if (!r || !r.ok) { toast('Not saved: ' + wordsWhy(r), 5000); b.disabled = false; b.textContent = t; return; }
     closeSheet(); toast(first ? '✓ The first words are back. The website shows them in a few minutes.' : '✓ Saved. The website shows the new words in a few minutes.', 5500);
   }
   async function oFetSheet() {
@@ -5056,7 +5169,7 @@ const own = isOwner();
     const sw = (name, on, title, sub) => `<button type="button" class="remrow easysw ${on ? 'on' : ''}" data-easy="${name}" role="switch" aria-checked="${on}"><span><b>${title}</b><small>${sub}</small></span><i class="sw"><em></em></i></button>`;
     openSheet(`<div class="grab"></div><h3>Bigger text and sound</h3>
       <p class="easylab">Text size</p>${seg('fs', fs, [['n', 'Normal'], ['l', 'Large']])}
-      <p class="easylab">Colours</p>${seg('theme', th, [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Like my phone']])}
+      <p class="easylab">Colours</p>${seg('theme', th, [['light', 'Light'], ['dark', 'Dark'], ['black', 'Black'], ['auto', 'Like my phone']])}
       ${sw('hc', A11Y.get('hc', '0') === '1', 'Strong contrast', 'Darker text and thicker lines')}
       ${sw('tts', ttsOn(), '🔊 Read aloud when I touch', 'The phone says what you touch, with a soft click')}
       ${sw('sayTyped', A11Y.get('sayTyped', '0') === '1', '🔊 Read typed answers aloud', 'When you type a question in Ask, the answer is also spoken')}
@@ -5220,7 +5333,7 @@ const own = isOwner();
     return t.slice(0, 400);
   }
   document.addEventListener('click', e => {
-    if (!ttsOn() || e.target.closest('button.easysw[data-easy="tts"], [data-act="tapRead"]')) return;
+    if (!ttsOn() || e.target.closest('#gplay, #gphead, [data-act^="gp"], .guide .gd summary') || (GP && route().name === 'guide' && !$('.sheet-bg')) || e.target.closest('button.easysw[data-easy="tts"], [data-act="tapRead"]')) return;
     const t = speakTarget(e.target); tick();
     if (t && !(spoken(t) === SAY_LAST.t && Date.now() - SAY_LAST.at < 700)) say(t);   // one touch = said once
     if (t && /\b(Now|Next|Current lesson|No more lessons|Lessons are over|no lessons today)\b/.test(t)) showCaption(t);   // and written big
@@ -6634,15 +6747,18 @@ const own = isOwner();
   const calMins = x => x.r == null ? 30 : x.r;
   const calBefore = x => { const r = calMins(x), p = [[Math.floor(r / 1440), 'day'], [Math.floor(r % 1440 / 60), 'hour'], [r % 60, 'minute']].filter(a => a[0]).map(([n, u]) => n + ' ' + u + (n > 1 ? 's' : '')); return p.length ? p.join(', ') + ' before' : 'at the time'; };
   // while the app is open: tell the teacher when a reminder is due (an event with no time counts as 8:00)
-  function calCheck() {
+  async function calCheck() {
     const now = Date.now(), all = calAll(); let due = null;
     for (const x of all) {
       const start = new Date(x.d + 'T' + (x.h || '08:00')).getTime();
       if (!x.done && now >= start - calMins(x) * 60000 && now < start + 3600000) { due = x; break; }
     }
     const seen = document.visibilityState === 'visible', note = 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker && !CFG.preview;
-    if (!due || (!seen && !note)) return;                // (behind another app and not allowed to show alerts: it rings when PREPFIX is in front again)
-    due.done = true; store.set('myEvents', all);
+    if (!due || (!seen && !note) || (!seen && remByService())) return;
+    try { if (await (await caches.open('prepfix-rem-log')).match('/__ev/' + due.id)) { store.set('myEvents', calAll().map(x => x.id === due.id ? { ...x, done: true } : x)); return; } } catch { }      // it rang already while PREPFIX was closed
+    if (calCheck.last === due.id) return; calCheck.last = due.id;
+                   // (behind another app and not allowed to show alerts: it rings when PREPFIX is in front again)
+    store.set('myEvents', calAll().map(x => x.id === due.id ? { ...x, done: true } : x));
     const when = niceDate(due.d) + (due.h ? ' · ' + due.h : '');
     try { if (vibOn()) navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 800]); } catch { }
     if (note) navigator.serviceWorker.ready.then(reg => reg.showNotification('⏰ ' + due.t, { body: when, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: 'event-' + due.id, requireInteraction: true, data: { url: location.href } })).catch(() => { });
@@ -6656,7 +6772,7 @@ const own = isOwner();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') calCheck(); });
   const calSorted = () => calAll().sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h));
   const calRow = x => `<div style="border:2px solid #F5B83D;border-radius:12px;padding:10px;margin:8px 0;text-align:left"><b>${esc(x.t)}</b><br><small>${esc(niceDate(x.d))}${x.h ? ' · ' + esc(x.h) : ''}<br>⏰ ${calBefore(x)}</small>
-    <div class="btnrow"><button class="btn small ghost" data-act="calPhone" data-id="${x.id}">Add to phone calendar</button><button class="btn small ghost" data-act="calDel" data-id="${x.id}">Delete</button></div></div>`;
+    <div class="btnrow"><button class="btn small" data-act="calPhone" data-id="${x.id}">📅 Add to phone’s calendar</button><button class="btn small ghost" data-act="calDel" data-id="${x.id}">Delete</button></div></div>`;
   // the month: dark card with a gold border; tap a day to add an event
   // Every month of the year is in sight: one tap opens it (a gold dot = it has events). Swipe left or right also works. Only the
   // calendar itself is drawn again, so the sheet does not jump.
@@ -6679,8 +6795,8 @@ const own = isOwner();
     const today = isoDay(new Date()), next = calSorted().filter(x => x.d >= today).slice(0, 10);
     openSheet(`<div class="grab"></div><div class="calbox" id="calBox">${calCard()}</div>
       <p><small>Tap a day to see your lessons or add an event.${meTeacher() ? ' A green line = you have lessons.' : ''}</small></p>
-      ${lesNext()}
-      <button class="btn ${lesOn() ? 'ghost ' : ''}wide" data-act="lesSheet">⏰ ${lesOn() ? `Lesson reminder is on: ${lesOn().min} minutes before ✓` : 'Remind me of my lessons'}</button>
+      ${lesNext()}<div id="remSt">${remLine()}</div>
+      <button class="btn ${lesOn() ? 'ghost ' : ''}wide" data-act="lesSheet">⏰ ${lesOn() ? (lesOn().phone ? (icsStale() ? '⚠ Lessons changed: update your phone’s calendar' : lesOn().phone.ok ? 'Lessons are in your phone’s calendar ✓' : 'Did the test ring? Tap to finish') : `Lesson reminder is on: ${lesOn().min} minutes before ✓`) : 'Remind me of my lessons'}</button>
       <label style="display:block;text-align:left"><b>📝 Notepad</b> <small id="calNoteSaved">Saves as you type</small>
         <textarea id="calNote" rows="5" style="width:100%;font-size:16px;margin-top:4px;padding:10px;border:3px solid #F5B83D;border-radius:14px;background:#141414;color:#fff" placeholder="Note something here…">${esc(store.get('myNote', ''))}</textarea></label>
       ${next.length ? '<p><b>Coming up</b></p>' + next.map(calRow).join('') : ''}
@@ -6700,13 +6816,13 @@ const own = isOwner();
       <p style="text-align:left;margin:8px 0 2px"><b>⏰ Remind me before</b></p>
       <div style="display:flex;gap:8px">${[['calRD', 'Days', 0, 365], ['calRH', 'Hours', 0, 23], ['calRM', 'Minutes', 30, 59]].map(([i, n, v, max]) => `<label style="flex:1;min-width:0">${n}<input id="${i}" type="number" inputmode="numeric" min="0" max="${max}" value="${v}" style="${box}"></label>`).join('')}</div>
       <button class="btn wide" data-act="calAdd">Add event</button>
-      ${mine.map(calRow).join('')}
+      ${mine.length ? `<div id="remSt">${remLine()}</div>` : ''}${mine.map(calRow).join('')}
       <button class="btn ghost wide" data-act="calBack">‹ Back to calendar</button>`);
   }
   function calAdd() {
     const t = (($('#calTitle') || {}).value || '').trim(), h = ($('#calTime') || {}).value || '';
     if (!t) return toast('Type the event name first', 2500);
-    store.set('myEvents', calAll().concat({ id: Math.random().toString(36).slice(2, 10), d: calDay, h, t, r: calNum('calRD') * 1440 + calNum('calRH') * 60 + calNum('calRM') })); toast('✓ Event added', 2000); calDaySheet();
+    store.set('myEvents', calAll().concat({ id: Math.random().toString(36).slice(2, 10), d: calDay, h, t, r: calNum('calRD') * 1440 + calNum('calRH') * 60 + calNum('calRM') })); toast('✓ Event added', 2000); const ask = remChanged(true); calDaySheet(); return ask;
   }
   // a calendar file: the phone's own calendar opens it and can remind the teacher
   function calPhone(id) {
@@ -6716,8 +6832,7 @@ const own = isOwner();
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PREPFIX//Timetable//EN', 'BEGIN:VEVENT', 'UID:' + x.id + '@prepfix', 'DTSTAMP:' + stamp,
       x.h ? 'DTSTART:' + day + 'T' + x.h.replace(':', '') + '00' : 'DTSTART;VALUE=DATE:' + day, 'SUMMARY:' + x.t.replace(/([\\,;])/g, '\\$1'),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', 'TRIGGER:' + (mins < 0 ? '' : '-') + 'PT' + Math.abs(mins) + 'M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'event.ics';
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    icsOpen(ics + '\r\n', 'Event.ics'); toast(isIOS() ? 'Tap Add to Calendar' : 'Open the file “Event” in your notifications and press Add', 5000);
   }
   // THE OFFICIAL COVER: cover is used only when the timetable office puts it on the Cover list with the password of its PREPFIX.
   // Then it is on the school's website (locked like the timetables) and every teacher's phone shows it. Planning in Get cover
@@ -6982,10 +7097,10 @@ const own = isOwner();
     const sw = (act, on, t, sub) => `<button type="button" class="remrow easysw ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${on}"><span><b>${t}</b><small>${sub}</small></span><i class="sw"><em></em></i></button>`;
     openSheet(`<div class="grab"></div><h3>🔔 Alerts and reminders</h3>
       ${pushPossible() ? sw('newsToggle', newsReady(), 'New timetables', 'Tells you when the school publishes one') : ''}
-      ${meTeacher() ? `<button class="mrow" data-act="lesSheet">${icon('clock')}<span>My lessons<small>${lesOn() ? `In the PREPFIX calendar ✓ Rings ${lesOn().min} minutes before, while PREPFIX is open` : 'Add them to the PREPFIX calendar, with a reminder'}</small></span></button>`
+      ${meTeacher() ? `<button class="mrow" data-act="lesSheet">${icon('clock')}<span>My lessons<small>${lesOn() && lesOn().phone ? (lesOn().phone.ok ? 'In your phone’s calendar ✓ Works with no internet' : 'Did the test ring? Tap to finish') : lesOn() ? `In the PREPFIX calendar ✓ Rings ${lesOn().min} minutes before${state.pushSt === 'ok' ? ', even when PREPFIX is closed' : ''}` : 'Add them to your phone’s calendar. Works with no internet'}</small></span></button>`
         + (remOn() ? `<button class="mrow" data-act="toneSheet">${icon('bell')}<span>Sound: ${esc(TONES[toneNow()])}<small>Choose the sound · ring longer · vibrate</small></span></button>` : '') : ''}
       ${pushBad() && newsReady() ? `<p class="warnline">⚠ ${esc(pushBad())}.</p>` : ''}
-      ${pushPossible() ? '<button class="btn wide" data-act="alertTest">Test a new-timetable alert, phone locked</button>' : ''}
+      ${pushPossible() ? '<button class="btn wide" data-act="alertTest">Test an alert with the phone locked</button>' : ''}
       ${backBtn}`);
   }
   function openSign() {
@@ -6994,10 +7109,236 @@ const own = isOwner();
       <button class="mrow" data-act="signOut">${mi('M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9v-3h8V6h-8V3Zm-1 5v3h6v2H9v3l-5-4 5-4Z')}<span>Sign out<small>This device only; your others stay signed in</small></span></button>
       ${backBtn}`);
   }
+  // ---- HOW TO USE THE APP (⋮ on Home): every feature, in a few short steps. A new feature gets its line here too.
+  // [icon, name, what it is, steps, where "Show me" goes: a page, or @ and a button's action]
+  const GUIDE = () => { const me = meTeacher(), mine = me ? 'view/' + me.id : 'list/teachers/pick', cls = B && B.classes && B.classes[0] ? 'view/' + B.classes[0].id : 'list/classes'; return [
+    ['Start here', [
+      ['lock', 'Sign in', 'You sign in once. The app then stays open for you.', ['Type the phone number you gave the school.', 'Make your own PIN of 4 numbers and type it twice.', 'If it asks for a sign-in code, it is on the slip the school gave you.']],
+      ['lock', 'Forgot your PIN, or a new phone', 'Your number works on as many phones and computers as you like.', ['New phone: type your number and the same PIN.', 'Forgot it: type your number, press <b>Forgot PIN?</b> and make another one.', 'Already signed in? ⋮ → <b>My sign-in</b> → <b>Make a new PIN</b>.']],
+      ['install', 'Put the app on your phone', 'It opens like any other app, even without internet.', ['Press <b>⋮</b> on Home → <b>Get the app</b>.', 'Android: <b>Install</b>. iPhone, in Safari: Share → <b>Add to Home Screen</b>. Computer: the install icon in the address bar.', 'If you do not see <b>Get the app</b>, it is already installed.'], '@getapp'],
+      ['star', 'Choose your name', 'Then Home greets you and shows your own lessons.', ['On Home tap <b>My timetable</b>.', 'Find your name and tap it, then tap the star ☆ if it is not gold.', 'If the school has several timetables, choose your name once in each. Your number may differ.'], 'list/teachers/pick'],
+      ['home', 'Home', 'Everything starts here.', ['The top card shows the lesson going on now and your next one.', 'Tap a picture button to open it. <b>More tools</b> has the rest.', '<b>⋮</b> at the top has sharing, alerts, printing, settings and this guide.']],
+      ['rail', 'Moving around', 'The bar at the bottom is on most pages.', ['<b>MENU</b> lists the pages. <b>HOME</b> takes you home.', '<b>PREVIOUS</b> and <b>NEXT</b> go to the teacher or class before or after.', 'Your phone\'s own Back button goes back one page.']],
+      ['cal', 'More than one timetable', 'For example normal, remedial, Saturday or exams.', ['On Home tap <b>📅 Timetables · Change</b>.', 'Tap the one you want. It says <b>ON SCREEN</b>; new ones say <b>NEW</b>.']],
+      ['refresh', 'Updates and no internet', 'You never need to update anything yourself.', ['New timetables and improvements come by themselves when there is internet.', 'With no internet, the timetables saved on your phone still open.', 'Reviews, speaking to Ask and official cover need internet.']],
+    ]],
+    ['See timetables', [
+      ['star', 'My timetable', 'Your own lessons for the week.', ['Tap <b>My timetable</b> on Home.', 'Tap your name at the top to see only your day: the lesson now and what is still to come.', 'Your lessons are counted under the timetable.'], mine],
+      ['teacher', 'Teachers', 'Any teacher\'s timetable.', ['Tap <b>Teachers</b> and type a name or number.', 'Tap the teacher.'], 'list/teachers'],
+      ['classes', 'Classes', 'Any class\'s timetable.', ['Tap <b>Classes</b>, then the class.', 'The buttons on top show one level at a time.'], 'list/classes'],
+      ['lab', 'Labs & Fields', 'Which class is using a lab, room or field.', ['Tap <b>Labs & Fields</b>, then the place.', 'It is empty if the school\'s timetable has no rooms.'], 'list/rooms'],
+      ['grid', 'Whole school', 'All the classes on one page.', ['Tap <b>Whole school</b> and choose the day.', 'Choose one level, or <b>All</b>.'], 'master'],
+      ['cal', 'Day or Week', 'One day in big letters, or the whole week together.', ['Press <b>Day</b> or <b>Week</b> above the timetable.', 'In Day, tap MON, TUE… to change the day. <b>CURRENT</b> marks the lesson going on now.'], mine],
+      ['rotate', 'Bigger, turned, or black and white', 'Make a timetable easy to read.', ['<b>−</b> and <b>+</b>, or two fingers, make it smaller or bigger. <b>Fit</b> puts it back.', 'The turn button shows the whole week on the full screen.', 'The half-dark circle changes to black and white, and back.'], mine],
+      ['pin', 'Tap a lesson', 'See more about it.', ['Tap any lesson in a timetable.', 'You see the teacher, who can cover it, and <b>⇄ Who can I swap with?</b>'], cls],
+      ['chart', 'My Profile', 'Your subjects, classes and lessons a week.', ['Open a teacher\'s timetable and press <b>My Profile</b>.', '<b>Print</b> gives a copy on paper.'], me ? 'analysis/' + me.id : 'analysis'],
+      ['tick', 'Tick a day as taught', 'Only for timetables made with dates, for example Saturday sessions.', ['Open the day and tick it as taught. The next day comes up.', 'Made a mistake? Press <b>Not yet taught</b>.']],
+    ]],
+    ['Find people and time', [
+      ['free', 'Free teachers', 'Who has no lesson.', ['<b>Free at a lesson</b>: choose the day and the lesson.', '<b>Free afternoon</b>: who has no class after lunch.', 'The print button saves the full list.'], 'free'],
+      ['pin', 'Find a teacher', 'Where a teacher is now.', ['Type the name and tap it.', '<b>Add another teacher</b> shows several together.', 'Choose another day or lesson below.'], 'where'],
+      ['tv', 'Live board', 'What every class is doing now. Good for the staffroom screen.', ['Tap <b>Live board</b>. The pages turn by themselves.', 'Tap a level to stay on it. ⏱ changes how long a page stays.', '<b>Full screen</b> fills the screen. <b>Find a teacher</b> shows who is in class.'], 'board'],
+      ['classes', 'Meeting', 'A time when everybody is free.', ['Choose how many lessons long, and before or after lunch.', 'Tap the teachers who must come.', 'The times when all are free are listed below.'], 'meet'],
+      ['chart', 'Staff workload', 'How many lessons each teacher and subject has.', ['Choose <b>Teachers</b>, <b>Subject analysis</b> or <b>Classes</b>.', 'Tap a subject to see who teaches it.', '<b>Print staff report</b> prints it. <b>CSV</b> opens in Excel.'], 'analysis'],
+      ['search', 'Ask', 'Ask a question by voice or typing.', ['Tap the microphone and speak, or type and press <b>Ask</b>.', 'Example: “Where is Mr. Kamau now?” or “What is my next class?”'], '@askOpen'],
+    ]],
+    ['Cover and swap', [
+      ['cover', 'Get cover for one lesson', 'Who can stand in for a teacher.', ['Tap <b>Get cover</b> → <b>By teacher</b> and choose the teacher who is away.', 'Choose the day and tap the lesson. The best teachers come first.', 'Tap a teacher to see both timetables before you agree.', '<b>By day & time</b> shows how many teachers are free at each lesson.'], 'cover'],
+      ['cover', 'Plan cover for absent teachers', 'One teacher or many, for a day or several weeks.', ['<b>Get cover</b> → <b>Absent teachers</b>.', 'Put the dates, then add the teachers who are away.', 'The app suggests one teacher for each lesson. You can print, copy or send it.', 'To make it official, the timetable office types the PREPFIX password.'], '@ctPlan'],
+      ['cover', 'Cover list', 'The official cover. Every teacher sees it.', ['Tap <b>Cover list</b>: who is away, and who takes each lesson.', '<b>Timetable</b> opens a teacher\'s timetable; <b>Print / save</b> gives a copy.'], 'covtt'],
+      ['cal', 'With cover or normal', 'Appears only when you have cover or a swap.', ['On Home choose <b>With cover</b> or <b>Normal timetable</b>.', 'After the last day of the cover it goes back to normal by itself.']],
+      ['swap', 'Swap a lesson', 'Exchange a lesson with another teacher, with no clash.', ['Tap <b>Swap</b>, choose the teacher, the day and the lesson.', 'A number in a box is a teacher you can swap with. ✕ is not possible.', 'Tap the number to see how it will look, and send the request on WhatsApp.', 'Agreed? Press <b>Use this swap in My timetable</b>. Only your phone changes, not the school\'s timetable.'], 'swap'],
+    ]],
+    ['Calendar and alerts', [
+      ['cal', 'Calendar', 'Your lessons and your own events.', ['Home → <b>More tools</b> → <b>Calendar</b>.', 'Tap a day, type the event and the time, and press <b>Add event</b>.', 'Choose how long before it should remind you.', 'Press <b>Add to phone’s calendar</b> so that it rings even with no internet.'], '@calOpen'],
+      ['cal', 'Notepad', 'A place for short notes.', ['Open <b>Calendar</b>. The notepad is at the bottom.', 'It saves as you type, on this phone only.'], '@calOpen'],
+      ['clock', 'Lesson reminders', 'Your phone rings before each lesson, with no internet and the app closed.', ['⋮ → <b>Alerts and reminders</b> → <b>My lessons</b>.', 'Put the first and last day of lessons, and how many minutes before.', 'Press <b>Add my lessons to my phone’s calendar</b>, open the file and press <b>Add</b>.', 'Lock the phone: a test rings about 3 minutes later. Then tell the app: <b>Yes, it rang</b>.', 'If your timetable changes, the app tells you to add them again.'], '@lesSheet'],
+      ['bell', 'Reminder sound', 'Choose the sound you hear best.', ['This is for PREPFIX’s own reminder. Your phone’s calendar uses the phone’s sound.', '⋮ → <b>Alerts and reminders</b> → <b>Sound</b>. Tap a sound to hear it.', 'You can make it ring longer or shake the phone.'], '@toneSheet'],
+      ['bell', 'New timetable alerts', 'Your phone tells you when the school sends a timetable, even when the app is closed.', ['⋮ → <b>Alerts and reminders</b> → switch on <b>New timetables</b> and press <b>Allow</b>.', 'Press <b>Test</b>, lock the phone and wait 1 to 2 minutes.', 'iPhone needs iOS 16.4 or newer, with the app on the Home Screen.'], '@alertSheet'],
+    ]],
+    ['Save, print and share', [
+      ['save', 'Save or print one timetable', 'As a picture, a PDF or on paper.', ['Open the timetable and press the save button at the top.', 'Choose <b>Picture</b>, <b>PDF</b> or <b>Print now</b>, coloured or black and white.', 'Press <b>Save</b>.'], mine],
+      ['print', 'View pages', 'See the pages exactly as they will print.', ['Home → <b>More tools</b> → <b>Print</b> → <b>View pages</b>.', 'Choose Teachers, Classes or Master. ☰ finds one page.', '<b>Save this page</b> keeps the one you see.'], 'pages/teachers'],
+      ['print', 'Print or save all', 'Every timetable at one time.', ['⋮ → <b>Print or save all timetables</b>.', 'Tick what you want, then choose separate files, one PDF, or print.'], '@allSheet'],
+      ['install', 'My downloads', 'Everything you saved, in one list.', ['⋮ → <b>My downloads</b>.', 'Search, open, share, save again or delete.'], '@downloads'],
+      ['share', 'Share with colleagues', 'Help another teacher get the app.', ['⋮ → <b>Share with colleagues</b>.', 'They scan the code, or you send the link on WhatsApp.', 'There is also a poster to print for the staffroom.', 'Only numbers the school has registered can sign in.'], '@share'],
+    ]],
+    ['Settings and help', [
+      ['text', 'Bigger text and dark mode', 'Make the app easy on your eyes.', ['⋮ → <b>Bigger text and sound</b>.', 'Choose <b>Large</b> or <b>Strong contrast</b>.', 'Colours: <b>Light</b>, <b>Dark</b> (navy), <b>Black</b>, or the same as your phone.'], '@easy'],
+      ['speak', 'Read aloud', 'The phone reads the words for you.', ['Press <b>READ</b> at the top of a page, then touch any words.', 'Press it again to stop.', 'In this guide, READ takes you through every topic by voice.', 'Change the voice in <b>Bigger text and sound</b>.'], '@easy'],
+      ['lock', 'Make a new PIN or sign out', 'Your sign-in.', ['⋮ → <b>My sign-in</b>.', 'Signing out is for this phone only.'], '@signSheet'],
+      ['star', 'Reviews', 'Say what you like, or what should change.', ['Home → <b>More tools</b> → <b>Reviews</b>.', 'Choose the stars, write, and send. Your name is not shown, only the school\'s.', 'Each teacher gives one. Replies show under it.'], '@review'],
+      ['star', 'Ultimate Timetabling Solution', 'About FET Timetable, which makes school timetables.', ['⋮ → <b>Ultimate Timetabling Solution</b>.', 'See what it does, the schools using it and sample timetables.'], 'fet'],
+      ['wa', 'Contact and about', 'Talk to the maker of the app.', ['⋮ → <b>Contact and about</b>: WhatsApp, call or SMS.', 'For a wrong lesson, or a number that will not sign in, ask your school\'s timetabler.'], '@contact'],
+      ['cal', 'Days left', 'How long the school\'s PREPFIX is paid for.', ['It shows at the top of ⋮. The school office renews it.']],
+    ]],
+  ]; };
+  // CYRUS EDITS THE GUIDE (owner mode): only what he changed is kept, in the website's words file (gd0, gd1 …), and every school's app puts it
+  // over the topics above. A topic is known by its first name here (gdId): rename a topic above only if his changes to it may go.
+  const gdId = n => n.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24), gdPlain = x => x.replace(/<\/?b>/g, '*');
+  const gdOnly = W => Object.fromEntries(Object.entries(W || {}).filter(([k]) => /^gd\d+$/.test(k)));
+  function gdRead(W) {                                      // the file's text -> { topic: { g, name, what, steps, hide } }
+    const M = {}; let x = null, t = ''; for (let i = 0; typeof (W || {})['gd' + i] === 'string'; i++) t += W['gd' + i] + '\n';
+    t.split('\n').forEach(l => { const v = l.slice(2).trim(); if (l[0] === '@') { const a = l.slice(1).split(':'); x = M[a[0]] = { g: +a[1] || 0, hide: a[2] === 'h', name: '', what: '', steps: [] }; } else if (x && l[0] === 'n') x.name = v; else if (x && l[0] === 'w') x.what = v; else if (x && l[0] === 's' && v) x.steps.push(v); });
+    return M;
+  }
+  function gdWrite(M) {
+    const L = Object.entries(M).flatMap(([id, x]) => [`@${id}:${x.g}${x.hide ? ':h' : ''}`, 'n ' + x.name, 'w ' + x.what, ...x.steps.map(y => 's ' + y)]), P = ['']; L.forEach(l => { if (P[P.length - 1].length + l.length > 3800) P.push(''); P[P.length - 1] += (P[P.length - 1] ? '\n' : '') + l; });
+    return P[0] ? Object.fromEntries(P.map((t, i) => ['gd' + i, t])) : {};
+  }
+  const gdLive = () => { try { return gdRead(JSON.parse(localStorage.getItem('pf:words') || '{}')); } catch { return {}; } };
+  const gdDraft = () => { if (!isOwner()) return {}; try { return JSON.parse(localStorage.getItem('pf:gdraft') || '{}') || {}; } catch { return {}; } };      // not sent yet: { topic: its words, or null = the first words again }
+  const gdPut = D => { try { Object.keys(D).length ? localStorage.setItem('pf:gdraft', JSON.stringify(D)) : localStorage.removeItem('pf:gdraft'); } catch { toast('This phone has no space to keep the change', 4000); } };
+  const gdOver = (M, D) => { const O = { ...M }; Object.entries(D).forEach(([k, v]) => { if (v) O[k] = v; else delete O[k]; }); return O; };
+  function gdTopics() {                                     // the groups as they show now
+    const M = gdOver(gdLive(), gdDraft()), X = GUIDE().map(([t, L], g) => [t, L.map(([k, name, what, steps, to]) => { const id = gdId(name), m = M[id], first = { g, name, what, steps: steps.map(gdPlain), hide: false }; delete M[id]; return { ...first, ...(m || {}), g, id, k, to, first }; })]);
+    Object.entries(M).forEach(([id, m]) => { if (id[0] === '+' && m.name) (X[m.g] || X[X.length - 1])[1].push({ ...m, id, k: 'star', to: '' }); });
+    return X;
+  }
+  const gdFind = id => gdTopics().flatMap(x => x[1]).find(x => x.id === id);
+  function gdSet(id, rec) {                                 // one change, kept on this phone until it is sent
+    const D = gdDraft(), live = gdLive()[id], same = (a, b) => a && b && ['name', 'what', 'hide'].every(k => (a[k] || '') === (b[k] || '')) && a.steps.join('\n') === b.steps.join('\n');
+    const f = (gdFind(id) || {}).first; if (rec && f && same(rec, f)) rec = null;
+    if (rec ? same(rec, live) : !live) delete D[id]; else D[id] = rec && { g: rec.g, name: rec.name, what: rec.what, steps: rec.steps, hide: !!rec.hide };
+    gdPut(D); render();
+  }
+  function gdEditSheet(id, g) {
+    const x = id ? gdFind(id) : { g: +g, name: '', what: '', steps: [] }; if (!x) return;
+    openSheet(`<div class="grab"></div><h3>✏ ${id ? 'Edit this topic' : 'Add a topic'}</h3>
+      <label class="owl"><span>Name</span><textarea class="ota" id="gdN" rows="1" maxlength="80">${esc(x.name)}</textarea></label>
+      <label class="owl"><span>What it is (one short line)</span><textarea class="ota" id="gdW" rows="2" maxlength="200">${esc(x.what)}</textarea></label>
+      <label class="owl"><span>Steps (one per line)</span><textarea class="ota" id="gdS" rows="${Math.max(5, Math.min(12, x.steps.reduce((a, y) => a + Math.ceil(y.length / 36), 1)))}">${esc(x.steps.join('\n'))}</textarea></label>
+      <p class="muted small">A word between *stars* is bold.</p>
+      <button class="btn wide" data-act="gdKeep" data-id="${esc(id || '')}" data-g="${x.g}">Keep this change</button>
+      ${!id ? '' : x.first ? `<button class="btn ghost wide" data-act="gdFirst" data-id="${esc(id)}">↩ Put back the first words</button>` : `<button class="btn ghost wide" data-act="gdFirst" data-id="${esc(id)}">🗑 Delete this topic</button>`}
+      <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  function gdKeep(id, g) {
+    const c = x => x.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim(), name = c($('#gdN').value), what = c($('#gdW').value), steps = $('#gdS').value.split('\n').map(c).filter(Boolean);
+    if (!name || !steps.length) return toast(name ? 'Write at least one step' : 'Write the name first', 3000);
+    const old = id && gdFind(id); id = id || '+' + Math.random().toString(36).slice(2, 9); (state.gdOpen = state.gdOpen || {})['g' + id] = true;
+    closeSheet(); gdSet(id, { g: +g, name, what, steps, hide: !!(old && old.hide) }); toast('✓ Kept on this phone. Press Send to all apps when you finish.', 3500);
+  }
+  function gdSendSheet() {
+    const D = gdDraft(), n = Object.keys(D).length; if (!n) return toast('There is no change to send', 2500);
+    const nm = id => D[id] ? D[id].name + (D[id].hide ? ' (hidden)' : '') : ((gdFind(id) || {}).name || gdLive()[id]?.name || 'A topic') + (id[0] === '+' ? ' (deleted)' : ' (first words again)');
+    openSheet(`<div class="grab"></div><h3>Send to all apps</h3><p class="hint-box"><b>${n} change${n === 1 ? '' : 's'}</b>: ${Object.keys(D).map(id => esc(nm(id))).join(' · ')}</p>
+      <p class="muted small">Every teacher in every school sees the new words after a few minutes, when their phone has internet.</p>${PWF}
+      <button class="btn wide" data-act="gdSend">Send to all apps</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+  }
+  async function gdSend(b) {
+    if (!(await ownerPwCheck())) return; const t = b.textContent, D = gdDraft(); b.disabled = true; b.textContent = 'Sending…';
+    const r = await wordsSave(all => { const rest = Object.fromEntries(Object.entries(all).filter(([k]) => !/^gd\d+$/.test(k))), G = gdWrite(gdOver(gdRead(all), D)); if (Object.keys(G).length > 16) throw new Error('long'); return { ...rest, ...G }; });
+    if (!r || !r.ok) { toast('Not sent: ' + wordsWhy(r) + '. Your changes are still here.', 5500); b.disabled = false; b.textContent = t; return; }
+    gdPut({}); state.gdEdit = false; closeSheet(); render(); toast('✓ Sent. All apps show it in a few minutes.', 5000);
+  }
+  async function gdFresh() {                                // the newest words, quietly; kept on the phone for when there is no internet
+    if (!navigator.onLine || CFG.preview) return; const was = localStorage.getItem('pf:words') || '{}'; await siteWords(4500);
+    if ((localStorage.getItem('pf:words') || '{}') !== was && route().name === 'guide' && !GP && !$('.sheet-bg') && document.activeElement !== $('#gdq')) { const y = scrollY; render(); scrollTo(0, y); }
+  }
+  function renderGuide() {
+    const X = gdTopics(), own = isOwner(), ed = own && state.gdEdit, nD = own ? Object.keys(gdDraft()).length : 0, OPEN = state.gdOpen = state.gdOpen || {}, ic = k => k === 'lock' ? MI.lock : k === 'text' || k === 'speak' ? MI.text : k === 'cal' ? icon('clock') : k === 'tick' ? icon('star') : k === 'rail' ? icon('grid') : k === 'refresh' ? icon('rotate') : icon(k);
+    const able = t => t === '@getapp' ? !isStandalone() : t === '@signSheet' ? !!lockKey() && !CFG.preview : t === '@lesSheet' ? !!meTeacher() : t === '@toneSheet' ? remOn() : true;      // "Show me" only where there is something to show
+    app.innerHTML = `${topBar('How to use the app', 'Every feature, in short steps')}<main class="page guide">
+      ${own ? `<div class="hint-box gdown">${nD ? `<b>${nD} change${nD === 1 ? '' : 's'} not sent yet.</b> Only this phone shows ${nD === 1 ? 'it' : 'them'}.` : ed ? 'Open a topic and press <b>Edit</b>.' : 'Only you see this box.'}<div class="btnrow">${nD ? '<button class="btn small" data-act="gdSendSheet">Send to all apps</button>' : ''}<button class="btn small ghost" data-act="gdEdit">${ed ? '✓ Finish editing' : '✏ Edit the guide'}</button>${nD ? '<button class="btn small ghost" data-act="gdUndo">Undo all</button>' : ''}</div></div>` : ''}
+      <div id="gphead"></div>
+      <div class="searchbox">${icon('search')}<input id="gdq" type="search" autocomplete="off" placeholder="What do you want to do?" aria-label="Search the guide" value="${esc(state.query.guide || '')}"></div>
+      <p class="muted small" id="gdn">Tap a line to open it. <b>Show me</b> takes you there; Back brings you here again.</p>
+      ${X.map(([t, L], g) => `<section class="gds"><h3 class="sect">${esc(t)}${ed || !('speechSynthesis' in window) ? '' : `<button class="gpsec" data-act="gpPart" data-g="${g}" aria-label="Listen to ${esc(t)}">▶ Listen</button>`}</h3>${L.filter(x => ed || !x.hide).map(x => { const id = 'g' + x.id, to = x.to; return `<details class="gd${x.hide ? ' hid' : ''}" data-gd="${esc(id)}"${OPEN[id] ? ' open' : ''}><summary><span class="gdi">${ic(x.k)}</span><span class="nm"><b>${esc(x.name)}${x.hide ? ' (hidden)' : ''}</b><small>${esc(x.what)}</small></span><i class="gdc" aria-hidden="true"></i></summary>
+        <ol>${x.steps.map(y => `<li>${wBold(y)}</li>`).join('')}</ol>${ed ? `<div class="btnrow gded"><button class="btn small" data-act="gdOne" data-id="${esc(x.id)}">✏ Edit</button><button class="btn small ghost" data-act="gdHide" data-id="${esc(x.id)}">${x.hide ? 'Show it to teachers' : 'Hide from teachers'}</button></div>` : `<div class="btnrow gded">${'speechSynthesis' in window ? `<button class="btn small ghost" data-act="gpOne" data-id="${esc(x.id)}">🔊 Read this</button>` : ''}${to && able(to) ? `<button class="btn small" ${to[0] === '@' ? `data-act="${to.slice(1)}"` : `data-go="${esc(to)}"`}>Show me ›</button>` : ''}</div>`}</details>`; }).join('')}${ed ? `<button class="btn ghost wide" data-act="gdAdd" data-g="${g}">＋ Add a topic here</button>` : ''}</section>`).join('')}
+      <p class="hint-box" id="gdno" hidden>Nothing found. Try one word, for example <b>print</b>, <b>PIN</b> or <b>free</b>.</p>
+      <footer class="foot">${esc(BRAND_LINE)}</footer></main>`;
+    const q = $('#gdq'), find = () => { const w = (state.query.guide = q.value).trim().toLowerCase().split(/\s+/).filter(Boolean); let any = false;
+      $$('.gds').forEach(sec => { let on = false; sec.querySelectorAll('.gd').forEach(d => { const hit = w.every(x => d.textContent.toLowerCase().includes(x)); d.hidden = !hit; on = on || hit; }); sec.hidden = !on; any = any || on; }); $('#gdno').hidden = any; };
+    q.addEventListener('input', find); if (q.value) find();
+    $$('.gd').forEach(d => d.addEventListener('toggle', () => { OPEN[d.dataset.gd] = d.open; }));
+    if (GP) gpStop(); gpHead();
+    if (!state.gdAt || Date.now() - state.gdAt > 60000) { state.gdAt = Date.now(); gdFresh(); }
+  }
+  // ---- LISTEN TO THE GUIDE (READ on the guide page): a voice walks the teacher through it. The topic opens by itself, the line being read lights up,
+  // and a small player pauses, goes back or on, and changes the speed. It remembers where the teacher stopped. The words come from the guide itself, so what Cyrus edits is read too.
+  let GP = null;                                            // { q: topics, i: topic, b: line, on, one, tok }
+  const GP_PART = ['Let us start with the basics.', 'Now, seeing the timetables.', 'This part saves you time: finding people, and free time.', 'When a colleague is away: cover, and swapping lessons.', 'Never miss a lesson: the calendar and alerts.', 'Keep it and share it: saving, printing and sharing.', 'Almost done! Settings and help.'];
+  const GP_SPEED = [['Slow', 0.8], ['Normal', 0.95], ['Fast', 1.15]];
+  const gpEl = x => document.querySelector(`.gd[data-gd="${CSS.escape('g' + x.id)}"]`);
+  const gpWords = t => { t = t.replace(/⋮\s*→/g, 'tap the three dots, then').replace(/\p{Extended_Pictographic}/gu, '').replace(/ON SCREEN/g, 'on screen').replace(/^\s*Home\s*→/, 'From Home, open').replace(/⋮/g, 'the three dots').replace(/\s*→\s*/g, ', then ').replace(/☰/g, 'The list button').replace(/⏱/g, 'The clock').replace(/✕/g, 'A cross').replace(/☆/g, '')
+    .replace(/\*?−\*? and \*?\+\*?/g, 'Minus and plus').replace(/&/g, ' and ').replace(/…/g, ' and so on').replace(/[*“”]/g, '').trim().replace(/([?.!]) tap /g, '$1 Tap ');
+    if (/^(?!From|Tap|Press|Choose|Open|Find|Type|Put|Tick)[A-Z][^,.:?]*, then /.test(t)) t = 'Go to ' + t; return t && t[0].toUpperCase() + t.slice(1); };
+  function gpBits(x, first) {                               // one topic as short lines to say, each with the part of the page to light up
+    const act = /^(Tap|Press|Open|Choose|Type|Put|Find|Tick|Agreed)\b/, n = x.steps.filter(y => act.test(y.replace(/^\*/, ''))).length; let k = 0;
+    const L = []; if (first && GP_PART[x.g]) L.push({ t: GP_PART[x.g], li: -2, hi: 1 });
+    L.push({ t: `${['', '', 'Now, ', ''][x.n % 4]}${gpWords(x.name)}. ${gpWords(x.what)}`, li: -1, hi: 1 });
+    x.steps.forEach((y, i) => { let t = gpWords(y); if (/^(From Home|Go to)/.test(t)) k = Math.max(k, 1); if (n > 1 && act.test(t) && !/^Agreed/.test(t)) { t = ['First, ', 'Then, ', 'Next, ', 'After that, '][Math.min(k, 3)] + t[0].toLowerCase() + t.slice(1); k++; } L.push({ t, li: i }); });
+    return L;
+  }
+  const gpList = () => gdTopics().flatMap((x, g) => x[1].filter(y => !y.hide).map(y => ({ ...y, g }))).filter(x => { const d = gpEl(x); return d && !d.hidden; }).map((x, n) => ({ ...x, n }));
+  const gpMins = L => Math.max(1, Math.round(L.reduce((a, x) => a + (x.name + ' ' + x.what + ' ' + x.steps.join(' ')).split(/\s+/).length + 4 * x.steps.length, 0) / 150));
+  function gpStart(id, one, part) {
+    if (!('speechSynthesis' in window)) return toast('This phone has no reading voice.', 3500);
+    const q = gpList(); if (!q.length) return; const at = Math.max(0, q.findIndex(x => part != null ? x.g === +part : x.id === id)), fresh = !one && part == null && at === 0;
+    gpHush(); GP = { q: one ? [q[at]] : q, i: one ? 0 : at, b: 0, on: true, one: !!one, tok: 0 };
+    if (!one) state.gdOpen = {}; gpBar(); syncTap(); gpLock();
+    const me = meTeacher(), h = new Date().getHours();
+    if (fresh) gpSay({ t: `Good ${h < 12 ? 'morning' : h < 16 ? 'afternoon' : 'evening'}${me ? ', ' + teacherLabel(me).replace(/\.$/, '') : ''}. Welcome to PREPFIX. Sit back, and let me show you around. Tap any topic to jump to it.`, hi: 1 }, () => gpGo()); else gpGo();
+  }
+  function gpGo() {                                         // say the line we are at, then the one after it
+    const P = GP; if (!P) return; const x = P.q[P.i]; if (!x) return gpEnd();
+    const L = gpBits(x, !P.one && (!P.i || P.q[P.i - 1].g !== x.g)), y = L[P.b]; if (!y) { P.i++; P.b = 0; return gpGo(); }
+    gpShow(x, y); gpBar(); if (!P.one) { try { localStorage.setItem('ireri:gpAt', x.id); } catch { } }
+    if (P.on) gpSay(y, () => { P.b++; gpGo(); });
+  }
+  function gpShow(x, y) {
+    $$('.gpon').forEach(d => d.classList.remove('gpon')); $$('.gpli').forEach(d => d.classList.remove('gpli')); const d = gpEl(x); if (!d) return;
+    const now = !d.open; if (!GP.one) $$('.gd[open]').forEach(o => { if (o !== d) o.open = false; }); d.open = true; d.classList.add('gpon');
+    const li = y.li >= 0 ? d.querySelectorAll('ol li')[y.li] : d.querySelector('summary'); if (li) li.classList.add('gpli');
+    if (now || y.li < 0 || li && (li.getBoundingClientRect().bottom > innerHeight - 190 || li.getBoundingClientRect().top < 90)) scrollTo({ top: Math.max(0, scrollY + (y.li > 1 ? li : d).getBoundingClientRect().top - 96), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  function gpHush() { if (GP) GP.tok++; clearInterval(gpHush.t); clearTimeout(gpHush.w); try { speechSynthesis.cancel(); } catch { } }
+  function gpSay(y, next) {
+    const P = GP, tok = ++P.tok, t = spoken(y.t); clearInterval(gpHush.t); clearTimeout(gpHush.w); let began = 0, done = false; const t0 = Date.now();
+    const go = () => { if (done || GP !== P || P.tok !== tok) return; done = true; clearInterval(gpHush.t); gpHush.w = setTimeout(() => { if (GP === P && P.tok === tok && P.on) next(); }, y.hi ? 420 : 300); };      // a short breath between lines
+    const no = () => { if (GP !== P || P.tok !== tok) return; gpStop(); toast('The reading voice did not start. Raise the volume, or choose another voice in ⋮ → Bigger text and sound.', 5500); };
+    const u = new SpeechSynthesisUtterance(t), sp = GP_SPEED[+A11Y.get('gpSpeed', '1')] || GP_SPEED[1]; if (VOICE) { u.voice = VOICE; u.lang = VOICE.lang; } else u.lang = 'en-GB';
+    u.rate = sp[1] * (y.hi ? 0.97 : 1.02); u.pitch = y.hi ? 1.12 : 1; u.onstart = () => { began = Date.now(); }; u.onend = go; u.onerror = e => { if (!/interrupted|canceled/.test(e.error)) no(); };
+    P.u = u; try { const w = speechSynthesis.speaking || speechSynthesis.pending; if (w) { speechSynthesis.cancel(); setTimeout(() => { if (GP === P && P.tok === tok) speechSynthesis.speak(u); }, 90); } else speechSynthesis.speak(u); } catch { return no(); }
+    gpHush.t = setInterval(() => {                          // some phones never say that a line has ended, or fall asleep in the middle of one
+      if (GP !== P || P.tok !== tok) return; const talking = speechSynthesis.speaking || speechSynthesis.pending, late = Date.now() - t0;
+      if (began && !talking && Date.now() - began > 900) go(); else if (!began && late > 6000) { if (talking && late < 12000) return; no(); } else if (late > 9000 + t.length * 150) go();
+    }, 500);
+  }
+  function gpPause() { if (!GP) return; GP.on = !GP.on; if (GP.on) { gpLock(); gpGo(); } else gpHush(); gpBar(); }
+  function gpJump(n) { if (!GP) return; if (GP.one) { const id = GP.q[0].id, q = gpList(); GP.q = q; GP.one = false; GP.i = Math.max(0, q.findIndex(x => x.id === id)); }       // from one topic into the whole guide
+    gpHush(); GP.i = n === -1 && GP.b > 1 ? GP.i : Math.max(0, GP.i + n); GP.b = 0; if (GP.i >= GP.q.length) return gpEnd(); GP.on = true; gpGo(); }
+  function gpStop() { if (!GP) return; gpHush(); GP = null; const b = $('#gplay'); if (b) b.remove(); document.body.classList.remove('gping'); $$('.gpon').forEach(d => d.classList.remove('gpon')); $$('.gpli').forEach(d => d.classList.remove('gpli')); syncTap(); gpLock(true); gpHead(); }
+  function gpEnd() {
+    if (GP.one) return gpStop(); try { localStorage.removeItem('ireri:gpAt'); } catch { }
+    GP.over = true; gpBar(); gpSay({ t: 'And that is the whole app! Well done. You can come back to any topic, any time.', hi: 1 }, () => gpStop());
+  }
+  let gpWake = null; async function gpLock(off) { try { if (off) { if (gpWake) await gpWake.release(); gpWake = null; } else if (!gpWake && navigator.wakeLock) { gpWake = await navigator.wakeLock.request('screen'); gpWake.addEventListener('release', () => { gpWake = null; }); if (!GP) gpLock(true); } } catch { } }
+  function gpBar() {
+    let b = $('#gplay'); const x = GP.q[GP.i], S = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+    if (!b) { b = document.createElement('div'); b.id = 'gplay'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Reading the guide'); document.body.appendChild(b); document.body.classList.add('gping'); }
+    const bb = $('#brandbar'); b.style.bottom = (bb ? Math.max(0, innerHeight - bb.getBoundingClientRect().top) : 0) + 8 + 'px'; b.classList.toggle('still', !GP.on);
+    b.innerHTML = `<i class="gpp"><em style="width:${Math.round((GP.over ? 1 : (GP.i + GP.b / 5) / GP.q.length) * 100)}%"></em></i><div class="gpt"><span class="gpw" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${esc(GP.over ? 'Well done!' : x.name)}</b><small>${GP.one ? 'This topic' : `${Math.min(GP.i + 1, GP.q.length)} of ${GP.q.length}`}</small><button data-act="gpStop" aria-label="Stop reading">${S('M18.300 5.710 12 12l6.300 6.290-1.410 1.420L10.590 13.410 4.300 19.710 2.880 18.290 9.170 12 2.880 5.710 4.300 4.290l6.290 6.300 6.300-6.300z')}</button></div>
+      <div class="gpb"><button data-act="gpPrev" aria-label="Topic before">${S('M7 6h2v12H7zm3.500 6 8.500 6V6z')}</button><button class="gpm" data-act="gpPause" aria-label="${GP.on ? 'Pause' : 'Go on'}">${S(GP.on ? 'M6 5h4v14H6zm8 0h4v14h-4z' : 'M8 5v14l11-7z')}<span>${GP.on ? 'Pause' : 'Go on'}</span></button><button data-act="gpNext" aria-label="Next topic">${S('M5 6v12l8.500-6zm10 0h2v12h-2z')}</button><button class="gps" data-act="gpSpeed" aria-label="Speed of the voice">${(GP_SPEED[+A11Y.get('gpSpeed', '1')] || GP_SPEED[1])[0]}</button></div>`;
+  }
+  function gpHead() {                                       // the Listen box at the top of the guide
+    const h = $('#gphead'); if (!h) return; if (!('speechSynthesis' in window) || state.gdEdit && isOwner()) { h.innerHTML = ''; return; }
+    const L = gpList(), at = A11Y.get('gpAt', ''), x = L.find((y, i) => i && y.id === at); if (!L.length) { h.innerHTML = ''; return; }
+    h.innerHTML = `<button class="gplisten" data-act="gpPlay" data-id="${x ? esc(x.id) : ''}"><span class="gpw" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b>${x ? 'Go on listening' : 'Listen to the guide'}</b><small>${x ? 'From: ' + esc(x.name) : `I read, you watch · about ${gpMins(L)} minutes in all`}</small></span></button>${x ? '<button class="btn small ghost" data-act="gpPlay" data-id="">Start again from the beginning</button>' : ''}`;
+  }
+  document.addEventListener('click', e => {                 // tapping a topic: jumps there while the guide is being read, or reads it when Tap to read is on
+    const d = e.target.closest('.guide .gd summary'); if (!d || state.gdEdit || !(GP && !GP.one || ttsOn() || GP)) return; const box = d.parentNode, id = box.dataset.gd.slice(1);
+    e.preventDefault(); if (box.open && !(GP && GP.q[GP.i] && GP.q[GP.i].id !== id)) { box.open = false; if (GP) gpStop(); else { try { speechSynthesis.cancel(); } catch { } } return; }
+    tick(); if (GP && !GP.one) { const n = GP.q.findIndex(x => x.id === id); if (n >= 0) { gpJumpTo(n); return; } } gpStart(id, true); }, true);
+  function gpJumpTo(n) { gpHush(); GP.i = n; GP.b = 0; GP.on = true; gpGo(); }
+  addEventListener('hashchange', () => { if (GP && route().name !== 'guide') gpStop(); });
+  document.addEventListener('visibilitychange', () => { if (GP && GP.on && document.visibilityState === 'hidden') gpPause(); });
   function openMenu() {
     const si = CFG.preview ? null : subInfo();
     openSheet(`<div class="grab"></div>
       ${si ? `<div class="subrow ${si.left < 0 ? 'bad' : si.left <= 30 || onTrial() ? 'warn' : ''}"><b>${onTrial() ? '🧪 Free TRIAL · ' : ''}${si.left < 0 ? (onTrial() ? 'trial ended' : 'Subscription ended') : si.left === 0 ? (onTrial() ? 'last day' : 'Subscription ends today') : `${si.left} day${si.left === 1 ? '' : 's'} left`}</b><small>${esc(state.data?.school?.name || 'This school')} · PREPFIX paid until ${esc(si.nice)}</small></div>` : ''}
+      <button class="mrow" data-go="guide">${mi('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15.8h-2.2v-2.2H13v2.2Zm1.9-7.4-.9.9c-.7.7-1 1.3-1 2.5h-2.2v-.5c0-1.100.4-2.100 1.100-2.800l1.200-1.200c.4-.4.6-.9.6-1.400a1.900 1.900 0 0 0-3.800 0H7.700a4.100 4.100 0 1 1 8.200 0c0 .9-.4 1.700-1 2.500Z')}<span>How to use the app<small>Every feature explained in short steps</small></span></button>
       <button class="mrow" data-act="share">${icon('share')}<span>Share with colleagues<small>QR code, WhatsApp or copy link</small></span></button>
       ${!isStandalone() ? `<button class="mrow" data-act="getapp">${icon('install')}<span>Get the app<small>Android · iPhone · Computer</small></span></button>` : ''}
       ${pushPossible() || meTeacher() ? `<button class="mrow" data-act="alertSheet">${icon('bell')}<span>Alerts and reminders<small>${[pushPossible() ? 'New timetables ' + (newsReady() ? 'ON' : 'OFF') : '', meTeacher() ? 'My lessons ' + (lesOn() ? 'reminder ON' : 'reminder OFF') : ''].filter(Boolean).join(' · ')}</small></span></button>` : ''}
@@ -7303,7 +7644,11 @@ const own = isOwner();
       case 'toneSheet': openToneSheet(); break;
       case 'remCal': case 'lesSheet': lesSheet(); break;
       case 'lesGo': await lesGo(); break;
+      case 'lesPhone': lesPhone(); break;
+      case 'icsOk': { const a = lesAll(), c = a[state.data.tt]; if (c && c.phone) { c.phone.ok = 1; store.set('calLesT', a); } closeSheet(); render(); toast('✓ Your phone will ring before every lesson, even with no internet', 4000); break; }
+      case 'icsAgain': if (state.icsNow) icsOpen(state.icsNow, 'My lessons.ics'); break;
       case 'lesOff': lesOff(); break;
+      case 'remAllow': await remChanged(true); break;
       case 'lesFor': b.disabled = true; await lesFor(ds.id); break;
       case 'refresh': closeSheet(); await checkUpdates(); break;
       case 'appUpdate': await applyAppUpdate(); break;
@@ -7313,6 +7658,15 @@ const own = isOwner();
       case 'about': openAbout(); break;
       case 'signOut': openSignOut(); break;
       case 'admCode': showCode(); break;
+      case 'gdEdit': state.gdEdit = !state.gdEdit; render(); break;
+      case 'gdOne': gdEditSheet(ds.id); break;
+      case 'gdAdd': gdEditSheet('', ds.g); break;
+      case 'gdKeep': gdKeep(ds.id, ds.g); break;
+      case 'gdHide': { const x = gdFind(ds.id); if (x) gdSet(x.id, { ...x, hide: !x.hide }); break; }
+      case 'gdFirst': closeSheet(); gdSet(ds.id, null); break;
+      case 'gdUndo': if (confirm('Undo every change not sent yet?')) { gdPut({}); render(); } break;
+      case 'gdSendSheet': gdSendSheet(); break;
+      case 'gdSend': gdSend(b); break;
       case 'owEdit': owEdit(); break; case 'owSee': owSee(); break; case 'owSave': owSave(b); break;
       case 'owFirst': if (confirm('Put back the first words everywhere on the website? Your own words there are removed.')) owSave(b, true); break;
       case 'codeCopy': copyCode(); break;
@@ -7322,7 +7676,7 @@ const own = isOwner();
       case 'nrSend': nrSend(); break;
       case 'nrRetry': state.notReg = ''; state.joinMsg = ''; renderJoin(); break;
       case 'contact': openContact(); break;
-      case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode' })[t]); break; }
+      case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 4]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast(({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode', black: 'Black mode' })[t]); break; }
       case 'easy': closeRail(); openEasy(); break;
       case 'review': reviewsSheet(); break;
       case 'rvStar': $$('.rvpick button').forEach(x => { const y = +x.dataset.n <= +ds.n; x.classList.toggle('on', y); x.textContent = y ? '★' : '☆'; x.setAttribute('aria-checked', x.dataset.n === ds.n); }); break;
@@ -7336,10 +7690,18 @@ const own = isOwner();
       case 'calBack': calSheet(); break;
       case 'calTo': calGo(ds.d); break;
       case 'calAdd': calAdd(); break;
-      case 'calDel': if (ds.sure) { store.set('myEvents', calAll().filter(x => x.id !== ds.id)); calDaySheet(); } else { b.dataset.sure = '1'; b.textContent = 'Tap again'; } break;
+      case 'calDel': if (ds.sure) { store.set('myEvents', calAll().filter(x => x.id !== ds.id)); remChanged(); calDaySheet(); } else { b.dataset.sure = '1'; b.textContent = 'Tap again'; } break;
       case 'calPhone': calPhone(ds.id); break;
       case 'askOpen': closeRail(); openAsk(); break;
-      case 'tapRead': toggleTap(); break;
+      case 'tapRead': if (route().name === 'guide' && !$('.sheet-bg') && !state.gdEdit && !(ttsOn() && !GP)) { if (GP) gpStop(); else gpStart(A11Y.get('gpAt', '')); } else toggleTap(); break;
+      case 'gpPlay': gpStart(ds.id); break;
+      case 'gpPart': gpStart('', false, ds.g); break;
+      case 'gpOne': gpStart(ds.id, true); break;
+      case 'gpPause': gpPause(); break;
+      case 'gpPrev': gpJump(-1); break;
+      case 'gpNext': gpJump(1); break;
+      case 'gpStop': gpStop(); break;
+      case 'gpSpeed': A11Y.set('gpSpeed', String((+A11Y.get('gpSpeed', '1') + 1) % 3)); if (GP && GP.on) { gpHush(); GP.over ? gpStop() : gpGo(); } if (GP) gpBar(); break;
       case 'getapp': openGetApp(); break;
       case 'zoomIn': setZoom(zmGet(zKind()) * 1.25); break;
       case 'zoomOut': setZoom(zmGet(zKind()) / 1.25); break;
@@ -7459,6 +7821,7 @@ const own = isOwner();
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && state.data) stillMine(); }, 60e3);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data) stillMine(5e3); });
   addEventListener('focus', () => { if (state.data) stillMine(5e3); });
+  setTimeout(() => { if (state.data) gdFresh().catch(() => { }); }, 9000);      // the guide's newest words, once each time the app opens
   setInterval(() => { if (document.visibilityState === 'visible' && state.data && route().name === 'home') { const c = $('.now-card'); if (c) c.outerHTML = nowCard(); } }, 60000);
   setInterval(checkReminders, 15000);
   setInterval(() => {
