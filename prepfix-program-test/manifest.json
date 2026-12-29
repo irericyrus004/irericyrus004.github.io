@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "0473f8bd0668cdff",
- "made": "2026-12-29T16:20:25+03:00",
+ "version": "adb3013ebf21edfe",
+ "made": "2026-12-30T01:44:09+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,19 +24,19 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "08cb5d3e85bb176945efa026707aa7b31ce6995e7405681f3cc7020572c3437d",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "f51e3b2d3bbe7dc01b9b78e245e71d3384fbbe26bd1684ef5615d39b7de8fd95",
+  "prepfix_core.py": "7cae8d090da5d8a961e4e6388bc7a445962134a08569273bbd6fc3e8094ea2ff",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
-  "prepfix_timetable.py": "817cb329e61860e7d32de1b05956a99e8fba9c0634b389ae809b51b36a4c0d61",
+  "prepfix_timetable.py": "a2173ffc05f91beee70854e0ab51feb6937c67a32f69ac7872f2751092460880",
   "prepfix_ui.py": "d1316210cdd72d17561597cabdadaa900fd0c36551d068840032bae5bec74728",
   "preview_server.py": "d407546522a6487b263a5fdd58102d4b17e5d01fce27712cea8f34b612f33fbc",
   "rules_more.py": "70e4400fb2dcf3f5fd5a152985bb778be63bf2231d52d3a81c0d0e1e7cfcbbed",
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "4e2d9fbb98e36f03d16994fdee11f11d33a1ee615070d0b7d96e9881aaedc720",
-  "teacher_app/app.js": "2006184551eca47d6b106d53df73b7b5f1899deedf7d091effdc8bf85b0f4132",
+  "teacher_app/app.css": "fb498265c57de005eedd525caccf1949502a0eef8b5fdbc27f743a7faf17db63",
+  "teacher_app/app.js": "ee18c76f09f4ec22a632d2596b624b84d8efdf8d61abe0c1e00339705f9192cf",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -61,6 +61,8 @@
   "teacher_app/brand/screen-phone.jpg": "bda98063a72bf648f445e87bc2675cc51afd59a98c9e7b05a33bedf0e8cac7e1",
   "teacher_app/brand/screen-wide.jpg": "67d28b8acaa32927aa3c176dae12e21565e44d79fb1da6f60ad66967d33c3e92",
   "teacher_app/brand/timetable-toolkit-badge.png": "e5dec499604d4a809a28a09742446109c2cce40cf0baf49cbe24a416e5f3311c",
+  "teacher_app/demo/data.json": "67cdfe8248b180c8693227229e86ffd81c3aef37f0c9c2b6e535cd42cbcb7ab2",
+  "teacher_app/demo/meta.json": "b2eb7fd1044ca6db18c4937d1f42cb1de3150c34ed7521ffeab1ea5d2aedc69d",
   "teacher_app/fet_schools.json": "941d5bc0491e22131cb892a0c3796ac7f0c5394c3113c745781e7d1d41894814",
   "teacher_app/icons/apple-touch-icon.png": "d0fa5d24f6f1aa37ac24d8850a15f2a733e9474960b4073946814d64c8599021",
   "teacher_app/icons/badge-96.png": "820a0e3e3a9adc6396cae8cc47f29c253b19027fbc353df5c89b2cf5e198b8eb",
@@ -74,5 +76,5 @@
   "transfer.py": "62c0fe8982745cf5bd96d36488e73faaeb9473fe455ba64a486911e6e6bf4d35",
   "transfer_ui.py": "f7c8297ed0bbddd6d95e16d942ad258e0cac6d17c43e57cad154f44c5a0eb8b8"
  },
- "sig": "4c39694d3299b97bb254f9c2d8ec5c6ee2d1e5b1072214405cb5937156d0720e9fb88d3ddd538d5f35394a3c948cfcae85c5bcc2c6391e3209184d781220fb4584292366aee1ccb3813a3a5f2ef3cbdb0e5af70419e6d0d564b7795a56ac7bca123b4cd7fecc5aa78616acf168f8ba39de2c91bbfe55c6b093cccc0acd0e97e52b140d734bf607e88f803f9efa29592f22ee8cd2a525e61511706815cf169a7c40c43fde9e2cfa66dbaa730f395de516d88262b39337ab66347dd302e2cb90a24c1f657264c329d8d50beb028efc234b3692552690aefeb4dcd95fe1e097eb1ddd3d29fbfa9a65f0dbbeef0fa71a3545bacb42a7605f3ce0c73f90f7d1d95105"
+ "sig": "3b608c0b142774de3d7eeb53096804d02276cac187303e067c34ad573ee194e9520fb5ab33325b21f238f8c0d139beb3d51e123a9154044257267e004fd59024bdf691501655d647134cfcfc64ff41fd8819e2c90c4b0832fadfa5534908cbb81b7f0a2dd2f57e86ba4099697414bed95ebbb0d00d948d1d6b47a83a0ccc7c9811544b6bfb093ad329b5304e88b70c7ba7662949e0ad5302b89a30df79378747506e2610abf523f4311abe7196a71b697a1983cb6283b8b170d37fb186ff44af3d9987ce0e0d806127c09b3d5b341929314ee056b30dfcc499c992db3bef7064985099ce34468185345fe8eb2bdefca4c3bd4ade4fc6c365c1acf01017c28a15"
 }
