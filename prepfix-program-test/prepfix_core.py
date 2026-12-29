@@ -3183,7 +3183,6 @@ class Publisher:
         files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
         up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html", "404.html")}
         up.update(self._both_files())                     # phone + computer side by side
-        up.update(demo_files(newest=False))               # the demo school: can be tried on a --test address first
         up.update(self.demo_files())               # the demo school: can be tried on a --test address first
         self.deploy_samples()
         self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
