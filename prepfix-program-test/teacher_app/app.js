@@ -563,12 +563,12 @@ const own = isOwner();
     const r = await fetch(SERVICE, { method: 'POST', body: JSON.stringify({ action: 'ttTrial', ...body }) });
     return await r.json();
   }
+  const demoMsg = u => `*See the PREPFIX timetable app*\nOpen a demo school on your phone. Nothing to register, nothing to pay.\n${u}\n\nFor your school: call or WhatsApp ${LOCKED_CONTACT}`;
   async function renderRootDirectory() {
     const el0 = document.getElementById('app'), CALL = 'Call or WhatsApp Cyrus Ireri, ' + LOCKED_CONTACT + '.';
     document.title = 'PREPFIX Timetable Toolkit — school timetables on every teacher’s phone';
     const tel = '254' + LOCKED_CONTACT.replace(/^0/, '');
     const wa = `https://wa.me/${tel}?text=${encodeURIComponent('Hello Cyrus, I would like PREPFIX timetables for my school.')}`;
-    const demoMsg = u => `*See the PREPFIX timetable app*\nOpen a demo school on your phone. Nothing to register, nothing to pay.\n${u}\n\nFor your school: call or WhatsApp ${LOCKED_CONTACT}`;
     const demoUrl = `https://${NAME_DOMAIN}/demo`;
     const img = (f, alt, cls = '') => `<figure class="lshot ${cls}"><img loading="lazy" src="/site/${f}.jpg" alt="${esc(alt)}" data-full="/site/${f}.jpg" data-gone="fig"></figure>`;
     const day = iso => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
@@ -1878,10 +1878,10 @@ const own = isOwner();
     try { if ('caches' in self) { await caches.delete(DATA_CACHE); await caches.delete('prepfix-voice'); } } catch { }
     closeSheet(); state.data = null; B = null; state.error = 'join'; state.joinMsg = 'You have signed out.'; render();
   }
-  function seenPing() {                          // so Cyrus sees who uses the app (once in 6 hours, no timetable details)
-    if (!CFG.push || CFG.preview) return;
-    const k = 'ireri:ping:' + CODE; try { if (Date.now() - (+localStorage.getItem(k) || 0) < 6 * 3600e3) return; localStorage.setItem(k, Date.now()); } catch { }
-    fetch(CFG.push + '/hit', { method: 'POST', body: JSON.stringify({ did: DID, ev: 'open', school: CODE, name: store.get('myname', '') || '', plat: PLAT }) }).catch(() => { });
+  function seenPing(put) {                       // so Cyrus sees who uses the app (once in 6 hours, no timetable details), and how many have put it on their phone:
+    if (!CFG.push || CFG.preview || CFG.test || isOwner()) return;       // sa = opened from its own icon; put = just installed (iPhones only tell when it is opened from the icon)
+    const sa = isStandalone() ? 1 : 0, k = 'ireri:ping:' + CODE + (sa ? ':app' : ''); try { if (!put && Date.now() - (+localStorage.getItem(k) || 0) < 6 * 3600e3) return; localStorage.setItem(k, Date.now()); } catch { }
+    fetch(CFG.push + '/hit', { method: 'POST', body: JSON.stringify({ did: DID, ev: put ? 'install' : 'open', sa, school: CODE, name: store.get('myname', '') || '', plat: PLAT }) }).catch(() => { });
   }
   // NOT REGISTERED: a clear page, not a small red line - who to ask, and a ready message to send them
   function renderNotRegistered() {
@@ -2202,7 +2202,7 @@ const own = isOwner();
           catch (e) { try { localStorage.removeItem(LK_KEY); } catch { } throw new NeedJoin('key'); }
         }
         let ownk = false; try { ownk = localStorage.getItem(`ireri:${CODE}:ownk`) === '1'; } catch { }
-        if ((meta.locked || full.benc || onTrial()) && !ownk) seenPing();      // the owner's phone is not counted as a teacher's
+        if ((meta.locked || full.benc || onTrial()) && !ownk) seenPing(); else if (DEMO) seenPing();      // the owner's phone is not counted as a teacher's
         D.set(90, 'Opening it…');
         setData({ tt, ttName: (full.timetable || {}).name || '', version: full.version || ver, school: { ...(full.school || {}), ...meta, note: (full.school || {}).note || '' }, bundle: full.bundle, savedAt: Date.now() });
         D.set(95, 'Saving it on this phone…');
@@ -2212,7 +2212,7 @@ const own = isOwner();
         dlOn = false;
         /* refreshed quietly: no message */
         state.error = null; render();
-      } else { state.data.school = { ...state.data.school, ...meta, note: state.data.school.note }; state.data.savedAt = Date.now(); saveCached(state.data); if (onTrial()) seenPing(); }   // already up to date: still counts as a phone testing the trial
+      } else { state.data.school = { ...state.data.school, ...meta, note: state.data.school.note }; state.data.savedAt = Date.now(); saveCached(state.data); if (onTrial() || DEMO) seenPing(); }   // already up to date: still counts as a phone testing the trial
       if (meta.locked && lockKey()) stillMine();          // signed out here if the number was used on another phone
       state.online = true; state.lastSync = Date.now(); state.error = null;
     } catch (e) {
@@ -4888,16 +4888,17 @@ const own = isOwner();
       const no = done ? '–' : '…', F = state.oFilt;
       $$('#ofilt button').forEach(b => b.classList.toggle('on', b.dataset.v === F));
       const q = (($('#sq') || {}).value || '').toLowerCase();
-      const dev = x => { const c = C && C[x.code]; return c ? { n: c.signed || 0 } : null; };   // one number = 1, on however many phones
+      const dev = x => { const c = C && C[x.code]; return c ? { n: c.signed || 0, i: Number.isFinite(c.installed) ? c.installed : null } : null; };   // one number = 1, on however many phones
       const tot = C ? list.reduce((a, x) => { const d = dev(x); return a + (d ? d.n : 0); }, 0) : null;
       $('#ototals').innerHTML = `<div><b>${list.length}</b><small>schools</small></div><div><b>${sum('teachers')}</b><small>teachers</small></div><div><b>${sum('classes')}</b><small>classes</small></div>
         <div><b>${tot != null ? tot : no}</b><small>signed in</small></div>`;
+      const dm = C && C.demo, dn = $('#odemou'); if (dn) dn.innerHTML = !C ? (done ? '' : '👁 … opened') : `👁 <b>${(dm && dm.opened) || 0}</b> opened` + (dm && Number.isFinite(dm.installed) ? ` · 📲 <b>${dm.installed}</b> installed` : !dm ? ' · 📲 <b>0</b> installed' : '');
       $('#olist').innerHTML = list.map((x, i) => ({ x, i })).filter(({ x }) => (!q || String(x.name).toLowerCase().includes(q)) && (F === 'all' || (x.trial && over(x) === (F === 'off'))))
         .sort((a, b) => F === 'all' ? 0 : String(a.x.until || '').localeCompare(String(b.x.until || ''))).map(({ x, i }) => {
         const d = dev(x), href = schoolHref(x), same = !x.site || x.site.replace(/\/$/, '') === location.origin;
         return `<li class="orow${x.code === CODE ? ' mine' : ''}"><span class="ono">${i + 1}.</span>
           <span class="onm"><b>${esc(x.name)}</b>${x.suspended ? ' <i class="me-tag">Suspended</i>' : ''}${x.trial ? trialTag(x) : ''}
-          <small>${x.trial ? (x.self ? 'Started on the website ' : 'Started ') + esc(niceDate(String(x.registered || '').slice(0, 10))) + ' · ' : ''}${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes · <span class="odev">📱 ${d ? d.n : (C ? 0 : no)} signed in</span></small>${healthTag(x)}</span>
+          <small>${x.trial ? (x.self ? 'Started on the website ' : 'Started ') + esc(niceDate(String(x.registered || '').slice(0, 10))) + ' · ' : ''}${Number.isFinite(x.teachers) ? x.teachers : 0} teachers · ${Number.isFinite(x.classes) ? x.classes : 0} classes · <span class="odev">📱 ${d ? d.n : (C ? 0 : no)} signed in</span>${d && d.i != null ? ` · 📲 ${d.i} installed` : ''}</small>${healthTag(x)}</span>
           <span class="obtns"><a class="btn small" href="${esc(href)}"${same ? '' : ' target="_blank" rel="noopener"'}>Open</a>${canDo ? `<button class="btn small ghost" data-act="oManage" data-code="${esc(x.code)}">⚙ Manage</button>` : ''}</span></li>`; }).join('') || '<li class="empty">No school matches.</li>';
     };
     app.innerHTML = `${topBar('My schools', `${list.length} school${list.length === 1 ? '' : 's'} · owner mode`)}
@@ -4909,10 +4910,16 @@ const own = isOwner();
         <div class="stats otot" id="ototals"></div>
         ${list.length > 8 ? `<div class="searchbox">${icon('search')}<input id="sq" type="search" autocomplete="off" placeholder="Search a school…"></div>` : ''}
         ${onT.length + offT.length ? `<div class="seg wide-seg" id="ofilt"><button type="button" data-v="all">All ${list.length}</button>${onT.length ? `<button type="button" data-v="on">On trial ${onT.length}</button>` : ''}${offT.length ? `<button type="button" data-v="off">Trial ended ${offT.length}</button>` : ''}</div>` : ''}
+        <ul class="olist odemo"><li class="orow"><span class="ono">🎭</span><span class="onm"><b>PREPFIX DEMO SCHOOL</b> <i class="me-tag">Demo</i>
+          <small id="odemon">Anyone can open it · made-up names</small><small id="odemou" class="odu"></small></span>
+          <span class="obtns"><a class="btn small" href="https://${NAME_DOMAIN}/s/demo/"${location.hostname === NAME_DOMAIN ? '' : ' target="_blank" rel="noopener"'}>Open</a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(demoMsg(`https://${NAME_DOMAIN}/demo`))}">${icon('wa')} Share</a></span></li></ul>
         <ol class="olist" id="olist"></ol>
-        <p class="muted small">📱 teachers signed in: a number counts once, even on several phones. Schools on trial are counted the same way. New schools appear here by themselves.</p>
+        <p class="muted small">🎭 The demo is not counted as a school. Choose its timetables in PREPFIX on your computer: Schools › DEMO school.</p>
+        <p class="muted small">📱 teachers signed in: a number counts once, even on several phones. Schools on trial are counted the same way. New schools appear here by themselves.<br>📲 installed: phones and computers with the app on them. It counts from the day this was added, and does not go down when someone removes the app.</p>
       </main>`;
     draw(null); if (canDo) oFinishAll();
+    fetch(`https://${NAME_DOMAIN}/s/demo/meta.json?u=${Date.now()}`, { cache: 'no-store' }).then(q => q.ok ? q.json() : null).then(m => { const T = (m && m.timetables) || [], b = $('#odemon');
+      if (b && T.length) b.innerHTML = `Anyone can open it · made-up names<br>${T.length} timetable${T.length === 1 ? '' : 's'}: ${esc(T.map(t => t.name).join(', '))}`; }).catch(() => { });
     if ($('#sq')) $('#sq').addEventListener('input', () => draw(state.oCounts || null, true));
     if ($('#ofilt')) $('#ofilt').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.oFilt = b.dataset.v; draw(state.oCounts || null, true); } });
     state.oCounts = await ownerCounts();
@@ -8310,7 +8317,7 @@ const own = isOwner();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.installEvt = e; if (state.data && route().name === 'home') renderBanners(); if (document.getElementById('instStep') && !document.querySelector('#instStep .instbig')) openInstallStep(); });
-  addEventListener('appinstalled', () => { state.installEvt = null; toast('Installed ✓'); });
+  addEventListener('appinstalled', () => { state.installEvt = null; toast('Installed ✓'); if (CODE) seenPing(true); });
   if ('serviceWorker' in navigator && !CFG.preview) {
     navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(err => console.warn('SW', err));
   }
