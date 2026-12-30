@@ -3412,6 +3412,56 @@ b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.
 
     # ---- publish / undo -------------------------------------------------------------------
     def _upload(self, files, message, delete_prefixes=()):
+        res = self._upload_site(files, message, delete_prefixes)
+        self._fresh_ok = False
+        try:
+            self._fresh_ok = self._fresh_send(files, delete_prefixes) if res else False
+        except Exception:                                # only the quick way: the website has it in any case
+            pass
+        return res
+
+    def _fresh_send(self, files, delete_prefixes=()) -> bool:
+        """After the upload: the same timetable files also go to the PREPFIX service, so phones have them in seconds while the website
+        is still changing over. True = every timetable file of this upload is there."""
+        by, seen = {}, self.__dict__.setdefault("_fresh_at", {})
+        for p, data in files.items():
+            m = re.match(r"^s/([a-z0-9-]{1,80})/(meta\.json|t/[^/]+/data\.json)$", p)
+            if m:
+                by.setdefault(m.group(1), {})[m.group(2)] = bytes(data).decode("utf-8")
+        gone = {m.group(1) for m in (re.match(r"^s/([a-z0-9-]{1,80})/$", str(d)) for d in delete_prefixes) if m}
+        many = len(by) > 3                                # (putting a whole backup back: the website alone does it)
+        for code in (set(by) if many else set()) | gone:
+            if time.time() - seen.get(code, 0) < 1500:
+                self._service("/fresh", {"school": code, "clear": 1})
+                seen.pop(code, None)
+        if many or not by:
+            return False
+        for code, fs in by.items():
+            seen[code] = time.time()
+            # the timetable first, the list that points to it last: a phone never sees the list without its timetable
+            parts = [{f: t} for f, t in sorted(fs.items(), key=lambda x: x[0] == "meta.json")]
+            try:
+                for i, part in enumerate(parts):
+                    if len(next(iter(part.values())).encode("utf-8")) > 470_000:
+                        raise PublishError("too big for the quick way")
+                    if not (self._service("/fresh", {"school": code, "files": part}) or {}).get("ok"):
+                        raise PublishError("not taken")
+            except Exception:
+                try:
+                    self._service("/fresh", {"school": code, "clear": 1})
+                except Exception:
+                    pass
+                return False
+        return True
+
+    def _wait_phones(self, sha):
+        """After a publish: nothing to wait for when phones already have it from the PREPFIX service."""
+        if getattr(self, "_fresh_ok", False):
+            self.log("  ✔ Live on teachers' phones now. (The website itself follows in 1 to 3 minutes, by itself.)")
+            return
+        self._wait_live(sha)
+
+    def _upload_site(self, files, message, delete_prefixes=()):
         try:                                             # owner: the keys bundle travels with every upload (small)
             kf = self.owner_keyring() if not self.is_school else None
             # only when it CHANGED here: an older bundle must never replace one your phone has added a school to
@@ -3907,7 +3957,7 @@ b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.
         self._store_doc(code, tid, doc, entry)
         self.record_upload(code, tid, tname, action or ("replaced" if old else "published"), doc, entry.get("note", ""))
         self.log("  ✔ Uploaded. Waiting for the website to switch over…")
-        self._wait_live(sha)
+        self._wait_phones(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "replaced" if old else "published", entry.get("note", ""))
         self.notify_teachers(code, tname, version)
@@ -3952,7 +4002,7 @@ b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.
         cur.write_bytes(compact_json(doc))
         prev.write_bytes(newer)
         self.record_upload(code, tid, entry.get("name", tid.upper()), "put back (undo)", doc)
-        self._wait_live(sha)
+        self._wait_phones(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "put back (undo)")
         progress(100)
@@ -4007,7 +4057,7 @@ b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.
             except OSError:
                 pass
         if sha:
-            self._wait_live(sha)
+            self._wait_phones(sha)
         self.autosave()
         try:                                                  # the Google Sheet keeps its copies; it only notes the deletion
             auth = self._sheet_auth(code)
@@ -4256,7 +4306,7 @@ b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.
         sha = self._upload(files, f"Restore {entry.get('name', tid)} for {sch['name']} from the Google Sheet")
         self._store_doc(code, tid, doc, entry)
         self.record_upload(code, tid, entry.get("name", tid.upper()), "put back (from the backup)", doc)
-        self._wait_live(sha)
+        self._wait_phones(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "restored from the sheet")
         progress(100)

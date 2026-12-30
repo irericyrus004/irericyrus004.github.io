@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "527d9c7347811224",
- "made": "2026-12-30T18:15:11+03:00",
+ "version": "f790d330ee9295fc",
+ "made": "2026-12-30T18:31:41+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,7 +24,7 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "08cb5d3e85bb176945efa026707aa7b31ce6995e7405681f3cc7020572c3437d",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "49666f49a96ee9f080cff832225e74a687a1c70243e47a3896c29a3b313fb3aa",
+  "prepfix_core.py": "eb88dbb238192ea46b80a8c63078a34ac76dff93f284c9d33bc0aba2859a8379",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
@@ -36,7 +36,7 @@
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
   "teacher_app/app.css": "dc5b53f9492d9d1256e68d7841d030036172e2e51e726af45a51ba207c3c96b9",
-  "teacher_app/app.js": "9243502fc7146101133623c975594257bb36d940ca5febb320f5eaa4323fcac2",
+  "teacher_app/app.js": "38d0593986f1bad18611a1fdfdd66fa953df1bd7ebc4ca77e3a74d0e412e443d",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,13 +78,6 @@
  },
  "notes": [
   {
-   "t": "Test school: check for updates",
-   "p": [
-    "The top of Home says when the newest was sent and whether this phone has it, with a Check for updates button. It also looks by itself every 30 seconds while open.",
-    "Download it again gets the same files once more, just in case. Only TEST SCHOOL has this."
-   ]
-  },
-  {
    "t": "Teachers get new timetables and app updates sooner",
    "p": [
     "New timetable: an open app looks every 2 minutes (it was 5), and at once when a teacher comes back to it.",
@@ -96,7 +89,14 @@
    "p": [
     "Mo, Tu, We, Th, Fr, Sa and Su are read as Monday, Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday. The ordinary word \"we\" stays \"we\". The timetable itself does not change."
    ]
+  },
+  {
+   "t": "Published timetables reach phones in seconds",
+   "p": [
+    "A published timetable is on teachers' phones as soon as it is uploaded. Before, everyone waited 1 to 3 minutes for the website to change over. The same for undo and for taking a timetable off phones.",
+    "The website still gets everything as before. If the quick way does not answer, publishing works the old way."
+   ]
   }
  ],
- "sig": "4d472de45016de29a5036b451bf4bd5d9720c1ff2b09b080bfb3472e674cc63ba711388d69efe7a34223260a55bad85a67cc8f01ce68c4ef945851e4f5f957083769a8bb68644c241888bf159fd18a123c75aced150f2c92ea567c7480c53d95384f4cc214495fc2bc262de866c60e7f5b11b6dd523cbc53637e2f41b51e4bd0f317bdc0a7f2d18cd0126c4137f8c7c0d5618d4ecba66ecd45d107144940549ecbc29e3a5db823cfa3560fe4a9597d75d49ae89ea82bc546a00ad0400fae7309becbf76a69f842c0bbdba1a9f2e126d2cf80a2b613114f6e03b1957641dfe16047701fc388796371f5c687132f70b1652f6ff087067f13551673f704a3c5a49f"
+ "sig": "788b201afb6a4ba5f0180e31786e3378a321f3a81d7337bbf8a030b67a30806f5c38ef154cd3323914ea392b8445e88717e8dae8171edb92248d83c565122518bb369b2471e0adfaa648171040d212f4c2ffe33dca16c742426261e91ca0d0838f13d1b57e2c43b7963b553dbe2f93f97adff6b33571ee88bd901e4b26e431f49ef41edacb71bb41daf9de67c60973bad5c642cb9e64b0e6aad7cc4a48cb05e9ad96385c8424f165b1625bc3e970b1a07538062825ebab368fd9815eb60af5e1f579eb6dc3d02eb639980f24b01e2b827d8a5e095f1c2ee517237e7d8370a7f5a58e9387a9c11131361d8a82ea5ee3e578b088330c806e40bbaa2e6db5c5fed"
 }

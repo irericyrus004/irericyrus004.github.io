@@ -2043,8 +2043,16 @@ const own = isOwner();
       clearTimeout(this.t);
     }
   };
+  // JUST PUBLISHED: on a school's own address the service gives it at once by itself. On the website's address the app asks the service first.
+  async function getRes(name, bust) {
+    if (CFG.push && !CFG.preview && !pfCode()) {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 3000);
+      try { const f = await fetch(`${CFG.push}/fresh/${encodeURIComponent(CODE)}/${name}?v=${encodeURIComponent(bust)}`, { cache: 'no-store', signal: c.signal }); if (f.status === 200) return f; } catch { } finally { clearTimeout(t); }
+    }
+    return fetch(`${BASE}${name}?v=${encodeURIComponent(bust)}`, { cache: 'no-store' });
+  }
   async function getJsonProgress(name, bust, onp) {            // the same as getJson, counting the bytes as they arrive
-    const r = await fetch(`${BASE}${name}?v=${encodeURIComponent(bust)}`, { cache: 'no-store' });
+    const r = await getRes(name, bust);
     if (r.status === 404) throw new NotFound(name);
     if (!r.ok) throw new Error(`Server said ${r.status}`);
     const len = +r.headers.get('content-length') || 0, zipped = !!r.headers.get('content-encoding');
@@ -2071,7 +2079,7 @@ const own = isOwner();
     return v === 'ok' ? '<em class="ttoff ok">✓ Offline</em>' : v === 'old' ? '<em class="ttoff old">⬇ Update · tap</em>' : '<em class="ttoff no">⬇ Not saved · tap</em>'; };
 
   async function getJson(name, bust) {
-    const r = await fetch(`${BASE}${name}?v=${encodeURIComponent(bust)}`, { cache: 'no-store' });
+    const r = await getRes(name, bust);
     if (r.status === 404) throw new NotFound(name);
     if (!r.ok) throw new Error(`Server said ${r.status}`);
     return r.json();
