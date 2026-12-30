@@ -2485,3 +2485,4 @@ body.landpg{background:#0B1730}.land{max-width:none!important;padding:0!importan
 @media (min-width:600px) and (max-width:899px){.lfoot .lin{grid-template-columns:1fr 1fr}.lfoot .lfa{text-align:left}}
 .odemo{margin-bottom:10px}ul.olist.odemo{border:2px dashed #C9A227}.odemo .btn .ic{width:16px;height:16px}
 .onm .odu{margin-top:4px;font-size:14px}.onm .odu b{display:inline!important;font-size:16px}
+.lesf label:nth-child(3){grid-column:1/-1}.gcal{border:2px solid var(--line);border-radius:14px;padding:4px 14px;margin:10px 0;text-align:left}.gcal summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.gcal summary::after{content:"▾";margin-left:auto;padding-left:10px}.gcal[open] summary::after{content:"▴"}.gcal p{margin:4px 0}
