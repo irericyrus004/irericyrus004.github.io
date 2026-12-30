@@ -150,9 +150,13 @@ self.addEventListener('push', event => {
       await self.registration.showNotification('⏰ ' + x.title, { body: x.body, ...NICON, tag: 'event-' + x.id, ...ring, data: { url: p.url || '/' } });
     }
     // 2. then a NEW TIMETABLE or a TEST, if the service has one for this phone
-    const notes = await askNotes(plan).catch(() => []), fresh = notes.filter(n => n.kind !== 'test' && !isRv(n)), revs = notes.filter(isRv);
+    const notes = await askNotes(plan).catch(() => []), isTU = n => /^TEST UPDATE/.test(n.title || ''), tups = notes.filter(isTU), fresh = notes.filter(n => n.kind !== 'test' && !isRv(n) && !isTU(n)), revs = notes.filter(isRv);
     if (notes.some(n => n.kind === 'test')) await self.registration.showNotification('✓ PREPFIX alerts work on this phone', { body: `This test arrived at ${fmtMin(m)}. Lesson, event and new timetable alerts come the same way.`, ...NICON,
       tag: 'prepfix-test', renotify: true, requireInteraction: true, vibrate: [400, 150, 400, 150, 800], data: { url: (plan && plan.url) || '/' } });
+    // TEST SCHOOL only: there is an update to test
+    if (tups.length) { const pt = plans.find(p => p.code === tups[0].school) || plan || {};
+      await self.registration.showNotification('🧪 New update to test', { body: `${tups[tups.length - 1].title.replace(/^TEST UPDATE: ?/, '')}\nTap to open TEST SCHOOL and update.`, ...NICON, tag: 'testupdate', renotify: true, vibrate: [200, 100, 200], data: { url: pt.url || '/' } });
+      try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'testnew' })); } catch (e) { } }
     // 3. Cyrus's own phone (owner mode): a teacher has written a review
     if (revs.length) { const po = plans.find(p => p.code === revs[0].school) || plan || {};
       await self.registration.showNotification(revs.length === 1 ? '⭐ New review' : `⭐ ${revs.length} new reviews`, { body: revs.map(n => n.title).join('\n') + '\nTap to read and reply.', ...NICON,

@@ -2505,3 +2505,6 @@ html.theme-black .swg{border-color:#A7A3AE!important}html.theme-black .swg th,ht
 html.theme-black .swg td:not(.fr):not(.need):not(.to):not(.from):not(.na):not(.cont){background:#333136!important}
 html.theme-black .swg th.lh,html.theme-black .swg td.na,html.theme-black .swg td.cont{background:#1C1B1D!important}
 }
+/* TEST SCHOOL: what is new, what to check */
+.tnew{margin:0 0 14px;padding-left:24px}.tnew li{margin:0 0 10px;line-height:1.4}.tnew span{display:block;font-size:14px;opacity:.85}
+.tchk{display:grid;gap:8px;margin:10px 0}.tchk button{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;padding:12px;border-radius:14px;border:2px solid #8E9BB3;background:transparent;color:inherit;font:inherit;cursor:pointer}.tchk button i{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid #8E9BB3;font:800 18px/24px Poppins,Arial;text-align:center;box-sizing:border-box}.tchk button.on{border-color:#1E7F5C}.tchk button.on i{background:#1E7F5C;border-color:#1E7F5C;color:#fff}.tchk span{min-width:0;overflow-wrap:anywhere}.tchk b{display:block;font-size:15.5px;line-height:1.3}.tchk small{display:block;margin-top:4px;font-size:13.5px;line-height:1.4}

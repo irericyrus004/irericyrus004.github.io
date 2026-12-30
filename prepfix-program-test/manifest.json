@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "bc0517f8fbad6935",
- "made": "2026-12-30T16:38:02+03:00",
+ "version": "0a2a36317c83a113",
+ "made": "2026-12-30T16:56:34+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,19 +24,19 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "08cb5d3e85bb176945efa026707aa7b31ce6995e7405681f3cc7020572c3437d",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "2f5004317042bd40444825f116ddcd7ab6b597c04885d8ae14d8fbbaa7033f78",
+  "prepfix_core.py": "e52db1054456a5f3c4c654435f6c3d2378b2311924a468cedbcedb6e44ae472b",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
-  "prepfix_timetable.py": "a2173ffc05f91beee70854e0ab51feb6937c67a32f69ac7872f2751092460880",
+  "prepfix_timetable.py": "ca587839b496e8405b1ec7be2618b20f49b9d738a9c191d079be44973729b422",
   "prepfix_ui.py": "d1316210cdd72d17561597cabdadaa900fd0c36551d068840032bae5bec74728",
   "preview_server.py": "d407546522a6487b263a5fdd58102d4b17e5d01fce27712cea8f34b612f33fbc",
   "rules_more.py": "70e4400fb2dcf3f5fd5a152985bb778be63bf2231d52d3a81c0d0e1e7cfcbbed",
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "02313147ad88a6400c58933d43c9ed2283b99c4be3e7f30b9be7086d5a9da609",
-  "teacher_app/app.js": "565ae27f230b248c6141272e31793823c0bea14aaa77d4b562650ccf8d851559",
+  "teacher_app/app.css": "89367689c65eec5265f87709967a862d1cadbe73af33787d3dbce49e4bf4e3ae",
+  "teacher_app/app.js": "95c4285ac69db7a6331026ccc1bd74ffe7dcc306415644bf42d9118dda13043c",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -72,9 +72,31 @@
   "teacher_app/index.html": "1a74d0ddd7de26460e561f79497e57cdbb6d040a72f2e7c40ddc0d263eaa9e5b",
   "teacher_app/manifest.webmanifest": "a151e7c51e6edc39218e0cb132bc4a49f830e23855c087d70d717254fa0e7c35",
   "teacher_app/qrcode.js": "39dd85c255b5d27a1828bb0dd141e542f9e01a0ba7840542323ad5bddc22c8a5",
-  "teacher_app/sw.js": "802744120dad2b57b5c11e4ad57b14e934219a199c60bcc06c916ca9df438881",
+  "teacher_app/sw.js": "28bcaeda47fe8825866f59cc8f5a604543de7b79bcc821f9131b4d071a5ca29e",
   "transfer.py": "62c0fe8982745cf5bd96d36488e73faaeb9473fe455ba64a486911e6e6bf4d35",
   "transfer_ui.py": "f7c8297ed0bbddd6d95e16d942ad258e0cac6d17c43e57cad154f44c5a0eb8b8"
  },
- "sig": "8a061ca40deb91eab4a73c5f56e11336945e5989346e0a747b0da75d68726856c6b6612689ba4254e518201407cd9b2bca82d40a583323ef87facc545a7b556462ad2e7766c84bde24bfba985ad7357bda29888600ce8c284014dfd5c0c9d758265067345159691913bd07a439e3999b05582c00f8a683aff01d2e2417bb555020a83537f81035840838a145567601d9cdbd86c54436c3e2c294e6b8fe2a1ecf84ebe854446e837ba53c01ce3a960405d12b01428831ee17d415403b244c41b9d75fdfdadc9aac7e3edfba1dd56121e40c0bc52240470d66f79edf6b0c80e14b46d5b391db925a55c36a0c47617c7746f72633fc858b4f3799dab04be6e2f860"
+ "notes": [
+  {
+   "t": "Long lesson names stay inside the box",
+   "p": [
+    "Home (current and next lessons), Lessons taught and the Meeting page: long joined subjects and many classes go to the next line and no longer run off the right side."
+   ]
+  },
+  {
+   "t": "Check both timetables: lines seen on black",
+   "p": [
+    "On the dark and black themes the free boxes are dark (they stayed white) and every box has a clear line. The same in the swap view. On the light theme the lines round free boxes are stronger."
+   ]
+  },
+  {
+   "t": "Test school tells when there is an update to test",
+   "p": [
+    "After step 1, the TEST SCHOOL app and toolkit say \"New update to test\". Nothing changes until Update now is pressed.",
+    "After updating, a list shows what is new, with a box to tick for each one. The list is on the app's Home while testing.",
+    "Go back to the app teachers have: one button. When step 5 is done, TEST SCHOOL becomes an ordinary app again by itself."
+   ]
+  }
+ ],
+ "sig": "110ef2e032a603050f533755c8224fc1d8de92c8cd1f60e70e869ca01020c80f4d24732934e78b133d172aa086b9c9764f37c47f214afd0e67932bb439457549c4749cf28a5b23a603dbcf9fd9a1cd6984c6e301a35b65a0bbad741573cbcce7d78558b81303108ce8cce6b77b7e8c6657163379fa68dedfd11d1054359763d25879427068423512541daae3a0bcdb7393af4374bbfa10fbe165070f57877f3229960e4f9fece3f407f699754770290f729b7a10bba127ebadff984798b723b7e2e29d5208a655abf419be907de4b271feb3e3e87cb34304826522f2908176e545e07c6f37b08cb66b4ee1dcecb905bbd056d0426ebe7a62382c5721fa6855c3"
 }

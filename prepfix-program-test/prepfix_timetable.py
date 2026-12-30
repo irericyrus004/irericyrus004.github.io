@@ -249,7 +249,9 @@ class App:
         nb.select(self.tab_imp if (self.pub.ready or self.pub.is_school or self.no_setup) else self.tab_set)
         if self.pub.is_school:                       # the school's PREPFIX updates itself from Cyrus Ireri's website
             threading.Thread(target=self._self_update, daemon=True).start()
-            if getattr(self, "just_updated", False):
+            if self.pub.is_test_copy():
+                self.root.after(1500, self._test_after)
+            elif getattr(self, "just_updated", False):
                 self.root.after(1200, lambda: self._notice("✓  PREPFIX is up to date",
                                                            "It updated itself to the newest version. All your work is safe.",
                                                            6000, ok=True))
@@ -1785,6 +1787,8 @@ class App:
         """School copy: takes the newest PREPFIX from Cyrus Ireri's website by itself - nothing to press.
         At opening it restarts into the new version at once; while open it checks again every 3 hours and the new
         version starts the next time PREPFIX is opened (work in progress is never interrupted)."""
+        if self.pub.is_test_copy():
+            return self._test_update_look()
         try:
             n = self.pub.update_program(lambda m: None)     # behind the scenes: nothing is shown
         except Exception:
@@ -1802,6 +1806,97 @@ class App:
         if later:
             return                                        # the new version starts the next time PREPFIX is opened
 
+        self._restart_new()
+
+    # ---- TEST SCHOOL's toolkit: it TELLS that there is an update, takes it when Update now is pressed, then lists what to check
+    def _test_update_look(self):
+        """Looks at opening and every 2 minutes. Nothing changes until Update now is pressed."""
+        try:
+            n = self.pub.update_program(look=True)
+        except Exception:
+            n = 0
+
+        def show():
+            self.root.after(2 * 60 * 1000, lambda: threading.Thread(target=self._test_update_look, daemon=True).start())
+            notes = getattr(self.pub, "new_notes", None) or []
+            mark = repr(notes) + str(n)
+            if n and getattr(self, "_test_asked", None) != mark and self.root.grab_current() is None:
+                self._test_asked = mark
+                self._test_box("🧪  New update to test", "Only TEST SCHOOL has it. Schools keep what they have.", notes, ask=True)
+        self.run.ui(show)
+
+    def _test_box(self, title, line, notes, ask=False):
+        w = tk.Toplevel(self.root, bg="#FFFFFF")
+        w.title("TEST SCHOOL")
+        w.transient(self.root)
+        tk.Label(w, text=title, bg="#FFFFFF", fg="#12284C", font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=22, pady=(18, 2))
+        tk.Label(w, text=line, bg="#FFFFFF", fg="#475467", font=("Segoe UI", 11)).pack(anchor="w", padx=22, pady=(0, 10))
+        b = tk.Frame(w, bg="#FFFFFF")
+        b.pack(side="bottom", fill="x", padx=22, pady=16)
+        if notes:
+            f = tk.Frame(w, bg="#FFFFFF")
+            f.pack(fill="both", expand=True, padx=22)
+            sb = ttk.Scrollbar(f)
+            sb.pack(side="right", fill="y")
+            x = tk.Text(f, width=70, height=min(20, 4 + 5 * len(notes)), wrap="word", bg="#F7F8FB", fg="#12284C", relief="flat", padx=12, pady=10,
+                        font=("Segoe UI", 11), yscrollcommand=sb.set)
+            sb.config(command=x.yview)
+            x.tag_configure("b", font=("Segoe UI", 12, "bold"), spacing1=8)
+            for i, q in enumerate(notes, 1):
+                x.insert("end", f"{i}. {q.get('t', '')}\n", "b")
+                for p in q.get("p") or []:
+                    x.insert("end", f"{p}\n")
+            x.config(state="disabled")
+            x.pack(side="left", fill="both", expand=True)
+        if ask:
+            def go():
+                up.state(["disabled"])
+                up.config(text="Updating…")
+
+                import json
+
+                def job():
+                    try:
+                        n = self.pub.update_program(lambda m: None)
+                    except Exception:
+                        n = 0
+
+                    def done():
+                        if not n:
+                            up.state(["!disabled"])
+                            up.config(text="Update now")
+                            messagebox.showinfo("TEST SCHOOL", "It could not be downloaded. Check the internet and try again.", parent=w)
+                            return
+                        try:
+                            (core.DATA_DIR / "test_notes.json").write_text(json.dumps(notes), encoding="utf-8")
+                        except Exception:
+                            pass
+                        w.destroy()
+                        self._restart_new()
+                    self.run.ui(done)
+                threading.Thread(target=job, daemon=True).start()
+            up = ttk.Button(b, text="Update now", style="Accent.TButton", command=go)
+            up.pack(side="right")
+            ttk.Button(b, text="Later", command=w.destroy).pack(side="right", padx=8)
+        else:
+            ttk.Button(b, text="Start checking", style="Accent.TButton", command=w.destroy).pack(side="right")
+        w.update_idletasks()
+        w.geometry(f"+{max(0, self.root.winfo_rootx() + (self.root.winfo_width() - w.winfo_width()) // 2)}+{max(0, self.root.winfo_rooty() + 60)}")
+        w.lift()
+        return w
+
+    def _test_after(self):
+        """TEST SCHOOL's toolkit has just updated itself: what to check, once."""
+        import json
+        fp = core.DATA_DIR / "test_notes.json"
+        try:
+            notes = json.loads(fp.read_text("utf-8"))
+            fp.unlink()
+        except Exception:
+            return
+        self._test_box("✓  Updated. What to check", "Try these here and in the TEST app. If all is right, press 4 in your own PREPFIX.", notes)
+
+    def _restart_new(self):
         def restart():                                    # at opening: reopens once into the new version
             try:                                          # the new copy knows it was an update, not a fault
                 (core.DATA_DIR / "just_updated.txt").write_text(str(time.time()), encoding="utf-8")
@@ -1867,11 +1962,14 @@ class App:
                 self.pub.s.set("app_tested", fp)
                 self.pub.s.set("app_tested_at", self._now_short())
                 self.pub.s.set("app_both", both)
+                ts = self._test_school()
+                if ts:
+                    self.pub.notify_test(ts["code"])
             self.run.ui(self.refresh_send_state)
             self.run.log("🧪 On TEST: " + " and ".join(n for n, x in (("the toolkit", kit), ("the teachers' app", app)) if x) + ". Schools and teachers do not see it.")
             self.run.ui(lambda: messagebox.askyesno(
                 "It is on TEST", "Done. Schools and teachers keep what they have.\n\nNext is  2  Open TEST toolkit.  If TEST SCHOOL's toolkit is open now, "
-                "close it first.\n\nOpen it now? (It updates itself and restarts once.)") and self.open_test_toolkit())
+                "press Update now in it.\n\nOn your phone, TEST SCHOOL also says there is an update to test.\n\nOpen the TEST toolkit now?") and self.open_test_toolkit())
         self.run.run(go)
 
     def _app_fp(self):
@@ -1923,7 +2021,7 @@ class App:
         self.send_app_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(now, "#6A1B9A"), text={
             0: f"✓ Everything is sent{at('prog_live_at') or at('app_live_at')}. Schools and teachers have the newest. Nothing to do.",
             1: f"✏ Changed: {what}. Not tested yet. Press 1.",
-            2: f"🧪 On TEST{at('prog_tested_at')}. Press 2: TEST SCHOOL's toolkit opens and takes the change by itself (internet needed). It restarts once.",
+            2: f"🧪 On TEST{at('prog_tested_at')}. Press 2: TEST SCHOOL's toolkit opens. Press Update now in it (internet needed). It restarts once.",
             3: "💻 The TEST toolkit has the change. In it: Import, Preview and Publish a timetable. Then press 3 to see it in the TEST app.",
             4: "📱 Try the TEST app: the phone and the computer. Is everything right in the toolkit AND in the app? Press 4.",
             5: f"✓ You confirmed all is OK{at('prog_ok_at') or at('app_ok_at')}. Still to send: {what}. Press 5 when you are ready."}[now])
@@ -1954,7 +2052,7 @@ class App:
             return False
 
     def open_test_toolkit(self):
-        """Open TEST SCHOOL's PREPFIX from here. At its start it takes what was sent to TEST, then restarts once."""
+        """Open TEST SCHOOL's PREPFIX from here. It says that there is an update; Update now takes it, then it restarts once."""
         sch = self._test_school()
         if not sch:
             messagebox.showinfo("TEST toolkit", "There is no TEST SCHOOL yet.\n\nRegister a school with the name TEST SCHOOL (+ Register a school…). "
@@ -1973,7 +2071,7 @@ class App:
             except Exception as e:
                 messagebox.showerror("TEST toolkit", f"It could not be opened: {e}\n\nOpen it yourself: {bat}")
                 return
-            self.run.log(f"🔎 TEST toolkit opening: {sch['name']}. It updates itself and restarts once if there is something new.")
+            self.run.log(f"🔎 TEST toolkit opening: {sch['name']}. If it says there is an update, press Update now.")
             self._watch_test(40)
         if bat.is_file():
             return start()
@@ -2172,6 +2270,7 @@ class App:
                 self.pub.publish_program()
                 self.pub.s.set("prog_live", self.pub.program_version())
                 self.pub.s.set("prog_live_at", self._now_short())
+            self.pub.s.set("notes_sent", self.pub.notes_mark())       # the next test lists only what is newer
             self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
                 "Sent to everyone", "Done. Phones and schools' toolkits take it the next time they are opened with internet."))

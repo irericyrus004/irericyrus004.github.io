@@ -3149,7 +3149,7 @@ const own = isOwner();
   // replaced. No internet, or a file fails? Nothing is touched — the app stays exactly as it was and works offline.
   // Returns 'new' (the app is really different), 'same' (only the website's labels changed: nothing to restart for) or '' (could not).
   // look: only find out. stay: put the new files in place, but do not restart (they start the next time the app is opened).
-  async function applyAppUpdate(look, stay) {
+  async function applyAppUpdate(look, stay, base = '') {
     if (!navigator.onLine) return '';                       // all quietly in the background: no pop-up, no message
     const fail = () => '';                                     // stays exactly as it was; tries again later
     try {
@@ -3159,15 +3159,15 @@ const own = isOwner();
         try { const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'u=' + Date.now(), { cache: 'reload', signal: ctl.signal }); if (!r.ok) throw 0; return r; }
         finally { clearTimeout(t); }
       };
-      const got = await Promise.all(files.map(get));
+      const got = await Promise.all(files.map(f => get(base + f)));
       const page = await get(location.pathname + location.search);
       const words = r => r.clone().text(), sum = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return t.length + '.' + h; };
       const had = self.caches ? await Promise.all(files.slice(0, 2).map(f => caches.match(f))) : [], now2 = await Promise.all(got.slice(0, 2).map(words));
       const old2 = had.length && had.every(Boolean) ? await Promise.all(had.map(words)) : null, sig = sum(now2.join('\n'));
       const same = !!old2 && old2.every((t, k) => t === now2[k]), left = store.get('appLeft', null);
-      if (!same && left && left.sig === sig && Date.now() - left.at < 36e5) return '';       // the website still hands out the older copy for some minutes: not an update
+      if (!same && !base && left && left.sig === sig && Date.now() - left.at < 36e5) return '';       // the website still hands out the older copy for some minutes: not an update
       if (look && !same) return 'new';
-      if (!same && old2) store.set('appLeft', { sig: sum(old2.join('\n')), at: Date.now() });
+      if (!same && old2 && !base) store.set('appLeft', { sig: sum(old2.join('\n')), at: Date.now() });
       if (self.caches) {                                    // swap the saved copies in one go
         const keys = await caches.keys(); const name = keys.find(k => k.startsWith('ireri-shell')) || 'ireri-shell-v45';
         const c = await caches.open(name);
@@ -3199,6 +3199,7 @@ const own = isOwner();
   async function checkUpdates() {
     if (!state.online) { toast('No internet — try again when you are online'); return; }
     toast('Checking for updates…', 1500);
+    if (testSch) { const t = await testCheck(); if (state.testNew) { testNewSheet(); return; } if (t) { toast('✓ You have the newest TEST update'); return; } }
     if (state.appWaits || (await updateReady() && await applyAppUpdate(true) === 'new')) {
       openSheet(`<div class="grab"></div><h3>⬆ PREPFIX has been improved</h3><p>A newer version of the app is ready with the latest improvements. Nothing changes until you tap <b>Update now</b>.</p>
         <button class="btn wide" data-act="appUpdate">Update now</button><button class="btn ghost wide" data-act="closeSheet">Later</button>`);
@@ -3209,6 +3210,61 @@ const own = isOwner();
   }
   // The app UPDATES ITSELF, quietly. It restarts only when the app files are REALLY different, and never while someone is using it:
   // just opened and not yet touched → at once; otherwise the new files wait until the app is opened again, or is come back to after 10 minutes.
+  // ---- TEST SCHOOL: what is new comes here first. It TELLS (nothing changes by itself); after Update it lists what to check.
+  // The app of TEST SCHOOL takes the TEST files in its own place, so it is the same icon and the same sign-in. No other school looks there.
+  const testHost = /--test\./.test(location.hostname), testSch = /^test/i.test(CODE || '') && !testHost && !CFG.preview;
+  async function testCheck() {
+    if ((!testSch && !(testHost && CFG.test)) || !state.online) return false;
+    try {
+      const n = await (await fetch('/test/whatsnew.json?u=' + Date.now(), { cache: 'no-store' })).json(); if (!n || !n.fp) return false;
+      if (CFG.test && (testHost || n.fp === CFG.fp)) store.set('testNotes', n);
+      if (testHost) { renderBanners(); testSheetOnce(); return false; }
+      const live = ((await (await fetch('/config.js?v=' + Date.now(), { cache: 'no-store' })).text()).match(/"fp"\s*:\s*"([^"]+)"/) || [])[1] || '';
+      if (CFG.test && live && live === CFG.fp) {                    // it has been sent to everyone: this phone is an ordinary one again
+        if (await applyAppUpdate(false, true) === 'same') { store.set('testNotes', null); CFG.test = false; const t = $('#teststrip'); if (t) t.remove(); }
+        state.testNew = null; renderBanners(); return false;
+      }
+      state.testNew = n.fp !== CFG.fp && n.fp !== live ? n : null;
+      renderBanners();
+      if (state.testNew && store.get('testAsked') !== n.id && !$('.sheet-bg') && !$('.alarm-bg')) { store.set('testAsked', n.id); testNewSheet(); }
+      else testSheetOnce();
+      return CFG.test || !!state.testNew;                                // (the ordinary update waits while something is being tested)
+    } catch { return !!CFG.test; }
+  }
+  const testList = n => (n.items || []).map(x => `<li><b>${esc(x.t)}</b>${(x.p || []).length ? `<span>${x.p.map(esc).join(' ')}</span>` : ''}</li>`).join('');
+  function testNewSheet() {
+    const n = state.testNew; if (!n) return;
+    openSheet(`<div class="grab"></div><h3>🧪 New update to test</h3><p class="muted small">Only TEST SCHOOL has it. Teachers and schools keep what they have.</p>
+      ${(n.items || []).length ? `<p><b>What is new</b></p><ol class="tnew">${testList(n)}</ol>` : ''}
+      <button class="btn wide" data-act="testUpdate">Update now</button><button class="btn ghost wide" data-act="closeSheet">Later</button>`);
+  }
+  async function testUpdate() {
+    const b = $('[data-act="testUpdate"]'); if (b) { b.disabled = true; b.textContent = 'Updating…'; }
+    const had = store.get('testNotes', null); store.set('testNotes', state.testNew);
+    const got = await applyAppUpdate(false, false, '/test');
+    if (got === 'same') location.reload(); else if (got !== 'new') { store.set('testNotes', had); if (b) { b.disabled = false; b.textContent = 'Update now'; } toast('It could not be downloaded. Check the internet and try again.', 3500); }
+  }
+  const testN = () => { const n = CFG.test ? store.get('testNotes', null) : null; return n && (n.items || []).length ? n : null; };
+  const testOk = n => { const d = store.get('testDone', {}) || {}; return d.id === n.id ? d.ok || [] : []; };
+  function testSheetOnce() { const n = testN(); if (n && store.get('testShown') !== n.id && !$('.sheet-bg')) { store.set('testShown', n.id); testSheet(); } }
+  function testSheet() {
+    const n = testN(); if (!n) return; const ok = testOk(n), all = ok.length >= n.items.length;
+    const h = `<div class="grab"></div><h3>🧪 Updated. What to check</h3><p class="muted small">Try each one, then come back and tick it. Teachers do not have these yet.</p>
+      <div class="tchk">${n.items.map((x, i) => `<button type="button" class="${ok.includes(i) ? 'on' : ''}" data-act="testTick" data-i="${i}" aria-pressed="${ok.includes(i)}"><i aria-hidden="true">${ok.includes(i) ? '✓' : ''}</i><span><b>${esc(x.t)}</b>${(x.p || []).map(p => `<small>${esc(p)}</small>`).join('')}</span></button>`).join('')}</div>
+      <p class="hint-box">${all ? '<b>✓ All checked.</b> On the computer press <b>4 All is OK</b>, then <b>5</b>.' : 'Something wrong? Leave it without a tick and do not press 4 on the computer.'}</p>
+      <button class="btn wide" data-act="closeSheet">${ok.length ? 'Close' : 'Start checking'}</button>${testSch ? '<button class="btn ghost wide" data-act="testBack">Go back to the app teachers have</button>' : ''}`;
+    const s = $('.sheet.tsheet'); if (s) { const y = s.scrollTop; s.innerHTML = h; s.scrollTop = y; } else { openSheet(h); const q = $('.sheet'); if (q) q.classList.add('tsheet'); }
+  }
+  function testTick(i) { const n = testN(); if (!n) return; const ok = testOk(n); store.set('testDone', { id: n.id, ok: ok.includes(i) ? ok.filter(x => x !== i) : [...ok, i] }); testSheet(); renderBanners(); }
+  async function testBack() {
+    toast('Going back…', 2000); store.set('testNotes', null);
+    const got = await applyAppUpdate(false, false); if (got === 'same') location.reload(); else if (!got) toast('It could not be downloaded. Check the internet and try again.', 3500);
+  }
+  function testBanner() {
+    if (state.testNew) return `<div class="banner new"><div><strong>🧪 New update to test</strong><span>${(state.testNew.items || []).length || 'Some'} new. Teachers do not have it yet.</span></div><button class="btn small" data-act="testNew">See it</button></div>`;
+    const n = testN(); if (!n) return ''; const k = testOk(n).length;
+    return `<div class="banner new"><div><strong>🧪 Testing: ${k} of ${n.items.length} checked</strong><span>${k >= n.items.length ? 'All checked. Press 4 on the computer.' : 'Teachers do not have this yet.'}</span></div><button class="btn small" data-act="testSheet">What to check</button></div>`;
+  }
   let upBusy = false, upTouched = false, upHid = 0; const upOpened = Date.now();
   ['pointerdown', 'keydown'].forEach(n => addEventListener(n, () => { upTouched = true; }, { once: true, capture: true }));
   document.addEventListener('visibilitychange', () => {
@@ -3217,6 +3273,7 @@ const own = isOwner();
   });
   async function autoCheckApp(force) {
     if (upBusy || !state.online || CFG.preview || state.appWaits) return;
+    if (await testCheck()) return;
     const last = +(store.get('appChk') || 0); if (!force && Date.now() - last < 10 * 60000) return;
     upBusy = true; store.set('appChk', Date.now());
     try {
@@ -3231,7 +3288,7 @@ const own = isOwner();
   }
   function renderBanners() {
     const box = $('#banners'); if (!box || !state.data) return;
-    const out = [];
+    const out = []; { const t = testBanner(); if (t) out.push(t); }
     if (state.rvFresh) out.push(`<div class="banner new"><div><strong>⭐ ${state.rvFresh} new review${state.rvFresh === 1 ? '' : 's'}</strong><span>Read and reply.</span></div><button class="btn small" data-act="review">Open</button></div>`);
     if (state.rvReply) out.push('<div class="banner new"><div><strong>⭐ Cyrus Ireri replied to your review</strong></div><button class="btn small" data-act="review">Read</button></div>');
     if (false && state.appNew) out.push(`<div class="banner new"><div><strong>⬆ PREPFIX has been improved</strong><span>Tap Update to get the newest version — your timetables stay as they are.</span></div><div class="banner-actions"><button class="btn small" data-act="appUpdate">Update</button></div></div>`);
@@ -8191,6 +8248,11 @@ const own = isOwner();
       case 'remAllow': await remChanged(true); break;
       case 'lesFor': b.disabled = true; await lesFor(ds.id); break;
       case 'refresh': closeSheet(); await checkUpdates(); break;
+      case 'testNew': testNewSheet(); break;
+      case 'testUpdate': await testUpdate(); break;
+      case 'testSheet': testSheet(); break;
+      case 'testTick': testTick(+ds.i); break;
+      case 'testBack': await testBack(); break;
       case 'appUpdate': if (state.appWaits) location.reload(); else await applyAppUpdate(); break;
       case 'share': openShare(); break;
       case 'copy': try { await navigator.clipboard.writeText(linkFor()); toast('Link copied'); } catch { toast(linkFor(), 6000); } break;
@@ -8379,12 +8441,13 @@ const own = isOwner();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data && route().name === 'board') boardAwake(true); });
   // a new timetable shows by itself: re-check every 5 minutes while the app is open, and at once when an alert arrives
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (state.lastSync || 0) > 4.5 * 60000) sync('auto'); }, 60000);
-  try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'newtt' && navigator.onLine) sync('push'); if (e.data && e.data.type === 'reviews') reviewsSheet(); }); } catch { }
+  try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'newtt' && navigator.onLine) sync('push'); if (e.data && e.data.type === 'reviews') reviewsSheet(); if (e.data && e.data.type === 'testnew') testCheck(); }); } catch { }
   if (openReviews) { let n = 0; const t = setInterval(() => { if (state.data || ++n > 40) { clearInterval(t); setTimeout(() => reviewsSheet(), 600); } }, 500); }      // a review alert was tapped
   try { if (sessionStorage.getItem('prepfix:updated')) { sessionStorage.removeItem('prepfix:updated'); /* updated quietly in the background: nothing to show */ } } catch { }
   if (!CFG.preview) {
     setTimeout(() => autoCheckApp(true), 1500);                                    // every time the app opens
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoCheckApp(); });
+    if (testSch || testHost) setInterval(() => { if (document.visibilityState === 'visible') testCheck(); }, 2 * 60000);      // TEST SCHOOL hears of it soon
     setInterval(() => { if (document.visibilityState === 'visible') autoCheckApp(); }, 30 * 60000);   // left open all day: still updates
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
@@ -8444,5 +8507,6 @@ const own = isOwner();
     await sync('start');
     if (POSTER) renderPoster();
   })();
+  self.PF_OPEN = true;                                    // (the TEST files watch for this: see test/config.js)
   self.__ireri = { state, sync, render, nowSlot: () => nowSlot() };
 })();

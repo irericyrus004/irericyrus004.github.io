@@ -856,7 +856,8 @@ def shell_files(newest: bool = False) -> dict:
     build = hashlib.sha1(b"".join(files[k] for k in sorted(files))).hexdigest()[:8]
     raw = {k: (_app_bytes(k, newest) if k == "index.html" else files[k]) for k in files}
     files["shell.json"] = compact_json({"build": build, "files": sorted(raw), "by": LOCKED_BRAND})
-    cfg = {"brand": LOCKED_BRAND, "contact": LOCKED_CONTACT, "build": build, "directory": DIRECTORY_URL}
+    cfg = {"brand": LOCKED_BRAND, "contact": LOCKED_CONTACT, "build": build, "directory": DIRECTORY_URL,
+           "fp": hashlib.sha1(b"".join(files[n] for n in ("app.css", "app.js", "qrcode.js", "sw.js"))).hexdigest()[:10]}      # the app itself, without the website's page
     if OWNER_PW:
         cfg["ownerPw"] = OWNER_PW                  # salt + scrambled password; the password itself is never stored
     if PUSH_URL:
@@ -2992,7 +2993,7 @@ class Publisher:
         ver = hashlib.sha256(json.dumps(sums, sort_keys=True).encode()).hexdigest()[:16]
         pdir = self.PROGRAM_DIR + ("-test" if test else "")
         man = ireri_licence.sign({"v": 1, "what": "PREPFIX program", "version": ver, "made": now_iso(),
-                                  "build": PROGRAM_BUILD, "files": sums}, self.signing_key())
+                                  "build": PROGRAM_BUILD, "files": sums, **({"notes": self.test_notes()} if test else {})}, self.signing_key())
         up = {f"{pdir}/{k}": v for k, v in files.items()}
         up[f"{pdir}/manifest.json"] = json.dumps(man, indent=1).encode("utf-8")
         if not self.s.get("key_live"):
@@ -3002,7 +3003,36 @@ class Publisher:
                  "Putting the newest PREPFIX program on your website for the schools' computers…")
         return self._upload(up, f"PREPFIX program {ver}" + (" (test)" if test else ""))
 
-    def update_program(self, log=lambda m: None) -> int:
+    def test_notes(self) -> list:
+        """What is new since the last step 5, in plain words (from the CHANGES file): TEST SCHOOL shows it as the list to check."""
+        try:
+            txt = (APP_DIR / "CHANGES" / "CHANGES - V1.txt").read_text("utf-8", "replace").replace("\r\n", "\n")
+        except OSError:
+            return []
+        L = list(re.finditer(r"^\((\w{2,3})\) (.+)\n((?:(?!\(\w{2,3}\) ).*\n?)*)", txt, re.M))
+        ids = [m.group(1) for m in L]
+        last = self.s.get("notes_sent")
+        new = L[len(ids) - 1 - ids[::-1].index(last) + 1:] if last in ids else L[-3:]
+        # these notes can be read on the website: nothing about accounts, services or keys goes in them
+        private = re.compile(r"github|cloudflare|google drive|worker|e-?mail|\bkeys?\b|password|token|\bowner|reminder service|@|https?:", re.I)
+        out = []
+        for m in new[-12:]:
+            pts = [p[2:].strip() for p in m.group(3).split("\n") if p.startswith("- ")]
+            if private.search(m.group(2)):
+                continue
+            t = m.group(2).strip()
+            out.append({"t": (t[:1] + t[1:].lower() if t.isupper() else t)[:90], "p": [p if len(p) < 261 else p[:260].rsplit(" ", 1)[0] + "…" for p in pts if not private.search(p)][:3]})
+        return out
+
+    def notes_mark(self) -> str:
+        """The newest entry of the CHANGES file (kept at step 5: the next test lists only what came after it)."""
+        try:
+            ids = re.findall(r"^\((\w{2,3})\) ", (APP_DIR / "CHANGES" / "CHANGES - V1.txt").read_text("utf-8", "replace"), re.M)
+        except OSError:
+            ids = []
+        return ids[-1] if ids else ""
+
+    def update_program(self, log=lambda m: None, look: bool = False) -> int:
         """School copy: if Cyrus has put a newer PREPFIX on his website (signed by him), take it. Returns the number of
         files changed (0 = already up to date, or offline). Data, licence and teachers' list are never touched."""
         if not self.is_school:
@@ -3042,6 +3072,9 @@ class Publisher:
                 todo.append((rel, want))
         if not todo:
             return 0
+        self.new_notes = [x for x in man.get("notes") or [] if isinstance(x, dict)]
+        if look:                                         # TEST SCHOOL: only says that there is something new
+            return len(todo)
         got = {}
         for rel, want in todo:
             try:
@@ -3180,7 +3213,10 @@ class Publisher:
         cfg_txt = files["config.js"].decode("utf-8")
         cfg = json.loads(cfg_txt[cfg_txt.index("{"): cfg_txt.rindex("}") + 1])
         cfg["test"] = True                               # the app shows an orange "TEST VERSION" strip
-        files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
+        files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n" + self.TEST_WATCH).encode("utf-8")
+        notes = self.test_notes()
+        files["whatsnew.json"] = compact_json({"id": hashlib.sha1((cfg["fp"] + json.dumps(notes)).encode()).hexdigest()[:10], "build": cfg["build"], "fp": cfg["fp"],
+                                               "at": now_iso(), "items": notes})
         up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html", "404.html")}
         up.update(self._both_files())                     # phone + computer side by side
         up.update(self.demo_files())               # the demo school: can be tried on a --test address first
@@ -3188,7 +3224,26 @@ class Publisher:
         self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
         sha = self._upload(up, "Test teachers' app")
         self.log("  ✔ Test app uploaded." if sha else "  ✔ Test app already up to date.")
+        self._last_upload = {"test/whatsnew.json": up["test/whatsnew.json"]}     # "ready" = these very files can be opened
+        self.test_count = len(notes)
         return sha
+
+    # A TEST app that does not open must never leave the phone stuck: after 20 seconds it offers the app teachers have
+    TEST_WATCH = """setTimeout(function(){if(self.PF_OPEN||!self.document)return;var b=document.createElement('button');b.textContent='The TEST app did not open. Tap to go back to the app teachers have.';
+b.setAttribute('style','position:fixed;left:16px;right:16px;bottom:90px;z-index:100000;padding:18px;border:0;border-radius:14px;background:#E8891C;color:#12284C;font:700 17px Arial');
+b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf('ireri-shell')===0}).map(function(n){return caches.delete(n)}))}):Promise.resolve()).then(function(){location.reload()})};document.body.appendChild(b)},20000);
+"""
+
+    def notify_test(self, code: str):
+        """TEST SCHOOL's phones (those with alerts on) hear that there is an update to test. Never stops the sending."""
+        n = getattr(self, "test_count", 0)
+        try:
+            r = self._service("/notify-new", {"school": code, "name": f"TEST UPDATE: {n or 'some'} new thing{'' if n == 1 else 's'} to check",
+                                              "version": f"test-{int(time.time())}"})
+            k = int((r or {}).get("phones") or 0)
+            self.log(f"  🔔 TEST SCHOOL's phones told: {k}." if k else "  🔔 TEST SCHOOL shows the update when it is opened (its alerts are not turned on).")
+        except Exception:
+            self.log("  🔔 TEST SCHOOL shows the update when it is opened.")
 
     def deploy_samples(self):
         """Owner: the sample timetables made with FET (teacher_app/samples) go to the website once, a few at a time, and
