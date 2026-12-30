@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "ca0279d2234bb372",
- "made": "2026-12-30T17:06:06+03:00",
+ "version": "e0c8bf8a25032161",
+ "made": "2026-12-30T17:40:15+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -35,8 +35,8 @@
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "89367689c65eec5265f87709967a862d1cadbe73af33787d3dbce49e4bf4e3ae",
-  "teacher_app/app.js": "6a5def22fbfb272fbe625ddc47eb35a4d6632a05587f7b1832232ede077973ee",
+  "teacher_app/app.css": "7fcf631a84364cd73758b48d666668fd05886091ac27838ad9c942aede622074",
+  "teacher_app/app.js": "4d11dd244f1b0bf0ae29ec786d737b56c092366d73dfa1a01c3e65df8b3b4f5a",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,12 +78,6 @@
  },
  "notes": [
   {
-   "t": "Long lesson names stay inside the box",
-   "p": [
-    "Home (current and next lessons), Lessons taught and the Meeting page: long joined subjects and many classes go to the next line and no longer run off the right side."
-   ]
-  },
-  {
    "t": "Check both timetables: lines seen on black",
    "p": [
     "On the dark and black themes the free boxes are dark (they stayed white) and every box has a clear line. The same in the swap view. On the light theme the lines round free boxes are stronger."
@@ -96,7 +90,14 @@
     "After updating, a list shows what is new, with a box to tick for each one. The list is on the app's Home while testing.",
     "Go back to the app teachers have: one button. When step 5 is done, TEST SCHOOL becomes an ordinary app again by itself."
    ]
+  },
+  {
+   "t": "The toolkit's preview shows the whole app",
+   "p": [
+    "Preview now opens the same Home as teachers see, with every feature, on the phone and on the computer. It had only five buttons. Print view is still there.",
+    "Left out of the preview: Get the app, Share and alerts. They need the published timetable."
+   ]
   }
  ],
- "sig": "7eaef57afabd8e24738eab3e9fc00ab455718b4bb587e3474006200ddc9c422e40fda0d01618d0fac1bad718453b118f06c760632085ae622dbc2fbb336b01ff687a6303577c68cd0bef6fc6e2f51eda9b52131c6f4424178b103c1bb11582be733a80c225d10a63d1a49586e169f833086748f1fee7c8cf373f9298fda0a68e66089c37a50d56689f977d4dc4ede40576fe6748b56b5a9a7ac56a540363b9d8e2144bf2517295c17fc41a739a12bab69a587414132a53ee7365fd9b7ef177aabad212c53734caa507a6b20bfebefa99da01ab6235a64d31b8a58cbf8afb8c4530e448cac7c4dde57783c07542c25131ac9b10168baa9e248738c1995e05092c"
+ "sig": "8da9fd9a4cc0312b080d734dd333e80fec8ab3d5307246284c10a6c8a651b58d41182cce0b4bb86cd17c1b30ddf15112c5c97db296e3a144b829723dab203f565984e6003d6195d7f36235f36bc3860b698549c691660624da783d9321fa01aeedeb17cfd91160d24b656fa67e2babf2dbc10f94aa6fdd81ed61f475b41fe5ffd3e2e12a5e64064b7bbaaa6f9d7f0197681abd646486543423ad370e188546ca595eae22b7c9157e1f57a52f2f1422e6d21341f322dd8a4d8808b689ad515a1ef8bbab53d6d301c29b3e5ead1f4aaab767e552569f1976d9c84e295fd5a4473edfd6add28459968ca40d95c757f9da49cb9f02b179dd4a0856dc23d29f4d830d"
 }

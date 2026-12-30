@@ -2409,7 +2409,7 @@ const own = isOwner();
     if (r.name === 'board') return renderBoard();
     if (r.name === 'where') return renderWhere();
     if (r.name === 'pages') return renderPages(r.kind);
-    return CFG.preview && !CFG.desktop ? renderPreviewHome() : renderHome();
+    return renderHome();
   }
   // AS PRINTED: every A4 page exactly as it will print (the same drawing as Print / Save), big on the screen
   let PAGES_OBS = null;
@@ -2505,26 +2505,6 @@ const own = isOwner();
   }
 
   // PREVIEW on the PREPFIX computer: only what matters - teachers, classes, master (and print them all)
-  function renderPreviewHome() {
-    const sch = state.data.school || {};
-    document.title = (sch.name || 'School') + ' · Preview';
-    const tiles = [['pages', 'print', 'Print view', 'Every page exactly as it prints — big', 'pages/teachers'],
-      ['teachers', 'teacher', 'Teachers', `${B.teachers.length} timetables`, 'list/teachers'],
-      ['classes', 'classes', 'Classes', `${B.classes.length} timetables`, 'list/classes'],
-      ['master', 'grid', 'Whole school', 'Every class, day by day', 'master'],
-      ['printall', 'print', 'Print all timetables', 'Teachers, classes, master · colour or black & white', '']];
-    app.innerHTML = `
-      <header class="top"><div class="brandrow"><div class="logo" aria-hidden="true"></div>
-        <div class="titles"><h1>${esc(sch.name || 'School')}</h1><p class="sub">Preview · not published yet</p></div></div></header>
-      <main class="home pvhome">
-        <nav class="tiles pvtiles">${tiles.map(([k, ic, t, sub, href]) => `
-          <button class="tile t-${k}" ${k === 'printall' ? 'data-act="allSheet"' : `data-go="${href}"`}>
-            <span class="tic">${tico(k, ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`).join('')}
-        </nav>
-        <div class="instfoot">${instBlock()}</div>
-        <footer class="foot">${esc(BRAND_LINE)}</footer>
-      </main>`;
-  }
   const ASK_TOP = () => `<button type="button" class="askt${ttsOn() ? ' on' : ''}" data-act="tapRead" aria-pressed="${ttsOn()}" aria-label="Tap to read aloud"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><em>READ</em></button>`;
   function syncTap() { $$('.askt, #dkask').forEach(x => { const on = ttsOn() || !!GP; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); }
   function toggleTap() {
@@ -3013,6 +2993,7 @@ const own = isOwner();
         ['classes', 'classes', 'Classes', `${B.classes.length}`, 'list/classes'],
         ['master', 'grid', 'Whole school', 'Day by day', 'master'],
         ['rooms', 'lab', 'Labs & Fields', `${B.rooms.length}`, 'list/rooms'],
+        ...(CFG.preview ? [['pages', 'print', 'Print view', 'As it prints', 'pages/teachers']] : []),
       ]],
       ['Find', [
         ['free', 'free', 'Free teachers', 'Now & afternoon', 'free'],
@@ -3033,8 +3014,8 @@ const own = isOwner();
       ]],
     ];
     const lastTile = store.get('lastTile', '');
-    const all = groups.flatMap(([, list]) => list), DAILY = ['me', 'teachers', 'classes', 'master', 'rooms', 'board'];
-    const daily = all.filter(x => DAILY.includes(x[0])), rest = all.filter(x => !DAILY.includes(x[0]));
+    const all = groups.flatMap(([, list]) => list), DAILY = ['me', 'teachers', 'classes', 'master', 'rooms', 'board', 'pages'];
+    const daily = all.filter(x => DAILY.includes(x[0])).sort((a, b) => (a[0] === 'pages') - (b[0] === 'pages')), rest = all.filter(x => !DAILY.includes(x[0]));
     const tile = ([k, ic, t, sub, href]) => `<button class="tile t-${k}${k === lastTile ? ' lastt' : ''}" data-tile="${k}" ${href.startsWith('@') ? `data-act="${href.slice(1)}"` : href ? `data-go="${href}"` : 'data-act="pickMe"'}><span class="tic">${tico(k, ic)}</span><strong>${esc(t)}</strong><small>${esc(sub)}</small></button>`;
     const hr = NOW().getHours(), greet = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
     const today = NOW().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
