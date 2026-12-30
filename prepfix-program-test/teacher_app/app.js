@@ -2,6 +2,21 @@
 (() => {
   'use strict';
 
+  // JUST UPDATED: the browser may still run the old app from its own memory (up to 4 hours), although the new one is saved. For those hours the
+  // app is started by a name the browser has not seen, so the saved new one runs. If that fails, the app opens as usual.
+  try {
+    const up = JSON.parse(localStorage.getItem('pf:up') || 'null'), me = document.currentScript, q = up && '?b=' + up.b;
+    if (up && !(Date.now() - up.at < 5 * 36e5 && Date.now() >= up.at)) localStorage.removeItem('pf:up');
+    else if (up && me && !self.PF_AGAIN && !me.src.endsWith(q)) {
+      self.PF_AGAIN = true;
+      const css = document.querySelector('link[rel="stylesheet"][href^="/app.css"]');
+      if (css) { const n = document.createElement('link'); n.rel = 'stylesheet'; n.href = '/app.css' + q; n.onload = () => css.remove(); n.onerror = () => n.remove(); css.after(n); }
+      const add = (u, bad) => { const s = document.createElement('script'); s.src = u; s.async = false; if (bad) s.onerror = bad; document.body.appendChild(s); };
+      add('/config.js' + q); add('/app.js' + q, () => add('/app.js'));
+      return;
+    }
+  } catch { }
+
   const CFG = self.IRERI_CONFIG || {};
   if (CFG.test) {                                   // the TEST copy (school address with --test): never what teachers see
     const add = () => { if (document.getElementById('teststrip')) return; const t = document.createElement('div'); t.id = 'teststrip';
@@ -3165,6 +3180,7 @@ const own = isOwner();
         await Promise.all(files.map((f, k) => c.put(f, got[k].clone())));
         await c.put('/__page', page.clone()); await c.put(location.pathname, page);
       }
+      try { localStorage.setItem('pf:up', JSON.stringify({ b: Date.now().toString(36), at: Date.now() })); } catch { }      // (see the top of this file)
       if (navigator.serviceWorker) {
         const reg = await navigator.serviceWorker.getRegistration();
         if (reg) {
@@ -3204,6 +3220,8 @@ const own = isOwner();
   // ---- TEST SCHOOL: what is new comes here first. It TELLS (nothing changes by itself); after Update it lists what to check.
   // The app of TEST SCHOOL takes the TEST files in its own place, so it is the same icon and the same sign-in. No other school looks there.
   const testHost = /--test\./.test(location.hostname), testSch = /^test/i.test(CODE || '') && !testHost && !CFG.preview;
+  // the TEST window shows the app twice (phone and computer): when one has taken the update, the other one opens again with it
+  if (testHost) addEventListener('storage', e => { if (e.key === 'pf:up' && e.newValue) setTimeout(() => location.reload(), 300); });
   async function testCheck() {
     if ((!testSch && !(testHost && CFG.test)) || !state.online) return false;
     try {

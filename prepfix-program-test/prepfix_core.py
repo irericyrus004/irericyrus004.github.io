@@ -3231,7 +3231,7 @@ class Publisher:
     # A TEST app that does not open must never leave the phone stuck: after 20 seconds it offers the app teachers have
     TEST_WATCH = """setTimeout(function(){if(self.PF_OPEN||!self.document)return;var b=document.createElement('button');b.textContent='The TEST app did not open. Tap to go back to the app teachers have.';
 b.setAttribute('style','position:fixed;left:16px;right:16px;bottom:90px;z-index:100000;padding:18px;border:0;border-radius:14px;background:#E8891C;color:#12284C;font:700 17px Arial');
-b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf('ireri-shell')===0}).map(function(n){return caches.delete(n)}))}):Promise.resolve()).then(function(){location.reload()})};document.body.appendChild(b)},20000);
+b.onclick=function(){try{localStorage.removeItem('pf:up')}catch(e){}(self.caches?caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf('ireri-shell')===0}).map(function(n){return caches.delete(n)}))}):Promise.resolve()).then(function(){location.reload()})};document.body.appendChild(b)},20000);
 """
 
     def notify_test(self, code: str):
