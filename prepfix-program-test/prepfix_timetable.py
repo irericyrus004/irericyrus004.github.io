@@ -621,16 +621,16 @@ class App:
         self.btn_pall = ttk.Button(h4, text="☑  Tick all", command=self.tick_all)
         self.btn_pall.pack(side="right")
         self._ticks = set()                              # the ticked timetables (their ids)
-        self.pub_tree = ttk.Treeview(s4, columns=("tick", "no", "name", "first", "updated", "times", "size"), show="headings", height=6,
+        self.pub_tree = ttk.Treeview(s4, columns=("tick", "no", "name", "see", "first", "updated", "times", "size"), show="headings", height=6,
                                      selectmode="none")
         self.pub_tree.bind("<ButtonRelease-1>", self.tick_click)
         self.pub_tree.tag_configure("on", background="#FFF1B8")
-        for c, t, w in (("tick", "☐", 44), ("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
+        for c, t, w in (("tick", "☐", 44), ("no", "No.", 50), ("name", "Timetable", 240), ("see", "Look at it", 110), ("first", "First published", 160), ("updated", "Last published", 160),
                         ("times", "Times published", 110), ("size", "Teachers · Classes", 140)):
             self.pub_tree.heading(c, text=t)
             self.pub_tree.column(c, width=w, anchor="w")
         self.pub_tree.pack(fill="both", expand=True, pady=(6, 0))
-        ttk.Label(s4, text="👆 Tick one or several timetables, then press a button. Taken off phones, they stay in the uploads below.",
+        ttk.Label(s4, text="👁 Preview shows a timetable as teachers see it. 👆 Tick one or several timetables, then press a button. Taken off phones, they stay in the uploads below.",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
         s5 = ttk.Frame(g, style="Card.TFrame", padding=14)             # every upload, newest first
@@ -652,20 +652,20 @@ class App:
         self.btn_rall = ttk.Button(h5, text="☑  Tick all", command=self.rtick_all)
         self.btn_rall.pack(side="right", padx=8)
         self._rticks = set()                             # the ticked uploads (see _rkey)
-        self.rec_tree = ttk.Treeview(s5, columns=("tick", "when", "school", "name", "what", "src", "size", "now"), show="headings",
+        self.rec_tree = ttk.Treeview(s5, columns=("tick", "when", "school", "name", "see", "what", "src", "size", "now"), show="headings",
                                      height=9, selectmode="none")
         self.rec_tree.bind("<ButtonRelease-1>", self.rtick_click)
         self.rec_tree.tag_configure("on", background="#FFF1B8")
-        for c, t, w in (("tick", "☐", 44), ("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("what", "What happened", 150),
+        for c, t, w in (("tick", "☐", 44), ("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("see", "Look at it", 110), ("what", "What happened", 150),
                         ("src", "Published from", 170), ("size", "Teachers · Classes", 120), ("now", "On phones now?", 120)):
             self.rec_tree.heading(c, text=t)
             self.rec_tree.column(c, width=w, anchor="w")
         if self.pub.is_school:
-            self.rec_tree.configure(displaycolumns=("tick", "when", "name", "what", "src", "size", "now"))
+            self.rec_tree.configure(displaycolumns=("tick", "when", "name", "see", "what", "src", "size", "now"))
         self.rec_tree.tag_configure("off", foreground="#8A8F99")
         self.rec_tree.tag_configure("wd", foreground="#B5463A")
         self.rec_tree.pack(fill="both", expand=True, pady=(6, 0))
-        ttk.Label(s5, text="👆 Tick one or several uploads, then press a button. Open = preview and print one here. Put on phones = teachers "
+        ttk.Label(s5, text="👆 Tick one or several uploads, then press a button. 👁 Preview = look at that upload. Open = change or print it here. Put on phones = teachers "
                            "get them again (older uploads too).",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
@@ -863,7 +863,7 @@ class App:
         sbx.pack(side="bottom", fill="x")
         sb.pack(side="right", fill="y")
         self.sch_tree.pack(side="left", fill="both", expand=True)
-        self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
+        self.sch_tree.bind("<Double-1>", lambda e: None if self.sch_tree.identify_row(e.y) in getattr(self, "_sch_tts", {}) else self.goto_publish())
         self.sch_tree.bind("<Button-1>", self._sch_click, add="+")
         self.sch_tree.bind("<Button-3>", self._sch_rclick)
         self.sch_tree.bind("<<TreeviewSelect>>", self._sch_sel_text, add="+")
@@ -983,6 +983,10 @@ class App:
         """A click on a school's 'N timetables published' opens / folds the list of their names."""
         try:
             row, col = self.sch_tree.identify_row(e.y), self.sch_tree.identify_column(e.x)
+            hit = getattr(self, "_sch_tts", {}).get(row)
+            if hit and hit[1] and col != "#0":            # a timetable's own line: look at it
+                self.root.after(1, lambda: self.preview_published(*hit))
+                return
             if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col and col != "#0" and self.sch_tree.column(col, "id") == "timetables":
                 self.sch_tree.item(row, open=not self.sch_tree.item(row, "open"))
                 self._sch_fold_text()
@@ -997,7 +1001,7 @@ class App:
                 if n:
                     self.sch_tree.set(i, "timetables", ("▾ " if self.sch_tree.item(i, "open") else "▸ ")
                                       + f"{n} timetable{'s' if n != 1 else ''}"
-                                      + (" · click to fold" if self.sch_tree.item(i, "open") else " · click to see"))
+                                      + (" · click one to see it" if self.sch_tree.item(i, "open") else " · click to see"))
         except Exception:
             pass
 
@@ -1005,6 +1009,7 @@ class App:
         opened = {i for i in self.sch_tree.get_children() if self.sch_tree.item(i, "open")}   # keep what was unfolded
         picked = set(self.sch_tree.selection())                                               # … and what was selected
         self.sch_tree.delete(*self.sch_tree.get_children())
+        self._sch_tts = {}                               # the line of each timetable: (school, timetable, name), for a click = preview
         web = getattr(self, "web_meta", {}) or {}
         allsch = self.pub.schools()
         if hasattr(self, "sch_show_cb"):
@@ -1026,6 +1031,7 @@ class App:
         for ri, s in enumerate(rows):
             tts = self.pub.timetables(s["code"])
             names = [t["name"] for t in tts]
+            tids = [t["id"] for t in tts]
             dates = [t.get("updated", "") for t in tts]
             last = max((t.get("updated", "") for t in tts), default="")
             wm = web.get(s["code"]) or {}                  # what the school itself published (from the website)
@@ -1033,6 +1039,7 @@ class App:
             if wt and (wm.get("updated", "") >= last):
                 names, last = [t.get("name", "") for t in wt], wm.get("updated", "") or last
                 dates = [t.get("updated", "") for t in wt]
+                tids = [t.get("id") or "" for t in wt]
             u = core.sub_until(s)
             dl = core.days_left(u)
             paid = "—" if dl is None else (f"ENDED {core.nice_day(u)}" if dl < 0 else core.nice_day(u))
@@ -1056,7 +1063,8 @@ class App:
             for k, nm in enumerate(names, 1):              # one line each, by name, under the school (folded at first)
                 dt = dates[k - 1] if k - 1 < len(dates) else ""
                 self.sch_tree.insert(s["code"], "end", iid=f"{s['code']}::{k}", tags=("ttrow",),
-                                     values=("", "", "", "", "", "", "", "", f"{k}.  {nm}", when(dt) if dt else ""))
+                                     values=("", "", "", "", "", "", "", "", f"👁 {k}.  {nm}", when(dt) if dt else ""))
+                self._sch_tts[f"{s['code']}::{k}"] = (s["code"], tids[k - 1], nm)
         n = len(self.pub.schools())
         ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
         pc = getattr(self, "phone_counts", {}) or {}
@@ -3138,7 +3146,7 @@ class App:
             self._tick_code, self._ticks = (s or {}).get("code"), set()
         self._ticks &= {t["id"] for t in lst}
         for n, t in enumerate(lst, 1):                    # first published at the top, the newest at the bottom
-            self.pub_tree.insert("", "end", iid=t["id"], values=("☐", n, t["name"], when(t.get("created") or t.get("updated", "")),
+            self.pub_tree.insert("", "end", iid=t["id"], values=("☐", n, t["name"], "👁 Preview", when(t.get("created") or t.get("updated", "")),
                                                                   when(t.get("updated", "")), t.get("count", 1),
                                                                   f"{t.get('teachers', '?')} · {t.get('classes', '?')}"))
         self.show_ticks()
@@ -3150,6 +3158,9 @@ class App:
         if tv.identify_region(e.x, e.y) == "heading":
             return self.tick_all() if tv.identify_column(e.x) == "#1" else None
         row = tv.identify_row(e.y)
+        if row and tv.column(tv.identify_column(e.x), "id") == "see":
+            sch = self.current_school()
+            return self.preview_published(sch["code"], row, tv.set(row, "name")) if sch else None
         if row:
             self._ticks ^= {row}
             self.show_ticks()
@@ -3253,7 +3264,7 @@ class App:
             tag = ("wd",) if e["action"] == "withdrawn" else () if e["live"] else ("off",)
             src = (f"☁ Earlier upload{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
             self.rec_tree.insert("", "end", iid=str(i), tags=tag, values=(
-                "☐", when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
+                "☐", when(e["when"]), e.get("school", ""), e["name"], "👁 Preview", {"published": "Published", "replaced": "Published again (replaced)",
                                                  "withdrawn": "⛔ Taken off phones", "republished": "↻ Put on phones again",
                                                  "restored": "↶ Put back"}.get(e["action"], str(e["action"]).capitalize()),
                 src, size, now))
@@ -3270,6 +3281,9 @@ class App:
         if tv.identify_region(ev.x, ev.y) == "heading":
             return self.rtick_all() if tv.identify_column(ev.x) == "#1" else None
         row = tv.identify_row(ev.y)
+        if row and tv.column(tv.identify_column(ev.x), "id") == "see":
+            x = self._rec[int(row)]
+            return self.preview_published(x["code"], x["tid"], x["name"], x)
         if row:
             self._rticks ^= {self._rkey(self._rec[int(row)])}
             self.show_rticks()
@@ -5441,6 +5455,46 @@ class App:
             self.ran = True
             self.applied_con = False
             self.update_pub_state()
+
+    def preview_published(self, code, tid, name, entry=None):
+        """A published timetable (or an earlier upload), clicked: shown like the app, phone and computer. What is open in PREPFIX does not change."""
+        if PS.CLOSED["msg"]:
+            messagebox.showerror("Preview", PS.CLOSED["msg"])
+            return
+        sch = self.pub.school(code)
+        if not sch or getattr(self, "_pv_busy", False):
+            return
+        self._pv_busy = True
+        self.run.log(f"👁 Opening “{name}” of {sch['name']}…")
+
+        def show(doc):
+            self._pv_busy = False
+            if not doc or not doc.get("bundle"):
+                messagebox.showinfo("Preview", f"“{name}” could not be opened. Check the internet and try again.")
+                return
+            live = not entry
+            words = ("What teachers see now" if doc.get("web") else "The copy on this computer") if live else f"Upload of {when(entry['when'])}"
+            phones = self.pub.mobile_on(sch)
+            try:
+                url = self.pv.show(sch["code"], sch["name"], doc["bundle"], name, None, desktop=not phones, published=words,
+                                   head="PUBLISHED" if live else "UPLOAD")
+            except Exception as e:
+                messagebox.showerror("Preview", f"The preview could not start: {e}")
+                return
+            if phones:
+                from urllib.parse import quote, urlsplit
+                sp = urlsplit(url)
+                url = f"{sp.scheme}://{sp.netloc}/__prepfix/devices?u=" + quote(sp.path, safe="")
+            PS.open_full_screen(url, core.DATA_DIR)
+            self.run.log(f"👁 “{name}” of {sch['name']} is open ({words}). Nothing was changed.")
+
+        def job():
+            try:
+                doc = self.pub.record_doc(entry) if entry else self.pub.published_doc(code, tid)
+            except Exception:
+                doc = None
+            self.run.ui(lambda: show(doc))
+        threading.Thread(target=job, daemon=True).start()
 
     # ---- TOOLKIT PASSWORD: Cyrus's PREPFIX opens only with it; delete / suspend / restore / send ask for it again ----
     def _pw_box(self, title, lines, fields=1, forgot=False, err="", phone_field=False, plain=False):

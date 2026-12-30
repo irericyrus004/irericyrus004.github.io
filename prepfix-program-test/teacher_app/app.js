@@ -8447,7 +8447,8 @@ const own = isOwner();
     const strip = document.createElement('div');
     strip.id = 'pvstrip';
     if (CFG.desktop) document.documentElement.classList.add('is-desktop');
-    strip.innerHTML = `${CFG.desktop ? '<b>PREPFIX TIMETABLE TOOLKIT</b><span>Desktop · on this computer</span>' : '<b>PREVIEW</b><span>Not published yet</span>'}
+    if (CFG.pubLabel) strip.classList.add('pub');
+    strip.innerHTML = `${CFG.desktop && !CFG.pubLabel ? '<b>PREPFIX TIMETABLE TOOLKIT</b><span>Desktop · on this computer</span>' : CFG.pubLabel ? `<b>${esc(CFG.pubHead || 'PUBLISHED')}</b><span>${esc(CFG.pubLabel)}</span>` : '<b>PREVIEW</b><span>Not published yet</span>'}
       <button type="button" class="pvnav" data-act="pvback">← Back</button><button type="button" class="pvnav" data-act="pvhome">⌂ Home</button>
       <a href="#pages/teachers" class="pvpg">📄 As printed</a>
       <button type="button" id="pvfs"></button><button type="button" id="pvclose">✕ Close preview</button>`;

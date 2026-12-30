@@ -37,22 +37,24 @@ NO_SW = b"self.addEventListener('install',()=>self.skipWaiting());" \
 
 
 def build_files(code: str, school_name: str, data: dict, title: str = "PREVIEW", marks: dict | None = None,
-                desktop: bool = False) -> dict:
-    """The same files Publish would upload for this school and timetable, plus a preview flag."""
+                desktop: bool = False, published: str = "", head: str = "PUBLISHED") -> dict:
+    """The same files Publish would upload for this school and timetable, plus a preview flag.
+    published = the words on the strip when it is a timetable already published (shown as it is, nothing marked)."""
     files = dict(core.shell_files(newest=True))         # the newest app in teacher_app (not yet sent to phones)
     files.update(core.school_page_files(code, school_name, newest=True))
     bundle = dict(data)
     bundle.pop("institutions", None)
     bundle.pop("_lessons", None)
     bundle.pop("_unplaced", None)
-    bundle["published"] = core.now_iso()
+    if not (published and bundle.get("published")):
+        bundle["published"] = core.now_iso()
     if marks and (marks.get("moved") or marks.get("bad")):
         bundle = _mark_moved(bundle, marks.get("moved") or [], marks.get("bad") or [])
     bundle.pop("_clashes", None)
-    bundle = mark_collisions(bundle)                  # preview only: every collision marked, coloured by subject
+    bundle = bundle if published else mark_collisions(bundle)                  # preview only: every collision marked, coloured by subject
     tname = core.tt_name(title) or "PREVIEW"
-    entry = {"id": PREVIEW_TT, "name": tname, "version": "preview-" + bundle["published"], "updated": bundle["published"],
-             "note": "Preview on this computer - not published yet.", "institution": bundle.get("institution", ""),
+    entry = {"id": PREVIEW_TT, "name": tname, "version": "preview-" + (core.now_iso() if published else bundle["published"]), "updated": bundle["published"],
+             "note": "" if published else "Preview on this computer - not published yet.", "institution": bundle.get("institution", ""),
              "teachers": len(bundle.get("teachers", [])), "classes": len(bundle.get("classes", [])), "count": 1,
              "created": bundle["published"]}
     school = {"name": school_name, "institution": entry["institution"], "note": entry["note"],
@@ -72,6 +74,8 @@ def build_files(code: str, school_name: str, data: dict, title: str = "PREVIEW",
     cfg.update({"directory": "/schools.json", "preview": True, "previewTitle": tname})
     if desktop:                                       # PREPFIX desktop: the full app on this computer (no phones)
         cfg["desktop"] = True
+    if published:
+        cfg["pubLabel"], cfg["pubHead"] = published, head
     cfg.pop("push", None)
     files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
     files["sw.js"] = NO_SW
@@ -489,8 +493,8 @@ class PreviewServer:
         self.code = None
 
     def show(self, code: str, school_name: str, data: dict, title: str = "PREVIEW", marks: dict | None = None,
-             desktop: bool = False) -> str:
-        files = build_files(code, school_name, data, title, marks, desktop)
+             desktop: bool = False, published: str = "", head: str = "PUBLISHED") -> str:
+        files = build_files(code, school_name, data, title, marks, desktop, published, head)
         if self.httpd is None:
             self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
             self.httpd.daemon_threads = True

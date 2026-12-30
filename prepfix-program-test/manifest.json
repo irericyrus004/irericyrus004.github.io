@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "e0c8bf8a25032161",
- "made": "2026-12-30T17:40:15+03:00",
+ "version": "ffd03f90b800acd2",
+ "made": "2026-12-30T17:51:05+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,19 +24,19 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "08cb5d3e85bb176945efa026707aa7b31ce6995e7405681f3cc7020572c3437d",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "e52db1054456a5f3c4c654435f6c3d2378b2311924a468cedbcedb6e44ae472b",
+  "prepfix_core.py": "49666f49a96ee9f080cff832225e74a687a1c70243e47a3896c29a3b313fb3aa",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
-  "prepfix_timetable.py": "ca587839b496e8405b1ec7be2618b20f49b9d738a9c191d079be44973729b422",
+  "prepfix_timetable.py": "955deec2e3227a2e66f75990e0a8d811ecfedae4e49d36dd744495b7f374e07d",
   "prepfix_ui.py": "d1316210cdd72d17561597cabdadaa900fd0c36551d068840032bae5bec74728",
-  "preview_server.py": "d407546522a6487b263a5fdd58102d4b17e5d01fce27712cea8f34b612f33fbc",
+  "preview_server.py": "534b3077ae4e5597b5b86f3a6dcb4f566f7fd64611c3b6caf41fe4482a9e4e0d",
   "rules_more.py": "70e4400fb2dcf3f5fd5a152985bb778be63bf2231d52d3a81c0d0e1e7cfcbbed",
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "7fcf631a84364cd73758b48d666668fd05886091ac27838ad9c942aede622074",
-  "teacher_app/app.js": "4d11dd244f1b0bf0ae29ec786d737b56c092366d73dfa1a01c3e65df8b3b4f5a",
+  "teacher_app/app.css": "dc5b53f9492d9d1256e68d7841d030036172e2e51e726af45a51ba207c3c96b9",
+  "teacher_app/app.js": "93d1bc5a760ddb2d3d1971a1a6e2044ff46bcca6f538c5de005fabe1f5f6c0fd",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,12 +78,6 @@
  },
  "notes": [
   {
-   "t": "Check both timetables: lines seen on black",
-   "p": [
-    "On the dark and black themes the free boxes are dark (they stayed white) and every box has a clear line. The same in the swap view. On the light theme the lines round free boxes are stronger."
-   ]
-  },
-  {
    "t": "Test school tells when there is an update to test",
    "p": [
     "After step 1, the TEST SCHOOL app and toolkit say \"New update to test\". Nothing changes until Update now is pressed.",
@@ -97,7 +91,14 @@
     "Preview now opens the same Home as teachers see, with every feature, on the phone and on the computer. It had only five buttons. Print view is still there.",
     "Left out of the preview: Get the app, Share and alerts. They need the published timetable."
    ]
+  },
+  {
+   "t": "Click any published timetable to preview it",
+   "p": [
+    "Publish tab: every timetable on teachers' phones, and every earlier upload, has Preview. Schools list: open a school's timetables and click one.",
+    "It opens as teachers see it, phone and computer, with a green strip. What is open in PREPFIX does not change, and nothing is published."
+   ]
   }
  ],
- "sig": "8da9fd9a4cc0312b080d734dd333e80fec8ab3d5307246284c10a6c8a651b58d41182cce0b4bb86cd17c1b30ddf15112c5c97db296e3a144b829723dab203f565984e6003d6195d7f36235f36bc3860b698549c691660624da783d9321fa01aeedeb17cfd91160d24b656fa67e2babf2dbc10f94aa6fdd81ed61f475b41fe5ffd3e2e12a5e64064b7bbaaa6f9d7f0197681abd646486543423ad370e188546ca595eae22b7c9157e1f57a52f2f1422e6d21341f322dd8a4d8808b689ad515a1ef8bbab53d6d301c29b3e5ead1f4aaab767e552569f1976d9c84e295fd5a4473edfd6add28459968ca40d95c757f9da49cb9f02b179dd4a0856dc23d29f4d830d"
+ "sig": "ad2ce1f3cea4b633764fee6711a68efad1109800e8c5e6c490e9e38d51dd75e6c33a96d92d44a4eea7d4332632582177be80a6c39ff80680bbbf3f73a5633c146c778053374ee68de90832a5c3b712a4d85c3426966d89581393ef474cf5517730514b70556a6e1b2ac1a0eadfec89a01f72e191f27e726c2284a4c91fbb1b5280de078d58788df4bf89f0e57fee843a6d0e3a86c9e390653633d75c82b325e6b7c5f68114f33b66709bd3f09ca4c190c1094650de637814e65f2eb8413c0ba0b9fd5983c722f15bc2a0665b2e6797ad879b2d63a8c33b0a190f3c72e03d7bbe3121fc35b22455afc36fa88cff5b9090f609a4d6107d534551e438ff294c903"
 }

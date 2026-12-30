@@ -3602,6 +3602,29 @@ b.onclick=function(){(self.caches?caches.keys().then(function(k){return Promise.
                     continue
         return None
 
+    def published_doc(self, code, tid) -> dict | None:
+        """A published timetable as teachers have it now: from the website, or the copy on this computer when that is newer or there is no internet."""
+        got = []                                         # (the website's first, then this computer's)
+        for base in dict.fromkeys(x.rstrip("/") for x in (self.site_url, self.owner_base()) if x):
+            try:
+                r = requests.get(f"{base}/s/{code}/t/{tid}/data.json", params={"t": int(time.time())}, timeout=25)
+                d = self.open_doc(code, r.json()) if r.status_code == 200 else None
+            except Exception:
+                d = None
+            if d and d.get("bundle"):
+                got.append(d)
+                break
+        try:
+            d = json.loads((DATA_DIR / "history" / code / tid / "current.json").read_text("utf-8"))
+            if d.get("bundle"):
+                got.append(d)
+        except (OSError, ValueError):
+            pass
+        if not got:
+            return None
+        best = max(got, key=lambda d: str((d.get("bundle") or {}).get("published") or ""))
+        return dict(best, web=len(got) > 1 or not (DATA_DIR / "history" / code / tid / "current.json").is_file())      # web = the website answered
+
     def phones(self, code) -> list:
         return [dict(x) for x in (self.s.get("phones", {}) or {}).get(code, [])]
 
