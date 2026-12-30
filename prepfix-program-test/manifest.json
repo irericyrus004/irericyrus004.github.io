@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "497d2f8f3b17cce0",
- "made": "2026-12-30T19:07:27+03:00",
+ "version": "1b85cfc310a07645",
+ "made": "2026-12-30T21:23:02+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -30,7 +30,7 @@
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
   "prepfix_timetable.py": "955deec2e3227a2e66f75990e0a8d811ecfedae4e49d36dd744495b7f374e07d",
   "prepfix_ui.py": "d1316210cdd72d17561597cabdadaa900fd0c36551d068840032bae5bec74728",
-  "preview_server.py": "534b3077ae4e5597b5b86f3a6dcb4f566f7fd64611c3b6caf41fe4482a9e4e0d",
+  "preview_server.py": "2c835a170c5c3c815bb6a7b6ebcae00f7fe542ac87a93346ae796e41583050f9",
   "rules_more.py": "70e4400fb2dcf3f5fd5a152985bb778be63bf2231d52d3a81c0d0e1e7cfcbbed",
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
@@ -78,12 +78,6 @@
  },
  "notes": [
   {
-   "t": "Read says the full day",
-   "p": [
-    "Mo, Tu, We, Th, Fr, Sa and Su are read as Monday, Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday. The ordinary word \"we\" stays \"we\". The timetable itself does not change."
-   ]
-  },
-  {
    "t": "Published timetables reach phones in seconds",
    "p": [
     "A published timetable is on teachers' phones as soon as it is uploaded. Before, everyone waited 1 to 3 minutes for the website to change over. The same for undo and for taking a timetable off phones.",
@@ -96,7 +90,13 @@
     "After Update now the new app was saved, but the browser went on running the old one from its memory, so the same message came back. The new app now opens at once, on phones and on the computer.",
     "In the TEST window the phone and the computer change together."
    ]
+  },
+  {
+   "t": "Step 3 opens the newest test app by itself",
+   "p": [
+    "Open TEST app first gets the newest app, then shows the phone and the computer. Older TEST windows left open do not matter. Reload in that window does the same."
+   ]
   }
  ],
- "sig": "42f6dfc24742c6bbd1229811cfa858718441943bf9a3d56efd0a06db4f4064b571ddcb870f039703234aabaf9f1d34e196bdbaf7814619052ffec49efe520eefee1b726f91d0f4f709fdbcd4a25403accad593d7721d9516cfc84d97a4c557b666ccb4d2d4168d5485c512cb0918edba4ccf0d6dfd9c90b60492ae3e5409dfcfaa34aa777fd8475665aad64c34a7e41ea5c60079cf5a2d82b48c1da411f1fec927fdedbee35f8f05e2463c9f731fea1f5c108321af82217546aa2034b3cc39679cfff529acc0bf666f3f0c2aaf732dea9dde92f120c57e68ddfdef18f347a5117972fb4f6e8040bda87dc770655f57a7df245926fa9948528dd3ef49f685eeee"
+ "sig": "82a337c903177c2f9d4757fe8bc762ba9caa768cd69bac4e5a702f97a905d30f4bffa184ce81eae29dbe17f990f064c3aa3e6308b69a006da2c7cf2ad2ddfbfe69db423b782a1609bfccb87d12b1ceab8d8aa722842cbb830b041ddeb344a5c7ff6ae68d5249dfc60aa842e67d79b2e9158159854ad24ae267db4f334688c76a702eef2a5b5974d276262eae9ca46aa825c73d35d3cf9be84173d7588dc9449198dc66c5e9683139192571d8121c804c61f19efd16a50c903b99af6f6cc25871be48e46f394a3f33feb405e8d8c91b46fa5ef1fa19bcef9189d867c05dd9d65d941b457ef1ff08a187b83afde791bc4bdecc062cf353e561394e211d9cc410bf"
 }

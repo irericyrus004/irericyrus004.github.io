@@ -264,7 +264,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
   }
   document.querySelector('header').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
     if(b.dataset.w){S.w=+b.dataset.w;S.h=+b.dataset.h}else if(b.dataset.t){S.t=b.dataset.t}else if(b.dataset.s){S.s=b.dataset.s}else if(b.dataset.pw){S.pw=+b.dataset.pw;S.ph=+b.dataset.ph}
-    else if(b.id==='reload'){fp.src=U;fc.src=U;return}else if(b.id==='close'){fetch('/__prepfix/close',{method:'POST'}).catch(function(){});setTimeout(function(){window.close()},200);return}
+    else if(b.id==='reload'){(self.pfboth||function(){fp.src=U;fc.src=U})();return}else if(b.id==='close'){fetch('/__prepfix/close',{method:'POST'}).catch(function(){});setTimeout(function(){window.close()},200);return}
     lay();});
   addEventListener('resize',lay); lay();
 
@@ -306,7 +306,7 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
   addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key==='p'){e.preventDefault();var f=LAST||(S.s==='phone'?fp:fc);LAST=f;f.contentWindow.focus();f.contentWindow.print()}});
   function hook(fa,fb){
     var wa=fa.contentWindow, da; try{da=wa.document}catch(e){return}
-    if(!da||da.__pfhook)return; da.__pfhook=1; guard(fa);
+    if(!da||!da.body||da.__pfhook)return; da.__pfhook=1; guard(fa);
     da.addEventListener('click',function(e){
       if(!LINK||!e.isTrusted)return;
       var el=e.target.closest&&e.target.closest(SEL); if(!el){var bg=e.target.closest&&e.target.closest('.sheet-bg');if(bg&&e.target===bg)el=bg;else return}
@@ -348,7 +348,22 @@ main{position:absolute;top:58px;left:0;right:0;bottom:0;display:flex;align-items
 ONLINE_SIGN_IN = """  var L=localStorage, KEYS=/^ireri:(owner|okey|chk:.+|.+:(lk|ph|ownk|askd|pinat))$/, has=function(o,x){return Object.keys(o).some(function(k){return x.test(k)})};
   function mine(){var o={};for(var i=0;i<L.length;i++){var k=L.key(i);if(KEYS.test(k))o[k]=L.getItem(k)}return o}
   function kept(){try{return JSON.parse(L.getItem('pfkeep')||'{}')}catch(e){return {}}}
-  function both(){fp.src=U;fc.src=U}
+  // the newest TEST app first, then the two views: the browser's saved copy is replaced BEFORE the app opens, so step 3 always shows what step 1 sent
+  function newest(){
+    var F=['/app.js','/app.css','/config.js','/qrcode.js'], lp=document.getElementById('lp'), was=lp.textContent;
+    function get(u,c){var a=new AbortController(),t=setTimeout(function(){a.abort()},20000);return fetch(u,{cache:c,signal:a.signal}).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer().then(function(b){clearTimeout(t);return new Response(b,{headers:{'Content-Type':r.headers.get('Content-Type')||''}})})})}
+    return get('/test/whatsnew.json?u='+Date.now(),'no-store').then(function(r){return r.json()}).then(function(n){
+      if(!n.fp||L.getItem('pf:got')===n.fp)return;
+      lp.textContent='Getting the newest TEST app…';
+      return Promise.all(F.map(function(f){return get(f+'?u='+Date.now(),'reload')})).then(function(g){
+        return g[2].clone().text().then(function(t){if(t.indexOf(n.fp)<0)throw 0;
+          return self.caches?caches.keys().then(function(k){return caches.open(k.filter(function(x){return x.indexOf('ireri-shell')===0})[0]||'ireri-shell-v45')}).then(function(c){return Promise.all(F.map(function(f,i){return c.put(f,g[i])}))}):0})
+      }).then(function(){return Promise.all(F.map(function(f){return get(f,'reload')}))}).then(function(){
+        L.setItem('pf:up',JSON.stringify({b:Date.now().toString(36),at:Date.now()}));L.setItem('pf:got',n.fp)});
+    }).catch(function(){}).then(function(){lp.textContent=was});
+  }
+  function both(){newest().then(function(){fp.src=U;fc.src=U})}
+  self.pfboth=both;
   function who(m){[].forEach.call(document.querySelectorAll('#who button'),function(b){b.classList.toggle('on',b.dataset.m===m)})}
   function signIn(){
     var o=mine(), k=kept();
