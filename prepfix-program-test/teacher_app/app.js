@@ -2162,8 +2162,10 @@ const own = isOwner();
     state.syncing = true; renderStatus();
     const had = !!state.data; let dlOn = false;
     try {
-      const meta = await getJson('meta.json', Date.now());          // tiny file: has anything changed?
-      const dirSays = meta.suspended ? '' : await dirSuspended();
+      // the small file (has anything changed?) and the list of schools are asked TOGETHER; the list only every 10 minutes, or it would double the traffic
+      const askDir = !had || reason === 'manual' || Date.now() - (state.dirAt || 0) > 10 * 60000, dirP = askDir ? dirSuspended() : Promise.resolve('');
+      const meta = await getJson('meta.json', Date.now());
+      const dirSays = meta.suspended ? '' : await dirP; if (askDir) state.dirAt = Date.now();
       if (meta.suspended || dirSays) { await lockOut(meta.message || (dirSays === 'suspended' ? '' : dirSays)); return; }
       try { localStorage.removeItem(SUSP_KEY); } catch { }
       const list = Array.isArray(meta.timetables) ? meta.timetables : null;
@@ -3024,7 +3026,7 @@ const own = isOwner();
         ${homeTop(name)}</div>
       </header>
       <main class="home">
-        ${DEMO ? demoBox() : ''}
+        ${DEMO ? demoBox() : ''}<div id="testbar"></div>
         <div class="hello"><b>${greet}${me ? ', ' + esc(teacherLabel(me)) : ''}</b><span>${esc(today)}</span></div>
         ${nowCard()}
         ${quoteCard()}
@@ -3190,14 +3192,14 @@ const own = isOwner();
     if (state.online) toast('✓ You have the newest PREPFIX and the latest timetables');
   }
   // The app UPDATES ITSELF, quietly. It restarts only when the app files are REALLY different, and never while someone is using it:
-  // just opened and not yet touched → at once; otherwise the new files wait until the app is opened again, or is come back to after 10 minutes.
+  // just opened and not yet touched → at once; otherwise the new files wait until the app is opened again, or is come back to after a minute.
   // ---- TEST SCHOOL: what is new comes here first. It TELLS (nothing changes by itself); after Update it lists what to check.
   // The app of TEST SCHOOL takes the TEST files in its own place, so it is the same icon and the same sign-in. No other school looks there.
   const testHost = /--test\./.test(location.hostname), testSch = /^test/i.test(CODE || '') && !testHost && !CFG.preview;
   async function testCheck() {
     if ((!testSch && !(testHost && CFG.test)) || !state.online) return false;
     try {
-      const n = await (await fetch('/test/whatsnew.json?u=' + Date.now(), { cache: 'no-store' })).json(); if (!n || !n.fp) return false;
+      const n = await (await fetch('/test/whatsnew.json?u=' + Date.now(), { cache: 'no-store' })).json(); if (!n || !n.fp) { state.testErr = true; return false; } state.testInfo = n;
       if (CFG.test && n.fp === CFG.fp) store.set('testNotes', n);
       if (testHost) {                                                    // the TEST address: opened to see what is new, so it takes it at once
         if (n.fp === CFG.fp) { state.testNew = null; renderBanners(); testSheetOnce(); return true; }
@@ -3214,7 +3216,7 @@ const own = isOwner();
       if (state.testNew && store.get('testAsked') !== n.id && !$('.sheet-bg') && !$('.alarm-bg')) { store.set('testAsked', n.id); testNewSheet(); }
       else testSheetOnce();
       return CFG.test || !!state.testNew;                                // (the ordinary update waits while something is being tested)
-    } catch { return !!CFG.test; }
+    } catch { state.testErr = true; return !!CFG.test; }
   }
   const testList = n => (n.items || []).map(x => `<li><b>${esc(x.t)}</b>${(x.p || []).length ? `<span>${x.p.map(esc).join(' ')}</span>` : ''}</li>`).join('');
   function testNewSheet() {
@@ -3245,6 +3247,28 @@ const own = isOwner();
     toast('Going back…', 2000); store.set('testNotes', null);
     const got = await applyAppUpdate(false, false); if (got === 'same') location.reload(); else if (!got) toast('It could not be downloaded. Check the internet and try again.', 3500);
   }
+  // always there in TEST SCHOOL: when the newest was sent, whether this phone has it, and a button to look now
+  function testRow() {
+    if (!(testSch || (testHost && CFG.test))) return '';
+    const n = state.testInfo, at = n && n.at ? fmtDate(n.at) : '';
+    return `<div class="banner tip testrow"><div><span><strong>TEST SCHOOL</strong><br>${!n ? 'Looks for updates by itself. You can also look now.' : state.testNew ? `A newer one was sent ${esc(at)}. This phone does not have it yet.` : `✓ This phone has the newest. Sent ${esc(at)}.`}</span></div><button class="btn small" data-act="testLook">🔄 Check for updates</button></div>`;
+  }
+  async function testLook() {
+    if (!navigator.onLine) { toast('No internet. Try again when you are online.', 3000); return; }
+    const b = $('[data-act="testLook"]'); if (b) { b.disabled = true; b.textContent = 'Checking…'; }
+    state.testErr = false; await testCheck();
+    if (b) { b.disabled = false; b.textContent = '🔄 Check for updates'; }
+    if (state.testErr) { toast('The website did not answer. Try again in a minute.', 3500); return; }
+    if (state.testNew) { if (!$('[data-act="testUpdate"]')) testNewSheet(); return; }
+    const n = state.testInfo;
+    openSheet(`<div class="grab"></div><h3>✓ This phone has the newest</h3><p>Sent ${esc(n && n.at ? fmtDate(n.at) : '')}.</p>
+      <p class="muted small">Just pressed 1 on the computer? Wait until it says “It is on TEST”, then check again.</p>
+      ${testN() ? '<button class="btn wide" data-act="testSheet">What to check</button>' : ''}<button class="btn ghost wide" data-act="testAgain">Download it again</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  async function testAgain() {                               // just in case: the same files once more, then it opens again
+    toast('Downloading again…', 4000);
+    const got = await applyAppUpdate(false, false, CFG.test ? '/test' : ''); if (got === 'same') location.reload(); else if (!got) toast('It could not be downloaded. Check the internet and try again.', 3500);
+  }
   function testBanner() {
     if (state.testNew) return `<div class="banner new"><div><strong>🧪 New update to test</strong><span>${(state.testNew.items || []).length || 'Some'} new. Teachers do not have it yet.</span></div><button class="btn small" data-act="testNew">See it</button></div>`;
     const n = testN(); if (!n) return ''; const k = testOk(n).length;
@@ -3254,12 +3278,12 @@ const own = isOwner();
   ['pointerdown', 'keydown'].forEach(n => addEventListener(n, () => { upTouched = true; }, { once: true, capture: true }));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { upHid = Date.now(); return; }
-    if (state.appWaits && upHid && Date.now() - upHid > 10 * 60000) location.reload();
+    if (state.appWaits && upHid && Date.now() - upHid > ($('.sheet-bg') || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) ? 10 : 1) * 60000) location.reload();      // (something half done on the screen is not lost)
   });
   async function autoCheckApp(force) {
     if (upBusy || !state.online || CFG.preview || state.appWaits) return;
     if (await testCheck()) return;
-    const last = +(store.get('appChk') || 0); if (!force && Date.now() - last < 10 * 60000) return;
+    const last = +(store.get('appChk') || 0); if (!force && Date.now() - last < 4 * 60000) return;
     upBusy = true; store.set('appChk', Date.now());
     try {
       state.appNew = await updateReady();
@@ -3273,7 +3297,8 @@ const own = isOwner();
   }
   function renderBanners() {
     const box = $('#banners'); if (!box || !state.data) return;
-    const out = []; { const t = testBanner(); if (t) out.push(t); }
+    { const t = $('#testbar'); if (t) t.innerHTML = testBanner() + testRow(); }
+    const out = [];
     if (state.rvFresh) out.push(`<div class="banner new"><div><strong>⭐ ${state.rvFresh} new review${state.rvFresh === 1 ? '' : 's'}</strong><span>Read and reply.</span></div><button class="btn small" data-act="review">Open</button></div>`);
     if (state.rvReply) out.push('<div class="banner new"><div><strong>⭐ Cyrus Ireri replied to your review</strong></div><button class="btn small" data-act="review">Read</button></div>');
     if (false && state.appNew) out.push(`<div class="banner new"><div><strong>⬆ PREPFIX has been improved</strong><span>Tap Update to get the newest version — your timetables stay as they are.</span></div><div class="banner-actions"><button class="btn small" data-act="appUpdate">Update</button></div></div>`);
@@ -5484,7 +5509,11 @@ const own = isOwner();
       .replace(/(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/g, (m, a, b) => `${h12(a)} to ${h12(b)}`)
       .replace(/\b(\d{1,2}[:.]\d{2})\b/g, (m, a) => h12(a))
       .replace(/\bL(\d{1,2})\b/g, 'Lesson $1').replace(/\blesson (\d)/g, 'Lesson $1')
-      .replace(/\b(MONDAY|MON|Mon|MO|TUESDAY|TUES|Tues|TUE|Tue|TU|WEDNESDAY|WED|Wed|WE|THURSDAY|THURS|Thurs|THUR|Thur|THU|Thu|TH|FRIDAY|FRI|Fri|FR|SATURDAY|SAT|Sat|SA|SUNDAY|SUN|Sun|SU)\b/g,
+      .replace(/(^|[^A-Za-z0-9'’])(Mo|Tu|We|WE|Th|Fr|Sa|Su)(?![A-Za-z0-9'’])/g, (m, a, w, at, all) => {
+        const next = all.slice(at + m.length), day = `${a}${({ MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' })[w.toUpperCase()]}`;
+        const like = /^\s*($|[·|:;\/)\]–-]|,(?!\s*[a-z])|\.\s*$|\d|(L\d|Lesson|LESSON|Period|PERIOD|Free|FREE|CURRENT|Current|Next|NEXT|Mo|Tu|We|WE|Th|Fr|Sa|Su|MO|TU|TH|FR|SA|SU|and|to|at)(?![A-Za-z]))/.test(next);
+        return like || (!/^we$/i.test(w) && !/^\.?\s*[A-Z][A-Za-z]/.test(next)) ? day : w === 'WE' ? a + 'We' : m; })
+      .replace(/\b(MONDAY|MON|Mon|MO|TUESDAY|TUES|Tues|TUE|Tue|TU|WEDNESDAY|WED|Wed|THURSDAY|THURS|Thurs|THUR|Thur|THU|Thu|TH|FRIDAY|FRI|Fri|FR|SATURDAY|SAT|Sat|SA|SUNDAY|SUN|Sun|SU)\b/g,
         w => ({ MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday', FR: 'Friday', SA: 'Saturday', SU: 'Sunday' })[w.slice(0, 2).toUpperCase()])   // MON / MO = Monday ...
       .replace(/\b(MRS|MR|MS|DR|MISS)\b\.?/g, w => ({ MRS: 'Mrs', MR: 'Mr', MS: 'Ms', DR: 'Doctor', MISS: 'Miss' })[w.replace('.', '')])
       .replace(/\b([A-Z]{2,6})\b/g, (m, w) => SUBJ_WORDS[w] || m)
@@ -8234,6 +8263,8 @@ const own = isOwner();
       case 'lesFor': b.disabled = true; await lesFor(ds.id); break;
       case 'refresh': closeSheet(); await checkUpdates(); break;
       case 'testNew': testNewSheet(); break;
+      case 'testLook': await testLook(); break;
+      case 'testAgain': await testAgain(); break;
       case 'testUpdate': await testUpdate(); break;
       case 'testSheet': testSheet(); break;
       case 'testTick': testTick(+ds.i); break;
@@ -8406,7 +8437,7 @@ const own = isOwner();
       closeSheet(); closeRail(); try { history.replaceState({ d: 0 }, '', location.pathname + location.search); } catch { } state.lastDepth = 0; render(); window.scrollTo(0, 0);
     }
     hiddenAt = 0;
-    if (Date.now() - state.lastSync > 60000) sync('visible');
+    if (Date.now() - state.lastSync > 15000) sync('visible');      // come back to the app: looks at once
     if (state.data && route().name === 'home') render();
   });
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && state.data) stillMine(); }, 60e3);
@@ -8425,15 +8456,15 @@ const own = isOwner();
   addEventListener('hashchange', () => { if (route().name !== 'board') boardAwake(false); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data && route().name === 'board') boardAwake(true); });
   // a new timetable shows by itself: re-check every 5 minutes while the app is open, and at once when an alert arrives
-  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (state.lastSync || 0) > 4.5 * 60000) sync('auto'); }, 60000);
+  setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (state.lastSync || 0) > 1.9 * 60000) sync('auto'); }, 30000);      // open app: a new timetable within 2 minutes
   try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'newtt' && navigator.onLine) sync('push'); if (e.data && e.data.type === 'reviews') reviewsSheet(); if (e.data && e.data.type === 'testnew') testCheck(); }); } catch { }
   if (openReviews) { let n = 0; const t = setInterval(() => { if (state.data || ++n > 40) { clearInterval(t); setTimeout(() => reviewsSheet(), 600); } }, 500); }      // a review alert was tapped
   try { if (sessionStorage.getItem('prepfix:updated')) { sessionStorage.removeItem('prepfix:updated'); /* updated quietly in the background: nothing to show */ } } catch { }
   if (!CFG.preview) {
     setTimeout(() => autoCheckApp(true), 1500);                                    // every time the app opens
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoCheckApp(); });
-    if (testSch || testHost) setInterval(() => { if (document.visibilityState === 'visible') testCheck(); }, 2 * 60000);      // TEST SCHOOL hears of it soon
-    setInterval(() => { if (document.visibilityState === 'visible') autoCheckApp(); }, 30 * 60000);   // left open all day: still updates
+    if (testSch || testHost) setInterval(() => { if (document.visibilityState === 'visible' && !state.appWaits) testCheck(); }, 30000);      // TEST SCHOOL hears of it soon
+    setInterval(() => { if (document.visibilityState === 'visible') autoCheckApp(); }, 10 * 60000);   // left open all day: still updates
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.installEvt = e; if (state.data && route().name === 'home') renderBanners(); if (document.getElementById('instStep') && !document.querySelector('#instStep .instbig')) openInstallStep(); });

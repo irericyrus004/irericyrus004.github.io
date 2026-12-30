@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "ffd03f90b800acd2",
- "made": "2026-12-30T17:51:05+03:00",
+ "version": "527d9c7347811224",
+ "made": "2026-12-30T18:15:11+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -36,7 +36,7 @@
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
   "teacher_app/app.css": "dc5b53f9492d9d1256e68d7841d030036172e2e51e726af45a51ba207c3c96b9",
-  "teacher_app/app.js": "93d1bc5a760ddb2d3d1971a1a6e2044ff46bcca6f538c5de005fabe1f5f6c0fd",
+  "teacher_app/app.js": "9243502fc7146101133623c975594257bb36d940ca5febb320f5eaa4323fcac2",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,27 +78,25 @@
  },
  "notes": [
   {
-   "t": "Test school tells when there is an update to test",
+   "t": "Test school: check for updates",
    "p": [
-    "After step 1, the TEST SCHOOL app and toolkit say \"New update to test\". Nothing changes until Update now is pressed.",
-    "After updating, a list shows what is new, with a box to tick for each one. The list is on the app's Home while testing.",
-    "Go back to the app teachers have: one button. When step 5 is done, TEST SCHOOL becomes an ordinary app again by itself."
+    "The top of Home says when the newest was sent and whether this phone has it, with a Check for updates button. It also looks by itself every 30 seconds while open.",
+    "Download it again gets the same files once more, just in case. Only TEST SCHOOL has this."
    ]
   },
   {
-   "t": "The toolkit's preview shows the whole app",
+   "t": "Teachers get new timetables and app updates sooner",
    "p": [
-    "Preview now opens the same Home as teachers see, with every feature, on the phone and on the computer. It had only five buttons. Print view is still there.",
-    "Left out of the preview: Get the app, Share and alerts. They need the published timetable."
+    "New timetable: an open app looks every 2 minutes (it was 5), and at once when a teacher comes back to it.",
+    "App update that arrived while in use: it starts when the teacher comes back after 1 minute away (it was 10). Something half done on the screen is not lost."
    ]
   },
   {
-   "t": "Click any published timetable to preview it",
+   "t": "Read says the full day",
    "p": [
-    "Publish tab: every timetable on teachers' phones, and every earlier upload, has Preview. Schools list: open a school's timetables and click one.",
-    "It opens as teachers see it, phone and computer, with a green strip. What is open in PREPFIX does not change, and nothing is published."
+    "Mo, Tu, We, Th, Fr, Sa and Su are read as Monday, Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday. The ordinary word \"we\" stays \"we\". The timetable itself does not change."
    ]
   }
  ],
- "sig": "ad2ce1f3cea4b633764fee6711a68efad1109800e8c5e6c490e9e38d51dd75e6c33a96d92d44a4eea7d4332632582177be80a6c39ff80680bbbf3f73a5633c146c778053374ee68de90832a5c3b712a4d85c3426966d89581393ef474cf5517730514b70556a6e1b2ac1a0eadfec89a01f72e191f27e726c2284a4c91fbb1b5280de078d58788df4bf89f0e57fee843a6d0e3a86c9e390653633d75c82b325e6b7c5f68114f33b66709bd3f09ca4c190c1094650de637814e65f2eb8413c0ba0b9fd5983c722f15bc2a0665b2e6797ad879b2d63a8c33b0a190f3c72e03d7bbe3121fc35b22455afc36fa88cff5b9090f609a4d6107d534551e438ff294c903"
+ "sig": "4d472de45016de29a5036b451bf4bd5d9720c1ff2b09b080bfb3472e674cc63ba711388d69efe7a34223260a55bad85a67cc8f01ce68c4ef945851e4f5f957083769a8bb68644c241888bf159fd18a123c75aced150f2c92ea567c7480c53d95384f4cc214495fc2bc262de866c60e7f5b11b6dd523cbc53637e2f41b51e4bd0f317bdc0a7f2d18cd0126c4137f8c7c0d5618d4ecba66ecd45d107144940549ecbc29e3a5db823cfa3560fe4a9597d75d49ae89ea82bc546a00ad0400fae7309becbf76a69f842c0bbdba1a9f2e126d2cf80a2b613114f6e03b1957641dfe16047701fc388796371f5c687132f70b1652f6ff087067f13551673f704a3c5a49f"
 }
