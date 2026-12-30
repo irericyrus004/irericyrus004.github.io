@@ -3217,8 +3217,12 @@ const own = isOwner();
     if ((!testSch && !(testHost && CFG.test)) || !state.online) return false;
     try {
       const n = await (await fetch('/test/whatsnew.json?u=' + Date.now(), { cache: 'no-store' })).json(); if (!n || !n.fp) return false;
-      if (CFG.test && (testHost || n.fp === CFG.fp)) store.set('testNotes', n);
-      if (testHost) { renderBanners(); testSheetOnce(); return false; }
+      if (CFG.test && n.fp === CFG.fp) store.set('testNotes', n);
+      if (testHost) {                                                    // the TEST address: opened to see what is new, so it takes it at once
+        if (n.fp === CFG.fp) { state.testNew = null; renderBanners(); testSheetOnce(); return true; }
+        if (store.get('testTook') !== n.id && !upTouched) { store.set('testTook', n.id); toast('🧪 Getting the newest TEST version…', 6000); if (await applyAppUpdate(false, false, '/test') === 'new') return true; store.set('testTook', ''); }
+        state.testNew = n; renderBanners(); if (!$('.sheet-bg')) testNewSheet(); return true;
+      }
       const live = ((await (await fetch('/config.js?v=' + Date.now(), { cache: 'no-store' })).text()).match(/"fp"\s*:\s*"([^"]+)"/) || [])[1] || '';
       if (CFG.test && live && live === CFG.fp) {                    // it has been sent to everyone: this phone is an ordinary one again
         if (await applyAppUpdate(false, true) === 'same') { store.set('testNotes', null); CFG.test = false; const t = $('#teststrip'); if (t) t.remove(); }
