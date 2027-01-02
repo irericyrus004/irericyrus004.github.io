@@ -831,12 +831,14 @@ def share_card(page: str, title: str, about: str, picture: str, alt: str) -> str
     return page
 
 
-# three lines: where the app shows line ends they stay, elsewhere they become a space. \u00a0 = a space that never breaks, so a step or the
+# five lines: where the app shows line ends they stay, elsewhere they become a space. \u00a0 = a space that never breaks, so a step or the
 # phone number is never cut over two lines
 SHARE_TITLE = "PREPFIX Timetable Toolkit"
 SHARE_ABOUT = ("Ordinary timetables presented better.\n"
                "1.\u00a0Import\u00a0your\u00a0normal\u00a0timetable  2.\u00a0Publish  3.\u00a0View\u00a0on\u00a0phone\u00a0and\u00a0PC.\n"
-               "View\u00a0Demo or Do\u00a0Trial. Call\u00a0Cyrus\u00a0Ireri\u00a00720872582")
+               "\u2022\u00a0View\u00a0Demo\n"
+               "\u2022\u00a0Do\u00a0Trial\n"
+               "Call\u00a0Cyrus\u00a0Ireri\u00a00720872582")
 # what Google shows for the website's front page
 HOME_TITLE = "PREPFIX: school timetable app for teachers in Kenya"
 HOME_ABOUT = ("PREPFIX turns your school timetable from FET, aSc, Excel, Word or PDF into an app on every teacher's phone: "
