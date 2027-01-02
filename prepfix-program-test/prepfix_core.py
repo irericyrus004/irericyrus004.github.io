@@ -848,7 +848,7 @@ def home_page(page: bytes) -> bytes:
     t = page.decode("utf-8")
     t = re.sub(r"<title>.*?</title>", lambda m: f"<title>{html.escape(HOME_TITLE)}</title>", t, count=1, flags=re.S)
     t = re.sub(r'<meta name="description" content="[^"]*">', lambda m: f'<meta name="description" content="{html.escape(HOME_ABOUT)}">', t, count=1)
-    t = share_card(t, SHARE_TITLE, SHARE_ABOUT, "home-card.jpg?v=3", "Ordinary timetables presented better: PREPFIX on a computer and a phone")
+    t = share_card(t, SHARE_TITLE, SHARE_ABOUT, "home-card.jpg?v=4", "Ordinary timetables presented better: PREPFIX on a computer and a phone")
     return t.encode("utf-8")
 
 

@@ -2529,3 +2529,20 @@ html.is-preview [data-act="getapp"],html.is-preview [data-act="share"],html.is-p
 .lcontact .lface{display:block;flex:none;margin:0 auto 14px;width:190px;height:190px;border-radius:50%;object-fit:cover;border:5px solid #F4C84A;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 @media (max-width:760px){.lcontact .lface{width:150px;height:150px}}
 @media (min-width:900px){.lcontact .lface{margin:0}}
+/* My schools (Cyrus only): website visitors */
+.ovis{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:16px;padding:14px;margin:12px 0}.ovis h3{margin:0 0 10px;font-size:17px}.ovis .stats{margin:0 0 10px}
+.ovbars{display:flex;align-items:flex-end;gap:3px;height:84px;margin:0 0 10px}.ovbars span{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.ovbars i{display:block;width:100%;max-width:26px;background:#1E7F5C;border-radius:4px 4px 0 0}.ovbars b{font-size:12px}.ovbars small{font-size:12px;color:var(--muted)}
+.ovw{margin:0 0 8px;line-height:1.7}.ovis .small{margin:0}
+/* a timetable that is not saved on this phone: red, glowing a little, until it is tapped and saved */
+html .ttlist .ttoff.no,html .ttlist .ttoff.get,html.theme-dark .ttlist .ttoff.no,html.theme-dark .ttlist .ttoff.get{background:#C62828!important;color:#fff!important;border-color:#C62828!important;font-size:12px;padding:4px 10px}
+html .ttlist .ttoff.no{animation:ttglow 1.8s ease-in-out infinite}
+@keyframes ttglow{0%,100%{box-shadow:0 0 3px 0 rgba(229,57,53,.35)}50%{box-shadow:0 0 11px 4px rgba(229,57,53,.65)}}
+.ttlist .ttoff.wait{display:none}
+@media (prefers-reduced-motion:reduce){html .ttlist .ttoff.no{animation:none;box-shadow:0 0 9px 3px rgba(229,57,53,.55)}}
+/* new timetables and their reminders: folded to one line, opened by a tap */
+details.banner.pubnew{display:block;padding:0}.pubnew>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 14px;cursor:pointer;list-style:none}.pubnew>summary::-webkit-details-marker{display:none}
+.pubnew>summary small{display:block;font-size:13px;color:var(--navy);font-weight:600;margin-top:2px}html.theme-dark .pubnew>summary small{color:inherit}
+.pubnew>summary i{flex:none;font-style:normal;font-size:14px;font-weight:700;color:var(--navy)}html.theme-dark .pubnew>summary i{color:inherit}.pubnew>summary i::after{content:'Open \25BC'}.pubnew[open]>summary i::after{content:'Hide \25B2'}
+.pubnew>div{display:block!important;padding:0 14px}.pubnew>.txt-btn{display:block;margin:6px 8px 8px auto;min-height:44px}
+/* the demo's live board: real time first, an example only when asked for */
+.bdex{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:#FFF4CC;border:1px solid var(--gold);border-radius:12px;padding:8px 12px;margin:0 0 8px;color:#12284C;font-size:14px}.bdex span{flex:1 1 200px}.bdex .btn{margin:0;min-height:44px}.bdex.on{background:#FFE3E0;border-color:#C62828}

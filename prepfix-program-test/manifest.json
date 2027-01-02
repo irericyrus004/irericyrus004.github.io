@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "17b3b3b1ab2bcc79",
- "made": "2027-01-02T14:17:22+03:00",
+ "version": "830e31817f850f3a",
+ "made": "2027-01-02T15:10:35+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,7 +24,7 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "b09edc909765ad7cc80b8b9539f55ec167059cad5d99dce1f97a13b7d9c49632",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "aa344aca7c1cb9eaa9ee24dfe0caf0d3bb813d6a92b86264a2d81c1fb8b77177",
+  "prepfix_core.py": "994e1919655e4e51678c941bd0af046e635b20b942914eecc9eda4186149c876",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
@@ -35,8 +35,8 @@
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "6b938baf511d2341cf1f8444b5fc31740d54eadc1c96620b4a9f455b3b6cd1d8",
-  "teacher_app/app.js": "bb5697528518c5253dd4228d640fd092508d7e4e7b459648c43e9d5a0d6e9a92",
+  "teacher_app/app.css": "54ae1945e83d658dfcaa0a1bff65a7dfdadfeb9469ccc29e167e81d3885dfcfe",
+  "teacher_app/app.js": "0bc0bd3a1e2c80ff81cd8af532ffe2954ed9c0d94aeeacb18515537085c63dd0",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,19 +78,37 @@
  },
  "notes": [
   {
-   "t": "The website's link card: words and picture",
+   "t": "Demo school: see the demo's timetables, add and remove with clicks",
    "p": [
-    "Heading: PREPFIX Timetable Toolkit. Then: Ordinary timetables presented better; the three steps together; View Demo or Do Trial, and Cyrus Ireri's number. A step or the number is never cut over two lines.",
-    "Everything on the picture is now in the middle, so the apps that cut the sides cut no words."
+    "The window shows only what is on the demo. Click one or several, then press \"Take off the demo\".",
+    "\"Add a timetable...\" opens the list to choose from. Click one or several, give each its own name, then press \"Put on the demo\". The list closes again when it is done.",
+    "Several go in one upload. If it fails, the demo stays as it was. Teachers' names and the school's name are still changed to made-up ones."
    ]
   },
   {
-   "t": "The website: gold heading and cyrus's photo",
+   "t": "How many people visit the website (cyrus only)",
+   "p": []
+  },
+  {
+   "t": "\"not saved\" in red",
    "p": [
-    "The main heading ORDINARY TIMETABLES PRESENTED BETTER is now gold. The link's picture has the same gold heading in capitals.",
-    "Contact shows Cyrus's photo beside his name and number, on a phone, a tablet and a computer."
+    "In the list of timetables, one that is not saved on the phone shows \"Not saved\" in red, glowing a little. Tap it: it says Downloading, then turns to the normal \"Offline\" mark. If the internet stops, it is red again.",
+    "A tap while the app is checking for news is no longer missed. A timetable on the screen that was not saved can now be saved with a tap."
+   ]
+  },
+  {
+   "t": "Live board on the demo: the real time. reminders card folded",
+   "p": [
+    "The demo's Live board shows what is happening at this very moment, as in a school. Outside lessons it says so, and \"See it during lessons\" shows an example, marked EXAMPLE. The other pages of the demo keep their Tuesday morning clock outside school hours.",
+    "The card for newly published timetables, with \"Add for reminders\", is folded to one line. Whoever wishes opens it. The same in the demo, TEST SCHOOL and every teachers' app."
+   ]
+  },
+  {
+   "t": "The website's link card: cyrus's photo",
+   "p": [
+    "The picture shown when the website's link is shared has Cyrus's photo beside the steps, and the numbers 1, 2 and 3 are in one line. Its address is new (v=4), so that apps fetch the new one."
    ]
   }
  ],
- "sig": "9eeb2534ae0bf4744f6d6f19d54471b06b12bd3bc569a1472168a16ee74940d54b87ea2490d215a598f4f22c5971bbac0d0c54e3287e9c013b0ffd183ef44a981db928bb68524aa00270b83f88ced7a115d1b672f31b531d1ef8bd9570aed4a3deaeb9c8a95a3b375a382b33fdbfa4b7cf6a5906e3562a4387d8387facd11cf3dab852f3c9d72392de07d9a1fbaeda42d5c91f16e1b237d98d7bc4fe58401e034e887dab31ad4033c7dd4d16a6c54cc0a44b894d254b44b94bd42d264a8d938a0193fdd8c94d502bd65e6429d0a82625d15ae974eda42d163ae17fc1650dca77f78119113810c56bd7831c52cbcd1b907a323a54310fc67efe78dc16e1cf4b79"
+ "sig": "43cc9679c2aa3e9e38394d5fbc55392d6437353c10bdb118da9b425392cd8c55c1b96aa9e578b2a3886b0782324d9da46e34b2d2cc2567ec3f5d1b860769b455a6635f4a03a9804ad1f8fdc5263d7b55a58cf49b730acc40b32533220c8418d26751ecf10292800ab387f62ab8cf9ae6fe1d6711049ac6fc6264c9c5138832f168af3d9d54baedd8570b41412c35d286d98f7f29e4d0c7d84d1edfd04320f525040d31d4087b197e554e3f2ed674f4196cf033ba4413e8e98f8192de8ca158a495b5bb3228fb4835aa652e9bdf3eeb9afb318198f90d96e564c76aba4f8a82bc6acbdfb2a703f08f0644ead37e7916d633894a6d8b237a7f08e0238a1017031b"
 }
