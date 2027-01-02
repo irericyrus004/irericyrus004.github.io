@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "79a57811fcdb2f09",
- "made": "2027-01-02T12:36:27+03:00",
+ "version": "1fe9c97e01bc5d6a",
+ "made": "2027-01-02T12:57:29+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -36,7 +36,7 @@
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
   "teacher_app/app.css": "0843fe9479a4601c82a3d2897b98c84cbab368a9cb9b774c6879f103e9d80048",
-  "teacher_app/app.js": "dba89518e41eed765594de0957e2a5249e57bd433b86ceae7999745663160776",
+  "teacher_app/app.js": "44028af28504deda6a24e5cf4cd3eb66aa64b314f8033465ab7b05ef6aada182",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -83,7 +83,15 @@
     "After Send to Cyrus, WhatsApp opens on the visitor's phone with the review ready to Cyrus's number; the visitor presses Send. On a computer there is a button. Free.",
     "The review is in My schools, Demo and trial visitors in any case, even if the visitor does not press Send in WhatsApp."
    ]
+  },
+  {
+   "t": "DEMO AND TRIAL: NO PHONE NUMBER IS ASKED (this replaces (jl) and (jp))",
+   "p": [
+    "The demo opens at once. The free trial form asks only for the school's name. The notice about keeping the number is gone.",
+    "Who wishes sends a review to Cyrus on WhatsApp: stars and a few words, then Send on WhatsApp. The app keeps nothing.",
+    "\"Demo and trial visitors\" is removed from My schools. Schools on trial still show there by name."
+   ]
   }
  ],
- "sig": "43e7d441270717206c80dd998aca84907002834f2194ab4d05d95542c52ecb10e0c4e18c29ff00b42e55660449e00d1920b1a3c58a9ea3003289ccfdd6e5d4da886cd4ee8017497895fdf725adba7f1b04a67145701650c8f60b0babb33d48035ed89163aaf6ade3b421ca62f3eaf6e2ce3bc9c18fa7dd27da7a430e69620c66cdfae22210bebad55bf42af5386973b14d5743c627ae24d2273a6e6496bb75efbcc60611ddfd1898975d44b2b76e01605e98f05665a002d0cfb2d75f9d0626adc24e12aad76f8c51d9cc1a9f17dfad066e350f725e05f3d1a22c591454e8153593fff5df36948d0dd0e33e56496204bf014d9e5d4e13ee1cfc3fdf6728033d25"
+ "sig": "aa7b7b41a03f1827822bf5debf619650c981e80aabde9c01f09674bfb9fc6922e58543a9f8d713bdea6d6243b8020f1e6b662702f72f226dbc480c5dc9ba8cb8b800c4a49604fa6b0b8bf326aeb3b46d78912a630dec3d11f6169a1be3c45a2f2cefea8a97b83359fa5aa89ddcc6819a6d881ab8ec4a882d5409d79164100373316b36f40bcbbcf6c0757b76e762e2d77ac44c3323fc7b0b21f1f5bf6e4956147c0f425f72557a39754cbb554af79715a163f410ea9dc9cd26b541fca2673e3e309c06186b173fab7f8e4f3b810f89380057a270607c84d3b6c11891e496c4d641b1795add79c4de6812ca4f83eb3c6fda90882a5243396a53416a7acad4e197"
 }

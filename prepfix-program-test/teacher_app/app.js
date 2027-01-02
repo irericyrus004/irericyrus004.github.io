@@ -547,7 +547,7 @@ const own = isOwner();
       'What we keep: Each teacher’s name, phone number and timetable, as given by the school. A teacher, or the person who runs PREPFIX at the school, may add an email address. It is used only to send a code for a forgotten PIN or password. The app also notes the kind of phone and when it was last used.',
       'Why we keep it: To let only registered teachers sign in, to show each one the right timetable, and to send the reminders they switch on. It is not used for anything else.',
       'Phone numbers: The school keeps them in its own PREPFIX. The online sign-in service holds each number in scrambled form, not the number itself.',
-      'Demo and free trial: People who try the demo or a trial give a phone number, and may write a review. Cyrus Ireri keeps them so that he can call or WhatsApp them about PREPFIX. Nobody else sees them. They are removed when asked, or after 2 years without use.',
+      'Demo and free trial: Nobody is asked for a phone number to see the demo or to start a trial. Anyone who wishes may send Cyrus Ireri a review on WhatsApp.',
       'PINs: Each teacher makes their own. It is stored scrambled, so nobody can read it, not even Cyrus Ireri.',
       'Who can see it: The school’s registered teachers see the school’s timetables. The school office manages its list. Cyrus Ireri, who runs PREPFIX, can help a school with its list. We do not sell this information.',
       'Students: PREPFIX does not ask for students’ names.',
@@ -697,19 +697,16 @@ const own = isOwner();
       T.innerHTML = `<h2>Try it free for 14 days</h2><p>${win ? 'Type your school’s name, then download PREPFIX on this computer. No payment.' : 'PREPFIX runs on a Windows computer. Start here, then send the link to that computer. No payment.'}</p>
         <form id="tform" autocomplete="off"><label for="tname">Name of your school</label>
           <input id="tname" maxlength="80" placeholder="MAKINI SENIOR SCHOOL" autocapitalize="characters" required aria-describedby="tmsg">
-          <label for="tphone">Your phone number</label>
-          <input id="tphone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0712 345 678" required aria-describedby="tmsg">
           <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="lhide">
           <button class="btn lgo" type="submit">Start free trial</button></form>
         <p class="tmsg" id="tmsg" role="alert">${esc(msg || '')}</p>
-        <p class="muted small">Write it exactly as it is on your timetable: PREPFIX opens only timetables with this name. You then add your teachers’ names and phone numbers in PREPFIX: only they can open the timetables.</p><p class="muted small">Cyrus Ireri keeps your number so that he can call or WhatsApp you about the trial. It is not shared or sold.</p>`;
+        <p class="muted small">Write it exactly as it is on your timetable: PREPFIX opens only timetables with this name. You then add your teachers’ names and phone numbers in PREPFIX: only they can open the timetables.</p>`;
       $('#tform').addEventListener('submit', async e => {
         e.preventDefault(); const nm = $('#tname').value.replace(/\s+/g, ' ').trim().toUpperCase(), b = e.target.querySelector('button'), m = $('#tmsg');
         if (nm.length < 6) { m.textContent = 'Type the full name of your school.'; return $('#tname').focus(); }
-        const tp = normPhone($('#tphone').value); if (!tp) { m.textContent = 'Type your phone number, like 0712 345 678.'; return $('#tphone').focus(); }
         b.disabled = true; b.textContent = 'Starting…'; m.textContent = `Preparing PREPFIX for ${nm}. This takes about half a minute.`;
         let r = null; try { r = await trialCall({ name: nm, website: e.target.website.value }); } catch { }
-        if (r && r.ok) { const t = { code: r.code, tok: r.tok, name: r.name, until: r.until }; mine.set(t); if (CFG.push) fetch(CFG.push.replace(/\/$/, '') + '/lead', { method: 'POST', keepalive: true, body: JSON.stringify({ kind: 'trial', school: r.code, sname: r.name, phone: tp, name: 'Started the trial', plat: win ? 'pc' : 'and' }) }).catch(() => { }); return ready(t, r.licence); }
+        if (r && r.ok) { const t = { code: r.code, tok: r.tok, name: r.name, until: r.until }; mine.set(t); return ready(t, r.licence); }
         b.disabled = false; b.textContent = 'Start free trial'; m.textContent = (r && r.say) || 'It did not go through. Check the internet and try again.'; $('#tname').focus();
       });
     };
@@ -1940,9 +1937,9 @@ const own = isOwner();
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
       <button class="btn" type="submit">Open the timetables</button>
       <button class="btn ghost" type="button" id="recbtn">🔑 Forgot PIN?</button></form>
-      <p class="muted small">${(state.leadTold = onTrial()) ? `🧪 Free trial: Cyrus Ireri, who makes PREPFIX, also keeps your number so that he can call or WhatsApp you about it. It is not shared or sold.` : '🔒 Your number is kept scrambled. We don\'t share or sell your details.'}</p>
+      <p class="muted small">🔒 Your number is kept scrambled. We don't share or sell your details.</p>
       <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. <b>Forgot your PIN?</b> Type your number and press <b>Forgot PIN?</b>. A code is sent to the email you added. No email? Your school’s timetabler removes your number and adds it again, then you sign in with a new PIN.</p></details>
-      <details class="muted small"><summary>More about privacy</summary><p class="muted small">🔒 Privacy: ${onTrial() ? 'your number is kept' : 'your number is kept only scrambled'}, and your name only to show the school which teachers have signed in. If you add an email, it is used only for a forgotten PIN. They are used for this timetable app alone and never shared or sold.</p></details></div>`;
+      <details class="muted small"><summary>More about privacy</summary><p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. If you add an email, it is used only for a forgotten PIN. They are used for this timetable app alone and never shared or sold.</p></details></div>`;
     $('#recbtn').addEventListener('click', () => {
       const n = normPhone($('#joinph').value), msg = $('#joinmsg');
       if (!n) { msg.textContent = 'Type your phone number first, then press “Forgot PIN?”.'; return putCursor($('#joinph'), true); }
@@ -1992,7 +1989,6 @@ const own = isOwner();
     if (j.t) store.set('me', j.t);
     if (j.name) store.set('myname', j.name);
     store.set('askInstall', true);                  // the next step after signing in: the email, then install the app
-    if (state.leadTold && onTrial()) { ldSet({ ...ldGet(), phone: n, name: j.name || ldGet().name || '' }); leadSend({ ...leadMe(), phone: n }); }
     state.error = null; state.joinMsg = '';
     toast(j.second ? `✓ Signed in here too${j.name ? ', ' + j.name : ''} (2 devices)` : j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
     closeSheet(); renderEmpty(); sync('manual');
@@ -2104,70 +2100,19 @@ const own = isOwner();
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove it'; return; }
     try { const [, j] = await post('/email-remove', mailMe()); if (j.ok) { state.mail = ''; closeSheet(); return toast('Your email was removed', 3000); } } catch { } toast('Not removed. Check the internet and try again.', 3500);
   }
-  // ---- DEMO AND TRIAL: the visitor's number, so that Cyrus can call or WhatsApp, and a review that only he reads. The visitor is told so
-  // before typing it. Kept on this phone until it has been sent.
-  const LD = 'pf:lead', ldGet = () => { try { return JSON.parse(localStorage.getItem(LD) || 'null') || {}; } catch { return {}; } }, ldSet = v => { try { localStorage.setItem(LD, JSON.stringify(v)); } catch { } };
-  const leadDue = () => DEMO && !CFG.preview && !POSTER && !isOwner() && !ldGet().phone;
-  async function leadSend(x) {                              // what waits is sent first; true = all of it arrived
-    let q = []; try { q = JSON.parse(localStorage.getItem('pf:leadq') || '[]'); } catch { }
-    if (x) q = [...q.filter(y => !(y.school === x.school && !y.text)), x].slice(-6); const keep = l => { try { l.length ? localStorage.setItem('pf:leadq', JSON.stringify(l)) : localStorage.removeItem('pf:leadq'); } catch { } }; keep(q);
-    while (q.length) { let r; try { r = await fetch((CFG.push || '').replace(/\/$/, '') + '/lead', { method: 'POST', body: JSON.stringify(q[0]) }); } catch { return false; } if (!r.ok && r.status !== 400) return false; q = q.slice(1); keep(q); }
-    return true;
-  }
-  addEventListener('online', () => leadSend()); setTimeout(() => { if (navigator.onLine !== false) leadSend(); }, 9000);
-  const leadMe = x => { const me = ldGet(); return { kind: DEMO ? 'demo' : 'trial', school: CODE, sname: (state.data && state.data.school && state.data.school.name) || state.joinSchool || '', phone: me.phone || '', name: me.name || store.get('myname', '') || '', plat: PLAT, ...x }; };
-  function leadGate() {
-    if ($('#leadf')) return; if ($('#railtab')) $('#railtab').remove();
-    app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2>PREPFIX DEMO</h2><p>See the timetable app with a made-up school. Type your phone number to open it.</p>
-      <form id="leadf" autocomplete="on"><input id="ldph" type="tel" inputmode="tel" autocomplete="tel" placeholder="Phone number, e.g. 0712 345 678" aria-label="Your phone number" required>
-      <input id="ldnm" type="text" autocomplete="name" maxlength="60" placeholder="Your name (if you like)" aria-label="Your name, if you like">
-      <p class="joinmsg" id="ldmsg" role="alert"></p><button class="btn" type="submit">Open the demo</button></form>
-      <p class="muted small">Cyrus Ireri, who makes PREPFIX, keeps your number so that he can call or WhatsApp you about it. It is not shared or sold. To have it removed: ${LOCKED_CONTACT}.</p></div>`;
-    $('#leadf').addEventListener('submit', e => { e.preventDefault(); const n = normPhone($('#ldph').value);
-      if (!n) { $('#ldmsg').textContent = 'That is not a phone number. Type it like 0712 345 678.'; return $('#ldph').focus(); }
-      ldSet({ phone: n, name: $('#ldnm').value.trim().slice(0, 60) }); leadSend(leadMe()); app.innerHTML = ''; render(); setTimeout(demoStart, 600); });
-  }
+  // ---- DEMO AND TRIAL: nobody is asked for a number. Who wishes sends Cyrus a review as a WhatsApp message; nothing is kept by the app.
+  try { localStorage.removeItem('pf:lead'); localStorage.removeItem('pf:leadq'); } catch { }
   const privRev = () => (DEMO || onTrial()) && !CFG.preview && !isOwner();
-  function privForm() {
-    const done = ldGet()['rv:' + CODE]; if (done) return `<p class="hint-box">✓ Thank you. Cyrus Ireri has your review. <button class="txt-btn" data-act="rvAgain">Change it</button></p>`;
-    return `<div class="rvform"><p><b>What do you think of PREPFIX?</b></p><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
+  const privForm = () => `<div class="rvform"><p><b>What do you think of PREPFIX?</b></p><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
       <textarea id="rvText" rows="3" maxlength="600" aria-label="Your review" placeholder="What do you like? What should change?"></textarea>
-      ${ldGet().phone ? '' : inp('rvPh', 'Your phone number', 'tel', 'inputmode="tel" autocomplete="tel"')}
-      <p class="muted small">🔒 Only Cyrus Ireri reads this. It is not shown to anyone else. WhatsApp opens with your review ready: press Send there. He may call or WhatsApp you about it.</p>
-      <button class="btn wide" data-act="rvPriv">Send to Cyrus</button></div>`;
-  }
-  async function privSend(b) {
-    const text = (($('#rvText') || {}).value || '').trim(), on = $$('.rvpick .on').length, me = ldGet(), phone = me.phone || normPhone(($('#rvPh') || {}).value || '');
-    if (!on) return toast('Tap the stars first', 2500); if (text.length < 3) { $('#rvText').focus(); return toast('Write a short comment first', 2500); }
-    if (!phone) { $('#rvPh').focus(); return toast('Type your phone number, like 0712 345 678', 3500); }
-    b.disabled = true; b.textContent = 'Sending…'; ldSet({ ...me, phone, ['rv:' + CODE]: 1 }); const x = leadMe({ phone, stars: on, text });
-    const ok = await Promise.race([leadSend(x), new Promise(r => setTimeout(() => r(false), 4000))]);      // in his list first; what could not go now waits on this phone
-    const wa = `https://wa.me/${INTL}?text=${encodeURIComponent(privWa(x))}`;
-    openSheet(`<div class="grab"></div><h3>${ok ? '✓ Thank you. Cyrus Ireri has your review.' : '✓ Thank you. Your review is kept.'}</h3><p>${ok ? '' : 'It goes to him as soon as there is internet. '}WhatsApp opens with the same review: press <b>Send</b> there, so that he sees it at once and can answer you.</p>
-      <a class="btn lwa wide" id="rvWa" target="_blank" rel="noopener" href="${esc(wa)}">${icon('wa')} Open WhatsApp</a><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-    if (isAndroid() || isIOS()) location.href = wa;          // a phone: WhatsApp opens by itself (a computer: the button)
-  }
-  // the same review as a WhatsApp message to Cyrus, free: the visitor presses Send
-  const privWa = x => `⭐ PREPFIX review (${x.kind === 'trial' ? 'free trial' : 'demo'})\n${'★'.repeat(x.stars)}${'☆'.repeat(5 - x.stars)} ${x.stars} of 5\n\n${x.text}\n\n${x.kind === 'trial' && x.sname ? `School: ${x.sname}\n` : ''}${x.name ? `Name: ${x.name}\n` : ''}Phone: +${x.phone}`;
-  // Cyrus only (owner mode): the people who tried the demo or a trial
-  async function ownerLeads(x = {}) { const o = await ownerBox(); if (!o || !o.ct || !CFG.push) return null; const r = await (await fetch(CFG.push.replace(/\/$/, '') + '/leads', { method: 'POST', body: JSON.stringify({ t: o.ct, ...x }) })).json(); return r && r.ok ? r : null; }
-  const ldNum = p => /^254\d{9}$/.test(p) ? '0' + p.slice(3, 6) + ' ' + p.slice(6, 9) + ' ' + p.slice(9) : '+' + p;
-  async function leadsSheet() {
-    openSheet('<div class="grab"></div><h3>👋 Demo and trial visitors</h3><p id="ldW">Loading…</p><button class="btn ghost wide" data-act="closeSheet">Close</button>');
-    let r = null; try { r = await ownerLeads({ mark: 1 }); } catch { } if (!$('#ldW')) return;
-    if (!r) { $('#ldW').textContent = 'Could not load them. Check the internet. If it goes on, the reminder service needs version 28.'; return; }
-    const hi = encodeURIComponent('Hello, this is Cyrus Ireri of PREPFIX Timetable Toolkit. Thank you for trying it.');
-    const row = x => `<article class="rvc${x.seen ? '' : ' new'}"><header><b>${esc(x.name || ldNum(x.phone))}</b>${x.seen ? '' : '<i class="me-tag">New</i>'} <i class="me-tag">${x.kind === 'trial' ? '🧪 Trial' : '🎭 Demo'}</i></header>
-      <p class="rvm"><small>${x.name ? esc(ldNum(x.phone)) + ' · ' : ''}${x.kind === 'trial' ? esc(x.sname || x.school) + ' · ' : ''}${esc(niceDate(String(x.first).slice(0, 10)))}${String(x.last).slice(0, 10) !== String(x.first).slice(0, 10) ? ' · last ' + esc(niceDate(String(x.last).slice(0, 10))) : ''}</small></p>
-      ${x.stars ? `<p class="rvm">${rvStars(x.stars)}</p><p class="rvt">${esc(x.text || '')}</p>` : ''}
-      <div class="btnrow"><a class="btn small" href="tel:+${esc(x.phone)}">📞 Call</a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(x.phone)}?text=${hi}">${icon('wa')} WhatsApp</a><button class="btn small ghost" data-act="leadDel" data-id="${esc(x.id)}">Delete</button></div></article>`;
-    const n = r.leads.length, rv = r.leads.filter(x => x.stars).length; state.ldNew = 0; const u = $('#oldn'); if (u) u.textContent = `${r.total} ${r.total === 1 ? 'person' : 'people'}`;
-    openSheet(`<div class="grab"></div><h3>👋 Demo and trial visitors</h3><p class="muted small">${n ? `${r.total} ${r.total === 1 ? 'person' : 'people'} · ${rv} review${rv === 1 ? '' : 's'}. Only you see this.` : 'Nobody yet. They show here as soon as someone opens the demo or starts a trial.'}</p>${r.leads.map(row).join('')}
-      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
-  }
-  async function leadDel(b) {
-    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
-    b.disabled = true; try { if (await ownerLeads({ del: b.dataset.id })) { const c = b.closest('.rvc'); if (c) c.remove(); return toast('Deleted', 2000); } } catch { } b.disabled = false; toast('Not deleted. Check the internet', 3000);
+      <p class="muted small">If you wish, send it to Cyrus Ireri on WhatsApp. WhatsApp opens with your words ready: press Send there.</p>
+      <button class="btn lwa wide" data-act="rvPriv">${icon('wa')} Send on WhatsApp</button></div>`;
+  function privSend() {
+    const text = (($('#rvText') || {}).value || '').trim(), n = $$('.rvpick .on').length, sn = onTrial() && state.data && state.data.school && state.data.school.name;
+    if (!n && !text) return toast('Tap the stars or write a few words first', 3000);
+    const msg = [`⭐ PREPFIX review (${onTrial() ? 'free trial' : 'demo'})`, n ? `${'★'.repeat(n)}${'☆'.repeat(5 - n)} ${n} of 5` : '', text, sn ? `School: ${sn}` : ''].filter(Boolean).join('\n\n'), u = `https://wa.me/${INTL}?text=${encodeURIComponent(msg)}`;
+    closeSheet(); if (isAndroid() || isIOS()) { location.href = u; return; }
+    const w = window.open(u, '_blank'); if (w) w.opener = null; else location.href = u;
   }
   const BASE = `/s/${encodeURIComponent(CODE)}/`;
   // ---- DOWNLOAD PROGRESS: a timetable shows 0 → 100 % while it comes down, and says "works offline" only once it
@@ -2470,7 +2415,7 @@ const own = isOwner();
     if (d > 0) { state.homing = true; history.go(-d); } else if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); render(); window.scrollTo(0, 0); }
   }
   setTimeout(() => { if (!document.hidden && route().name === 'home' && state.data) mailOffer(false); }, 12000);      // signed in before: the email is offered now and then
-  function render() { if (leadDue()) return leadGate(); const r = render0(); try { peekBar(); } catch { } readableSoon(); daytabsInView(); return r; }
+  function render() { const r = render0(); try { peekBar(); } catch { } readableSoon(); daytabsInView(); return r; }
   // many days (e.g. 16 dated sessions): the chosen day's tab is scrolled into sight
   function daytabsInView() { setTimeout(() => { try { document.querySelectorAll('.daytabs').forEach(t => { const o = t.querySelector('.on');
     if (o && t.scrollWidth > t.clientWidth + 2) t.scrollLeft = Math.max(0, o.offsetLeft - t.offsetLeft - (t.clientWidth - o.offsetWidth) / 2); }); } catch { } }, 60); }
@@ -3147,7 +3092,7 @@ const own = isOwner();
       <button class="btn ghost wide" data-act="${tourAt >= 0 ? 'closeSheet' : 'tourEnd'}">${tourAt >= 0 ? 'Close the list' : 'Look around by myself'}</button>`);
   }
   function demoStart() {                                  // the visitor is one of the teachers from the first moment
-    if (!DEMO || !state.data || !IDX || leadDue()) return; const dk = 'demoMe:' + (state.data.tt || ''); if (!meTeacher() && !store.get(dk, 0)) { store.set(dk, 1); const n = nowSlot(), L = B.teachers.filter(x => !isAdminCode(x)), t = L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j)) && isLesson(cellAt(x, n.d, n.j + 1))) || L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j))) || L[0] || B.teachers[0]; if (t) setMe(t.code); }
+    if (!DEMO || !state.data || !IDX) return; const dk = 'demoMe:' + (state.data.tt || ''); if (!meTeacher() && !store.get(dk, 0)) { store.set(dk, 1); const n = nowSlot(), L = B.teachers.filter(x => !isAdminCode(x)), t = L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j)) && isLesson(cellAt(x, n.d, n.j + 1))) || L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j))) || L[0] || B.teachers[0]; if (t) setMe(t.code); }
     if (!store.get('toured', 0) && route().name === 'home') { store.set('toured', 1); setTimeout(() => { if (!$('.sheet-bg')) demoTour(); }, 900); }
   }
   function renderHome() {
@@ -5207,7 +5152,6 @@ const own = isOwner();
         <ul class="olist odemo"><li class="orow"><span class="ono">🎭</span><span class="onm"><b>PREPFIX DEMO SCHOOL</b> <i class="me-tag">Demo</i>
           <small id="odemon">Anyone can open it · made-up names</small><small id="odemou" class="odu"></small></span>
           <span class="obtns"><a class="btn small" href="https://${NAME_DOMAIN}/s/demo/"${location.hostname === NAME_DOMAIN ? '' : ' target="_blank" rel="noopener"'}>Open</a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(demoMsg(`https://${NAME_DOMAIN}/demo`))}">${icon('wa')} Share</a></span></li></ul>
-        <ul class="olist odemo"><li class="orow"><span class="ono">👋</span><span class="onm"><b>Demo and trial visitors</b><small><span id="oldn">…</span> · their numbers and private reviews</small></span><span class="obtns"><button class="btn small" data-act="leads">Open</button></span></li></ul>
         <ol class="olist" id="olist"></ol>
         <p class="muted small">🎭 The demo is not counted as a school. Choose its timetables in PREPFIX on your computer: Schools › DEMO school.</p>
         <p class="muted small">📱 teachers signed in: a number counts once, even on several phones. Schools on trial are counted the same way. New schools appear here by themselves.<br>📲 installed: phones and computers with the app on them. It counts from the day this was added, and does not go down when someone removes the app.</p>
@@ -5220,7 +5164,6 @@ const own = isOwner();
     if ($('#ofilt')) $('#ofilt').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.oFilt = b.dataset.v; draw(state.oCounts || null, true); } });
     if (old) return;
     const here = () => route().name === 'schools' && $('#olist') && !(state.oWait);
-    ownerLeads().then(r => { const e = $('#oldn'); if (e) e.innerHTML = r ? `<b>${r.total}</b> ${r.total === 1 ? 'person' : 'people'}${r.leads.some(x => !x.seen) ? ` · <b>${r.leads.filter(x => !x.seen).length} new</b>` : ''}` : '–'; }).catch(() => { const e = $('#oldn'); if (e) e.textContent = '–'; });
     await Promise.all([ownerCounts().then(c => { state.oCounts = c || state.oCounts || null; if (here()) draw(state.oCounts || null, true); }),
       canDo && !state.oHfresh ? ownerCall({ op: 'health', push: CFG.push || '' }).catch(() => null).then(h => { if (h && h.ok && h.schools) { state.oHealth = h.schools; state.oHfresh = true; } else if (!state.oHealth) state.oHealth = {}; if (here()) draw(state.oCounts || null, true); }) : null]);
     oKeep(null);
@@ -8592,10 +8535,7 @@ const own = isOwner();
       case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 4]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast((onBoard() ? 'The live board keeps its own colours. Other pages: ' : '') + ({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode', black: 'Black mode' })[t]); break; }
       case 'easy': closeRail(); openEasy(); break;
       case 'review': reviewsSheet(); break;
-      case 'rvPriv': privSend(b); break;
-      case 'rvAgain': { const v = ldGet(); delete v['rv:' + CODE]; ldSet(v); reviewsSheet(true); break; }
-      case 'leads': if (await oReady()) leadsSheet(); break;
-      case 'leadDel': leadDel(b); break;
+      case 'rvPriv': privSend(); break;
       case 'mailOpen': mailOpen(); break;
       case 'mailNew': mailSheet(false); break;
       case 'mailDel': mailDel(b); break;
