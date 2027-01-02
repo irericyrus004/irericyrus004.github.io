@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "830e31817f850f3a",
- "made": "2027-01-02T15:10:35+03:00",
+ "version": "18a6e3568f9698c0",
+ "made": "2027-01-02T15:26:39+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -36,7 +36,7 @@
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
   "teacher_app/app.css": "54ae1945e83d658dfcaa0a1bff65a7dfdadfeb9469ccc29e167e81d3885dfcfe",
-  "teacher_app/app.js": "0bc0bd3a1e2c80ff81cd8af532ffe2954ed9c0d94aeeacb18515537085c63dd0",
+  "teacher_app/app.js": "ec645365d1a69047e161caabb07a4d49af5acbc5c101360d1ec84deebe536343",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -108,7 +108,21 @@
    "p": [
     "The picture shown when the website's link is shared has Cyrus's photo beside the steps, and the numbers 1, 2 and 3 are in one line. Its address is new (v=4), so that apps fetch the new one."
    ]
+  },
+  {
+   "t": "The seal: long school names",
+   "p": [
+    "On the seal only, SCHOOL is written SCH. A name that is too long keeps the words nearest to SCHOOL: ST. AUGUSTUS THE CHOSEN GAICHANJIRU BOYS SEN. SCHOOL shows GAICHANJIRU BOYS SEN. SCH. The letters are bigger and easy to read.",
+    "On the screen, on saved pictures and in print. Everywhere else the school's full name is shown as registered."
+   ]
+  },
+  {
+   "t": "Sharing: the school's name first, everywhere",
+   "p": [
+    "The browser's own share button (Chrome's menu, Safari) now sends the school's address, such as gaichanjiru-boys-sen-school.cbcrevisionhub.co.ke, as the app's Share page already did. Before, it sent the address that begins with the website.",
+    "The WhatsApp message begins with the school's name, then the link."
+   ]
   }
  ],
- "sig": "43cc9679c2aa3e9e38394d5fbc55392d6437353c10bdb118da9b425392cd8c55c1b96aa9e578b2a3886b0782324d9da46e34b2d2cc2567ec3f5d1b860769b455a6635f4a03a9804ad1f8fdc5263d7b55a58cf49b730acc40b32533220c8418d26751ecf10292800ab387f62ab8cf9ae6fe1d6711049ac6fc6264c9c5138832f168af3d9d54baedd8570b41412c35d286d98f7f29e4d0c7d84d1edfd04320f525040d31d4087b197e554e3f2ed674f4196cf033ba4413e8e98f8192de8ca158a495b5bb3228fb4835aa652e9bdf3eeb9afb318198f90d96e564c76aba4f8a82bc6acbdfb2a703f08f0644ead37e7916d633894a6d8b237a7f08e0238a1017031b"
+ "sig": "169f0027163549c97273c5f673528ee206b03571fd191bdbd2d6b23074e888dc7b68d8a33d70c386f5ec2d088e36ff3d3b0f3541fdb437496bfb775074b6875b2d1004f0fe5f70eeb3de47bc16a1a4b694ddc1e155280027ebc81cd9e18f04c789640da796573ea808360c4c7e746269173a972d4c40e2f61228ffa11bb12bed3a62830134e8f120b1df86d2d9815c7ca48f8b1653719cd1932d46d32a76721fd8fde2187fabfac15f55288f0a463935c9e9a877b81b54b994c002617c5279d90b60fe5e63b0e6cece612a0eb61d2ba2c33205b21e8b025ad12982df9e0feb8b8fb2d630f6efc61def37aabe2afdcd2f91710e1be2f644b86865c152fa7ac9e5"
 }
