@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "0c0cb8f422260ed5",
- "made": "2027-01-02T16:23:32+03:00",
+ "version": "d184127217f18d81",
+ "made": "2027-01-02T18:15:36+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,7 +24,7 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "b09edc909765ad7cc80b8b9539f55ec167059cad5d99dce1f97a13b7d9c49632",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "c3cab9c75211d2e0515ac318cffcd5053385d1d335cfb5ec3c96a09113c730d6",
+  "prepfix_core.py": "f4c2a06d077f254a30a7408a692214e08726077e44690f676eeaba0a3cdeaba6",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
@@ -35,8 +35,8 @@
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "54ae1945e83d658dfcaa0a1bff65a7dfdadfeb9469ccc29e167e81d3885dfcfe",
-  "teacher_app/app.js": "31d2e78095004d95516f9ebdcdd25377aca91df45cf8bc407ef4070791612989",
+  "teacher_app/app.css": "afdd67fcf012bc3b35d852402a8ca0510e01c9473971a85ff56765f1aa14623f",
+  "teacher_app/app.js": "dfb94aec42f529534c7ccc15eb718b696e48ee73f76182b0d4fcb6924ad89cd4",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,11 +78,12 @@
  },
  "notes": [
   {
-   "t": "The website's link card: view demo and do trial on their own lines",
+   "t": "A break with two times, and the link card's three steps",
    "p": [
-    "Under the three steps: a bullet with View Demo, a bullet with Do Trial, then Call Cyrus Ireri and the number, each on its own line."
+    "Day view: each group's break time is on its own line, clear of the red CURRENT dots on a small phone.",
+    "The website's link card: steps 1, 2 and 3 are each on their own line."
    ]
   }
  ],
- "sig": "6e01bf39141350fdfaca636ec153dfd62691fc9f6050c79c5a05df5056d8e3471591086947da60f8a1fcdecefa63698aa8c147e59061b95ccc4873ebcc74a1927edcd5dddd005dc8ae67c10884148d5c8652d27831258532ed5a4e2e699e9c3dc84bb2aefdb0d23ab16e1b7298fe1f9361c0ef40542c88d8c4bf99688361f758015d99f10afa2d490e1d4168418ae9a4629202d68e2982edbdd70efe0c3de2f4ab9d3ea52c24670b38be1b0598afd3e2e7525cf43d6c9053a87d060ffaf909e41803b41ea7dee6deaf0b47366cbd8acc01e5edd9175c854242f8fa4d6b01a5af03ff6a0384610e2c1649be39b4754b9bb0697505626e4ed7fdf6b8672e8dcf62"
+ "sig": "5c1740cfb7473dd3b2fdddc38ed5c5c0d6c02d21ac1b192b3336b508ff77d4cdc2b487afab27f96042da80b7231a89b75fa39dfae5dab02c5f1e6fb5c1741d1765663a9f1145f3d007ac97208afa4b5e6b0e1ad1c9be6e9be2dc4b8eeec95980ddb67f51e979c2a3426dafb0d66f19105eaea1e11faeee224505abec91eabcd6e8c8054e7fb60652096ca415f58bb0012b69845d744aaca963822b50c9b4130316886dd76fbeffa825e0d913e38d4adb0f68d7d0711c8256985a160182fcfb8d6e9b98f32cb023401654d01863f5502087f63be789f9a4828a2b259fabdf46858bb0ab832290058a7d52a87f34fc176dc0741804c387b69f15efc795cce67d9f"
 }

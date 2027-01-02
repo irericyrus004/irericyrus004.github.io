@@ -835,7 +835,7 @@ def share_card(page: str, title: str, about: str, picture: str, alt: str) -> str
 # phone number is never cut over two lines
 SHARE_TITLE = "PREPFIX Timetable Toolkit"
 SHARE_ABOUT = ("Ordinary timetables presented better.\n"
-               "1.\u00a0Import\u00a0your\u00a0normal\u00a0timetable  2.\u00a0Publish  3.\u00a0View\u00a0on\u00a0phone\u00a0and\u00a0PC.\n"
+               "1.\u00a0Import\u00a0your\u00a0normal\u00a0timetable\n2.\u00a0Publish\n3.\u00a0View\u00a0on\u00a0phone\u00a0and\u00a0PC.\n"
                "\u2022\u00a0View\u00a0Demo\n"
                "\u2022\u00a0Do\u00a0Trial\n"
                "Call\u00a0Cyrus\u00a0Ireri\u00a00720872582")
