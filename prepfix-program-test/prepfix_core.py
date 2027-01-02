@@ -2476,6 +2476,28 @@ class Publisher:
             self.s.set("cover_pw_sent", v)
         return ok
 
+    # The email of whoever runs PREPFIX at the school: a 6-number code is sent there for a forgotten password. The address is kept
+    # only by the sign-in service; here only a hidden form of it (o*****@gmail.com) is kept, to show where the code goes.
+    MAIL_SAY = {"bad-email": "That does not look like an email. Check it and try again.", "too-many": "Too many tries. Wait an hour and try again.",
+                "mail-full": "Too many emails were sent today. Try again tomorrow.", "mail-off": "Emails are not switched on yet.",
+                "mail-failed": "The email could not be sent just now. Try again in a few minutes.", "no-email": "No email was saved for this school.",
+                "wrong-code": "That code is not right. Look at the email again.", "expired": "That code is too old. Send another one.",
+                "no-code": "That code was already used. Send another one."}
+
+    def tk_mail(self, op="status", **x) -> dict:
+        """Ask the service: status, start (email), verify (code), forgot, check (code), remove. The reason of a refusal is said in plain words."""
+        try:
+            j = self._service("/tk-email", dict(x, op=op, school=(self.licence or {}).get("code", ""), name=(self.licence or {}).get("name", "")))
+        except PublishError as e:
+            t = str(e)
+            raise PublishError(self.MAIL_SAY.get(getattr(e, "code", "")) or ("There is no internet now. Connect and try again." if "Could not reach" in t else
+                               f"This is not ready yet. Call Cyrus Ireri, {LOCKED_CONTACT}." if "older version" in t else "It did not work just now. Try again."))
+        if op in ("status", "verify"):
+            self.s.set("tk_mail", j.get("email") or "")
+        elif op == "remove":
+            self.s.set("tk_mail", "")
+        return j
+
     # The admin's phone number, typed when the password is made: "Forgot password?" asks for it and lets the admin
     # make a new password at once (no code from Cyrus). Kept only scrambled, like the password.
     def has_tk_phone(self) -> bool:
@@ -2557,14 +2579,16 @@ class Publisher:
         return max(0, -(-(int(self.s.get("tk_fg_until") or 0) - int(time.time())) // 60))
 
     def forgot_ok(self, typed: str) -> bool:
-        """Is it really the owner of this copy? A school: the phone number saved with the password, or Cyrus's reset code of the day.
+        """Is it really the owner of this copy? A school: the code sent to the email saved with the password, or Cyrus's reset code of the day.
         Cyrus: the code on his phone, or the owner key. 5 wrong ones = wait 10 minutes."""
         t = str(typed or "").strip()
         if not t or self.forgot_wait():
             return False
         if self.is_school:
             n = re.sub(r"\D", "", t)
-            ok = self.check_tk_phone(t) or self.reset_code_ok(t) or (len(n) == 6 and self.admin_code_ok(n))      # (the last: an older app)
+            ok = self.reset_code_ok(t)                   # Cyrus's code of the day. Knowing the phone number only is not enough any more (2 Jan 2027)
+            if not ok and len(n) == 6:
+                ok = bool(self.s.get("tk_mail")) and bool(self.tk_mail("check", code=n).get("right")) or self.admin_code_ok(n)
         else:
             n, key = re.sub(r"\D", "", t), self.owner_key()
             ok = bool(key) and (hmac.compare_digest(t.encode("utf-8"), key.encode("utf-8"))
@@ -3789,7 +3813,9 @@ b.onclick=function(){try{localStorage.removeItem('pf:up')}catch(e){}(self.caches
         except ValueError:
             raise PublishError(f"The PREPFIX service answered {r.status_code}.")
         if not j.get("ok"):
-            raise PublishError(f"The PREPFIX service said: {j.get('error', r.status_code)}")
+            e = PublishError(f"The PREPFIX service said: {j.get('error', r.status_code)}")
+            e.code = str(j.get("error") or "")
+            raise e
         return j
 
     def _not_suspended(self):
@@ -3805,7 +3831,7 @@ b.onclick=function(){try{localStorage.removeItem('pf:up')}catch(e){}(self.caches
         self._not_suspended()
         return self._service("/roster", {"school": code, "only_free": True, "free": list(phs)})
 
-    def send_roster(self, code, free=()):
+    def send_roster(self, code, free=(), gone=()):
         """Send the school's list (names + a code made from each number - never the number) and its key."""
         self._not_suspended()
         sch = self.school(code)
@@ -3822,7 +3848,8 @@ b.onclick=function(){try{localStorage.removeItem('pf:up')}catch(e){}(self.caches
                            "pinh": None,                # members make their own PIN when they sign in
                            "jch": _jch(ph, p.get("pin"))})   # FIRST sign-in: the code on the teacher's slip
         return self._service("/roster", {"school": code, "name": sch["name"], "lockkey": key, "people": people,
-                                         "free": [LOCK.phone_hash(code, f) for f in free]})
+                                         "free": [LOCK.phone_hash(code, f) for f in free],
+                                         "gone": [LOCK.phone_hash(code, f) for f in gone]})      # taken off the list since the last save: signed out, even if added again
 
     def roster_people(self, code) -> list:
         """Owner: the list as the school's own copy keeps it on the service (names and sign-ins; no numbers)."""

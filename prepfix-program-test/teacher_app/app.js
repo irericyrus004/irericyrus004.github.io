@@ -540,13 +540,14 @@ const own = isOwner();
       'Do teachers need internet?: Only to open a timetable the first time and to get a new one. A timetable opened once stays on the phone and works offline.',
       'Which phones and computers work?: Teachers use Android phones, iPhones and computers. The school office needs one Windows computer to publish.',
       'Who can see our timetable?: The teachers your school registers. Each one signs in with a phone number and a PIN only they know.',
-      'What if a teacher forgets the PIN?: The teacher types the registered phone number in the app and makes another PIN.',
+      'What if a teacher forgets the PIN?: A code is sent to the teacher’s email to make another PIN. With no email, the school’s timetabler removes the number and adds it again.',
       'What if the timetable changes?: Publish it again. Every phone gets the new one by itself.'].join('\n')],
     ['privh', 'Privacy page', 'Heading', 'Privacy: what PREPFIX keeps'],
     ['privl', 'Privacy page', 'The page (one per line, Heading: words)', [
-      'What we keep: Each teacher’s name, phone number and timetable, as given by the school. A teacher may add an email address to get a new PIN. The app also notes the kind of phone and when it was last used.',
+      'What we keep: Each teacher’s name, phone number and timetable, as given by the school. A teacher, or the person who runs PREPFIX at the school, may add an email address. It is used only to send a code for a forgotten PIN or password. The app also notes the kind of phone and when it was last used.',
       'Why we keep it: To let only registered teachers sign in, to show each one the right timetable, and to send the reminders they switch on. It is not used for anything else.',
       'Phone numbers: The school keeps them in its own PREPFIX. The online sign-in service holds each number in scrambled form, not the number itself.',
+      'Demo and free trial: People who try the demo or a trial give a phone number, and may write a review. Cyrus Ireri keeps them so that he can call or WhatsApp them about PREPFIX. Nobody else sees them. They are removed when asked, or after 2 years without use.',
       'PINs: Each teacher makes their own. It is stored scrambled, so nobody can read it, not even Cyrus Ireri.',
       'Who can see it: The school’s registered teachers see the school’s timetables. The school office manages its list. Cyrus Ireri, who runs PREPFIX, can help a school with its list. We do not sell this information.',
       'Students: PREPFIX does not ask for students’ names.',
@@ -696,16 +697,19 @@ const own = isOwner();
       T.innerHTML = `<h2>Try it free for 14 days</h2><p>${win ? 'Type your school’s name, then download PREPFIX on this computer. No payment.' : 'PREPFIX runs on a Windows computer. Start here, then send the link to that computer. No payment.'}</p>
         <form id="tform" autocomplete="off"><label for="tname">Name of your school</label>
           <input id="tname" maxlength="80" placeholder="MAKINI SENIOR SCHOOL" autocapitalize="characters" required aria-describedby="tmsg">
+          <label for="tphone">Your phone number</label>
+          <input id="tphone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0712 345 678" required aria-describedby="tmsg">
           <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="lhide">
           <button class="btn lgo" type="submit">Start free trial</button></form>
         <p class="tmsg" id="tmsg" role="alert">${esc(msg || '')}</p>
-        <p class="muted small">Write it exactly as it is on your timetable: PREPFIX opens only timetables with this name. You then add your teachers’ names and phone numbers in PREPFIX: only they can open the timetables.</p>`;
+        <p class="muted small">Write it exactly as it is on your timetable: PREPFIX opens only timetables with this name. You then add your teachers’ names and phone numbers in PREPFIX: only they can open the timetables.</p><p class="muted small">Cyrus Ireri keeps your number so that he can call or WhatsApp you about the trial. It is not shared or sold.</p>`;
       $('#tform').addEventListener('submit', async e => {
         e.preventDefault(); const nm = $('#tname').value.replace(/\s+/g, ' ').trim().toUpperCase(), b = e.target.querySelector('button'), m = $('#tmsg');
         if (nm.length < 6) { m.textContent = 'Type the full name of your school.'; return $('#tname').focus(); }
+        const tp = normPhone($('#tphone').value); if (!tp) { m.textContent = 'Type your phone number, like 0712 345 678.'; return $('#tphone').focus(); }
         b.disabled = true; b.textContent = 'Starting…'; m.textContent = `Preparing PREPFIX for ${nm}. This takes about half a minute.`;
         let r = null; try { r = await trialCall({ name: nm, website: e.target.website.value }); } catch { }
-        if (r && r.ok) { const t = { code: r.code, tok: r.tok, name: r.name, until: r.until }; mine.set(t); return ready(t, r.licence); }
+        if (r && r.ok) { const t = { code: r.code, tok: r.tok, name: r.name, until: r.until }; mine.set(t); if (CFG.push) fetch(CFG.push.replace(/\/$/, '') + '/lead', { method: 'POST', keepalive: true, body: JSON.stringify({ kind: 'trial', school: r.code, sname: r.name, phone: tp, name: 'Started the trial', plat: win ? 'pc' : 'and' }) }).catch(() => { }); return ready(t, r.licence); }
         b.disabled = false; b.textContent = 'Start free trial'; m.textContent = (r && r.say) || 'It did not go through. Check the internet and try again.'; $('#tname').focus();
       });
     };
@@ -1510,6 +1514,8 @@ const own = isOwner();
       const B2 = hit[0];
       if (!hit.every(l => l.t && l.t.length)) { res[key] = { st: 'no', hidden: true, why: ['This lesson has no teacher, so there is nobody to swap with'] }; return; }   // no teacher = not offered
       if (hit.some(swShared)) { res[key] = { st: 'no', why: ['That lesson is shared by several teachers, classes or subjects, so it cannot be swapped — kindly liaise with the subject teachers'] }; return; }
+      // a swap is for a teacher who is busy at that time: with his own lesson he would still be teaching then, so it is never offered
+      if (hit.some(l => l.t.some(c => A.t.includes(c)))) { res[key] = { st: 'no', why: [`This is ${A.t.map(swT).join(', ')}'s own lesson. Swapping with it would still leave the teacher in class at ${swWhen(A.d, A.p)}`] }; return; }
       if (hit.length > 1 || B2.n !== A.n || B2.d !== d || B2.p !== p) { res[key] = { st: 'no', why: ['It overlaps lessons of different length, so a swap is not possible here'] }; return; }
       const why = trial({ [A.i]: [d, p], [B2.i]: [A.d, A.p] });
       res[key] = why.length ? { st: 'no', why, other: B2 } : { st: 'swap', other: B2 };
@@ -1934,9 +1940,9 @@ const own = isOwner();
       <p class="joinmsg" id="joinmsg">${esc(state.joinMsg || '')}</p>
       <button class="btn" type="submit">Open the timetables</button>
       <button class="btn ghost" type="button" id="recbtn">🔑 Forgot PIN?</button></form>
-      <p class="muted small">🔒 Your number is kept scrambled. We don't share or sell your details.</p>
-      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. <b>Forgot your PIN, or a new phone?</b> Type your number, press <b>Forgot PIN?</b> and make a new one. That is all.</p></details>
-      <details class="muted small"><summary>More about privacy</summary><p class="muted small">🔒 Privacy: your number is kept only scrambled, and your name only to show the school which teachers have signed in. They are used for this timetable app alone and never shared or sold.</p></details></div>`;
+      <p class="muted small">${(state.leadTold = onTrial()) ? `🧪 Free trial: Cyrus Ireri, who makes PREPFIX, also keeps your number so that he can call or WhatsApp you about it. It is not shared or sold.` : '🔒 Your number is kept scrambled. We don\'t share or sell your details.'}</p>
+      <details class="muted small"><summary>Need help?</summary><p class="muted small">One number works on <b>as many phones and computers as you like</b>: on each new one, type your number and the <b>same PIN</b> you made on the first. <b>Forgot your PIN?</b> Type your number and press <b>Forgot PIN?</b>. A code is sent to the email you added. No email? Your school’s timetabler removes your number and adds it again, then you sign in with a new PIN.</p></details>
+      <details class="muted small"><summary>More about privacy</summary><p class="muted small">🔒 Privacy: ${onTrial() ? 'your number is kept' : 'your number is kept only scrambled'}, and your name only to show the school which teachers have signed in. If you add an email, it is used only for a forgotten PIN. They are used for this timetable app alone and never shared or sold.</p></details></div>`;
     $('#recbtn').addEventListener('click', () => {
       const n = normPhone($('#joinph').value), msg = $('#joinmsg');
       if (!n) { msg.textContent = 'Type your phone number first, then press “Forgot PIN?”.'; return putCursor($('#joinph'), true); }
@@ -1985,7 +1991,8 @@ const own = isOwner();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { }   // keep it: do not let the browser clear it
     if (j.t) store.set('me', j.t);
     if (j.name) store.set('myname', j.name);
-    store.set('askInstall', true);                  // the next step after signing in: install the app
+    store.set('askInstall', true);                  // the next step after signing in: the email, then install the app
+    if (state.leadTold && onTrial()) { ldSet({ ...ldGet(), phone: n, name: j.name || ldGet().name || '' }); leadSend({ ...leadMe(), phone: n }); }
     state.error = null; state.joinMsg = '';
     toast(j.second ? `✓ Signed in here too${j.name ? ', ' + j.name : ''} (2 devices)` : j.name ? `Welcome, ${j.name} ✓` : 'Welcome ✓', 4000);
     closeSheet(); renderEmpty(); sync('manual');
@@ -2000,30 +2007,161 @@ const own = isOwner();
       try { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ok = document.execCommand('copy'); } catch { } }
     toast(ok ? '✓ Code copied. Now paste it where it is asked.' : 'Press and hold the code to copy it.', 4000);
   }
-  // FORGOT PIN: the number, a new PIN - and in. The number's other phones are told that the PIN was changed.
+  // FORGOT PIN: a 6-figure code goes to the email the teacher added; the code and a new PIN, and in. No email: the school's timetabler removes
+  // the number and adds it again. Nobody is signed in with the number: it simply signs in with a new PIN.
+  const MAIL_BAD = { 'too-many': 'Too many tries. Wait an hour and try again.', 'mail-full': 'Too many emails were sent today. Try again tomorrow, or ask your school’s timetabler.', 'bad-email': 'That does not look like an email. Check it and try again.',
+    'wrong-code': 'That code is not right. Look at the email again.', expired: 'That code is too old. Press “Send another code”.', 'no-code': 'That code was already used. Press “Send another code”.', 'not-this-phone': 'This phone is no longer signed in with your number. Sign in again.' };
+  const mailBad = j => MAIL_BAD[j && j.error] || 'The email could not be sent just now. Try again in a few minutes.';
   async function useCode(n) {
     const ph = await phoneHash(n);
-    openSheet(`<div class="grab"></div><h3>🔑 Make a new PIN</h3><p>Type 4 numbers you will remember.</p>
-      ${inp('rcPin', 'New PIN', 'tel', 'inputmode="numeric" maxlength="4" autocomplete="off"')}
-      <p class="joinmsg" id="rcErr"></p><button class="btn wide" id="rcGo">Open the timetables</button><button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
-    $('#rcPin').focus();
-    $('#rcPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#rcGo').click(); });
-    $('#rcGo').addEventListener('click', async ev => {
-      const er = $('#rcErr'), pin = ($('#rcPin').value || '').replace(/\D/g, ''), go = ev.currentTarget, bad = t => { er.textContent = t; go.disabled = false; };
-      if (pin.length !== 4) return bad('Type 4 numbers.');
+    openSheet('<div class="grab"></div><h3>🔑 Forgot PIN</h3><p id="rcWait">One moment…</p><button class="btn ghost wide" data-act="closeSheet">Cancel</button>');
+    let j; try { [, j] = await post('/recover-start', { school: CODE, ph }); } catch { const w = $('#rcWait'); if (w) w.textContent = 'You need the internet for this.'; return; }
+    if (!$('#rcWait')) return;                              // closed meanwhile
+    if (j.ok && j.on === false) return rcForm(n, ph, '');
+    if (j.ok) return rcForm(n, ph, j.to || 'your email');
+    if (j.error === 'no-email') return rcAsk();
+    $('#rcWait').textContent = j.error === 'no-match' ? 'This number is not on the school’s teachers’ list. Ask your school’s timetabler to add it.' : mailBad(j);
+    if (!/no-match|too-many/.test(j.error || '')) $('#rcWait').insertAdjacentHTML('afterend', '<p>In a hurry? Your school’s timetabler can help: they remove your number and add it again, then you sign in with a new PIN.</p>');
+  }
+  function rcAsk() {                                        // no email was added: what the timetabler does, and a message ready to send
+    const nm = state.joinSchool || CODE;
+    state.notRegAsk = `Hello, I forgot my PIN for the ${nm} timetable app (PREPFIX).\nPlease remove my number from Teachers & phones, add it again, and save. Then I can make a new PIN.\nName: \nPhone: ${($('#joinph') || {}).value || ''}`;
+    openSheet(`<div class="grab"></div><h3>🔑 Ask your timetabler</h3><p>You have not added an email, so a code cannot be sent to you.</p>
+      <ol class="altips"><li>Ask <b>your school’s timetabler</b> to remove your number and add it again.</li><li>Then sign in here with your number and a <b>new PIN</b>.</li></ol>
+      <button class="btn wide" data-act="nrSend">💬 Send a message to the timetabler</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function rcForm(n, ph, to) {
+    openSheet(`<div class="grab"></div><h3>🔑 Make a new PIN</h3>${to ? `<p>We sent a code to <b>${esc(to)}</b>. Not there? Look in <b>Spam</b>.</p>${inp('rcCode', 'Code from the email', 'text', 'inputmode="numeric" maxlength="7" autocomplete="one-time-code"')}` : '<p>Type 4 numbers you will remember.</p>'}
+      ${inp('rcPin', 'New PIN (4 numbers)', 'tel', 'inputmode="numeric" maxlength="4" autocomplete="off"')}
+      <p class="joinmsg" id="rcErr" role="alert"></p><button class="btn wide" id="rcGo">Open the timetables</button>${to ? '<button class="btn ghost wide" id="rcMore">Send another code</button>' : ''}<button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
+    const er = $('#rcErr'), go = $('#rcGo'), first = $('#rcCode') || $('#rcPin'), bad = t => { er.textContent = t; go.disabled = false; }; first.focus();
+    if ($('#rcCode')) $('#rcCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#rcPin').focus(); });
+    $('#rcPin').addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+    if ($('#rcMore')) $('#rcMore').addEventListener('click', async ev => { const b = ev.currentTarget; b.disabled = true; er.textContent = 'Sending…';
+      try { const [, k] = await post('/recover-start', { school: CODE, ph }); er.textContent = k.ok ? 'Another code was sent. Only the newest one works.' : mailBad(k); } catch { er.textContent = 'You need the internet for this.'; } b.disabled = false; });
+    go.addEventListener('click', async () => {
+      const code = to ? ($('#rcCode').value || '').replace(/\D/g, '') : '', pin = ($('#rcPin').value || '').replace(/\D/g, '');
+      if (to && code.length !== 6) return bad('Type the 6 numbers in the email.');
+      if (pin.length !== 4) return bad('Your PIN must be 4 numbers.');
       er.textContent = 'Please wait…'; go.disabled = true;
       try {
-        const [, j] = await post('/recover-ask', { school: CODE, ph, did: DID, plat: PLAT, pin });
-        if (j.ok && j.on === false) {                      // nobody is signed in with this number: this phone simply signs in with the new PIN
-          const [, k] = await post('/join', { school: CODE, ph, pin, did: DID, plat: PLAT });
-          if (k.ok && k.key) return joinDone(k, n);
-          return bad(k.error === 'need-code' ? 'First time on this number: press Cancel, fill in the form and use the sign-in code on your slip.' : 'Could not sign in. Try again.');
-        }
-        if (!j.ok) return bad(j.error === 'no-match' ? 'This number is not on the school’s teachers’ list. Ask the timetable office to add it.' : j.error === 'too-many' ? 'Too many tries. Wait an hour and try again.' : 'Could not do it just now. Ask the timetable office.');
-        if (j.key) return joinDone(j, n);
-        bad('Could not sign in. Try again.');
+        const [, k] = to ? await post('/recover-go', { school: CODE, ph, did: DID, plat: PLAT, pin, code }) : await post('/join', { school: CODE, ph, pin, did: DID, plat: PLAT });
+        if (k.ok && k.key) return joinDone(k, n);
+        bad(k.error === 'need-code' ? 'First time on this number: press Cancel, fill in the form and use the sign-in code on your slip.' : to ? mailBad(k).replace('The email could not be sent just now. Try again in a few minutes.', 'Could not do it just now. Try again.') : 'Could not sign in. Try again.');
       } catch { bad('You need the internet for this.'); }
     });
+  }
+  // ---- MY EMAIL: only for a forgotten PIN. Offered right after signing in; "Later" is fine: it waits in ⋮ › My sign-in, and is offered
+  // again after a week, three times at most.
+  const mailMe = () => { let ph = ''; try { ph = localStorage.getItem(PH_KEY) || ''; } catch { } return ph && lockKey() && CFG.push && !CFG.preview && !DEMO && !isOwner() ? { school: CODE, ph, did: DID } : null; };
+  async function mailOffer(signedIn) {                      // true = the sheet was shown
+    const me = mailMe(), a = store.get('mailAsk', null) || { n: 0, at: 0 }; if (!me || navigator.onLine === false) return false;
+    if (!signedIn && (a.n >= 3 || Date.now() - a.at < 7 * 864e5)) return false;
+    let j; try { [, j] = await post('/email-status', me); } catch { return false; }
+    if (!j.ok || !j.mail) return false; state.mail = j.email || '';
+    if (j.email) { store.set('mailAsk', { n: 9, at: Date.now() }); return false; }
+    if ($('.sheet-bg') || $('.picv') || route().name !== 'home') return false;
+    store.set('mailAsk', { n: a.n + 1, at: Date.now() }); mailSheet(true); return true;
+  }
+  async function mailOpen() {
+    const me = mailMe(); if (!me) return toast('Sign in with your number first', 3000);
+    openSheet('<div class="grab"></div><h3>📧 My email</h3><p id="mlWait">One moment…</p><button class="btn ghost wide" data-act="closeSheet">Close</button>');
+    try { const [, j] = await post('/email-status', me); if (!$('#mlWait')) return; if (!j.ok || !j.mail) { $('#mlWait').textContent = j.error === 'not-this-phone' ? MAIL_BAD['not-this-phone'] : 'This is not ready yet. Try again later.'; return; } state.mail = j.email || ''; }
+    catch { const w = $('#mlWait'); if (w) w.textContent = 'You need the internet for this.'; return; }
+    if (!state.mail) return mailSheet(false);
+    openSheet(`<div class="grab"></div><h3>📧 My email</h3><p><b>${esc(state.mail)}</b> ✓</p><p class="muted small">If you forget your PIN, a code is sent here. It is used for nothing else.</p>
+      <button class="btn wide" data-act="mailNew">Use another email</button><button class="btn ghost wide" data-act="mailDel">Remove it</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  function mailSheet(offer) {
+    openSheet(`<div class="grab"></div><h3>📧 Add your email</h3><p>If you forget your PIN, we send a code to this email and you make a new PIN yourself.</p>
+      ${inp('mlTo', 'Your email', 'email', 'inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="200"')}
+      <p class="joinmsg" id="mlErr" role="alert"></p><button class="btn wide" id="mlGo">Send me a code</button>
+      <button class="btn ghost wide" data-act="${offer ? 'mailLater' : 'closeSheet'}">${offer ? 'Later' : 'Cancel'}</button>
+      <p class="muted small">${offer ? 'You can add it any time: ⋮ → My sign-in → My email. ' : ''}Without an email, only your school’s timetabler can help you with a forgotten PIN.</p>`);
+    const go = $('#mlGo'), er = $('#mlErr'), to = $('#mlTo'); to.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+    go.addEventListener('click', async () => {
+      const email = to.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { er.textContent = MAIL_BAD['bad-email']; return to.focus(); }
+      er.textContent = 'Sending…'; go.disabled = true;
+      try { const [, j] = await post('/email-start', { ...mailMe(), email }); if (j.ok) return mailCode(email, j.to, offer); er.textContent = mailBad(j); } catch { er.textContent = 'You need the internet for this.'; } go.disabled = false;
+    });
+  }
+  function mailCode(email, to, offer) {
+    openSheet(`<div class="grab"></div><h3>📧 Type the code</h3><p>We sent 6 numbers to <b>${esc(email)}</b>. Not there? Look in <b>Spam</b>.</p>
+      ${inp('mlCode', 'Code from the email', 'text', 'inputmode="numeric" maxlength="7" autocomplete="one-time-code"')}
+      <p class="joinmsg" id="mlErr" role="alert"></p><button class="btn wide" id="mlOk">Save my email</button><button class="btn ghost wide" data-act="mailNew">Change the email or send again</button>
+      <button class="btn ghost wide" data-act="${offer ? 'mailLater' : 'closeSheet'}">${offer ? 'Later' : 'Cancel'}</button>`);
+    const go = $('#mlOk'), er = $('#mlErr'), c = $('#mlCode'); c.focus(); c.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+    go.addEventListener('click', async () => {
+      const code = c.value.replace(/\D/g, ''); if (code.length !== 6) { er.textContent = 'Type the 6 numbers in the email.'; return c.focus(); }
+      er.textContent = 'Checking…'; go.disabled = true;
+      try { const [, j] = await post('/email-verify', { ...mailMe(), code });
+        if (j.ok) { state.mail = j.email; store.set('mailAsk', { n: 9, at: Date.now() }); closeSheet(); toast('✓ Your email is saved', 3500); return mailDone(); }
+        er.textContent = (MAIL_BAD[j.error] || 'Could not save it just now. Try again.').replace('Send another code', 'Change the email or send again'); } catch { er.textContent = 'You need the internet for this.'; } go.disabled = false;
+    });
+  }
+  const mailDone = () => { const f = state.afterMail; state.afterMail = null; if (f) f(); };
+  async function mailDel(b) {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove it'; return; }
+    try { const [, j] = await post('/email-remove', mailMe()); if (j.ok) { state.mail = ''; closeSheet(); return toast('Your email was removed', 3000); } } catch { } toast('Not removed. Check the internet and try again.', 3500);
+  }
+  // ---- DEMO AND TRIAL: the visitor's number, so that Cyrus can call or WhatsApp, and a review that only he reads. The visitor is told so
+  // before typing it. Kept on this phone until it has been sent.
+  const LD = 'pf:lead', ldGet = () => { try { return JSON.parse(localStorage.getItem(LD) || 'null') || {}; } catch { return {}; } }, ldSet = v => { try { localStorage.setItem(LD, JSON.stringify(v)); } catch { } };
+  const leadDue = () => DEMO && !CFG.preview && !POSTER && !isOwner() && !ldGet().phone;
+  async function leadSend(x) {                              // what waits is sent first; true = all of it arrived
+    let q = []; try { q = JSON.parse(localStorage.getItem('pf:leadq') || '[]'); } catch { }
+    if (x) q = [...q.filter(y => !(y.school === x.school && !y.text)), x].slice(-6); const keep = l => { try { l.length ? localStorage.setItem('pf:leadq', JSON.stringify(l)) : localStorage.removeItem('pf:leadq'); } catch { } }; keep(q);
+    while (q.length) { let r; try { r = await fetch((CFG.push || '').replace(/\/$/, '') + '/lead', { method: 'POST', body: JSON.stringify(q[0]) }); } catch { return false; } if (!r.ok && r.status !== 400) return false; q = q.slice(1); keep(q); }
+    return true;
+  }
+  addEventListener('online', () => leadSend()); setTimeout(() => { if (navigator.onLine !== false) leadSend(); }, 9000);
+  const leadMe = x => { const me = ldGet(); return { kind: DEMO ? 'demo' : 'trial', school: CODE, sname: (state.data && state.data.school && state.data.school.name) || state.joinSchool || '', phone: me.phone || '', name: me.name || store.get('myname', '') || '', plat: PLAT, ...x }; };
+  function leadGate() {
+    if ($('#leadf')) return; if ($('#railtab')) $('#railtab').remove();
+    app.innerHTML = `<div class="splash joinbox"><div class="splash-logo"></div><h2>PREPFIX DEMO</h2><p>See the timetable app with a made-up school. Type your phone number to open it.</p>
+      <form id="leadf" autocomplete="on"><input id="ldph" type="tel" inputmode="tel" autocomplete="tel" placeholder="Phone number, e.g. 0712 345 678" aria-label="Your phone number" required>
+      <input id="ldnm" type="text" autocomplete="name" maxlength="60" placeholder="Your name (if you like)" aria-label="Your name, if you like">
+      <p class="joinmsg" id="ldmsg" role="alert"></p><button class="btn" type="submit">Open the demo</button></form>
+      <p class="muted small">Cyrus Ireri, who makes PREPFIX, keeps your number so that he can call or WhatsApp you about it. It is not shared or sold. To have it removed: ${LOCKED_CONTACT}.</p></div>`;
+    $('#leadf').addEventListener('submit', e => { e.preventDefault(); const n = normPhone($('#ldph').value);
+      if (!n) { $('#ldmsg').textContent = 'That is not a phone number. Type it like 0712 345 678.'; return $('#ldph').focus(); }
+      ldSet({ phone: n, name: $('#ldnm').value.trim().slice(0, 60) }); leadSend(leadMe()); app.innerHTML = ''; render(); setTimeout(demoStart, 600); });
+  }
+  const privRev = () => (DEMO || onTrial()) && !CFG.preview && !isOwner();
+  function privForm() {
+    const done = ldGet()['rv:' + CODE]; if (done) return `<p class="hint-box">✓ Thank you. Cyrus Ireri has your review. <button class="txt-btn" data-act="rvAgain">Change it</button></p>`;
+    return `<div class="rvform"><p><b>What do you think of PREPFIX?</b></p><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
+      <textarea id="rvText" rows="3" maxlength="600" aria-label="Your review" placeholder="What do you like? What should change?"></textarea>
+      ${ldGet().phone ? '' : inp('rvPh', 'Your phone number', 'tel', 'inputmode="tel" autocomplete="tel"')}
+      <p class="muted small">🔒 Only Cyrus Ireri reads this. It is not shown to anyone else. He may call or WhatsApp you about it.</p>
+      <button class="btn wide" data-act="rvPriv">Send to Cyrus</button></div>`;
+  }
+  async function privSend(b) {
+    const text = (($('#rvText') || {}).value || '').trim(), on = $$('.rvpick .on').length, me = ldGet(), phone = me.phone || normPhone(($('#rvPh') || {}).value || '');
+    if (!on) return toast('Tap the stars first', 2500); if (text.length < 3) { $('#rvText').focus(); return toast('Write a short comment first', 2500); }
+    if (!phone) { $('#rvPh').focus(); return toast('Type your phone number, like 0712 345 678', 3500); }
+    b.disabled = true; b.textContent = 'Sending…'; ldSet({ ...me, phone, ['rv:' + CODE]: 1 }); const ok = await leadSend(leadMe({ phone, stars: on, text }));
+    closeSheet(); toast(ok ? '✓ Thank you. Cyrus Ireri has your review.' : '✓ Thank you. It is sent as soon as there is internet.', 4000);
+  }
+  // Cyrus only (owner mode): the people who tried the demo or a trial
+  async function ownerLeads(x = {}) { const o = await ownerBox(); if (!o || !o.ct || !CFG.push) return null; const r = await (await fetch(CFG.push.replace(/\/$/, '') + '/leads', { method: 'POST', body: JSON.stringify({ t: o.ct, ...x }) })).json(); return r && r.ok ? r : null; }
+  const ldNum = p => /^254\d{9}$/.test(p) ? '0' + p.slice(3, 6) + ' ' + p.slice(6, 9) + ' ' + p.slice(9) : '+' + p;
+  async function leadsSheet() {
+    openSheet('<div class="grab"></div><h3>👋 Demo and trial visitors</h3><p id="ldW">Loading…</p><button class="btn ghost wide" data-act="closeSheet">Close</button>');
+    let r = null; try { r = await ownerLeads({ mark: 1 }); } catch { } if (!$('#ldW')) return;
+    if (!r) { $('#ldW').textContent = 'Could not load them. Check the internet. If it goes on, the reminder service needs version 28.'; return; }
+    const hi = encodeURIComponent('Hello, this is Cyrus Ireri of PREPFIX Timetable Toolkit. Thank you for trying it.');
+    const row = x => `<article class="rvc${x.seen ? '' : ' new'}"><header><b>${esc(x.name || ldNum(x.phone))}</b>${x.seen ? '' : '<i class="me-tag">New</i>'} <i class="me-tag">${x.kind === 'trial' ? '🧪 Trial' : '🎭 Demo'}</i></header>
+      <p class="rvm"><small>${x.name ? esc(ldNum(x.phone)) + ' · ' : ''}${x.kind === 'trial' ? esc(x.sname || x.school) + ' · ' : ''}${esc(niceDate(String(x.first).slice(0, 10)))}${String(x.last).slice(0, 10) !== String(x.first).slice(0, 10) ? ' · last ' + esc(niceDate(String(x.last).slice(0, 10))) : ''}</small></p>
+      ${x.stars ? `<p class="rvm">${rvStars(x.stars)}</p><p class="rvt">${esc(x.text || '')}</p>` : ''}
+      <div class="btnrow"><a class="btn small" href="tel:+${esc(x.phone)}">📞 Call</a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/${esc(x.phone)}?text=${hi}">${icon('wa')} WhatsApp</a><button class="btn small ghost" data-act="leadDel" data-id="${esc(x.id)}">Delete</button></div></article>`;
+    const n = r.leads.length, rv = r.leads.filter(x => x.stars).length; state.ldNew = 0; const u = $('#oldn'); if (u) u.textContent = `${r.total} ${r.total === 1 ? 'person' : 'people'}`;
+    openSheet(`<div class="grab"></div><h3>👋 Demo and trial visitors</h3><p class="muted small">${n ? `${r.total} ${r.total === 1 ? 'person' : 'people'} · ${rv} review${rv === 1 ? '' : 's'}. Only you see this.` : 'Nobody yet. They show here as soon as someone opens the demo or starts a trial.'}</p>${r.leads.map(row).join('')}
+      <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+  }
+  async function leadDel(b) {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
+    b.disabled = true; try { if (await ownerLeads({ del: b.dataset.id })) { const c = b.closest('.rvc'); if (c) c.remove(); return toast('Deleted', 2000); } } catch { } b.disabled = false; toast('Not deleted. Check the internet', 3000);
   }
   const BASE = `/s/${encodeURIComponent(CODE)}/`;
   // ---- DOWNLOAD PROGRESS: a timetable shows 0 → 100 % while it comes down, and says "works offline" only once it
@@ -2139,7 +2277,7 @@ const own = isOwner();
   function setData(d, opt = {}) { enableInstall(); state.data = d; B = d.bundle;
     try { const old = store.get('me', null); if (old != null && d.tt != null) { if (store.get('me:' + d.tt, null) == null) store.set('me:' + d.tt, old); store.del('me'); } } catch { }   // the older single choice belongs to this timetable
     try { const nm = (d.school && d.school.name) || (d.bundle && d.bundle.school) || ''; if (nm && CODE) { localStorage.setItem(`ireri:${CODE}:sname`, nm); if (self.__splashSchool) self.__splashSchool(); } } catch { } buildIndex(); buildColours(); if (!opt.peek && !state.peek && (remOn() || newsReady())) setTimeout(() => pushSubscribe(false), 1500); if (CFG.preview) pvClashUI();
-    if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); if (!isStandalone()) setTimeout(openInstallStep, 1400); } }
+    if (!CFG.preview && store.get('askInstall', false)) { store.set('askInstall', false); const inst = () => { if (!isStandalone()) setTimeout(openInstallStep, 700); }; setTimeout(async () => { for (let i = 0; i < 16 && ($('#dlbox') || $('.sheet-bg')); i++) await new Promise(r => setTimeout(r, 500)); state.afterMail = inst; if (!await mailOffer(true)) { state.afterMail = null; inst(); } }, 900); } }
   // RIGHT AFTER SIGNING IN: install the app (before signing in there is no way to install it - the manifest is off)
   function openInstallStep() {
     if (isStandalone() || POSTER) return;
@@ -2325,7 +2463,8 @@ const own = isOwner();
     const d = depthNow();
     if (d > 0) { state.homing = true; history.go(-d); } else if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); render(); window.scrollTo(0, 0); }
   }
-  function render() { const r = render0(); try { peekBar(); } catch { } readableSoon(); daytabsInView(); return r; }
+  setTimeout(() => { if (!document.hidden && route().name === 'home' && state.data) mailOffer(false); }, 12000);      // signed in before: the email is offered now and then
+  function render() { if (leadDue()) return leadGate(); const r = render0(); try { peekBar(); } catch { } readableSoon(); daytabsInView(); return r; }
   // many days (e.g. 16 dated sessions): the chosen day's tab is scrolled into sight
   function daytabsInView() { setTimeout(() => { try { document.querySelectorAll('.daytabs').forEach(t => { const o = t.querySelector('.on');
     if (o && t.scrollWidth > t.clientWidth + 2) t.scrollLeft = Math.max(0, o.offsetLeft - t.offsetLeft - (t.clientWidth - o.offsetWidth) / 2); }); } catch { } }, 60); }
@@ -2969,7 +3108,7 @@ const own = isOwner();
     ['print', 'Print or save', 'Clear A4 pages, coloured or black and white', '@printSheet'], ['ask', 'Ask by voice', '"Who is free now?"', '@askOpen'], ['info', 'Bigger text, colours, reading aloud', 'Light, Dark and Black', '@easy']];
   function demoBox() {
     return `<section class="demobx" aria-label="About this demo"><b>👋 This is a demo</b><p>A made-up school with made-up names. Touch anything: nothing can go wrong.${DEMO_SHIFT ? ` The demo's clock stands at ${esc(NOW().toLocaleDateString('en-GB', { weekday: 'long' }))} morning, so that lessons are going on.` : ''}</p>
-      <div class="btnrow"><button class="btn small" data-act="demoTour">${tourLeft() < DEMO_TOUR.length && tourLeft() ? `▶ What to try (${tourLeft()} left)` : '▶ What to try'}</button>${isStandalone() ? '' : `<button class="btn small" data-act="getapp">${icon('install')} Put the demo on this ${platformName() === 'desktop' ? 'computer' : 'phone'}</button>`}<a class="btn small ghost" href="https://${NAME_DOMAIN}/#trial"${isStandalone() ? ' target="_blank" rel="noopener"' : ''}>Get it for my school</a></div></section>`;
+      <div class="btnrow"><button class="btn small" data-act="demoTour">${tourLeft() < DEMO_TOUR.length && tourLeft() ? `▶ What to try (${tourLeft()} left)` : '▶ What to try'}</button>${isStandalone() ? '' : `<button class="btn small" data-act="getapp">${icon('install')} Put the demo on this ${platformName() === 'desktop' ? 'computer' : 'phone'}</button>`}<button class="btn small ghost" data-act="review">⭐ Tell us what you think</button><a class="btn small ghost" href="https://${NAME_DOMAIN}/#trial"${isStandalone() ? ' target="_blank" rel="noopener"' : ''}>Get it for my school</a></div></section>`;
   }
   // the things already tried, and the small strip (LIST / NEXT) that stays while the visitor looks at one of them
   const tourDone = () => new Set(store.get('tourDone', []) || []);
@@ -3002,7 +3141,7 @@ const own = isOwner();
       <button class="btn ghost wide" data-act="${tourAt >= 0 ? 'closeSheet' : 'tourEnd'}">${tourAt >= 0 ? 'Close the list' : 'Look around by myself'}</button>`);
   }
   function demoStart() {                                  // the visitor is one of the teachers from the first moment
-    if (!DEMO || !state.data || !IDX) return; const dk = 'demoMe:' + (state.data.tt || ''); if (!meTeacher() && !store.get(dk, 0)) { store.set(dk, 1); const n = nowSlot(), L = B.teachers.filter(x => !isAdminCode(x)), t = L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j)) && isLesson(cellAt(x, n.d, n.j + 1))) || L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j))) || L[0] || B.teachers[0]; if (t) setMe(t.code); }
+    if (!DEMO || !state.data || !IDX || leadDue()) return; const dk = 'demoMe:' + (state.data.tt || ''); if (!meTeacher() && !store.get(dk, 0)) { store.set(dk, 1); const n = nowSlot(), L = B.teachers.filter(x => !isAdminCode(x)), t = L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j)) && isLesson(cellAt(x, n.d, n.j + 1))) || L.find(x => n.j >= 0 && isLesson(cellAt(x, n.d, n.j))) || L[0] || B.teachers[0]; if (t) setMe(t.code); }
     if (!store.get('toured', 0) && route().name === 'home') { store.set('toured', 1); setTimeout(() => { if (!$('.sheet-bg')) demoTour(); }, 900); }
   }
   function renderHome() {
@@ -5062,6 +5201,7 @@ const own = isOwner();
         <ul class="olist odemo"><li class="orow"><span class="ono">🎭</span><span class="onm"><b>PREPFIX DEMO SCHOOL</b> <i class="me-tag">Demo</i>
           <small id="odemon">Anyone can open it · made-up names</small><small id="odemou" class="odu"></small></span>
           <span class="obtns"><a class="btn small" href="https://${NAME_DOMAIN}/s/demo/"${location.hostname === NAME_DOMAIN ? '' : ' target="_blank" rel="noopener"'}>Open</a><a class="btn small ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(demoMsg(`https://${NAME_DOMAIN}/demo`))}">${icon('wa')} Share</a></span></li></ul>
+        <ul class="olist odemo"><li class="orow"><span class="ono">👋</span><span class="onm"><b>Demo and trial visitors</b><small><span id="oldn">…</span> · their numbers and private reviews</small></span><span class="obtns"><button class="btn small" data-act="leads">Open</button></span></li></ul>
         <ol class="olist" id="olist"></ol>
         <p class="muted small">🎭 The demo is not counted as a school. Choose its timetables in PREPFIX on your computer: Schools › DEMO school.</p>
         <p class="muted small">📱 teachers signed in: a number counts once, even on several phones. Schools on trial are counted the same way. New schools appear here by themselves.<br>📲 installed: phones and computers with the app on them. It counts from the day this was added, and does not go down when someone removes the app.</p>
@@ -5074,6 +5214,7 @@ const own = isOwner();
     if ($('#ofilt')) $('#ofilt').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.oFilt = b.dataset.v; draw(state.oCounts || null, true); } });
     if (old) return;
     const here = () => route().name === 'schools' && $('#olist') && !(state.oWait);
+    ownerLeads().then(r => { const e = $('#oldn'); if (e) e.innerHTML = r ? `<b>${r.total}</b> ${r.total === 1 ? 'person' : 'people'}${r.leads.some(x => !x.seen) ? ` · <b>${r.leads.filter(x => !x.seen).length} new</b>` : ''}` : '–'; }).catch(() => { const e = $('#oldn'); if (e) e.textContent = '–'; });
     await Promise.all([ownerCounts().then(c => { state.oCounts = c || state.oCounts || null; if (here()) draw(state.oCounts || null, true); }),
       canDo && !state.oHfresh ? ownerCall({ op: 'health', push: CFG.push || '' }).catch(() => null).then(h => { if (h && h.ok && h.schools) { state.oHealth = h.schools; state.oHfresh = true; } else if (!state.oHealth) state.oHealth = {}; if (here()) draw(state.oCounts || null, true); }) : null]);
     oKeep(null);
@@ -6859,12 +7000,13 @@ const own = isOwner();
   const pdfFromJpeg = (jpeg, w, h, t) => pdfFromPages([{ jpeg, w, h }], t);
   async function canvasJpeg(cv, q = 0.92) { const b = await new Promise(res => cv.toBlob(res, 'image/jpeg', q)); return new Uint8Array(await b.arrayBuffer()); }
   async function deliverFile(blob, full, label) {
-    const file = new File([blob], full, { type: blob.type }); keepFile(blob, full);
+    const file = new File([blob], full, { type: blob.type }), pack = /zip/.test(blob.type), f = { name: full, mime: blob.type, data: await blob.arrayBuffer() }, kept = await keepFile(blob, full);
+    if (pack && kept && (isIOS() || isAndroid())) { savedBar(f); return; }          // many files on a phone: opened here one by one (Save again puts the whole ZIP on the phone)
     if (isIOS() && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: label }); toast(/pdf/.test(blob.type) ? 'Saved. It is also in Menu → My downloads' : 'Tap “Save Image” to put it in Photos. It is also in Menu → My downloads', 4000); } catch { toast('It is in Menu → My downloads', 3500); }
-      return;
+      try { await navigator.share({ files: [file], title: label }); if (!/pdf/.test(blob.type)) toast('Tap “Save Image” to put it in Photos', 4000); } catch { }
+      savedBar(f); return;
     }
-    dlLink(blob, full); toast(`Saved: ${full} ✓ Find it in Menu → My downloads`, 4500);
+    dlLink(blob, full); savedBar(f);
   }
   function dlLink(blob, full) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = full; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   // ---- MY DOWNLOADS: every picture and PDF saved on this phone from this school's app, to find, open and send again.
@@ -6877,7 +7019,8 @@ const own = isOwner();
       const data = await blob.arrayBuffer();              // (plain bytes: older iPhones lose stored files)
       await dlDo('readwrite', o => o.add({ code: CODE, name, mime: blob.type, size: blob.size, at: Date.now(), tt: (state.data && state.data.ttName) || '', data }));
       let sum = 0; for (const f of await dlAll()) { if (!f.data) continue; sum += f.size; if (sum > DLMAX && sum > f.size) { f.data = null; await dlDo('readwrite', o => o.put(f)); } }
-    } catch (e) { console.warn('downloads', e); }
+      return true;
+    } catch (e) { console.warn('downloads', e); return false; }
   }
   const dlKind = f => /^image/.test(f.mime) ? 'img' : /pdf/.test(f.mime) ? 'pdf' : 'zip', dlSize = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
   const dlTitle = f => f.name.replace(/\.[a-z]+$/i, '').replace(/ - \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}\.\d{2}\.\d{2}/, '');
@@ -6888,10 +7031,10 @@ const own = isOwner();
     try { dlL = await dlAll(); } catch { return toast('This browser does not let the app keep a list. Look in your Downloads folder.', 4500); }
     dlF = 'all'; dlQ = ''; const sum = dlL.reduce((a, f) => a + (f.data ? f.size : 0), 0);
     openSheet(`<div class="grab"></div><h3>📥 My downloads</h3>
-      <p class="muted small">${dlL.length ? `${dlL.length} file${dlL.length === 1 ? '' : 's'} · ${dlSize(sum)} in this app` : 'Nothing here yet. Open a timetable and press Save: every picture and PDF you save from now on is listed here.'}</p>
+      <p class="muted small">${dlL.length ? `${dlL.length} file${dlL.length === 1 ? '' : 's'} · ${dlSize(sum)} in this app` : 'Nothing here yet. Open a timetable and press Save: every picture and PDF you save from now on is listed here.'}${dlL.length ? ' · Open works without any other app' : ''}</p>
       ${dlL.length ? `<div class="seg wide-seg sv dlseg">${[['all', 'All'], ['img', '🖼 Pictures'], ['pdf', '📄 PDFs']].map(([k, t]) => `<button class="${k === 'all' ? 'on' : ''}" data-act="dlF" data-k="${k}">${t}</button>`).join('')}</div>
       ${dlL.length > 5 ? '<input id="dlq" class="dlq" type="search" placeholder="Search a name" aria-label="Search your downloads">' : ''}<div id="dll"></div>
-      <p class="muted small">${isIOS() ? 'Also where you saved them: <b>Photos</b> or the <b>Files</b> app.' : isAndroid() ? 'Also in your phone: <b>Files</b> app → <b>Downloads</b>.' : 'Also in your computer’s <b>Downloads</b> folder.'} Deleting here does not delete those.</p>
+      <p class="muted small">${isIOS() ? 'Also where you saved them: <b>Photos</b> or the <b>Files</b> app.' : isAndroid() ? 'PDFs and pictures are also in your phone: <b>Files</b> app → <b>Downloads</b>.' : 'Also in your computer’s <b>Downloads</b> folder.'} Deleting here does not delete those.</p>
       <button class="btn ghost wide" data-act="dlClear">🗑 Clear this list</button>` : ''}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     const q = $('#dlq'); if (q) q.addEventListener('input', () => { dlQ = q.value.trim().toLowerCase(); dlDraw(); });
@@ -6900,7 +7043,7 @@ const own = isOwner();
   function dlDraw() {
     const box = $('#dll'); if (!box) return;
     const L = dlL.filter(f => (dlF === 'all' || dlKind(f) === dlF) && (!dlQ || f.name.toLowerCase().includes(dlQ)));
-    box.innerHTML = L.map(f => { const k = dlKind(f); return `<div class="dlr"><i class="dlk ${k}">${k === 'img' ? 'PIC' : k === 'pdf' ? 'PDF' : 'ZIP'}</i><div><b>${esc(dlTitle(f))}</b><small>${esc(dlWhen(f.at))} · ${dlSize(f.size)}</small>
+    box.innerHTML = L.map(f => { const k = dlKind(f); return `<div class="dlr"><i class="dlk ${k}">${k === 'img' ? 'PIC' : k === 'pdf' ? 'PDF' : 'SET'}</i><div><b>${esc(dlTitle(f))}</b><small>${esc(dlWhen(f.at))} · ${dlSize(f.size)}</small>
       <div class="dlb">${f.data ? `<button class="btn small" data-act="dlOpen" data-id="${f.id}">Open</button>${navigator.canShare ? `<button class="btn small ghost" data-act="dlShare" data-id="${f.id}">Share</button>` : ''}${isIOS() ? '' : `<button class="btn small ghost" data-act="dlAgain" data-id="${f.id}">Save again</button>`}` : '<small>Old copy let go to save space. Look in your Downloads folder, or save it again.</small>'}<button class="btn small ghost" data-act="dlDel" data-id="${f.id}" aria-label="Delete ${esc(dlTitle(f))} from this list">🗑</button></div></div></div>`; }).join('') || '<p class="muted">Nothing found.</p>';
     $$('.dlseg button').forEach(b => b.classList.toggle('on', b.dataset.k === dlF));
   }
@@ -6909,27 +7052,142 @@ const own = isOwner();
     if (act === 'dlDel') { await dlDo('readwrite', o => o.delete(f.id)); dlL = dlL.filter(x => x !== f); dlDraw(); return toast('Taken off this list', 1800); }
     if (!blob) return;
     if (act === 'dlAgain') { dlLink(blob, f.name); return toast('Saved again in Downloads ✓', 2500); }
-    const share = async () => { const file = new File([blob], f.name, { type: f.mime }); if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: dlTitle(f) }); } catch { } return true; } return false; };
-    if (act === 'dlShare') { if (!await share()) toast('Press Save again, then attach it from Downloads', 3500); return; }
-    if (dlKind(f) === 'img') return picView(blob, dlTitle(f));
-    if (dlKind(f) === 'pdf' && !isIOS() && !isAndroid()) { const u = URL.createObjectURL(blob); if (!window.open(u, '_blank')) dlLink(blob, f.name); setTimeout(() => URL.revokeObjectURL(u), 6e5); return; }
-    if (!await share()) { dlLink(blob, f.name); toast('Saved again: tap it in your notifications to open it', 4000); }          // phones: "open with" any PDF reader
+    if (act === 'dlShare') { if (!await fileShare(f)) toast('Press Save again, then attach it from Downloads', 3500); return; }
+    return fileOpen(f);
   }
-  // a saved picture on the whole screen: two fingers, double tap or + and - to zoom
-  function picView(blob, title) {
-    const u = URL.createObjectURL(blob), d = document.createElement('div'); d.className = 'picv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', title);
-    d.innerHTML = `<header><b>${esc(title)}</b><button aria-label="Zoom out" data-z="-">−</button><button data-z="0">Fit</button><button aria-label="Zoom in" data-z="+">+</button><button aria-label="Close" data-z="x">✕</button></header><div class="picb"><img alt="${esc(title)}" src="${u}"></div>`;
-    document.body.appendChild(d); const box = d.querySelector('.picb'), im = d.querySelector('img'); let z = 1, base = 0;
-    const fit = () => { base = Math.min(box.clientWidth, box.clientHeight * im.naturalWidth / Math.max(1, im.naturalHeight)); }, set = (n, x = box.clientWidth / 2, y = box.clientHeight / 2) => { n = Math.max(1, Math.min(12, n)); const px = (box.scrollLeft + x) / z, py = (box.scrollTop + y) / z; z = n; im.style.width = base * z + 'px'; box.scrollLeft = px * z - x; box.scrollTop = py * z - y; };
-    im.onload = () => { fit(); set(1); }; const rs = () => { fit(); set(z); }; addEventListener('resize', rs);
-    const shut = () => { removeEventListener('resize', rs); document.removeEventListener('keydown', key, true); URL.revokeObjectURL(u); d.remove(); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }; document.addEventListener('keydown', key, true);
-    d.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; e.stopPropagation(); const k = b.dataset.z; if (k === 'x') shut(); else set(k === '+' ? z * 1.6 : k === '-' ? z / 1.6 : 1); });
-    im.addEventListener('dblclick', e => { const r = box.getBoundingClientRect(); set(z > 1.2 ? 1 : 4, e.clientX - r.left, e.clientY - r.top); });
+  // ---- A SAVED PICTURE OR PDF ON THE WHOLE SCREEN, inside the app: no other app is needed. Two fingers, double tap or + and - to zoom.
+  // pages: [{ w, h, paint(canvas, dots across) }]; every page is drawn only when it is near the screen, and sharper when zoomed.
+  function pageView(pages, title, send) {
+    const d = document.createElement('div'); d.className = 'picv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', title);
+    d.innerHTML = `<header><b>${esc(title)}${pages.length > 1 ? '<small></small>' : ''}</b><button aria-label="Zoom out" data-z="-">−</button><button data-z="0">Fit</button><button aria-label="Zoom in" data-z="+">+</button>${send ? '<button data-z="s">Share</button>' : ''}<button aria-label="Close" data-z="x">✕</button></header><div class="picb"><div class="picp">${pages.map((_, i) => `<canvas role="img" aria-label="Page ${i + 1} of ${pages.length}" width="1" height="1"></canvas>`).join('')}</div></div>`;
+    document.body.appendChild(d); const box = d.querySelector('.picb'), C = [...d.querySelectorAll('canvas')], cnt = d.querySelector('header small'); let z = 1, base = 0, tm = 0, gone = false, busy = false, again = false;
+    const fit = () => { base = pages.length > 1 ? box.clientWidth : Math.min(box.clientWidth, box.clientHeight * pages[0].w / Math.max(1, pages[0].h)); };
+    const draw = async () => {
+      if (gone) return; if (busy) { again = true; return; } busy = true;
+      try {
+        const R = box.getBoundingClientRect(), far = z > 1.3 ? 0 : R.height, px = Math.round(Math.min(isIOS() ? 3600 : 4400, Math.max(900, base * z * Math.min(3, devicePixelRatio || 1)))); let best = 0, bd = 1e9;
+        for (let i = 0; i < C.length && !gone; i++) {
+          const r = C[i].getBoundingClientRect(), mid = Math.abs((r.top + r.bottom) / 2 - R.top - R.height * 0.25); if (mid < bd) { bd = mid; best = i; }
+          if (r.bottom < R.top - far || r.top > R.bottom + far) { if (C[i].width > 1) { C[i].width = C[i].height = 1; C[i].px = 0; } continue; }      // far away: let go
+          if (C[i].px && Math.abs(C[i].px - px) < px * 0.15) continue;
+          try { await pages[i].paint(C[i], px); C[i].px = px; } catch (e) { console.warn('page', e); C[i].px = px; }
+        }
+        if (box.scrollTop + box.clientHeight > box.scrollHeight - 4) best = C.length - 1; if (cnt) cnt.textContent = `Page ${best + 1} of ${C.length}`;
+      } finally { busy = false; if (again) { again = false; draw(); } }
+    };
+    const soon = () => { clearTimeout(tm); tm = setTimeout(draw, 120); };
+    const size = () => C.forEach((c, i) => { c.style.width = base * z + 'px'; c.style.height = base * z * pages[i].h / pages[i].w + 'px'; });
+    const set = (n, x = box.clientWidth / 2, y = box.clientHeight / 2) => { n = Math.max(1, Math.min(12, n)); const px = (box.scrollLeft + x) / z, py = (box.scrollTop + y) / z; z = n; size(); box.scrollLeft = px * z - x; box.scrollTop = py * z - y; soon(); };
+    const rs = () => { fit(); set(z); }; fit(); size(); draw(); addEventListener('resize', rs); box.addEventListener('scroll', soon, { passive: true });
+    try { history.pushState({ ...(history.state || {}), pv: 1 }, ''); } catch { }                    // the phone's Back button closes the page being read, nothing else
+    const shut = back => { if (gone) return; gone = true; clearTimeout(tm); removeEventListener('resize', rs); document.removeEventListener('keydown', key, true); C.forEach(c => { c.width = c.height = 1; }); pages.forEach(p => p.end && p.end()); d.remove(); if (!back && history.state && history.state.pv) { state.pvPop = true; history.back(); } };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }; document.addEventListener('keydown', key, true); d.pfShut = shut;
+    d.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; e.stopPropagation(); const k = b.dataset.z; if (k === 'x') shut(); else if (k === 's') send(); else set(k === '+' ? z * 1.6 : k === '-' ? z / 1.6 : 1); });
+    box.addEventListener('dblclick', e => { const r = box.getBoundingClientRect(); set(z > 1.2 ? 1 : 3, e.clientX - r.left, e.clientY - r.top); });
     let d0 = 0, z0 = 1; const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
     box.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = gap(e.touches); z0 = z; } }, { passive: true });
     box.addEventListener('touchmove', e => { if (e.touches.length === 2 && d0) { e.preventDefault(); const r = box.getBoundingClientRect(); set(z0 * gap(e.touches) / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top); } }, { passive: false });
     box.addEventListener('touchend', () => { d0 = 0; }, { passive: true });
   }
+  const loadImg = blob => new Promise((ok, no) => { const u = URL.createObjectURL(blob), im = new Image(); im.onload = () => { im.pfu = u; ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); no(new Error('picture')); }; im.src = u; });
+  async function picView(blob, title, send) {
+    const im = await loadImg(blob);
+    pageView([{ w: im.naturalWidth, h: im.naturalHeight, end: () => URL.revokeObjectURL(im.pfu), paint: (c, px) => { const w = Math.min(px, im.naturalWidth); c.width = w; c.height = Math.round(w * im.naturalHeight / im.naturalWidth); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); } }], title, send);
+  }
+  // the letters kept for PDFs have no "name" part, which browsers insist on: an empty one is added
+  function fontNamed(f) {
+    const v = new DataView(f.buffer, f.byteOffset, f.byteLength), n = v.getUint16(4), T = []; for (let i = 0; i < n; i++) { const p = 12 + i * 16; T.push({ t: String.fromCharCode(...f.subarray(p, p + 4)), c: v.getUint32(p + 4), d: f.subarray(v.getUint32(p + 8), v.getUint32(p + 8) + v.getUint32(p + 12)) }); }
+    if (!T.some(x => x.t === 'name')) T.push({ t: 'name', c: 6, d: new Uint8Array([0, 0, 0, 0, 0, 6]) }); T.sort((a, b) => a.t < b.t ? -1 : 1);
+    const N = T.length, e = Math.floor(Math.log2(N)); let at = 12 + N * 16; const o = new Uint8Array(at + T.reduce((s, x) => s + (x.d.length + 3 & ~3), 0)), w = new DataView(o.buffer); o.set(f.subarray(0, 4)); w.setUint16(4, N); w.setUint16(6, 16 << e); w.setUint16(8, e); w.setUint16(10, N * 16 - (16 << e));
+    T.forEach((x, i) => { const p = 12 + i * 16; for (let k = 0; k < 4; k++) o[p + k] = x.t.charCodeAt(k); w.setUint32(p + 4, x.c); w.setUint32(p + 8, at); w.setUint32(p + 12, x.d.length); o.set(x.d, at); at += x.d.length + 3 & ~3; });
+    return o.buffer;
+  }
+  // Reads the PDFs that PREPFIX itself makes (vecPdf and pdfFromPages above). Any other PDF: an error, and the phone's own reader is asked.
+  async function pdfPages(data) {
+    const u8 = new Uint8Array(data), T = new TextDecoder('latin1').decode(u8), bad = () => { throw new Error('pdf'); };
+    const sx = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(T.slice(-60)); if (!sx || !/\/Creator \(PREPFIX Timetables\)/.test(T)) bad();
+    const xh = /^xref\s+0 (\d+)\n/.exec(T.substr(+sx[1], 40)); if (!xh) bad();
+    const off = [], x0 = +sx[1] + xh[0].length; for (let i = 0; i < +xh[1]; i++) off.push(+T.substr(x0 + i * 20, 10));
+    const obj = n => { const s = off[n]; if (!s) bad(); const e = T.indexOf('endobj', s), k = T.indexOf('stream\n', s), h = T.slice(s, k > 0 && k < e ? k : e), L = /\/Length (\d+)/.exec(h); return { h, data: k > 0 && k < e && L ? u8.subarray(k + 7, k + 7 + +L[1]) : null }; };
+    const pairs = (h, name) => { const m = new RegExp('/' + name + ' <<([^>]*)>>').exec(h), o = {}; if (m) for (const x of m[1].matchAll(/\/(\w+) (\d+) 0 R/g)) o[x[1]] = +x[2]; return o; };
+    const kids = (/\/Kids \[([^\]]*)\]/.exec(obj(2).h) || bad())[1].match(/\d+(?= 0 R)/g) || bad(), GID = {}, IMG = {};
+    if (/\/Type0/.test(T)) {                                 // the same letters the PDF was made with
+      if (!await vecReady()) bad();
+      for (const k in self.PDFFONT) { const f = self.PDFFONT[k], m = GID[k] = {}; [...f.u].forEach((c, i) => { m[f.g[i]] = c; });
+        if (!self.PF_FACE) self.PF_FACE = {}; if (!self.PF_FACE[k]) { const z = Uint8Array.from(atob(f.z), c => c.charCodeAt(0)), F = new FontFace('PFpdf' + k, fontNamed(inflate(z))); await F.load(); document.fonts.add(F); self.PF_FACE[k] = F; } }
+    }
+    return kids.map(n => {
+      const h = obj(+n).h, mb = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(h) || bad(), W = +mb[1], H = +mb[2], cn = +(/\/Contents (\d+)/.exec(h) || bad())[1], rr = /\/Resources (\d+) 0 R/.exec(h), rh = rr ? obj(+rr[1]).h : h, xo = pairs(rh.replace(/^.*?\/XObject/s, '/XObject'), 'XObject'), al = {};
+      for (const m of rh.matchAll(/\/(A\d+) << \/ca ([\d.]+)/g)) al[m[1]] = +m[2];
+      let ops = null;
+      return { w: W, h: H, end: () => { ops = null; for (const k in IMG) { URL.revokeObjectURL(IMG[k].pfu); delete IMG[k]; } }, paint: async (cv, px) => {
+        if (!ops) { const o = obj(cn), t = /FlateDecode/.test(o.h) ? await unzip(o.data) : new TextDecoder().decode(o.data); ops = [...t.matchAll(/<([0-9a-fA-F]*)>|\[([^\]]*)\]|\/(\w+)|([-+]?[\d.]+)|([A-Za-z]+\*?)/g)]; }
+        for (const k in xo) if (!IMG[xo[k]]) IMG[xo[k]] = await loadImg(new Blob([obj(xo[k]).data], { type: 'image/jpeg' }));
+        cv.width = px; cv.height = Math.round(px * H / W); const x = cv.getContext('2d'), s = px / W; x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.setTransform(s, 0, 0, s * -1, 0, H * s); x.imageSmoothingQuality = 'high'; if ('fontKerning' in x) x.fontKerning = 'none';
+        const J = ['miter', 'round', 'bevel'], col = a => `rgb(${a.map(v => Math.round(v * 255)).join(',')})`; let st = [], font = 's', fz = 10, tr = 0, tm = [1, 0, 0, 1, 0, 0], str = '', path = new Path2D(), nm = '', arr = [], clip = false; const SV = [];
+        for (const m of ops) {
+          if (m[1] !== undefined) { str = m[1]; continue; } if (m[2] !== undefined) { arr = m[2].trim() ? m[2].trim().split(/\s+/).map(Number) : []; continue; } if (m[3]) { nm = m[3]; continue; } if (m[4]) { st.push(+m[4]); continue; }
+          const a = st; st = [];
+          switch (m[5]) {
+            case 'q': x.save(); SV.push([font, fz, tr]); break; case 'Q': x.restore(); [font, fz, tr] = SV.pop() || [font, fz, tr]; break;
+            case 'cm': x.transform(...a); break; case 'gs': x.globalAlpha = al[nm] != null ? al[nm] : 1; break;
+            case 'm': path.moveTo(a[0], a[1]); break; case 'l': path.lineTo(a[0], a[1]); break; case 'c': path.bezierCurveTo(...a); break; case 'h': path.closePath(); break; case 're': path.rect(...a); break;
+            case 'W': clip = true; break; case 'n': if (clip) x.clip(path); clip = false; path = new Path2D(); break;
+            case 'f': x.fill(path); path = new Path2D(); break; case 'S': x.stroke(path); path = new Path2D(); break;
+            case 'rg': x.fillStyle = col(a); break; case 'RG': x.strokeStyle = col(a); break; case 'w': x.lineWidth = a[0]; break; case 'j': x.lineJoin = J[a[0]] || 'miter'; break; case 'M': x.miterLimit = a[0]; break; case 'd': x.setLineDash(arr); break;
+            case 'Tf': font = nm.slice(1); fz = a[0]; break; case 'Tr': tr = a[0]; break; case 'Tm': tm = a; break;
+            case 'Tj': { const g = GID[font] || {}, t = (str.match(/.{4}/g) || []).map(v => g[parseInt(v, 16)] || '').join(''); x.save(); x.transform(tm[0], tm[1], -tm[2], -tm[3], tm[4], tm[5]); x.font = `${fz}px PFpdf${font}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; if (tr === 1) x.strokeText(t, 0, 0); else x.fillText(t, 0, 0); x.restore(); break; }
+            case 'Do': { const im = IMG[xo[nm]]; if (im) { x.save(); x.transform(1, 0, 0, -1, 0, 1); x.drawImage(im, 0, 0, 1, 1); x.restore(); } break; }
+          }
+        }
+      } };
+    });
+  }
+  // A ZIP made by this app (stored, not squeezed): its files
+  function zipFiles(data) {
+    const u = new Uint8Array(data), v = new DataView(u.buffer, u.byteOffset, u.byteLength), D = new TextDecoder(); let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('zip');
+    const out = []; let p = v.getUint32(e + 16, true);
+    for (let i = v.getUint16(e + 10, true); i > 0; i--) { if (v.getUint32(p, true) !== 0x02014b50) throw new Error('zip'); const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true), name = D.decode(u.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+      if (how || /\/$/.test(name)) continue; const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true); out.push({ name, size, data: u.subarray(s, s + size), mime: /\.pdf$/i.test(name) ? 'application/pdf' : /\.png$/i.test(name) ? 'image/png' : /\.jpe?g$/i.test(name) ? 'image/jpeg' : 'application/octet-stream' }); }
+    return out;
+  }
+  let dlZ = null;
+  function zipSheet(f) {
+    let L; try { L = zipFiles(f.data); } catch { return false; } if (!L.length) return false; dlZ = { f, L, q: '' };
+    openSheet(`<div class="grab"></div><h3>📁 ${esc(dlTitle(f))}</h3><p class="muted small">${plural(L.length, 'file')} inside. Tap one to open it here.</p>${L.length > 8 ? '<input id="dlzq" class="dlq" type="search" placeholder="Search a name" aria-label="Search these files">' : ''}<div id="dlz"></div>
+      <button class="btn ghost wide" data-act="downloads">← My downloads</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    const q = $('#dlzq'); if (q) q.addEventListener('input', () => { dlZ.q = q.value.trim().toLowerCase(); zipDraw(); }); zipDraw(); return true;
+  }
+  function zipDraw() {
+    const box = $('#dlz'); if (!box || !dlZ) return; let last = null;
+    box.innerHTML = dlZ.L.map((x, i) => { if (dlZ.q && !x.name.toLowerCase().includes(dlZ.q)) return ''; const c = x.name.split('/'), nm = c.pop().replace(/\.[a-z]+$/i, ''), g = c.join(' / '), hd = g && g !== last ? `<h4 class="svh">${esc(g)}</h4>` : ''; last = g; const pic = /^image/.test(x.mime);
+      return `${hd}<div class="dlr zr"><button class="zo" data-act="dlzOpen" data-i="${i}"><i class="dlk ${pic ? 'img' : 'pdf'}">${pic ? 'PIC' : 'PDF'}</i><b>${esc(nm)}</b></button>${navigator.canShare ? `<button class="btn small ghost" data-act="dlzShare" data-i="${i}">Share</button>` : `<button class="btn small ghost" data-act="dlzSave" data-i="${i}">Save</button>`}</div>`; }).join('') || '<p class="muted">Nothing found.</p>';
+  }
+  async function zipAct(act, i) {
+    const x = dlZ && dlZ.L[+i]; if (!x) return; const f = { name: x.name.split('/').pop(), mime: x.mime, data: x.data };
+    if (act === 'dlzOpen') return fileOpen(f); if (act === 'dlzSave') { dlLink(new Blob([f.data], { type: f.mime }), f.name); return toast('Saved in Downloads ✓', 2500); }
+    if (!await fileShare(f)) { dlLink(new Blob([f.data], { type: f.mime }), f.name); toast('Saved in Downloads: attach it from there', 3500); }
+  }
+  async function fileShare(f) { const file = new File([f.data], f.name, { type: f.mime }); if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: dlTitle(f) }); } catch { } return true; } return false; }
+  // Open = here, inside the app, on every phone and computer
+  async function fileOpen(f) {
+    const blob = new Blob([f.data], { type: f.mime }), k = dlKind(f), send = navigator.canShare ? async () => { if (!await fileShare(f)) { dlLink(blob, f.name); toast('Saved in Downloads: attach it from there', 3500); } } : null;
+    try {
+      if (k === 'img') return await picView(blob, dlTitle(f), send);
+      if (k === 'pdf') { const n = f.data.byteOffset != null ? f.data.slice().buffer : f.data; return pageView(await pdfPages(n), dlTitle(f), send); }
+      if (zipSheet(f)) return;
+    } catch (e) { console.warn('open', e); }
+    if (k === 'pdf' && !isIOS() && !isAndroid()) { const u = URL.createObjectURL(blob); if (!window.open(u, '_blank')) dlLink(blob, f.name); setTimeout(() => URL.revokeObjectURL(u), 6e5); return; }
+    if (!await fileShare(f)) { dlLink(blob, f.name); toast('Saved again: tap it in your notifications to open it', 4000); }          // not one of ours: the phone's own reader
+  }
+  // Just saved: open or send it at once, without looking for it
+  let svT = 0, svF = null;
+  function savedBar(f) {
+    svF = f; let b = $('#savedbar'); if (!b) { b = document.createElement('div'); b.id = 'savedbar'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+    b.innerHTML = `<b>✓ Saved<small>${esc(dlTitle(f))}</small></b><button class="btn small" data-act="svOpen">Open</button>${navigator.canShare ? '<button class="btn small ghost" data-act="svShare">Share</button>' : ''}<button class="x" data-act="svX" aria-label="Close">✕</button>`;
+    clearTimeout(svT); svT = setTimeout(savedOff, 20000);
+  }
+  function savedOff() { clearTimeout(svT); const b = $('#savedbar'); if (b) b.remove(); }
   // Print straight away (opens the phone's / computer's print screen)
   function printPictures(urls, title) {
     const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -7027,7 +7285,7 @@ const own = isOwner();
   }
   function openAllSheet(only) {
     if (only) store.set('allSel', only);
-    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), col = store.get('saveCol', 'colour'), out = store.get('allOut', 'files');
+    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), col = store.get('saveCol', 'colour'), out = store.get('allOut', isIOS() || isAndroid() ? 'pdf' : 'files');
     const n = { teachers: B.teachers.length, classes: B.classes.length, rooms: (B.rooms || []).length, master: IDX.D.length, free: hasPM() ? 2 : 1 };
     const lab = { teachers: 'Teachers', classes: 'Classes', rooms: 'Labs & Fields', master: 'Master (one page per day)', free: hasPM() ? 'Free teachers: every lesson + free afternoons' : 'Free teachers at every lesson' };
     const total = Object.keys(n).reduce((a, k) => a + (sel[k] ? n[k] : 0), 0);
@@ -7039,7 +7297,7 @@ const own = isOwner();
       <div class="seg wide-seg sv"><button class="${col === 'colour' ? 'on' : ''}" data-allcol="colour">🎨 Coloured</button><button class="${col === 'bw' ? 'on' : ''}" data-allcol="bw">⚫ Black & white</button></div>
       <h4 class="svh">Get them as</h4>
       <div class="seg wide-seg sv four"><button class="${out === 'files' ? 'on' : ''}" data-allout="files">📄 Separate PDFs</button><button class="${out === 'imgs' ? 'on' : ''}" data-allout="imgs">🖼 Separate pictures</button><button class="${out === 'pdf' ? 'on' : ''}" data-allout="pdf">📚 One PDF</button><button class="${out === 'print' ? 'on' : ''}" data-allout="print">🖨 Print now</button></div>
-      <p class="muted small">${out === 'files' || out === 'imgs' ? `${total} separate ${out === 'imgs' ? 'pictures (PNG)' : 'PDF files'}, one per timetable, each named after its teacher, class or day (e.g. “07. MR. KAMAU J”, “4 B”, “01. Master - MON”), in folders (Teachers, Classes, Labs, Master), packed in one ZIP download.` : `${total} A4 pages, each with its name at the top, your school and the PREPFIX logo.`}</p>
+      <p class="muted small">${out === 'files' || out === 'imgs' ? `${total} separate ${out === 'imgs' ? 'pictures (PNG)' : 'PDF files'}, one per timetable, each named after its teacher, class or day (e.g. “07. MR. KAMAU J”, “4 B”, “01. Master - MON”), in folders (Teachers, Classes, Labs, Master). ${isIOS() || isAndroid() ? 'They open here in the app: Menu → My downloads.' : 'They come packed in one ZIP download, and also open here: Menu → My downloads.'}` : `${total} A4 pages, each with its name at the top, your school and the PREPFIX logo.`}</p>
       <button class="btn wide" data-act="doAll" ${total ? '' : 'disabled'}>${icon('print')} Make ${total} ${out === 'files' ? 'PDF file' : out === 'imgs' ? 'picture' : 'page'}${total === 1 ? '' : 's'}</button>
       <button class="btn ghost wide" data-act="closeSheet">Cancel</button>`);
   }
@@ -7048,7 +7306,7 @@ const own = isOwner();
     try { await makeAll1(); } catch (err) { toast('Could not save: ' + err.message); } finally { progressEnd(); }
   }
   async function makeAll1() {
-    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), bw = store.get('saveCol', 'colour') === 'bw', out = store.get('allOut', 'files');
+    const sel = store.get('allSel', { teachers: true, classes: true, rooms: true, master: true }), bw = store.get('saveCol', 'colour') === 'bw', out = store.get('allOut', isIOS() || isAndroid() ? 'pdf' : 'files');
     const T = [];
     if (sel.teachers) B.teachers.forEach(t => T.push({ id: t.id }));
     if (sel.classes) B.classes.forEach(c => T.push({ id: c.id }));
@@ -7093,8 +7351,7 @@ const own = isOwner();
         files.push(out === 'imgs' ? { name: f + '.png', data: pg.png } : { name: f + '.pdf', data: new Uint8Array(await (pg.doc ? await vecPdf(pg.doc, fix(nm)) : pdfFromPages([pg], fix(nm))).arrayBuffer()) });
       }
       const zname = name.replace(/ - ([^-]+)$/, (out === 'imgs' ? ' - pictures' : ' - PDFs') + ' - $1');
-      deliverFile(zipStore(files), zname + '.zip', zname);
-      toast(`✓ ${files.length} separate ${out === 'imgs' ? 'pictures' : 'PDF files'} in one ZIP: open it to see each timetable`, 5000);
+      await deliverFile(zipStore(files), zname + '.zip', zname);
       return;
     }
     deliverFile(sharp ? await vecPdf(one, name) : pdfFromPages(pages, name), name + '.pdf', name);
@@ -7218,7 +7475,7 @@ const own = isOwner();
       if (out === 'print') { const U = []; for (let i = 0; i < J.length; i++) { const cv = J[i].draw(1.8); U.push(URL.createObjectURL(await new Promise(res => cv.toBlob(res, 'image/png')))); cv.width = cv.height = 1; await step(i); } printPictures(U, name); return; }
       if (out === 'imgs') { const F = []; for (let i = 0; i < J.length; i++) { F.push({ name: fix(J[i].nm) + '.png', b: await bigPicture(J[i].draw) }); await step(i); }
         if (F.length === 1) { await deliverFile(F[0].b, name + '.png', name); return; }
-        const Z = []; for (const x of F) Z.push({ name: x.name, data: new Uint8Array(await x.b.arrayBuffer()) }); await deliverFile(zipStore(Z), name + '.zip', name); toast(`✓ ${F.length} pictures in one ZIP`, 4000); return; }
+        const Z = []; for (const x of F) Z.push({ name: x.name, data: new Uint8Array(await x.b.arrayBuffer()) }); await deliverFile(zipStore(Z), name + '.zip', name); return; }
       const doc = vecDoc(); let sharp = await vecReady(); if (sharp) for (let i = 0; i < J.length; i++) { if (!vecPage(doc, () => J[i].draw(1))) { sharp = false; break; } await step(i); }
       const pages = []; if (!sharp) for (let i = 0; i < J.length; i++) { const cv = J[i].draw(1.8); pages.push({ jpeg: await canvasJpeg(cv, 0.9), w: cv.width, h: cv.height }); cv.width = cv.height = 1; await step(i); }
       await progress(95, 'Saving…'); await deliverFile(sharp ? await vecPdf(doc, name) : pdfFromPages(pages, name), name + '.pdf', name);
@@ -7280,6 +7537,7 @@ const own = isOwner();
     try { const r = own ? await ownerCall({ op: 'reviews', mark: 1 }) : await reviewCall({ op: 'list' }); if (r.ok) L = r.reviews; }
     catch (e) { if (own && e.message === 'not ready') say = 'Open PREPFIX on your computer once, then turn owner mode on again here.'; }
     if (!$('.sheet-bg') || !/Reviews/.test(($('.sheet h3') || {}).textContent || '')) return;      // closed meanwhile
+    if (!L && privRev()) L = [];                            // the visitor can still write to Cyrus
     if (!L) { openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3><p>${esc(say)}</p><button class="btn wide" data-act="review">Try again</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); return; }
     const mine = rvMine(); state.rvFresh = 0; state.rvReply = 0;
     rvKeep(mine.map(m => { const x = L.find(r => r.id === m.id); return x && x.reply ? { ...m, seen: x.reply } : m; }));
@@ -7292,12 +7550,12 @@ const own = isOwner();
         <div class="btnrow"><button class="btn small" data-act="reviewReply" data-id="${esc(r.id)}">${r.reply ? 'Change reply' : 'Send reply'}</button><button class="btn small ghost" data-act="reviewDel" data-id="${esc(r.id)}">Delete review</button></div>`
         : `${r.reply ? `<p class="rvr"><b>Cyrus Ireri replied</b> <small>${esc(niceDate(r.rday))}</small><br>${esc(r.reply)}</p>` : ''}${m ? `<button class="txt-btn" data-act="reviewUndo" data-id="${esc(r.id)}">Delete my review</button>` : ''}`}</article>`; }).join('');
     const gave = mine.find(m => m.s === CODE), here = gave && L.some(r => r.id === gave.id);
-    const form = own || CFG.preview || DEMO ? '' : gave ? `<p class="hint-box">✓ You have given your review. Each teacher gives one.${here ? ' To change it, delete yours below and write it again.' : ''}</p>` : `<div class="rvform"><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
+    const form = privRev() ? privForm() : own || CFG.preview || DEMO ? '' : gave ? `<p class="hint-box">✓ You have given your review. Each teacher gives one.${here ? ' To change it, delete yours below and write it again.' : ''}</p>` : `<div class="rvform"><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
       <textarea id="rvText" rows="3" maxlength="600" aria-label="Your review" placeholder="What do you like? What should change?"></textarea>
       <p class="muted small">Your school's name is shown. Your own name and number are never shown or kept with it. Please do not name anyone. Each teacher gives one review.</p>
       <button class="btn wide" data-act="reviewSend">Post review</button></div>`;
     openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3>${L.length ? `<p class="rvavg">${rvStars(Math.round(avg))} <b>${avg.toFixed(1)}</b> from ${L.length} review${L.length === 1 ? '' : 's'}</p>` : ''}
-      ${own && !CFG.preview ? `<div id="ownAl">${ownAlHTML()}</div>` : ''}${form}${cards || `<p>${own ? 'No reviews yet. They will show here as soon as a teacher writes one.' : 'No reviews yet. Be the first.'}</p>`}
+      ${own && !CFG.preview ? `<div id="ownAl">${ownAlHTML()}</div>` : ''}${form}${cards || privRev() ? cards : `<p>${own ? 'No reviews yet. They will show here as soon as a teacher writes one.' : 'No reviews yet. Be the first.'}</p>`}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     if (route().name === 'home') renderBanners();
   }
@@ -7733,6 +7991,7 @@ const own = isOwner();
   function openSign() {
     openSheet(`<div class="grab"></div><h3>My sign-in</h3>
       <button class="mrow" data-act="newPin">${MI.lock}<span>Make a new PIN<small>Forgot it? The new one works on all your phones</small></span></button>
+      <button class="mrow" data-act="mailOpen">${mi('M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm0 3.2V17h16V8.2l-8 5-8-5ZM5 7l7 4.4L19 7H5Z')}<span>My email<small>${state.mail ? esc(state.mail) : 'For a code if you forget your PIN on a new phone'}</small></span></button>
       <button class="mrow" data-act="signOut">${mi('M10 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-9v-3h8V6h-8V3Zm-1 5v3h6v2H9v3l-5-4 5-4Z')}<span>Sign out<small>This device only; your others stay signed in</small></span></button>
       ${backBtn}`);
   }
@@ -7741,7 +8000,7 @@ const own = isOwner();
   const GUIDE = () => { const me = meTeacher(), mine = me ? 'view/' + me.id : 'list/teachers/pick', cls = B && B.classes && B.classes[0] ? 'view/' + B.classes[0].id : 'list/classes'; return [
     ['Start here', [
       ['lock', 'Sign in', 'You sign in once. The app then stays open for you.', ['Type the phone number you gave the school.', 'Make your own PIN of 4 numbers and type it twice.', 'If it asks for a sign-in code, it is on the slip the school gave you.']],
-      ['lock', 'Forgot your PIN, or a new phone', 'Your number works on as many phones and computers as you like.', ['New phone: type your number and the same PIN.', 'Forgot it: type your number, press <b>Forgot PIN?</b> and make another one.', 'Already signed in? ⋮ → <b>My sign-in</b> → <b>Make a new PIN</b>.']],
+      ['lock', 'Forgot your PIN, or a new phone', 'Your number works on as many phones and computers as you like.', ['New phone: type your number and the same PIN.', 'Forgot it: type your number and press <b>Forgot PIN?</b>. A code is sent to your email. Type it with a new PIN.', 'No email added? Your school’s timetabler removes your number and adds it again. Then sign in with a new PIN.', 'Add your email: ⋮ → <b>My sign-in</b> → <b>My email</b>.', 'Already signed in? ⋮ → <b>My sign-in</b> → <b>Make a new PIN</b>.']],
       ['install', 'Put the app on your phone', 'It opens like any other app, even without internet.', ['Press <b>⋮</b> on Home → <b>Get the app</b>.', 'Android: <b>Install</b>. iPhone, in Safari: Share → <b>Add to Home Screen</b>. Computer: the install icon in the address bar.', 'If you do not see <b>Get the app</b>, it is already installed.'], '@getapp'],
       ['star', 'Choose your name', 'Then Home greets you and shows your own lessons.', ['On Home tap <b>My timetable</b>.', 'Find your name and tap it, then tap the star ☆ if it is not gold.', 'If the school has several timetables, choose your name once in each. Your number may differ.'], 'list/teachers/pick'],
       ['home', 'Home', 'Everything starts here.', ['The top card shows the lesson going on now and your next one.', 'Tap a picture button to open it. <b>More tools</b> has the rest.', '<b>⋮</b> at the top has sharing, alerts, printing, settings and this guide.']],
@@ -7786,7 +8045,7 @@ const own = isOwner();
       ['save', 'Save or print one timetable', 'As a picture, a PDF or on paper.', ['Open the timetable and press the save button at the top.', 'Choose <b>Picture</b>, <b>PDF</b> or <b>Print now</b>, coloured or black and white.', 'Press <b>Save</b>.'], mine],
       ['print', 'View pages', 'See the pages exactly as they will print.', ['Home → <b>More tools</b> → <b>Print</b> → <b>View pages</b>.', 'Choose Teachers, Classes or Master. ☰ finds one page.', '<b>Save this page</b> keeps the one you see.'], 'pages/teachers'],
       ['print', 'Print or save all', 'Every timetable at one time.', ['⋮ → <b>Print or save all timetables</b>.', 'Tick what you want, then choose separate files, one PDF, or print.'], '@allSheet'],
-      ['install', 'My downloads', 'Everything you saved, in one list.', ['⋮ → <b>My downloads</b>.', 'Search, open, share, save again or delete.'], '@downloads'],
+      ['install', 'My downloads', 'Everything you saved, in one list.', ['⋮ → <b>My downloads</b>.', '<b>Open</b> shows a picture or PDF here in the app: no other app is needed.', 'Search, share, save again or delete.'], '@downloads'],
       ['share', 'Share with colleagues', 'Help another teacher get the app.', ['⋮ → <b>Share with colleagues</b>.', 'They scan the code, or you send the link on WhatsApp.', 'There is also a poster to print for the staffroom.', 'Only numbers the school has registered can sign in.'], '@share'],
     ]],
     ['Settings and help', [
@@ -7975,7 +8234,7 @@ const own = isOwner();
       <button class="mrow" data-act="allSheet">${icon('print')}<span>Print or save all timetables<small>PDF or printer · colour or black &amp; white</small></span></button>
       <button class="mrow" data-act="downloads">${icon('install')}<span>My downloads<small>The pictures and PDFs you saved: open or send again</small></span></button>
       <button class="mrow" data-act="easy">${MI.text}<span>Bigger text and sound<small>Text size · dark mode · read aloud</small></span></button>
-      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · sign out</small></span></button>` : ''}
+      ${lockKey() && !CFG.preview ? `<button class="mrow" data-act="signSheet">${MI.lock}<span>My sign-in<small>New PIN · my email · sign out</small></span></button>` : ''}
       <button class="mrow" data-go="fet">${MI.star}<span>Ultimate Timetabling Solution<small>FET Timetable: what it does, schools using it, sample timetables</small></span></button>
       <button class="mrow" data-act="contact">${icon('wa')}<span>Contact and about<small>Cyrus Ireri · ${esc(LOCKED_CONTACT)}</small></span></button>
       ${isOwner() ? `<button class="mrow" data-go="schools">${icon('grid')}<span>Owner mode: my schools<small>Open and manage every school</small></span></button><button class="txt-btn center" data-act="ownerOff">Turn off owner mode</button>` : ''}
@@ -8204,6 +8463,10 @@ const own = isOwner();
       case 'bwView': { const v = !bwOn(); store.set('bwView', v); document.documentElement.classList.toggle('bwv', v); toast(v ? 'Black & white on this screen (tap Colour to go back)' : 'Colour again', 1800); render(); break; }
       case 'downloads': closeRail(); openDownloads(); break;
       case 'dlF': dlF = b.dataset.k; dlDraw(); break;
+      case 'dlzOpen': case 'dlzShare': case 'dlzSave': await zipAct(ds.act, ds.i); break;
+      case 'svOpen': { const f = svF; savedOff(); if (f) await fileOpen(f); break; }
+      case 'svShare': if (svF && !await fileShare(svF)) toast('It is in your Downloads: attach it from there', 3500); break;
+      case 'svX': savedOff(); break;
       case 'dlOpen': case 'dlShare': case 'dlAgain': case 'dlDel': dlAct(ds.act, ds.id); break;
       case 'dlClear': if (confirm('Clear the whole list? The files in your phone’s Downloads or Photos stay.')) { for (const f of dlL) await dlDo('readwrite', o => o.delete(f.id)); openDownloads(); } break;
       case 'allSheet': closeRail(); openAllSheet(); break;
@@ -8323,6 +8586,14 @@ const own = isOwner();
       case 'theme': { const t = THEMES[(THEMES.indexOf(getTheme()) + 1) % 4]; try { localStorage.setItem('ireri:theme', t); } catch { } applyTheme(); openMenu(); toast((onBoard() ? 'The live board keeps its own colours. Other pages: ' : '') + ({ auto: 'Appearance: Auto', light: 'Light mode', dark: 'Dark mode', black: 'Black mode' })[t]); break; }
       case 'easy': closeRail(); openEasy(); break;
       case 'review': reviewsSheet(); break;
+      case 'rvPriv': privSend(b); break;
+      case 'rvAgain': { const v = ldGet(); delete v['rv:' + CODE]; ldSet(v); reviewsSheet(true); break; }
+      case 'leads': if (await oReady()) leadsSheet(); break;
+      case 'leadDel': leadDel(b); break;
+      case 'mailOpen': mailOpen(); break;
+      case 'mailNew': mailSheet(false); break;
+      case 'mailDel': mailDel(b); break;
+      case 'mailLater': closeSheet(); mailDone(); break;
       case 'rvStar': $$('.rvpick button').forEach(x => { const y = +x.dataset.n <= +ds.n; x.classList.toggle('on', y); x.textContent = y ? '★' : '☆'; x.setAttribute('aria-checked', x.dataset.n === ds.n); }); break;
       case 'reviewSend': reviewSend(b); break;
       case 'ownAlOn': b.disabled = true; b.textContent = 'Getting ready…'; ownerAlerts(true).then(() => { const x = $('#ownAl'); if (x) x.innerHTML = ownAlHTML(); }); break;
@@ -8396,6 +8667,8 @@ const own = isOwner();
   addEventListener('scroll', () => { SCROLL_AT[location.hash] = window.scrollY; }, { passive: true });
   state.curHash = location.hash;
   addEventListener('popstate', () => {
+    if (state.pvPop) { state.pvPop = false; return; }
+    { const v = $$('.picv').pop(); if (v && v.pfShut) { v.pfShut(true); return; } }          // a page being read is closed first
     if (!state.homing) {                                // the PHONE's Back button
       const open = $('.sheet-bg') || document.body.classList.contains('rail-open');
       if (location.hash === state.curHash) {            // same page: it was a pop-up's step

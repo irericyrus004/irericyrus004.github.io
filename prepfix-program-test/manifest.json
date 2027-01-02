@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "1b85cfc310a07645",
- "made": "2026-12-30T21:23:02+03:00",
+ "version": "949f22f88f1c6339",
+ "made": "2027-01-02T12:17:36+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -22,21 +22,21 @@
   "my_rules_ui.py": "cb1b15d97e63c8196dd1d400588806f6961918075d2a3e1cb596e6b1f2f14eb4",
   "notes_file.py": "3bf1acce08ac7b598a41b41f81609b75ce5e0c2c2425a28df34025bcbb60710e",
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
-  "phones_ui.py": "08cb5d3e85bb176945efa026707aa7b31ce6995e7405681f3cc7020572c3437d",
+  "phones_ui.py": "b09edc909765ad7cc80b8b9539f55ec167059cad5d99dce1f97a13b7d9c49632",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "1381c029385b88bf01a649066edda5c43a915321563f31555694c13e2cda2010",
+  "prepfix_core.py": "b297be086bd2b99d4e1fc56110ba8b02ea0ced16164ab9125390a43db8fc85b9",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
-  "prepfix_timetable.py": "955deec2e3227a2e66f75990e0a8d811ecfedae4e49d36dd744495b7f374e07d",
+  "prepfix_timetable.py": "a931bf70d9ecfcb711e6c7ffaf803773a6a1e917dad3ef3513717ba448ae6382",
   "prepfix_ui.py": "d1316210cdd72d17561597cabdadaa900fd0c36551d068840032bae5bec74728",
   "preview_server.py": "2c835a170c5c3c815bb6a7b6ebcae00f7fe542ac87a93346ae796e41583050f9",
   "rules_more.py": "70e4400fb2dcf3f5fd5a152985bb778be63bf2231d52d3a81c0d0e1e7cfcbbed",
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "dc5b53f9492d9d1256e68d7841d030036172e2e51e726af45a51ba207c3c96b9",
-  "teacher_app/app.js": "42d96115c479558b0df1cf58248244ba524e38ad9df3ff278723212e8f0a3e62",
+  "teacher_app/app.css": "0843fe9479a4601c82a3d2897b98c84cbab368a9cb9b774c6879f103e9d80048",
+  "teacher_app/app.js": "3fc3679c6b32b27112171a375c27348dec6e7579646415f27511ab37f6dbac6c",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -72,31 +72,19 @@
   "teacher_app/index.html": "1a74d0ddd7de26460e561f79497e57cdbb6d040a72f2e7c40ddc0d263eaa9e5b",
   "teacher_app/manifest.webmanifest": "a151e7c51e6edc39218e0cb132bc4a49f830e23855c087d70d717254fa0e7c35",
   "teacher_app/qrcode.js": "39dd85c255b5d27a1828bb0dd141e542f9e01a0ba7840542323ad5bddc22c8a5",
-  "teacher_app/sw.js": "28bcaeda47fe8825866f59cc8f5a604543de7b79bcc821f9131b4d071a5ca29e",
+  "teacher_app/sw.js": "30d2a5f7c5f0792d85ada4c60c1901cfdfd5c26dfca0003f6df54dda97877273",
   "transfer.py": "62c0fe8982745cf5bd96d36488e73faaeb9473fe455ba64a486911e6e6bf4d35",
   "transfer_ui.py": "f7c8297ed0bbddd6d95e16d942ad258e0cac6d17c43e57cad154f44c5a0eb8b8"
  },
  "notes": [
   {
-   "t": "Published timetables reach phones in seconds",
-   "p": [
-    "A published timetable is on teachers' phones as soon as it is uploaded. Before, everyone waited 1 to 3 minutes for the website to change over. The same for undo and for taking a timetable off phones.",
-    "The website still gets everything as before. If the quick way does not answer, publishing works the old way."
-   ]
+   "t": "RECONNECT PREPFIX (Cyrus's computer only)",
+   "p": []
   },
   {
-   "t": "Update now really opens the new app",
-   "p": [
-    "After Update now the new app was saved, but the browser went on running the old one from its memory, so the same message came back. The new app now opens at once, on phones and on the computer.",
-    "In the TEST window the phone and the computer change together."
-   ]
-  },
-  {
-   "t": "Step 3 opens the newest test app by itself",
-   "p": [
-    "Open TEST app first gets the newest app, then shows the phone and the computer. Older TEST windows left open do not matter. Reload in that window does the same."
-   ]
+   "t": "How to get prepfix back: the right order",
+   "p": []
   }
  ],
- "sig": "82a337c903177c2f9d4757fe8bc762ba9caa768cd69bac4e5a702f97a905d30f4bffa184ce81eae29dbe17f990f064c3aa3e6308b69a006da2c7cf2ad2ddfbfe69db423b782a1609bfccb87d12b1ceab8d8aa722842cbb830b041ddeb344a5c7ff6ae68d5249dfc60aa842e67d79b2e9158159854ad24ae267db4f334688c76a702eef2a5b5974d276262eae9ca46aa825c73d35d3cf9be84173d7588dc9449198dc66c5e9683139192571d8121c804c61f19efd16a50c903b99af6f6cc25871be48e46f394a3f33feb405e8d8c91b46fa5ef1fa19bcef9189d867c05dd9d65d941b457ef1ff08a187b83afde791bc4bdecc062cf353e561394e211d9cc410bf"
+ "sig": "cc2e05e581a7e009ddec535e47449e655fc8d655c1695fee76f400597cb32ccf3740b0632f1ffea35f5d51ba49ccfa385e442cac17e848bf4e91e525b02ca3114dcb462d927867be4ddaf9d6b2412bf2b7b3eb35445a212ad4474f2e07612d6ff9bb7aa56194f0b9c0fd8ae42516988e40dbc0ad761b335c263994e368998ac34fb452ffdc326e954939b41947263e802dae832d24074a352fd77daa62e4b6292de2bfd62521460f12d799b73a90ecd434d6f9d13aa14228c1d09d4b675be4a09ee280e597eceba864e5fab2667701253a37963901cbe8b5139dc7ae071bc2626be10e2b1f0d94cf4001a872544b10e31f2167f2b17888da0688ab61f3ea84b"
 }

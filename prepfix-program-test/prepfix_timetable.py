@@ -448,6 +448,8 @@ class App:
         line("📂  Import a saved folder…", self.import_folder, "New computer? Bring everything back from your backup.")
         U.title_label(c, text="Password", style="H.TLabel").pack(anchor="w", pady=(18, 4))
         line("🔑  Change PREPFIX password", self.change_tk_password, "The password that opens PREPFIX on this computer.")
+        if self.pub.is_school:
+            line("📧  Email for a forgotten password", self.change_tk_mail, "A code is sent there, so you can make a new password yourself.")
         if getattr(SEC, "ENABLED", True):
             line("🛡  Security Centre", self.open_security, "Security settings.")
         if os.name == "nt":                          # (Windows guards the copy while PREPFIX is closed)
@@ -5569,7 +5571,7 @@ class App:
 
     def _new_tk_password(self, why):
         err = ""
-        ask_ph = self.pub.is_school                     # a school's admin also types their number (for a forgotten password)
+        ask_ph = False                                   # (an email is asked for after it instead)
         while True:
             v = self._pw_box("PREPFIX — password", why + "\n\nChoose a password (at least 4 characters). You will "
                              "type it to open PREPFIX and before deleting, suspending, restoring or sending to phones.", 2,
@@ -5602,6 +5604,8 @@ class App:
                 self.pub.autosave()
             except Exception:
                 pass
+            if self.pub.is_school:
+                self._offer_mail(True)
             return True
 
     def _idle_start(self):
@@ -5806,8 +5810,7 @@ class App:
                                                    "(or one recovery code)."):
                 SEC.login_ok()
                 SEC.startup()
-                if self.pub.is_school and not self.pub.has_tk_phone():
-                    self._add_tk_phone()
+                self._offer_mail()
                 return True
             return False
         err = ""
@@ -5849,8 +5852,7 @@ class App:
                         return False
                 SEC.login_ok()
                 SEC.startup()
-                if self.pub.is_school and not self.pub.has_tk_phone():
-                    self._add_tk_phone()
+                self._offer_mail()
                 return True
             SEC.login_failed()
             if SEC.lockout_left():
@@ -5881,11 +5883,38 @@ class App:
         lab("Make a new password", fg=U.GREEN, font=("Segoe UI Black", 15)).pack(pady=(14, 2), **P)
         if why:
             lab(why, fg="#B5463A", font=("Segoe UI Semibold", 11)).pack(pady=(0, 6), **P)
-        mine = bool(school and self.pub.has_tk_phone())      # the number typed when the password was made is enough
+        mail = {"to": self.pub.s.get("tk_mail") or ""} if school else {}
         if school:
-            q = "1.  Your phone number" if mine else f"1.  Today's code from Cyrus Ireri. Call {core.LOCKED_CONTACT}"
-            tip = ("The same number you typed when you made the password.\n"
-                   f"Forgotten which number? Call Cyrus Ireri, {core.LOCKED_CONTACT}, and type his code here.") if mine else ""
+            q = "1.  The code sent to your email"
+            tip = f"No email, or it does not come? Call Cyrus Ireri, {core.LOCKED_CONTACT}, and type his code here."
+            line = lab("", fg="#176548", font=("Segoe UI Semibold", 11))
+            send = ttk.Button(d, text="", style="Accent.TButton")
+
+            def shown():
+                if mail["to"]:
+                    send.configure(text=f"📧  Send a code to {mail['to']}")
+                    send.pack(pady=(6, 4), before=line, **P)
+                    line.configure(text="Press the button, then open that email. Look in Spam too.", fg="#667085")
+                else:
+                    send.pack_forget()
+                    line.configure(text=f"No email was saved for this school.\nCall Cyrus Ireri, {core.LOCKED_CONTACT}, for today's code.", fg=U.NAVY)
+
+            def sent(ok, j):
+                send.configure(state="normal", text="📧  Send another code")
+                line.configure(text=f"✓ Code sent to {j.get('to') or mail['to']}. Look in Spam too. It works for 15 minutes." if ok else "✖ " + str(j),
+                               fg="#176548" if ok else "#B5463A")
+                if ok:
+                    who.focus_force()
+
+            def go_send():
+                send.configure(state="disabled")
+                line.configure(text="Sending…", fg="#667085")
+                self._mail_bg(d, lambda: self.pub.tk_mail("forgot"), sent)
+            send.configure(command=go_send)
+            line.pack(pady=(4, 4), **P)
+            shown()
+            if not mail["to"]:                            # another computer: the service knows whether there is one
+                self._mail_bg(d, lambda: self.pub.tk_mail("status"), lambda ok, j: ok and j.get("email") and (mail.update(to=j["email"]), shown()))
         else:
             q, tip = "1.  The code on your phone", "On your phone: My schools  →  🔑 New password for my PC.  Or type your owner key here."
         lab(q, font=("Segoe UI Semibold", 11)).pack(pady=(6, 0), **P)
@@ -5917,7 +5946,7 @@ class App:
                 who.delete(0, "end")
                 who.insert(0, whole.group(1))
             if not who.get().strip():
-                return bad("Fill in number 1 first.", who)
+                return bad("Type the code from your email first (number 1)." if school else "Fill in number 1 first.", who)
             if len(a) < 4:
                 return bad("The new password needs at least 4 characters.", p1)
             if a != b:
@@ -5938,7 +5967,6 @@ class App:
                 w = self.pub.forgot_wait()
                 SEC.audit("ALERT", "Forgot password: wrong proof")
                 return bad((f"Too many wrong tries. Wait {w} minute(s), then try again." if w else
-                            f"That is not the number saved with this password. Try again, or call Cyrus Ireri, {core.LOCKED_CONTACT}." if mine else
                             "That code is not right. Check it and try again." + ("" if school else " This computer's time must be right too.")), who)
             res["code"] = school and self.pub.reset_code_ok(who.get())
             self.pub.set_tk_password(a)
@@ -5969,30 +5997,144 @@ class App:
         self.pub.s.set("tk_pw_forgot_at", datetime.now().isoformat(timespec="minutes"))     # told to anyone whose old password then fails
         if school:                                       # the app's Cover list asks for the new one from now on
             threading.Thread(target=self.pub.send_cover_pw, daemon=True).start()
-        if res["code"]:                                  # no number, or it changed: save today's, so that next time no call is needed
-            self._add_tk_phone()
         try:
             self.pub.autosave()
         except Exception:
             pass
+        if res["code"]:                                  # no email, or it was lost: save one now, so that next time no call is needed
+            self._add_tk_mail("You had to call this time. Add an email, and next time a code comes there.")
         return True
 
-    def _add_tk_phone(self):
-        """Schools whose password was made before: save the admin's number once, for a forgotten password."""
-        err = ""
-        while True:
-            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password. If you ever forget the password, "
-                             "type this number to make a new one - no need to call anyone.", err=err, plain=True)
-            if k is None:
-                return False
+    def _mail_bg(self, d, work, done):
+        """Ask the service without freezing the window d. done(ok, answer or the reason in plain words)."""
+        box = []
+
+        def run():
             try:
-                self.pub.set_tk_phone(k)
-                self.pub.autosave()
-                return True
+                box.append((True, work()))
             except core.PublishError as e:
-                err = str(e)
+                box.append((False, str(e)))
             except Exception:
-                return True
+                box.append((False, "It did not work just now. Check the internet and try again."))
+
+        def look():
+            try:
+                if not d.winfo_exists():
+                    return
+                if box:
+                    return done(*box[0])
+                d.after(150, look)
+            except tk.TclError:
+                pass
+        threading.Thread(target=run, daemon=True).start()
+        d.after(150, look)
+
+    def _offer_mail(self, now=False):
+        """A school's copy with no email for a forgotten password: offered after signing in, once a week, three times at most."""
+        s = self.pub.s
+        if not self.pub.is_school or s.get("tk_mail"):
+            return
+        try:
+            n, at = int(s.get("tk_mail_n") or 0), float(s.get("tk_mail_at") or 0)
+        except (TypeError, ValueError):
+            n, at = 0, 0
+        if not now and (n >= 3 or datetime.now().timestamp() - at < 7 * 86400):
+            return
+        s.set("tk_mail_n", n + 1)
+        s.set("tk_mail_at", datetime.now().timestamp())
+        self._add_tk_mail("", later=True)
+
+    def change_tk_mail(self):
+        if self.need_pw("Change the email for a forgotten password."):
+            self._add_tk_mail("")
+
+    def _add_tk_mail(self, why="", later=False):
+        """The email for a forgotten password, all in one window: type it, press Send, type the code that came. Returns True when it is saved."""
+        d = tk.Toplevel(self.root)
+        d.title("PREPFIX — your email")
+        d.configure(bg=U.CREAM)
+        d.resizable(False, False)
+        res = {"ok": False}
+        P = dict(anchor="w", padx=18)
+        lab = lambda x, **k: tk.Label(d, text=x, bg=U.CREAM, justify="left", wraplength=430, **k)
+        lab("Your email for a forgotten password", fg=U.GREEN, font=("Segoe UI Black", 15)).pack(pady=(14, 2), **P)
+        have = self.pub.s.get("tk_mail") or ""
+        lab((why + "\n\n" if why else "") + "If you ever forget the PREPFIX password, a code is sent to this email and you make a new one yourself."
+            + (f"\n\nSaved now: {have}" if have else ""), font=("Segoe UI", 11)).pack(pady=(0, 6), **P)
+        lab("1.  Your email", font=("Segoe UI Semibold", 11)).pack(pady=(6, 0), **P)
+        e1 = ttk.Entry(d, width=36, font=("Segoe UI", 13))
+        e1.pack(pady=(2, 4), **P)
+        b1 = ttk.Button(d, text="📧  Send me a code", style="Accent.TButton")
+        b1.pack(**P)
+        lab("2.  The code in that email (6 numbers)", font=("Segoe UI Semibold", 11)).pack(pady=(12, 0), **P)
+        e2 = ttk.Entry(d, width=14, font=("Segoe UI", 13))
+        e2.pack(pady=(2, 0), **P)
+        msg = lab("", fg="#B5463A", font=("Segoe UI Semibold", 11))
+        msg.pack(pady=(6, 0), **P)
+        say = lambda x, good=False: msg.configure(text=x, fg="#176548" if good else "#B5463A")
+
+        def sent(ok, j):
+            b1.configure(state="normal", text="📧  Send another code")
+            if ok:
+                say(f"✓ Code sent to {e1.get().strip()}. Look in Spam too.", True)
+                e2.focus_force()
+            else:
+                say("✖ " + str(j))
+
+        def send(_=None):
+            m = e1.get().strip()
+            if not re.match(r"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$", m):
+                say("✖ " + self.pub.MAIL_SAY["bad-email"])
+                return e1.focus_force()
+            b1.configure(state="disabled")
+            say("Sending…", True)
+            self._mail_bg(d, lambda: self.pub.tk_mail("start", email=m), sent)
+
+        def saved(ok, j):
+            b2.configure(state="normal")
+            if not ok:
+                return say("✖ " + str(j))
+            res["ok"] = True
+            d.destroy()
+
+        def save(_=None):
+            c = re.sub(r"\D", "", e2.get())
+            if len(c) != 6:
+                say("✖ Press Send first, then type the 6 numbers in the email.")
+                return (e2 if e1.get().strip() else e1).focus_force()
+            b2.configure(state="disabled")
+            say("Checking…", True)
+            self._mail_bg(d, lambda: self.pub.tk_mail("verify", code=c), saved)
+        b1.configure(command=send)
+        bar = tk.Frame(d, bg=U.CREAM)
+        bar.pack(fill="x", padx=18, pady=(10, 14))
+        b2 = ttk.Button(bar, text="Save my email", style="Accent.TButton", command=save)
+        b2.pack(side="right")
+        ttk.Button(bar, text="Later" if later else "Cancel", command=d.destroy).pack(side="right", padx=8)
+        if later:
+            tk.Label(bar, text="Later: Backup & password → Email", bg=U.CREAM, fg="#667085", font=("Segoe UI", 9)).pack(side="left")
+        e1.bind("<Return>", send)
+        e2.bind("<Return>", save)
+        d.bind("<Escape>", lambda e: d.destroy())
+        sp = getattr(self.root, "_splash", None)
+        try:
+            if sp is not None and getattr(sp, "w", None) is not None:
+                sp.w.withdraw()
+            d.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        d.update_idletasks()
+        d.geometry(f"+{max(0, (d.winfo_screenwidth() - d.winfo_reqwidth()) // 2)}+{max(0, (d.winfo_screenheight() - d.winfo_reqheight()) // 3)}")
+        d.grab_set()
+        U.type_here(d, e1)
+        self.root.wait_window(d)
+        if res["ok"]:
+            SEC.audit("info", "an email for a forgotten password was saved")
+            try:
+                self.pub.autosave()
+            except Exception:
+                pass
+        return res["ok"]
 
     def setup_guard(self, what):
         """Setup (once) is locked: EVERY change in it asks for the owner's PREPFIX password (and the 6-digit code when

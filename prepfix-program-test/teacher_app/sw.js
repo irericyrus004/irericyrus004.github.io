@@ -158,9 +158,9 @@ self.addEventListener('push', event => {
       await self.registration.showNotification('🧪 New update to test', { body: `${tups[tups.length - 1].title.replace(/^TEST UPDATE: ?/, '')}\nTap to open TEST SCHOOL and update.`, ...NICON, tag: 'testupdate', renotify: true, vibrate: [200, 100, 200], data: { url: pt.url || '/' } });
       try { (await clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'testnew' })); } catch (e) { } }
     // 3. Cyrus's own phone (owner mode): a teacher has written a review
-    if (revs.length) { const po = plans.find(p => p.code === revs[0].school) || plan || {};
-      await self.registration.showNotification(revs.length === 1 ? '⭐ New review' : `⭐ ${revs.length} new reviews`, { body: revs.map(n => n.title).join('\n') + '\nTap to read and reply.', ...NICON,
-        tag: 'review', renotify: true, vibrate: [200, 100, 200], data: { url: po.url || '/', reviews: true } }); }
+    if (revs.length) { const po = plans.find(p => p.code === revs[0].school) || plan || {}, vis = revs.every(n => /^Someone/.test(n.title || ''));      // (someone opened the demo or a trial: seen in My schools)
+      await self.registration.showNotification(vis ? '👋 New visitor' : revs.length === 1 ? '⭐ New review' : `⭐ ${revs.length} new reviews`, { body: revs.map(n => n.title).join('\n') + (vis ? '. See My schools.' : '\nTap to read and reply.'), ...NICON,
+        tag: 'review', renotify: true, vibrate: [200, 100, 200], data: { url: po.url || '/', reviews: !vis } }); }
     if (fresh.length) {
       const names = [...new Set(fresh.map(n => n.title).filter(Boolean))], p2 = plans.find(p => fresh.some(n => n.school && n.school === p.code)) || plan || {};
       await self.registration.showNotification(`🆕 New timetable published${p2.school ? ' · ' + p2.school : ''}`, { body: `${names.join(', ') || 'A new timetable'} is ready. Tap to open it and add your lessons for reminders.`, ...NICON,
