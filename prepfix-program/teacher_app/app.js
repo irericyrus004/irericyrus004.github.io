@@ -661,7 +661,7 @@ const own = isOwner();
       </div></div>
       <div class="lb lbcream"><section class="lin lfaq" id="faq"><h2 class="lh">${w('faqh')}</h2><div>${wLines(W0('faql')).map(x => { const k = x.indexOf('?:'); return k < 0 ? wPair(x) : [x.slice(0, k + 1).trim(), x.slice(k + 2).trim()]; }).map(([q, a]) => `<details><summary>${wBold(q)}</summary><p>${wBold(a)}</p></details>`).join('')}</div></section></div>
       <div class="lb lbnavy"><div class="lin">
-      <section class="lcontact" id="contact"><div><h2>${w('talk')}</h2>
+      <section class="lcontact" id="contact"><img class="lface" loading="lazy" src="/site/cyrus.jpg" alt="Cyrus Ireri" width="190" height="190" data-gone="img"><div><h2>${w('talk')}</h2>
         <p>${w('talkt')}</p>
         <div class="lcta"><a class="btn lwa" href="${esc(wa)}" target="_blank" rel="noopener">${icon('wa')} WhatsApp ${esc(LOCKED_CONTACT)}</a>
           <a class="btn ghost lcall" href="tel:+${tel}">Call ${esc(LOCKED_CONTACT)}</a></div></div><div class="lqr" id="lqr" hidden></div></section>
