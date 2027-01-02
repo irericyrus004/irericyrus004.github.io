@@ -819,7 +819,21 @@ img{width:150px;height:150px;border-radius:50%}h1{margin:0;font-size:22px}p{marg
 """
 
 
-# what Google shows for the website's front page. A shared link (WhatsApp) still shows "Timetable Toolkit" and the slogan.
+# WHAT A SHARED LINK SHOWS (WhatsApp, Facebook, SMS) before anyone opens it: a picture, a heading and a few words. One for the front
+# page, one for a school's link (the demo has its own in demo_files).
+def share_card(page: str, title: str, about: str, picture: str, alt: str) -> str:
+    """Only the words and the picture of the link's card change; a tag that is not in the page is left out."""
+    pic = f"https://{NAME_DOMAIN}/site/{picture}"
+    for k, v in {"og:site_name": "PREPFIX Timetable Toolkit", "og:title": title, "og:description": about, "og:image": pic, "og:image:width": "1200",
+                 "og:image:height": "630", "og:image:alt": alt, "twitter:card": "summary_large_image", "twitter:title": title,
+                 "twitter:description": about, "twitter:image": pic}.items():
+        page = re.sub(r'(<meta (?:property|name)="' + re.escape(k) + r'" content=")[^"]*(">)', lambda m, v=v: m.group(1) + html.escape(v) + m.group(2), page)
+    return page
+
+
+SHARE_TITLE = "PREPFIX: ordinary timetables presented better"
+SHARE_ABOUT = "1. Import your normal timetable. 2. Publish. 3. View on phone and PC. View Demo or Do Trial. More information: call Cyrus Ireri 0720872582."
+# what Google shows for the website's front page
 HOME_TITLE = "PREPFIX: school timetable app for teachers in Kenya"
 HOME_ABOUT = ("PREPFIX turns your school timetable from FET, aSc, Excel, Word or PDF into an app on every teacher's phone: "
               "lessons now and next, reminders, free teachers, cover and swaps. Works offline. Free 14-day trial.")
@@ -830,6 +844,7 @@ def home_page(page: bytes) -> bytes:
     t = page.decode("utf-8")
     t = re.sub(r"<title>.*?</title>", lambda m: f"<title>{html.escape(HOME_TITLE)}</title>", t, count=1, flags=re.S)
     t = re.sub(r'<meta name="description" content="[^"]*">', lambda m: f'<meta name="description" content="{html.escape(HOME_ABOUT)}">', t, count=1)
+    t = share_card(t, SHARE_TITLE, SHARE_ABOUT, "home-card.jpg", "Ordinary timetables presented better: PREPFIX on a computer and a phone")
     return t.encode("utf-8")
 
 
@@ -880,6 +895,8 @@ def owner_files() -> dict:
 
 def school_page_files(code: str, name: str, newest: bool = False) -> dict:
     page = _app_bytes("index.html", newest).decode("utf-8").replace("__TITLE__", html.escape(name + " · " + PRODUCT_NAME))
+    page = share_card(page, name + " · Timetables", "Class and teacher timetables. Open on your phone and sign in to see your lesson now, "
+                      "the next one, who is free, cover and swap.", "school-card.jpg", "The school timetable on a teacher's phone")
     manifest = json.loads(_app_bytes("manifest.webmanifest", newest))
     manifest.update({"name": PRODUCT_NAME, "short_name": PRODUCT_NAME,
                      "description": f"{name} · {manifest.get('description', '')}",
