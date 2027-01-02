@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "949f22f88f1c6339",
- "made": "2027-01-02T12:17:36+03:00",
+ "version": "79a57811fcdb2f09",
+ "made": "2027-01-02T12:36:27+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -36,7 +36,7 @@
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
   "teacher_app/app.css": "0843fe9479a4601c82a3d2897b98c84cbab368a9cb9b774c6879f103e9d80048",
-  "teacher_app/app.js": "3fc3679c6b32b27112171a375c27348dec6e7579646415f27511ab37f6dbac6c",
+  "teacher_app/app.js": "dba89518e41eed765594de0957e2a5249e57bd433b86ceae7999745663160776",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,13 +78,12 @@
  },
  "notes": [
   {
-   "t": "RECONNECT PREPFIX (Cyrus's computer only)",
-   "p": []
-  },
-  {
-   "t": "How to get prepfix back: the right order",
-   "p": []
+   "t": "Demo and trial reviews also come on whatsapp",
+   "p": [
+    "After Send to Cyrus, WhatsApp opens on the visitor's phone with the review ready to Cyrus's number; the visitor presses Send. On a computer there is a button. Free.",
+    "The review is in My schools, Demo and trial visitors in any case, even if the visitor does not press Send in WhatsApp."
+   ]
   }
  ],
- "sig": "cc2e05e581a7e009ddec535e47449e655fc8d655c1695fee76f400597cb32ccf3740b0632f1ffea35f5d51ba49ccfa385e442cac17e848bf4e91e525b02ca3114dcb462d927867be4ddaf9d6b2412bf2b7b3eb35445a212ad4474f2e07612d6ff9bb7aa56194f0b9c0fd8ae42516988e40dbc0ad761b335c263994e368998ac34fb452ffdc326e954939b41947263e802dae832d24074a352fd77daa62e4b6292de2bfd62521460f12d799b73a90ecd434d6f9d13aa14228c1d09d4b675be4a09ee280e597eceba864e5fab2667701253a37963901cbe8b5139dc7ae071bc2626be10e2b1f0d94cf4001a872544b10e31f2167f2b17888da0688ab61f3ea84b"
+ "sig": "43e7d441270717206c80dd998aca84907002834f2194ab4d05d95542c52ecb10e0c4e18c29ff00b42e55660449e00d1920b1a3c58a9ea3003289ccfdd6e5d4da886cd4ee8017497895fdf725adba7f1b04a67145701650c8f60b0babb33d48035ed89163aaf6ade3b421ca62f3eaf6e2ce3bc9c18fa7dd27da7a430e69620c66cdfae22210bebad55bf42af5386973b14d5743c627ae24d2273a6e6496bb75efbcc60611ddfd1898975d44b2b76e01605e98f05665a002d0cfb2d75f9d0626adc24e12aad76f8c51d9cc1a9f17dfad066e350f725e05f3d1a22c591454e8153593fff5df36948d0dd0e33e56496204bf014d9e5d4e13ee1cfc3fdf6728033d25"
 }
