@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "18a6e3568f9698c0",
- "made": "2027-01-02T15:26:39+03:00",
+ "version": "9a5b5119c1651789",
+ "made": "2027-01-02T15:58:05+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -36,7 +36,7 @@
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
   "teacher_app/app.css": "54ae1945e83d658dfcaa0a1bff65a7dfdadfeb9469ccc29e167e81d3885dfcfe",
-  "teacher_app/app.js": "ec645365d1a69047e161caabb07a4d49af5acbc5c101360d1ec84deebe536343",
+  "teacher_app/app.js": "31d2e78095004d95516f9ebdcdd25377aca91df45cf8bc407ef4070791612989",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,51 +78,24 @@
  },
  "notes": [
   {
-   "t": "Demo school: see the demo's timetables, add and remove with clicks",
+   "t": "Demo: timetable names stay as cyrus types them",
    "p": [
-    "The window shows only what is on the demo. Click one or several, then press \"Take off the demo\".",
-    "\"Add a timetable...\" opens the list to choose from. Click one or several, give each its own name, then press \"Put on the demo\". The list closes again when it is done.",
-    "Several go in one upload. If it fails, the demo stays as it was. Teachers' names and the school's name are still changed to made-up ones."
+    "The name typed for a demo timetable is kept exactly, also when it has a school's name in it. Teachers' names are still changed to made-up ones."
    ]
   },
   {
-   "t": "How many people visit the website (cyrus only)",
-   "p": []
-  },
-  {
-   "t": "\"not saved\" in red",
+   "t": "Demo: change the name of a timetable that is already there",
    "p": [
-    "In the list of timetables, one that is not saved on the phone shows \"Not saved\" in red, glowing a little. Tap it: it says Downloading, then turns to the normal \"Offline\" mark. If the internet stops, it is red again.",
-    "A tap while the app is checking for news is no longer missed. A timetable on the screen that was not saved can now be saved with a tap."
+    "In the DEMO school window, click one timetable and press \"Change name\". Its lessons and its place in the list stay. Nothing is uploaded again by hand."
    ]
   },
   {
-   "t": "Live board on the demo: the real time. reminders card folded",
+   "t": "The whole demo follows the real day and time",
    "p": [
-    "The demo's Live board shows what is happening at this very moment, as in a school. Outside lessons it says so, and \"See it during lessons\" shows an example, marked EXAMPLE. The other pages of the demo keep their Tuesday morning clock outside school hours.",
-    "The card for newly published timetables, with \"Add for reminders\", is folded to one line. Whoever wishes opens it. The same in the demo, TEST SCHOOL and every teachers' app."
-   ]
-  },
-  {
-   "t": "The website's link card: cyrus's photo",
-   "p": [
-    "The picture shown when the website's link is shared has Cyrus's photo beside the steps, and the numbers 1, 2 and 3 are in one line. Its address is new (v=4), so that apps fetch the new one."
-   ]
-  },
-  {
-   "t": "The seal: long school names",
-   "p": [
-    "On the seal only, SCHOOL is written SCH. A name that is too long keeps the words nearest to SCHOOL: ST. AUGUSTUS THE CHOSEN GAICHANJIRU BOYS SEN. SCHOOL shows GAICHANJIRU BOYS SEN. SCH. The letters are bigger and easy to read.",
-    "On the screen, on saved pictures and in print. Everywhere else the school's full name is shown as registered."
-   ]
-  },
-  {
-   "t": "Sharing: the school's name first, everywhere",
-   "p": [
-    "The browser's own share button (Chrome's menu, Safari) now sends the school's address, such as gaichanjiru-boys-sen-school.cbcrevisionhub.co.ke, as the app's Share page already did. Before, it sent the address that begins with the website.",
-    "The WhatsApp message begins with the school's name, then the link."
+    "On a Saturday the demo says \"No lessons today\", in the evening \"lessons are over for today\", as in every school's app. Before, its home page stood at a Tuesday morning outside school hours.",
+    "Only the Live board can show an example, when a visitor presses \"See it during lessons\". It is marked EXAMPLE and ends when the board is closed."
    ]
   }
  ],
- "sig": "169f0027163549c97273c5f673528ee206b03571fd191bdbd2d6b23074e888dc7b68d8a33d70c386f5ec2d088e36ff3d3b0f3541fdb437496bfb775074b6875b2d1004f0fe5f70eeb3de47bc16a1a4b694ddc1e155280027ebc81cd9e18f04c789640da796573ea808360c4c7e746269173a972d4c40e2f61228ffa11bb12bed3a62830134e8f120b1df86d2d9815c7ca48f8b1653719cd1932d46d32a76721fd8fde2187fabfac15f55288f0a463935c9e9a877b81b54b994c002617c5279d90b60fe5e63b0e6cece612a0eb61d2ba2c33205b21e8b025ad12982df9e0feb8b8fb2d630f6efc61def37aabe2afdcd2f91710e1be2f644b86865c152fa7ac9e5"
+ "sig": "3df6bd99473a4ed438b0bc917e999baa97e947d0da71923b2d33dde847c2e1dd91decff7f3bf8441f1b2bb1d61d88403d3147a8f26a3f36189534ca80dfdcd60c677ee0192acf8174fdb08f2d7f6676e824b834fc420e4a640a852628c063d0f9909aff575f4078ba3ee9f0bac9a05ea258c6d4a82bde44f213481511b17c10457f84fc720785255709ddd8231647cd49de7c332faecbf08f4b1a31e982fbd8dcbeeb85ceab93c862ffa0cf475f62aed0aa6eb888e9ac11b4795192dcbe240ade0028920107a2d7909cf84ccedf9086067c9a1ee48eaee90810195e246d9b8f3ad6108ad29709df2bd7b3f8b501ea4398ce2c1adaf7ebdd0915fcba6f55ee14"
 }

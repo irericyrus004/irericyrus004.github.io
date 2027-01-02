@@ -764,13 +764,12 @@ const own = isOwner();
   const CODE = pathMatch ? decodeURIComponent(pathMatch[1]) : (pfCode() || null);
   const POSTER = new URLSearchParams(location.search).has('poster');
   // THE DEMO (/s/demo/): a made-up school anyone can open or install from the website, with no registration and no sign-in. Nothing in it
-  // reaches a real school: cover is kept on the phone, no reviews, no alerts. Outside school hours its clock stands in a school morning.
+  // reaches a real school: cover is kept on the phone, no reviews, no alerts. It follows the real day and time, as every school's app.
   const DEMO = CODE === 'demo';
-  const DEMO_SHIFT = (() => { if (!DEMO) return 0; const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), wd = d.getDay(); if (wd > 0 && wd < 6 && m >= 480 && m < 950) return 0;
-    const t = new Date(d); t.setDate(t.getDate() + ((2 - wd + 7) % 7)); t.setHours(9, 40, 0, 0); return t - d; })();
-  // the LIVE BOARD always shows what is happening at this very moment, in the demo too (its example lesson only when it is asked for)
-  let BD_EX = false;
-  const NOW = () => new Date(Date.now() + (DEMO_SHIFT && onBoard() && !BD_EX ? 0 : DEMO_SHIFT));
+  // the demo's LIVE BOARD can show an EXAMPLE (Tuesday 9:40) when a visitor asks for it, and only there; everything else is the real time
+  let BD_EX = false, BD_SHIFT = 0;
+  const bdExample = on => { BD_EX = !!on; const d = new Date(), t = new Date(d); t.setDate(t.getDate() + ((2 - d.getDay() + 7) % 7)); t.setHours(9, 40, 0, 0); BD_SHIFT = on ? t - d : 0; };
+  const NOW = () => new Date(Date.now() + (BD_EX && onBoard() ? BD_SHIFT : 0));
   const store = {
     get(k, d = null) { try { const v = localStorage.getItem(`ireri:${CODE}:${k}`); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem(`ireri:${CODE}:${k}`, JSON.stringify(v)); } catch { } },
@@ -3083,7 +3082,7 @@ const own = isOwner();
     ['swap', 'Swap a lesson', 'Where it can go, and with whom', 'swap'], ['meet', 'Meeting', 'When all the chosen teachers are free', 'meet'], ['analysis', 'Staff workload', 'Each teacher\'s lessons and subjects', 'analysis'],
     ['print', 'Print or save', 'Clear A4 pages, coloured or black and white', '@printSheet'], ['ask', 'Ask by voice', '"Who is free now?"', '@askOpen'], ['info', 'Bigger text, colours, reading aloud', 'Light, Dark and Black', '@easy']];
   function demoBox() {
-    return `<section class="demobx" aria-label="About this demo"><b>👋 This is a demo</b><p>A made-up school with made-up names. Touch anything: nothing can go wrong.${DEMO_SHIFT ? ` The demo's clock stands at ${esc(NOW().toLocaleDateString('en-GB', { weekday: 'long' }))} morning, so that lessons are going on. The Live board shows the real time.` : ''}</p>
+    return `<section class="demobx" aria-label="About this demo"><b>👋 This is a demo</b><p>A made-up school with made-up names. Touch anything: nothing can go wrong. It follows the real day and time. To see lessons going on, open the Live board and press “See it during lessons”.</p>
       <div class="btnrow"><button class="btn small" data-act="demoTour">${tourLeft() < DEMO_TOUR.length && tourLeft() ? `▶ What to try (${tourLeft()} left)` : '▶ What to try'}</button>${isStandalone() ? '' : `<button class="btn small" data-act="getapp">${icon('install')} Put the demo on this ${platformName() === 'desktop' ? 'computer' : 'phone'}</button>`}<button class="btn small ghost" data-act="review">⭐ Tell us what you think</button><a class="btn small ghost" href="https://${NAME_DOMAIN}/#trial"${isStandalone() ? ' target="_blank" rel="noopener"' : ''}>Get it for my school</a></div></section>`;
   }
   // the things already tried, and the small strip (LIST / NEXT) that stays while the visitor looks at one of them
@@ -4692,7 +4691,7 @@ const own = isOwner();
     const head = (sub) => `<header class="vtop bdtop${short ? ' bdshort' : ''}"><div class="vtitles"><h2>Live board</h2><p>${sub}</p></div><b class="bdclock">${esc(clock)}</b>
       <button class="btn small ghost" data-act="boardFull">${icon('rotate')} <span>${document.fullscreenElement ? 'Exit full screen' : 'Full screen'}</span></button></header>`;
     // demo, outside lessons: the truth first, and one button to see how the board looks while lessons are going on
-    const exTxt = NOW().toLocaleDateString('en-GB', { weekday: 'long' }), ex = !DEMO_SHIFT ? '' : BD_EX ? `<div class="bdex on"><span><b>EXAMPLE</b> · ${esc(exTxt)} ${esc(clock)}, not the time now</span><button class="btn small" data-act="bdEx">Show what is happening now</button></div>`
+    const exTxt = NOW().toLocaleDateString('en-GB', { weekday: 'long' }), ex = !DEMO ? '' : BD_EX ? `<div class="bdex on"><span><b>EXAMPLE</b> · ${esc(exTxt)} ${esc(clock)}, not the time now</span><button class="btn small" data-act="bdEx">Show what is happening now</button></div>`
       : n.status === 'lesson' ? '' : `<div class="bdex"><span>This is the real time: no lesson is going on now.</span><button class="btn small" data-act="bdEx">▶ See it during lessons</button></div>`;
     if (d < 0) { app.innerHTML = `${head(`${esc(NOW().toLocaleDateString('en-GB', { weekday: 'long' }))} · no lessons today`)}<main class="page">${ex}<p class="hint-box">There are no lessons today. The board fills in by itself on a school day.</p></main>`; state.bdShown = Date.now(); return; }
     const cur = n.status === 'lesson' ? n.j : -1;
@@ -8572,7 +8571,7 @@ const own = isOwner();
       case 'icsAgain': if (state.icsNow) icsOpen(state.icsNow, 'My lessons.ics'); break;
       case 'lesOff': lesOff(); break;
       case 'remAllow': await remChanged(true); break;
-      case 'bdEx': BD_EX = !BD_EX; state.bdHi = null; render(); break;
+      case 'bdEx': bdExample(!BD_EX); state.bdHi = null; render(); break;
       case 'lesFor': b.disabled = true; await lesFor(ds.id); break;
       case 'refresh': closeSheet(); await checkUpdates(); break;
       case 'testNew': testNewSheet(); break;
@@ -8773,7 +8772,7 @@ const own = isOwner();
     if (now - (state.bdShown || 0) >= 20000) render();
   }, 1000);
   let BD_RS = 0; addEventListener('resize', () => { clearTimeout(BD_RS); BD_RS = setTimeout(() => { if (state.data && route().name === 'board') render(); }, 250); });
-  addEventListener('hashchange', () => { if (route().name !== 'board') { BD_EX = false; boardAwake(false); } });
+  addEventListener('hashchange', () => { if (route().name !== 'board') { bdExample(false); boardAwake(false); } });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.data && route().name === 'board') boardAwake(true); });
   // a new timetable shows by itself: re-check every 5 minutes while the app is open, and at once when an alert arrives
   setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - (state.lastSync || 0) > 1.9 * 60000) sync('auto'); }, 30000);      // open app: a new timetable within 2 minutes
