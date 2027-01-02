@@ -831,8 +831,12 @@ def share_card(page: str, title: str, about: str, picture: str, alt: str) -> str
     return page
 
 
-SHARE_TITLE = "PREPFIX: ordinary timetables presented better"
-SHARE_ABOUT = "1. Import your normal timetable. 2. Publish. 3. View on phone and PC. View Demo or Do Trial. More information: call Cyrus Ireri 0720872582."
+# three lines: where the app shows line ends they stay, elsewhere they become a space. \u00a0 = a space that never breaks, so a step or the
+# phone number is never cut over two lines
+SHARE_TITLE = "PREPFIX Timetable Toolkit"
+SHARE_ABOUT = ("Ordinary timetables presented better.\n"
+               "1.\u00a0Import\u00a0your\u00a0normal\u00a0timetable  2.\u00a0Publish  3.\u00a0View\u00a0on\u00a0phone\u00a0and\u00a0PC.\n"
+               "View\u00a0Demo or Do\u00a0Trial. Call\u00a0Cyrus\u00a0Ireri\u00a00720872582")
 # what Google shows for the website's front page
 HOME_TITLE = "PREPFIX: school timetable app for teachers in Kenya"
 HOME_ABOUT = ("PREPFIX turns your school timetable from FET, aSc, Excel, Word or PDF into an app on every teacher's phone: "
@@ -844,7 +848,7 @@ def home_page(page: bytes) -> bytes:
     t = page.decode("utf-8")
     t = re.sub(r"<title>.*?</title>", lambda m: f"<title>{html.escape(HOME_TITLE)}</title>", t, count=1, flags=re.S)
     t = re.sub(r'<meta name="description" content="[^"]*">', lambda m: f'<meta name="description" content="{html.escape(HOME_ABOUT)}">', t, count=1)
-    t = share_card(t, SHARE_TITLE, SHARE_ABOUT, "home-card.jpg", "Ordinary timetables presented better: PREPFIX on a computer and a phone")
+    t = share_card(t, SHARE_TITLE, SHARE_ABOUT, "home-card.jpg?v=3", "Ordinary timetables presented better: PREPFIX on a computer and a phone")
     return t.encode("utf-8")
 
 
