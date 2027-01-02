@@ -2133,16 +2133,22 @@ const own = isOwner();
     return `<div class="rvform"><p><b>What do you think of PREPFIX?</b></p><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
       <textarea id="rvText" rows="3" maxlength="600" aria-label="Your review" placeholder="What do you like? What should change?"></textarea>
       ${ldGet().phone ? '' : inp('rvPh', 'Your phone number', 'tel', 'inputmode="tel" autocomplete="tel"')}
-      <p class="muted small">🔒 Only Cyrus Ireri reads this. It is not shown to anyone else. He may call or WhatsApp you about it.</p>
+      <p class="muted small">🔒 Only Cyrus Ireri reads this. It is not shown to anyone else. WhatsApp opens with your review ready: press Send there. He may call or WhatsApp you about it.</p>
       <button class="btn wide" data-act="rvPriv">Send to Cyrus</button></div>`;
   }
   async function privSend(b) {
     const text = (($('#rvText') || {}).value || '').trim(), on = $$('.rvpick .on').length, me = ldGet(), phone = me.phone || normPhone(($('#rvPh') || {}).value || '');
     if (!on) return toast('Tap the stars first', 2500); if (text.length < 3) { $('#rvText').focus(); return toast('Write a short comment first', 2500); }
     if (!phone) { $('#rvPh').focus(); return toast('Type your phone number, like 0712 345 678', 3500); }
-    b.disabled = true; b.textContent = 'Sending…'; ldSet({ ...me, phone, ['rv:' + CODE]: 1 }); const ok = await leadSend(leadMe({ phone, stars: on, text }));
-    closeSheet(); toast(ok ? '✓ Thank you. Cyrus Ireri has your review.' : '✓ Thank you. It is sent as soon as there is internet.', 4000);
+    b.disabled = true; b.textContent = 'Sending…'; ldSet({ ...me, phone, ['rv:' + CODE]: 1 }); const x = leadMe({ phone, stars: on, text });
+    const ok = await Promise.race([leadSend(x), new Promise(r => setTimeout(() => r(false), 4000))]);      // in his list first; what could not go now waits on this phone
+    const wa = `https://wa.me/${INTL}?text=${encodeURIComponent(privWa(x))}`;
+    openSheet(`<div class="grab"></div><h3>${ok ? '✓ Thank you. Cyrus Ireri has your review.' : '✓ Thank you. Your review is kept.'}</h3><p>${ok ? '' : 'It goes to him as soon as there is internet. '}WhatsApp opens with the same review: press <b>Send</b> there, so that he sees it at once and can answer you.</p>
+      <a class="btn lwa wide" id="rvWa" target="_blank" rel="noopener" href="${esc(wa)}">${icon('wa')} Open WhatsApp</a><button class="btn ghost wide" data-act="closeSheet">Close</button>`);
+    if (isAndroid() || isIOS()) location.href = wa;          // a phone: WhatsApp opens by itself (a computer: the button)
   }
+  // the same review as a WhatsApp message to Cyrus, free: the visitor presses Send
+  const privWa = x => `⭐ PREPFIX review (${x.kind === 'trial' ? 'free trial' : 'demo'})\n${'★'.repeat(x.stars)}${'☆'.repeat(5 - x.stars)} ${x.stars} of 5\n\n${x.text}\n\n${x.kind === 'trial' && x.sname ? `School: ${x.sname}\n` : ''}${x.name ? `Name: ${x.name}\n` : ''}Phone: +${x.phone}`;
   // Cyrus only (owner mode): the people who tried the demo or a trial
   async function ownerLeads(x = {}) { const o = await ownerBox(); if (!o || !o.ct || !CFG.push) return null; const r = await (await fetch(CFG.push.replace(/\/$/, '') + '/leads', { method: 'POST', body: JSON.stringify({ t: o.ct, ...x }) })).json(); return r && r.ok ? r : null; }
   const ldNum = p => /^254\d{9}$/.test(p) ? '0' + p.slice(3, 6) + ' ' + p.slice(6, 9) + ' ' + p.slice(9) : '+' + p;
