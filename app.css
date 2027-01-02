@@ -2210,9 +2210,9 @@ h3.sect{font-size:15px;color:#24324A}
 .ltrial .muted{color:#C9D3E6!important}
 .ltrial form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;max-width:620px;margin:0 auto 10px;text-align:left}
 .ltrial label{grid-column:1/-1;font-weight:700;font-size:15px}
-.ltrial #tname{min-width:0;min-height:52px;border:2px solid #fff;border-radius:12px;padding:10px 14px;font:700 17px/1.2 Poppins,Arial,sans-serif;color:#12284C;background:#fff;text-transform:uppercase}
-.ltrial #tname::placeholder{color:#7B869B;font-weight:500}
-.ltrial #tname:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ltrial #tname,.ltrial #tphone{min-width:0;min-height:52px;border:2px solid #fff;border-radius:12px;padding:10px 14px;font:700 17px/1.2 Poppins,Arial,sans-serif;color:#12284C;background:#fff;text-transform:uppercase}
+.ltrial #tname::placeholder,.ltrial #tphone::placeholder{color:#7B869B;font-weight:500}
+.ltrial #tname:focus-visible,.ltrial #tphone:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .ltrial form .btn{min-height:52px;padding:10px 22px;font-size:16px}
 .ltrial .btn.ghost{background:#fff;color:#12284C}
 .ltrial .btn[disabled]{opacity:.75}
@@ -2486,3 +2486,34 @@ body.landpg{background:#0B1730}.land{max-width:none!important;padding:0!importan
 .odemo{margin-bottom:10px}ul.olist.odemo{border:2px dashed #C9A227}.odemo .btn .ic{width:16px;height:16px}
 .onm .odu{margin-top:4px;font-size:14px}.onm .odu b{display:inline!important;font-size:16px}
 .lesf label:nth-child(3){grid-column:1/-1}.gcal{border:2px solid var(--line);border-radius:14px;padding:4px 14px;margin:10px 0;text-align:left}.gcal summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.gcal summary::after{content:"▾";margin-left:auto;padding-left:10px}.gcal[open] summary::after{content:"▴"}.gcal p{margin:4px 0}
+/* two timetables, dark screens: free boxes are dark and every box has a clear line */
+.swg td.fr,.pairg td.fr{border:1.5px solid #8E9BB3!important}
+@media screen{
+html.theme-dark .swg{background:#0B1220!important;border:2px solid #9AA8C4!important}
+html.theme-dark .swg th,html.theme-dark .swg td{border:1.5px solid #8796B4!important}
+html.theme-dark .swg td.fr{background:#0B1220!important}
+html.theme-dark .swg td:not(.fr):not(.need):not(.to):not(.from):not(.na):not(.cont){background:#22345A!important}
+html.theme-dark .swg td.na,html.theme-dark .swg td.cont{background:#18233A!important;color:#C9D3E6!important}
+html.theme-dark .swg th.lh{background:#16233D!important;color:#FFFFFF!important}html.theme-dark .swg th.lh b{color:#FFFFFF!important}html.theme-dark .swg th.lh small{color:#D5DDEB!important}
+html.theme-dark .swg tr:first-child th.pday{background:#E8891C!important;color:#14100A!important;border-radius:0}
+html.theme-dark .swg td.need,html.theme-dark .swlg .lg.need{background:#5A3A08!important;box-shadow:inset 0 0 0 3px #FFA63D!important}
+html.theme-dark .swg td.fr.need{background:#0F4429!important;box-shadow:inset 0 0 0 3px #4FD08C!important}html.theme-dark .swg .frbig{color:#8FF0BC!important}
+html.theme-dark .swg td.to{border:2.5px solid #4FD08C!important}html.theme-dark .swg td.from{border:2.5px dashed #8FB0FF!important}
+html.theme-dark .swg td b{color:#FFFFFF!important}html.theme-dark .swg td i{color:#E3E9F5!important}
+html.theme-black .swg,html.theme-black .swg td.fr{background:#000!important}
+html.theme-black .swg{border-color:#A7A3AE!important}html.theme-black .swg th,html.theme-black .swg td:not(.to):not(.from){border-color:#8F8B96!important}
+html.theme-black .swg td:not(.fr):not(.need):not(.to):not(.from):not(.na):not(.cont){background:#333136!important}
+html.theme-black .swg th.lh,html.theme-black .swg td.na,html.theme-black .swg td.cont{background:#1C1B1D!important}
+}
+/* TEST SCHOOL: what is new, what to check */
+.tnew{margin:0 0 14px;padding-left:24px}.tnew li{margin:0 0 10px;line-height:1.4}.tnew span{display:block;font-size:14px;opacity:.85}
+.tchk{display:grid;gap:8px;margin:10px 0}.tchk button{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;padding:12px;border-radius:14px;border:2px solid #8E9BB3;background:transparent;color:inherit;font:inherit;cursor:pointer}.tchk button i{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid #8E9BB3;font:800 18px/24px Poppins,Arial;text-align:center;box-sizing:border-box}.tchk button.on{border-color:#1E7F5C}.tchk button.on i{background:#1E7F5C;border-color:#1E7F5C;color:#fff}.tchk span{min-width:0;overflow-wrap:anywhere}.tchk b{display:block;font-size:15.5px;line-height:1.3}.tchk small{display:block;margin-top:4px;font-size:13.5px;line-height:1.4}
+/* preview on the computer: nothing is published yet, so what needs a teacher's own phone is left out */
+html.is-preview [data-act="getapp"],html.is-preview [data-act="share"],html.is-preview [data-act="install"],html.is-preview [data-act="alertSheet"],html.is-preview #banners{display:none!important}
+#pvstrip.pub,html.is-desktop #pvstrip.pub{background:#1E7F5C}
+
+.picp{margin:auto;flex:none;display:flex;flex-direction:column;gap:10px}.picp canvas{display:block;background:#fff;flex:none}.picv header b small{display:block;font-size:12px;font-weight:500;opacity:.85}
+.zr{align-items:center;padding:7px 0}.zr .zo{flex:1;min-width:0;display:flex;align-items:center;gap:11px;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}.zr .btn{flex:none;margin:0}
+#savedbar{position:fixed;left:10px;right:10px;bottom:calc(var(--brandh,84px) + env(safe-area-inset-bottom) + 10px);max-width:560px;margin:0 auto;z-index:100000;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:#12284C;color:#fff;border:2px solid #E3B23C;box-shadow:0 8px 28px rgba(0,0,0,.45)}#savedbar b{flex:1;min-width:0;font:700 15px Poppins,Arial}#savedbar small{display:block;font:500 12px Poppins,Arial;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#savedbar .btn{margin:0;min-height:42px;flex:none}#savedbar .btn.ghost{background:#fff;color:#12284C}#savedbar .x{flex:none;width:36px;height:42px;border:0;background:none;color:#fff;font:700 18px Arial}
+@media print{#savedbar,.picv{display:none!important}}
+.picv header button[data-z=s],.picv header button[data-z='0']{font-size:14px;padding:0 10px}
