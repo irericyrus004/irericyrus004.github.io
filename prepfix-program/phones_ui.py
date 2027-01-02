@@ -67,8 +67,8 @@ class Phones:
         ttk.Label(top, style="CardMuted.TLabel", wraplength=1000, justify="left",
                   text="Add every teacher with the phone number they registered with. On the phone the teacher types "
                        "that number and makes their own 4-number PIN; they stay signed in until they sign out. Forgot the "
-                       "PIN? The app itself makes a new one (“Forgot PIN?”). Phone lost or not the right person signed in? Click the "
-                       "teacher → “Remove sign-in”, and the rightful teacher signs in."
+                       "PIN? “Forgot PIN?” in the app sends a code to their email. No email, or not the right person signed in? Click the "
+                       "teacher → “Remove sign-in” (or remove the teacher and add them again), then they sign in with a new PIN."
                   ).pack(anchor="w")
         bar = ttk.Frame(w, style="Card.TFrame", padding=(14, 8))
         bar.pack(fill="x", padx=10, pady=(6, 0))
@@ -248,6 +248,7 @@ class Phones:
         if s and messagebox.askyesno("Teachers & phones", f"Remove {len(s)} teacher(s) from the list? Their phones "
                                      "stop opening new timetables once the list is saved.", parent=self.win) \
                 and self._pw("Remove teachers."):
+            self.gone = getattr(self, "gone", []) + [self.people[i]["phone"] for i in s if self.people[i].get("phone")]      # removed: if added again before saving, the old sign-in still goes
             self.people = [p for i, p in enumerate(self.people) if i not in s]
             self._changed()
 
@@ -399,7 +400,8 @@ class Phones:
 
         def work():
             try:
-                self.pub.send_roster(self.code)
+                self.pub.send_roster(self.code, gone=getattr(self, "gone", []))
+                self.gone = []
                 if self.pub.is_school and self.pub.relay and self.pub.timetables(self.code):
                     ui(lambda: self._save_state("⏳ List sent. Locking the timetables to these teachers…", busy=True))
                     self.pub.publish_lock_state(self.code)   # only these teachers can open the timetables now

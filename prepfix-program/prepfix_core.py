@@ -856,7 +856,8 @@ def shell_files(newest: bool = False) -> dict:
     build = hashlib.sha1(b"".join(files[k] for k in sorted(files))).hexdigest()[:8]
     raw = {k: (_app_bytes(k, newest) if k == "index.html" else files[k]) for k in files}
     files["shell.json"] = compact_json({"build": build, "files": sorted(raw), "by": LOCKED_BRAND})
-    cfg = {"brand": LOCKED_BRAND, "contact": LOCKED_CONTACT, "build": build, "directory": DIRECTORY_URL}
+    cfg = {"brand": LOCKED_BRAND, "contact": LOCKED_CONTACT, "build": build, "directory": DIRECTORY_URL,
+           "fp": hashlib.sha1(b"".join(files[n] for n in ("app.css", "app.js", "qrcode.js", "sw.js"))).hexdigest()[:10]}      # the app itself, without the website's page
     if OWNER_PW:
         cfg["ownerPw"] = OWNER_PW                  # salt + scrambled password; the password itself is never stored
     if PUSH_URL:
@@ -2475,6 +2476,28 @@ class Publisher:
             self.s.set("cover_pw_sent", v)
         return ok
 
+    # The email of whoever runs PREPFIX at the school: a 6-number code is sent there for a forgotten password. The address is kept
+    # only by the sign-in service; here only a hidden form of it (o*****@gmail.com) is kept, to show where the code goes.
+    MAIL_SAY = {"bad-email": "That does not look like an email. Check it and try again.", "too-many": "Too many tries. Wait an hour and try again.",
+                "mail-full": "Too many emails were sent today. Try again tomorrow.", "mail-off": "Emails are not switched on yet.",
+                "mail-failed": "The email could not be sent just now. Try again in a few minutes.", "no-email": "No email was saved for this school.",
+                "wrong-code": "That code is not right. Look at the email again.", "expired": "That code is too old. Send another one.",
+                "no-code": "That code was already used. Send another one."}
+
+    def tk_mail(self, op="status", **x) -> dict:
+        """Ask the service: status, start (email), verify (code), forgot, check (code), remove. The reason of a refusal is said in plain words."""
+        try:
+            j = self._service("/tk-email", dict(x, op=op, school=(self.licence or {}).get("code", ""), name=(self.licence or {}).get("name", "")))
+        except PublishError as e:
+            t = str(e)
+            raise PublishError(self.MAIL_SAY.get(getattr(e, "code", "")) or ("There is no internet now. Connect and try again." if "Could not reach" in t else
+                               f"This is not ready yet. Call Cyrus Ireri, {LOCKED_CONTACT}." if "older version" in t else "It did not work just now. Try again."))
+        if op in ("status", "verify"):
+            self.s.set("tk_mail", j.get("email") or "")
+        elif op == "remove":
+            self.s.set("tk_mail", "")
+        return j
+
     # The admin's phone number, typed when the password is made: "Forgot password?" asks for it and lets the admin
     # make a new password at once (no code from Cyrus). Kept only scrambled, like the password.
     def has_tk_phone(self) -> bool:
@@ -2556,14 +2579,16 @@ class Publisher:
         return max(0, -(-(int(self.s.get("tk_fg_until") or 0) - int(time.time())) // 60))
 
     def forgot_ok(self, typed: str) -> bool:
-        """Is it really the owner of this copy? A school: the phone number saved with the password, or Cyrus's reset code of the day.
+        """Is it really the owner of this copy? A school: the code sent to the email saved with the password, or Cyrus's reset code of the day.
         Cyrus: the code on his phone, or the owner key. 5 wrong ones = wait 10 minutes."""
         t = str(typed or "").strip()
         if not t or self.forgot_wait():
             return False
         if self.is_school:
             n = re.sub(r"\D", "", t)
-            ok = self.check_tk_phone(t) or self.reset_code_ok(t) or (len(n) == 6 and self.admin_code_ok(n))      # (the last: an older app)
+            ok = self.reset_code_ok(t)                   # Cyrus's code of the day. Knowing the phone number only is not enough any more (2 Jan 2027)
+            if not ok and len(n) == 6:
+                ok = bool(self.s.get("tk_mail")) and bool(self.tk_mail("check", code=n).get("right")) or self.admin_code_ok(n)
         else:
             n, key = re.sub(r"\D", "", t), self.owner_key()
             ok = bool(key) and (hmac.compare_digest(t.encode("utf-8"), key.encode("utf-8"))
@@ -2992,7 +3017,7 @@ class Publisher:
         ver = hashlib.sha256(json.dumps(sums, sort_keys=True).encode()).hexdigest()[:16]
         pdir = self.PROGRAM_DIR + ("-test" if test else "")
         man = ireri_licence.sign({"v": 1, "what": "PREPFIX program", "version": ver, "made": now_iso(),
-                                  "build": PROGRAM_BUILD, "files": sums}, self.signing_key())
+                                  "build": PROGRAM_BUILD, "files": sums, **({"notes": self.test_notes()} if test else {})}, self.signing_key())
         up = {f"{pdir}/{k}": v for k, v in files.items()}
         up[f"{pdir}/manifest.json"] = json.dumps(man, indent=1).encode("utf-8")
         if not self.s.get("key_live"):
@@ -3002,7 +3027,36 @@ class Publisher:
                  "Putting the newest PREPFIX program on your website for the schools' computers…")
         return self._upload(up, f"PREPFIX program {ver}" + (" (test)" if test else ""))
 
-    def update_program(self, log=lambda m: None) -> int:
+    def test_notes(self) -> list:
+        """What is new since the last step 5, in plain words (from the CHANGES file): TEST SCHOOL shows it as the list to check."""
+        try:
+            txt = (APP_DIR / "CHANGES" / "CHANGES - V1.txt").read_text("utf-8", "replace").replace("\r\n", "\n")
+        except OSError:
+            return []
+        L = list(re.finditer(r"^\((\w{2,3})\) (.+)\n((?:(?!\(\w{2,3}\) ).*\n?)*)", txt, re.M))
+        ids = [m.group(1) for m in L]
+        last = self.s.get("notes_sent")
+        new = L[len(ids) - 1 - ids[::-1].index(last) + 1:] if last in ids else L[-3:]
+        # these notes can be read on the website: nothing about accounts, services or keys goes in them
+        private = re.compile(r"github|cloudflare|google drive|worker|e-?mail|\bkeys?\b|password|token|\bowner|reminder service|@|https?:", re.I)
+        out = []
+        for m in new[-12:]:
+            pts = [p[2:].strip() for p in m.group(3).split("\n") if p.startswith("- ")]
+            if private.search(m.group(2)):
+                continue
+            t = m.group(2).strip()
+            out.append({"t": (t[:1] + t[1:].lower() if t.isupper() else t)[:90], "p": [p if len(p) < 261 else p[:260].rsplit(" ", 1)[0] + "…" for p in pts if not private.search(p)][:3]})
+        return out
+
+    def notes_mark(self) -> str:
+        """The newest entry of the CHANGES file (kept at step 5: the next test lists only what came after it)."""
+        try:
+            ids = re.findall(r"^\((\w{2,3})\) ", (APP_DIR / "CHANGES" / "CHANGES - V1.txt").read_text("utf-8", "replace"), re.M)
+        except OSError:
+            ids = []
+        return ids[-1] if ids else ""
+
+    def update_program(self, log=lambda m: None, look: bool = False) -> int:
         """School copy: if Cyrus has put a newer PREPFIX on his website (signed by him), take it. Returns the number of
         files changed (0 = already up to date, or offline). Data, licence and teachers' list are never touched."""
         if not self.is_school:
@@ -3042,6 +3096,9 @@ class Publisher:
                 todo.append((rel, want))
         if not todo:
             return 0
+        self.new_notes = [x for x in man.get("notes") or [] if isinstance(x, dict)]
+        if look:                                         # TEST SCHOOL: only says that there is something new
+            return len(todo)
         got = {}
         for rel, want in todo:
             try:
@@ -3180,7 +3237,10 @@ class Publisher:
         cfg_txt = files["config.js"].decode("utf-8")
         cfg = json.loads(cfg_txt[cfg_txt.index("{"): cfg_txt.rindex("}") + 1])
         cfg["test"] = True                               # the app shows an orange "TEST VERSION" strip
-        files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n").encode("utf-8")
+        files["config.js"] = ("self.IRERI_CONFIG = " + json.dumps(cfg, ensure_ascii=False) + ";\n" + self.TEST_WATCH).encode("utf-8")
+        notes = self.test_notes()
+        files["whatsnew.json"] = compact_json({"id": hashlib.sha1((cfg["fp"] + json.dumps(notes)).encode()).hexdigest()[:10], "build": cfg["build"], "fp": cfg["fp"],
+                                               "at": now_iso(), "items": notes})
         up = {f"test/{k}": v for k, v in files.items() if k not in (".nojekyll", "CNAME", "index.html", "404.html")}
         up.update(self._both_files())                     # phone + computer side by side
         up.update(self.demo_files())               # the demo school: can be tried on a --test address first
@@ -3188,7 +3248,26 @@ class Publisher:
         self.log("Putting the teachers' app in the TEST area (teachers do not see it)…")
         sha = self._upload(up, "Test teachers' app")
         self.log("  ✔ Test app uploaded." if sha else "  ✔ Test app already up to date.")
+        self._last_upload = {"test/whatsnew.json": up["test/whatsnew.json"]}     # "ready" = these very files can be opened
+        self.test_count = len(notes)
         return sha
+
+    # A TEST app that does not open must never leave the phone stuck: after 20 seconds it offers the app teachers have
+    TEST_WATCH = """setTimeout(function(){if(self.PF_OPEN||!self.document)return;var b=document.createElement('button');b.textContent='The TEST app did not open. Tap to go back to the app teachers have.';
+b.setAttribute('style','position:fixed;left:16px;right:16px;bottom:90px;z-index:100000;padding:18px;border:0;border-radius:14px;background:#E8891C;color:#12284C;font:700 17px Arial');
+b.onclick=function(){try{localStorage.removeItem('pf:up')}catch(e){}(self.caches?caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf('ireri-shell')===0}).map(function(n){return caches.delete(n)}))}):Promise.resolve()).then(function(){location.reload()})};document.body.appendChild(b)},20000);
+"""
+
+    def notify_test(self, code: str):
+        """TEST SCHOOL's phones (those with alerts on) hear that there is an update to test. Never stops the sending."""
+        n = getattr(self, "test_count", 0)
+        try:
+            r = self._service("/notify-new", {"school": code, "name": f"TEST UPDATE: {n or 'some'} new thing{'' if n == 1 else 's'} to check",
+                                              "version": f"test-{int(time.time())}"})
+            k = int((r or {}).get("phones") or 0)
+            self.log(f"  🔔 TEST SCHOOL's phones told: {k}." if k else "  🔔 TEST SCHOOL shows the update when it is opened (its alerts are not turned on).")
+        except Exception:
+            self.log("  🔔 TEST SCHOOL shows the update when it is opened.")
 
     def deploy_samples(self):
         """Owner: the sample timetables made with FET (teacher_app/samples) go to the website once, a few at a time, and
@@ -3357,6 +3436,56 @@ class Publisher:
 
     # ---- publish / undo -------------------------------------------------------------------
     def _upload(self, files, message, delete_prefixes=()):
+        res = self._upload_site(files, message, delete_prefixes)
+        self._fresh_ok = False
+        try:
+            self._fresh_ok = self._fresh_send(files, delete_prefixes) if res else False
+        except Exception:                                # only the quick way: the website has it in any case
+            pass
+        return res
+
+    def _fresh_send(self, files, delete_prefixes=()) -> bool:
+        """After the upload: the same timetable files also go to the PREPFIX service, so phones have them in seconds while the website
+        is still changing over. True = every timetable file of this upload is there."""
+        by, seen = {}, self.__dict__.setdefault("_fresh_at", {})
+        for p, data in files.items():
+            m = re.match(r"^s/([a-z0-9-]{1,80})/(meta\.json|t/[^/]+/data\.json)$", p)
+            if m:
+                by.setdefault(m.group(1), {})[m.group(2)] = bytes(data).decode("utf-8")
+        gone = {m.group(1) for m in (re.match(r"^s/([a-z0-9-]{1,80})/$", str(d)) for d in delete_prefixes) if m}
+        many = len(by) > 3                                # (putting a whole backup back: the website alone does it)
+        for code in (set(by) if many else set()) | gone:
+            if time.time() - seen.get(code, 0) < 1500:
+                self._service("/fresh", {"school": code, "clear": 1})
+                seen.pop(code, None)
+        if many or not by:
+            return False
+        for code, fs in by.items():
+            seen[code] = time.time()
+            # the timetable first, the list that points to it last: a phone never sees the list without its timetable
+            parts = [{f: t} for f, t in sorted(fs.items(), key=lambda x: x[0] == "meta.json")]
+            try:
+                for i, part in enumerate(parts):
+                    if len(next(iter(part.values())).encode("utf-8")) > 470_000:
+                        raise PublishError("too big for the quick way")
+                    if not (self._service("/fresh", {"school": code, "files": part}) or {}).get("ok"):
+                        raise PublishError("not taken")
+            except Exception:
+                try:
+                    self._service("/fresh", {"school": code, "clear": 1})
+                except Exception:
+                    pass
+                return False
+        return True
+
+    def _wait_phones(self, sha):
+        """After a publish: nothing to wait for when phones already have it from the PREPFIX service."""
+        if getattr(self, "_fresh_ok", False):
+            self.log("  ✔ Live on teachers' phones now. (The website itself follows in 1 to 3 minutes, by itself.)")
+            return
+        self._wait_live(sha)
+
+    def _upload_site(self, files, message, delete_prefixes=()):
         try:                                             # owner: the keys bundle travels with every upload (small)
             kf = self.owner_keyring() if not self.is_school else None
             # only when it CHANGED here: an older bundle must never replace one your phone has added a school to
@@ -3547,6 +3676,29 @@ class Publisher:
                     continue
         return None
 
+    def published_doc(self, code, tid) -> dict | None:
+        """A published timetable as teachers have it now: from the website, or the copy on this computer when that is newer or there is no internet."""
+        got = []                                         # (the website's first, then this computer's)
+        for base in dict.fromkeys(x.rstrip("/") for x in (self.site_url, self.owner_base()) if x):
+            try:
+                r = requests.get(f"{base}/s/{code}/t/{tid}/data.json", params={"t": int(time.time())}, timeout=25)
+                d = self.open_doc(code, r.json()) if r.status_code == 200 else None
+            except Exception:
+                d = None
+            if d and d.get("bundle"):
+                got.append(d)
+                break
+        try:
+            d = json.loads((DATA_DIR / "history" / code / tid / "current.json").read_text("utf-8"))
+            if d.get("bundle"):
+                got.append(d)
+        except (OSError, ValueError):
+            pass
+        if not got:
+            return None
+        best = max(got, key=lambda d: str((d.get("bundle") or {}).get("published") or ""))
+        return dict(best, web=len(got) > 1 or not (DATA_DIR / "history" / code / tid / "current.json").is_file())      # web = the website answered
+
     def phones(self, code) -> list:
         return [dict(x) for x in (self.s.get("phones", {}) or {}).get(code, [])]
 
@@ -3661,7 +3813,9 @@ class Publisher:
         except ValueError:
             raise PublishError(f"The PREPFIX service answered {r.status_code}.")
         if not j.get("ok"):
-            raise PublishError(f"The PREPFIX service said: {j.get('error', r.status_code)}")
+            e = PublishError(f"The PREPFIX service said: {j.get('error', r.status_code)}")
+            e.code = str(j.get("error") or "")
+            raise e
         return j
 
     def _not_suspended(self):
@@ -3677,7 +3831,7 @@ class Publisher:
         self._not_suspended()
         return self._service("/roster", {"school": code, "only_free": True, "free": list(phs)})
 
-    def send_roster(self, code, free=()):
+    def send_roster(self, code, free=(), gone=()):
         """Send the school's list (names + a code made from each number - never the number) and its key."""
         self._not_suspended()
         sch = self.school(code)
@@ -3694,7 +3848,8 @@ class Publisher:
                            "pinh": None,                # members make their own PIN when they sign in
                            "jch": _jch(ph, p.get("pin"))})   # FIRST sign-in: the code on the teacher's slip
         return self._service("/roster", {"school": code, "name": sch["name"], "lockkey": key, "people": people,
-                                         "free": [LOCK.phone_hash(code, f) for f in free]})
+                                         "free": [LOCK.phone_hash(code, f) for f in free],
+                                         "gone": [LOCK.phone_hash(code, f) for f in gone]})      # taken off the list since the last save: signed out, even if added again
 
     def roster_people(self, code) -> list:
         """Owner: the list as the school's own copy keeps it on the service (names and sign-ins; no numbers)."""
@@ -3829,7 +3984,7 @@ class Publisher:
         self._store_doc(code, tid, doc, entry)
         self.record_upload(code, tid, tname, action or ("replaced" if old else "published"), doc, entry.get("note", ""))
         self.log("  ✔ Uploaded. Waiting for the website to switch over…")
-        self._wait_live(sha)
+        self._wait_phones(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "replaced" if old else "published", entry.get("note", ""))
         self.notify_teachers(code, tname, version)
@@ -3874,7 +4029,7 @@ class Publisher:
         cur.write_bytes(compact_json(doc))
         prev.write_bytes(newer)
         self.record_upload(code, tid, entry.get("name", tid.upper()), "put back (undo)", doc)
-        self._wait_live(sha)
+        self._wait_phones(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "put back (undo)")
         progress(100)
@@ -3929,7 +4084,7 @@ class Publisher:
             except OSError:
                 pass
         if sha:
-            self._wait_live(sha)
+            self._wait_phones(sha)
         self.autosave()
         try:                                                  # the Google Sheet keeps its copies; it only notes the deletion
             auth = self._sheet_auth(code)
@@ -4178,7 +4333,7 @@ class Publisher:
         sha = self._upload(files, f"Restore {entry.get('name', tid)} for {sch['name']} from the Google Sheet")
         self._store_doc(code, tid, doc, entry)
         self.record_upload(code, tid, entry.get("name", tid.upper()), "put back (from the backup)", doc)
-        self._wait_live(sha)
+        self._wait_phones(sha)
         self.autosave()
         self.sheet_backup(code, tid, doc, "restored from the sheet")
         progress(100)

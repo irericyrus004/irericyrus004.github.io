@@ -249,7 +249,9 @@ class App:
         nb.select(self.tab_imp if (self.pub.ready or self.pub.is_school or self.no_setup) else self.tab_set)
         if self.pub.is_school:                       # the school's PREPFIX updates itself from Cyrus Ireri's website
             threading.Thread(target=self._self_update, daemon=True).start()
-            if getattr(self, "just_updated", False):
+            if self.pub.is_test_copy():
+                self.root.after(1500, self._test_after)
+            elif getattr(self, "just_updated", False):
                 self.root.after(1200, lambda: self._notice("✓  PREPFIX is up to date",
                                                            "It updated itself to the newest version. All your work is safe.",
                                                            6000, ok=True))
@@ -446,6 +448,8 @@ class App:
         line("📂  Import a saved folder…", self.import_folder, "New computer? Bring everything back from your backup.")
         U.title_label(c, text="Password", style="H.TLabel").pack(anchor="w", pady=(18, 4))
         line("🔑  Change PREPFIX password", self.change_tk_password, "The password that opens PREPFIX on this computer.")
+        if self.pub.is_school:
+            line("📧  Email for a forgotten password", self.change_tk_mail, "A code is sent there, so you can make a new password yourself.")
         if getattr(SEC, "ENABLED", True):
             line("🛡  Security Centre", self.open_security, "Security settings.")
         if os.name == "nt":                          # (Windows guards the copy while PREPFIX is closed)
@@ -619,16 +623,16 @@ class App:
         self.btn_pall = ttk.Button(h4, text="☑  Tick all", command=self.tick_all)
         self.btn_pall.pack(side="right")
         self._ticks = set()                              # the ticked timetables (their ids)
-        self.pub_tree = ttk.Treeview(s4, columns=("tick", "no", "name", "first", "updated", "times", "size"), show="headings", height=6,
+        self.pub_tree = ttk.Treeview(s4, columns=("tick", "no", "name", "see", "first", "updated", "times", "size"), show="headings", height=6,
                                      selectmode="none")
         self.pub_tree.bind("<ButtonRelease-1>", self.tick_click)
         self.pub_tree.tag_configure("on", background="#FFF1B8")
-        for c, t, w in (("tick", "☐", 44), ("no", "No.", 50), ("name", "Timetable", 240), ("first", "First published", 160), ("updated", "Last published", 160),
+        for c, t, w in (("tick", "☐", 44), ("no", "No.", 50), ("name", "Timetable", 240), ("see", "Look at it", 110), ("first", "First published", 160), ("updated", "Last published", 160),
                         ("times", "Times published", 110), ("size", "Teachers · Classes", 140)):
             self.pub_tree.heading(c, text=t)
             self.pub_tree.column(c, width=w, anchor="w")
         self.pub_tree.pack(fill="both", expand=True, pady=(6, 0))
-        ttk.Label(s4, text="👆 Tick one or several timetables, then press a button. Taken off phones, they stay in the uploads below.",
+        ttk.Label(s4, text="👁 Preview shows a timetable as teachers see it. 👆 Tick one or several timetables, then press a button. Taken off phones, they stay in the uploads below.",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
         s5 = ttk.Frame(g, style="Card.TFrame", padding=14)             # every upload, newest first
@@ -650,20 +654,20 @@ class App:
         self.btn_rall = ttk.Button(h5, text="☑  Tick all", command=self.rtick_all)
         self.btn_rall.pack(side="right", padx=8)
         self._rticks = set()                             # the ticked uploads (see _rkey)
-        self.rec_tree = ttk.Treeview(s5, columns=("tick", "when", "school", "name", "what", "src", "size", "now"), show="headings",
+        self.rec_tree = ttk.Treeview(s5, columns=("tick", "when", "school", "name", "see", "what", "src", "size", "now"), show="headings",
                                      height=9, selectmode="none")
         self.rec_tree.bind("<ButtonRelease-1>", self.rtick_click)
         self.rec_tree.tag_configure("on", background="#FFF1B8")
-        for c, t, w in (("tick", "☐", 44), ("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("what", "What happened", 150),
+        for c, t, w in (("tick", "☐", 44), ("when", "When", 150), ("school", "School", 170), ("name", "Timetable", 190), ("see", "Look at it", 110), ("what", "What happened", 150),
                         ("src", "Published from", 170), ("size", "Teachers · Classes", 120), ("now", "On phones now?", 120)):
             self.rec_tree.heading(c, text=t)
             self.rec_tree.column(c, width=w, anchor="w")
         if self.pub.is_school:
-            self.rec_tree.configure(displaycolumns=("tick", "when", "name", "what", "src", "size", "now"))
+            self.rec_tree.configure(displaycolumns=("tick", "when", "name", "see", "what", "src", "size", "now"))
         self.rec_tree.tag_configure("off", foreground="#8A8F99")
         self.rec_tree.tag_configure("wd", foreground="#B5463A")
         self.rec_tree.pack(fill="both", expand=True, pady=(6, 0))
-        ttk.Label(s5, text="👆 Tick one or several uploads, then press a button. Open = preview and print one here. Put on phones = teachers "
+        ttk.Label(s5, text="👆 Tick one or several uploads, then press a button. 👁 Preview = look at that upload. Open = change or print it here. Put on phones = teachers "
                            "get them again (older uploads too).",
                   style="CardMuted.TLabel", wraplength=900).pack(anchor="w", pady=(4, 0))
 
@@ -861,7 +865,7 @@ class App:
         sbx.pack(side="bottom", fill="x")
         sb.pack(side="right", fill="y")
         self.sch_tree.pack(side="left", fill="both", expand=True)
-        self.sch_tree.bind("<Double-1>", lambda e: self.goto_publish())
+        self.sch_tree.bind("<Double-1>", lambda e: None if self.sch_tree.identify_row(e.y) in getattr(self, "_sch_tts", {}) else self.goto_publish())
         self.sch_tree.bind("<Button-1>", self._sch_click, add="+")
         self.sch_tree.bind("<Button-3>", self._sch_rclick)
         self.sch_tree.bind("<<TreeviewSelect>>", self._sch_sel_text, add="+")
@@ -981,6 +985,10 @@ class App:
         """A click on a school's 'N timetables published' opens / folds the list of their names."""
         try:
             row, col = self.sch_tree.identify_row(e.y), self.sch_tree.identify_column(e.x)
+            hit = getattr(self, "_sch_tts", {}).get(row)
+            if hit and hit[1] and col != "#0":            # a timetable's own line: look at it
+                self.root.after(1, lambda: self.preview_published(*hit))
+                return
             if row and not self.sch_tree.parent(row) and self.sch_tree.get_children(row) and col and col != "#0" and self.sch_tree.column(col, "id") == "timetables":
                 self.sch_tree.item(row, open=not self.sch_tree.item(row, "open"))
                 self._sch_fold_text()
@@ -995,7 +1003,7 @@ class App:
                 if n:
                     self.sch_tree.set(i, "timetables", ("▾ " if self.sch_tree.item(i, "open") else "▸ ")
                                       + f"{n} timetable{'s' if n != 1 else ''}"
-                                      + (" · click to fold" if self.sch_tree.item(i, "open") else " · click to see"))
+                                      + (" · click one to see it" if self.sch_tree.item(i, "open") else " · click to see"))
         except Exception:
             pass
 
@@ -1003,6 +1011,7 @@ class App:
         opened = {i for i in self.sch_tree.get_children() if self.sch_tree.item(i, "open")}   # keep what was unfolded
         picked = set(self.sch_tree.selection())                                               # … and what was selected
         self.sch_tree.delete(*self.sch_tree.get_children())
+        self._sch_tts = {}                               # the line of each timetable: (school, timetable, name), for a click = preview
         web = getattr(self, "web_meta", {}) or {}
         allsch = self.pub.schools()
         if hasattr(self, "sch_show_cb"):
@@ -1024,6 +1033,7 @@ class App:
         for ri, s in enumerate(rows):
             tts = self.pub.timetables(s["code"])
             names = [t["name"] for t in tts]
+            tids = [t["id"] for t in tts]
             dates = [t.get("updated", "") for t in tts]
             last = max((t.get("updated", "") for t in tts), default="")
             wm = web.get(s["code"]) or {}                  # what the school itself published (from the website)
@@ -1031,6 +1041,7 @@ class App:
             if wt and (wm.get("updated", "") >= last):
                 names, last = [t.get("name", "") for t in wt], wm.get("updated", "") or last
                 dates = [t.get("updated", "") for t in wt]
+                tids = [t.get("id") or "" for t in wt]
             u = core.sub_until(s)
             dl = core.days_left(u)
             paid = "—" if dl is None else (f"ENDED {core.nice_day(u)}" if dl < 0 else core.nice_day(u))
@@ -1054,7 +1065,8 @@ class App:
             for k, nm in enumerate(names, 1):              # one line each, by name, under the school (folded at first)
                 dt = dates[k - 1] if k - 1 < len(dates) else ""
                 self.sch_tree.insert(s["code"], "end", iid=f"{s['code']}::{k}", tags=("ttrow",),
-                                     values=("", "", "", "", "", "", "", "", f"{k}.  {nm}", when(dt) if dt else ""))
+                                     values=("", "", "", "", "", "", "", "", f"👁 {k}.  {nm}", when(dt) if dt else ""))
+                self._sch_tts[f"{s['code']}::{k}"] = (s["code"], tids[k - 1], nm)
         n = len(self.pub.schools())
         ns = sum(1 for s in self.pub.schools() if s.get("suspended"))
         pc = getattr(self, "phone_counts", {}) or {}
@@ -1785,6 +1797,8 @@ class App:
         """School copy: takes the newest PREPFIX from Cyrus Ireri's website by itself - nothing to press.
         At opening it restarts into the new version at once; while open it checks again every 3 hours and the new
         version starts the next time PREPFIX is opened (work in progress is never interrupted)."""
+        if self.pub.is_test_copy():
+            return self._test_update_look()
         try:
             n = self.pub.update_program(lambda m: None)     # behind the scenes: nothing is shown
         except Exception:
@@ -1802,6 +1816,97 @@ class App:
         if later:
             return                                        # the new version starts the next time PREPFIX is opened
 
+        self._restart_new()
+
+    # ---- TEST SCHOOL's toolkit: it TELLS that there is an update, takes it when Update now is pressed, then lists what to check
+    def _test_update_look(self):
+        """Looks at opening and every 2 minutes. Nothing changes until Update now is pressed."""
+        try:
+            n = self.pub.update_program(look=True)
+        except Exception:
+            n = 0
+
+        def show():
+            self.root.after(2 * 60 * 1000, lambda: threading.Thread(target=self._test_update_look, daemon=True).start())
+            notes = getattr(self.pub, "new_notes", None) or []
+            mark = repr(notes) + str(n)
+            if n and getattr(self, "_test_asked", None) != mark and self.root.grab_current() is None:
+                self._test_asked = mark
+                self._test_box("🧪  New update to test", "Only TEST SCHOOL has it. Schools keep what they have.", notes, ask=True)
+        self.run.ui(show)
+
+    def _test_box(self, title, line, notes, ask=False):
+        w = tk.Toplevel(self.root, bg="#FFFFFF")
+        w.title("TEST SCHOOL")
+        w.transient(self.root)
+        tk.Label(w, text=title, bg="#FFFFFF", fg="#12284C", font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=22, pady=(18, 2))
+        tk.Label(w, text=line, bg="#FFFFFF", fg="#475467", font=("Segoe UI", 11)).pack(anchor="w", padx=22, pady=(0, 10))
+        b = tk.Frame(w, bg="#FFFFFF")
+        b.pack(side="bottom", fill="x", padx=22, pady=16)
+        if notes:
+            f = tk.Frame(w, bg="#FFFFFF")
+            f.pack(fill="both", expand=True, padx=22)
+            sb = ttk.Scrollbar(f)
+            sb.pack(side="right", fill="y")
+            x = tk.Text(f, width=70, height=min(20, 4 + 5 * len(notes)), wrap="word", bg="#F7F8FB", fg="#12284C", relief="flat", padx=12, pady=10,
+                        font=("Segoe UI", 11), yscrollcommand=sb.set)
+            sb.config(command=x.yview)
+            x.tag_configure("b", font=("Segoe UI", 12, "bold"), spacing1=8)
+            for i, q in enumerate(notes, 1):
+                x.insert("end", f"{i}. {q.get('t', '')}\n", "b")
+                for p in q.get("p") or []:
+                    x.insert("end", f"{p}\n")
+            x.config(state="disabled")
+            x.pack(side="left", fill="both", expand=True)
+        if ask:
+            def go():
+                up.state(["disabled"])
+                up.config(text="Updating…")
+
+                import json
+
+                def job():
+                    try:
+                        n = self.pub.update_program(lambda m: None)
+                    except Exception:
+                        n = 0
+
+                    def done():
+                        if not n:
+                            up.state(["!disabled"])
+                            up.config(text="Update now")
+                            messagebox.showinfo("TEST SCHOOL", "It could not be downloaded. Check the internet and try again.", parent=w)
+                            return
+                        try:
+                            (core.DATA_DIR / "test_notes.json").write_text(json.dumps(notes), encoding="utf-8")
+                        except Exception:
+                            pass
+                        w.destroy()
+                        self._restart_new()
+                    self.run.ui(done)
+                threading.Thread(target=job, daemon=True).start()
+            up = ttk.Button(b, text="Update now", style="Accent.TButton", command=go)
+            up.pack(side="right")
+            ttk.Button(b, text="Later", command=w.destroy).pack(side="right", padx=8)
+        else:
+            ttk.Button(b, text="Start checking", style="Accent.TButton", command=w.destroy).pack(side="right")
+        w.update_idletasks()
+        w.geometry(f"+{max(0, self.root.winfo_rootx() + (self.root.winfo_width() - w.winfo_width()) // 2)}+{max(0, self.root.winfo_rooty() + 60)}")
+        w.lift()
+        return w
+
+    def _test_after(self):
+        """TEST SCHOOL's toolkit has just updated itself: what to check, once."""
+        import json
+        fp = core.DATA_DIR / "test_notes.json"
+        try:
+            notes = json.loads(fp.read_text("utf-8"))
+            fp.unlink()
+        except Exception:
+            return
+        self._test_box("✓  Updated. What to check", "Try these here and in the TEST app. If all is right, press 4 in your own PREPFIX.", notes)
+
+    def _restart_new(self):
         def restart():                                    # at opening: reopens once into the new version
             try:                                          # the new copy knows it was an update, not a fault
                 (core.DATA_DIR / "just_updated.txt").write_text(str(time.time()), encoding="utf-8")
@@ -1867,11 +1972,14 @@ class App:
                 self.pub.s.set("app_tested", fp)
                 self.pub.s.set("app_tested_at", self._now_short())
                 self.pub.s.set("app_both", both)
+                ts = self._test_school()
+                if ts:
+                    self.pub.notify_test(ts["code"])
             self.run.ui(self.refresh_send_state)
             self.run.log("🧪 On TEST: " + " and ".join(n for n, x in (("the toolkit", kit), ("the teachers' app", app)) if x) + ". Schools and teachers do not see it.")
             self.run.ui(lambda: messagebox.askyesno(
                 "It is on TEST", "Done. Schools and teachers keep what they have.\n\nNext is  2  Open TEST toolkit.  If TEST SCHOOL's toolkit is open now, "
-                "close it first.\n\nOpen it now? (It updates itself and restarts once.)") and self.open_test_toolkit())
+                "press Update now in it.\n\nOn your phone, TEST SCHOOL also says there is an update to test.\n\nOpen the TEST toolkit now?") and self.open_test_toolkit())
         self.run.run(go)
 
     def _app_fp(self):
@@ -1923,7 +2031,7 @@ class App:
         self.send_app_lbl.configure(fg={0: "#1E7F5C", 1: "#B5463A"}.get(now, "#6A1B9A"), text={
             0: f"✓ Everything is sent{at('prog_live_at') or at('app_live_at')}. Schools and teachers have the newest. Nothing to do.",
             1: f"✏ Changed: {what}. Not tested yet. Press 1.",
-            2: f"🧪 On TEST{at('prog_tested_at')}. Press 2: TEST SCHOOL's toolkit opens and takes the change by itself (internet needed). It restarts once.",
+            2: f"🧪 On TEST{at('prog_tested_at')}. Press 2: TEST SCHOOL's toolkit opens. Press Update now in it (internet needed). It restarts once.",
             3: "💻 The TEST toolkit has the change. In it: Import, Preview and Publish a timetable. Then press 3 to see it in the TEST app.",
             4: "📱 Try the TEST app: the phone and the computer. Is everything right in the toolkit AND in the app? Press 4.",
             5: f"✓ You confirmed all is OK{at('prog_ok_at') or at('app_ok_at')}. Still to send: {what}. Press 5 when you are ready."}[now])
@@ -1954,7 +2062,7 @@ class App:
             return False
 
     def open_test_toolkit(self):
-        """Open TEST SCHOOL's PREPFIX from here. At its start it takes what was sent to TEST, then restarts once."""
+        """Open TEST SCHOOL's PREPFIX from here. It says that there is an update; Update now takes it, then it restarts once."""
         sch = self._test_school()
         if not sch:
             messagebox.showinfo("TEST toolkit", "There is no TEST SCHOOL yet.\n\nRegister a school with the name TEST SCHOOL (+ Register a school…). "
@@ -1973,7 +2081,7 @@ class App:
             except Exception as e:
                 messagebox.showerror("TEST toolkit", f"It could not be opened: {e}\n\nOpen it yourself: {bat}")
                 return
-            self.run.log(f"🔎 TEST toolkit opening: {sch['name']}. It updates itself and restarts once if there is something new.")
+            self.run.log(f"🔎 TEST toolkit opening: {sch['name']}. If it says there is an update, press Update now.")
             self._watch_test(40)
         if bat.is_file():
             return start()
@@ -2172,6 +2280,7 @@ class App:
                 self.pub.publish_program()
                 self.pub.s.set("prog_live", self.pub.program_version())
                 self.pub.s.set("prog_live_at", self._now_short())
+            self.pub.s.set("notes_sent", self.pub.notes_mark())       # the next test lists only what is newer
             self.run.ui(self.refresh_send_state)
             self.run.ui(lambda: messagebox.showinfo(
                 "Sent to everyone", "Done. Phones and schools' toolkits take it the next time they are opened with internet."))
@@ -3039,7 +3148,7 @@ class App:
             self._tick_code, self._ticks = (s or {}).get("code"), set()
         self._ticks &= {t["id"] for t in lst}
         for n, t in enumerate(lst, 1):                    # first published at the top, the newest at the bottom
-            self.pub_tree.insert("", "end", iid=t["id"], values=("☐", n, t["name"], when(t.get("created") or t.get("updated", "")),
+            self.pub_tree.insert("", "end", iid=t["id"], values=("☐", n, t["name"], "👁 Preview", when(t.get("created") or t.get("updated", "")),
                                                                   when(t.get("updated", "")), t.get("count", 1),
                                                                   f"{t.get('teachers', '?')} · {t.get('classes', '?')}"))
         self.show_ticks()
@@ -3051,6 +3160,9 @@ class App:
         if tv.identify_region(e.x, e.y) == "heading":
             return self.tick_all() if tv.identify_column(e.x) == "#1" else None
         row = tv.identify_row(e.y)
+        if row and tv.column(tv.identify_column(e.x), "id") == "see":
+            sch = self.current_school()
+            return self.preview_published(sch["code"], row, tv.set(row, "name")) if sch else None
         if row:
             self._ticks ^= {row}
             self.show_ticks()
@@ -3154,7 +3266,7 @@ class App:
             tag = ("wd",) if e["action"] == "withdrawn" else () if e["live"] else ("off",)
             src = (f"☁ Earlier upload{(' · ' + e['by']) if e.get('by') else ''}" if e.get("src") == "sheet" else "This computer")
             self.rec_tree.insert("", "end", iid=str(i), tags=tag, values=(
-                "☐", when(e["when"]), e.get("school", ""), e["name"], {"published": "Published", "replaced": "Published again (replaced)",
+                "☐", when(e["when"]), e.get("school", ""), e["name"], "👁 Preview", {"published": "Published", "replaced": "Published again (replaced)",
                                                  "withdrawn": "⛔ Taken off phones", "republished": "↻ Put on phones again",
                                                  "restored": "↶ Put back"}.get(e["action"], str(e["action"]).capitalize()),
                 src, size, now))
@@ -3171,6 +3283,9 @@ class App:
         if tv.identify_region(ev.x, ev.y) == "heading":
             return self.rtick_all() if tv.identify_column(ev.x) == "#1" else None
         row = tv.identify_row(ev.y)
+        if row and tv.column(tv.identify_column(ev.x), "id") == "see":
+            x = self._rec[int(row)]
+            return self.preview_published(x["code"], x["tid"], x["name"], x)
         if row:
             self._rticks ^= {self._rkey(self._rec[int(row)])}
             self.show_rticks()
@@ -5343,6 +5458,46 @@ class App:
             self.applied_con = False
             self.update_pub_state()
 
+    def preview_published(self, code, tid, name, entry=None):
+        """A published timetable (or an earlier upload), clicked: shown like the app, phone and computer. What is open in PREPFIX does not change."""
+        if PS.CLOSED["msg"]:
+            messagebox.showerror("Preview", PS.CLOSED["msg"])
+            return
+        sch = self.pub.school(code)
+        if not sch or getattr(self, "_pv_busy", False):
+            return
+        self._pv_busy = True
+        self.run.log(f"👁 Opening “{name}” of {sch['name']}…")
+
+        def show(doc):
+            self._pv_busy = False
+            if not doc or not doc.get("bundle"):
+                messagebox.showinfo("Preview", f"“{name}” could not be opened. Check the internet and try again.")
+                return
+            live = not entry
+            words = ("What teachers see now" if doc.get("web") else "The copy on this computer") if live else f"Upload of {when(entry['when'])}"
+            phones = self.pub.mobile_on(sch)
+            try:
+                url = self.pv.show(sch["code"], sch["name"], doc["bundle"], name, None, desktop=not phones, published=words,
+                                   head="PUBLISHED" if live else "UPLOAD")
+            except Exception as e:
+                messagebox.showerror("Preview", f"The preview could not start: {e}")
+                return
+            if phones:
+                from urllib.parse import quote, urlsplit
+                sp = urlsplit(url)
+                url = f"{sp.scheme}://{sp.netloc}/__prepfix/devices?u=" + quote(sp.path, safe="")
+            PS.open_full_screen(url, core.DATA_DIR)
+            self.run.log(f"👁 “{name}” of {sch['name']} is open ({words}). Nothing was changed.")
+
+        def job():
+            try:
+                doc = self.pub.record_doc(entry) if entry else self.pub.published_doc(code, tid)
+            except Exception:
+                doc = None
+            self.run.ui(lambda: show(doc))
+        threading.Thread(target=job, daemon=True).start()
+
     # ---- TOOLKIT PASSWORD: Cyrus's PREPFIX opens only with it; delete / suspend / restore / send ask for it again ----
     def _pw_box(self, title, lines, fields=1, forgot=False, err="", phone_field=False, plain=False):
         """A small password window. Returns the typed password(s), "FORGOT", or None (cancel).
@@ -5416,7 +5571,7 @@ class App:
 
     def _new_tk_password(self, why):
         err = ""
-        ask_ph = self.pub.is_school                     # a school's admin also types their number (for a forgotten password)
+        ask_ph = False                                   # (an email is asked for after it instead)
         while True:
             v = self._pw_box("PREPFIX — password", why + "\n\nChoose a password (at least 4 characters). You will "
                              "type it to open PREPFIX and before deleting, suspending, restoring or sending to phones.", 2,
@@ -5449,6 +5604,8 @@ class App:
                 self.pub.autosave()
             except Exception:
                 pass
+            if self.pub.is_school:
+                self._offer_mail(True)
             return True
 
     def _idle_start(self):
@@ -5653,8 +5810,7 @@ class App:
                                                    "(or one recovery code)."):
                 SEC.login_ok()
                 SEC.startup()
-                if self.pub.is_school and not self.pub.has_tk_phone():
-                    self._add_tk_phone()
+                self._offer_mail()
                 return True
             return False
         err = ""
@@ -5696,8 +5852,7 @@ class App:
                         return False
                 SEC.login_ok()
                 SEC.startup()
-                if self.pub.is_school and not self.pub.has_tk_phone():
-                    self._add_tk_phone()
+                self._offer_mail()
                 return True
             SEC.login_failed()
             if SEC.lockout_left():
@@ -5728,11 +5883,38 @@ class App:
         lab("Make a new password", fg=U.GREEN, font=("Segoe UI Black", 15)).pack(pady=(14, 2), **P)
         if why:
             lab(why, fg="#B5463A", font=("Segoe UI Semibold", 11)).pack(pady=(0, 6), **P)
-        mine = bool(school and self.pub.has_tk_phone())      # the number typed when the password was made is enough
+        mail = {"to": self.pub.s.get("tk_mail") or ""} if school else {}
         if school:
-            q = "1.  Your phone number" if mine else f"1.  Today's code from Cyrus Ireri. Call {core.LOCKED_CONTACT}"
-            tip = ("The same number you typed when you made the password.\n"
-                   f"Forgotten which number? Call Cyrus Ireri, {core.LOCKED_CONTACT}, and type his code here.") if mine else ""
+            q = "1.  The code sent to your email"
+            tip = f"No email, or it does not come? Call Cyrus Ireri, {core.LOCKED_CONTACT}, and type his code here."
+            line = lab("", fg="#176548", font=("Segoe UI Semibold", 11))
+            send = ttk.Button(d, text="", style="Accent.TButton")
+
+            def shown():
+                if mail["to"]:
+                    send.configure(text=f"📧  Send a code to {mail['to']}")
+                    send.pack(pady=(6, 4), before=line, **P)
+                    line.configure(text="Press the button, then open that email. Look in Spam too.", fg="#667085")
+                else:
+                    send.pack_forget()
+                    line.configure(text=f"No email was saved for this school.\nCall Cyrus Ireri, {core.LOCKED_CONTACT}, for today's code.", fg=U.NAVY)
+
+            def sent(ok, j):
+                send.configure(state="normal", text="📧  Send another code")
+                line.configure(text=f"✓ Code sent to {j.get('to') or mail['to']}. Look in Spam too. It works for 15 minutes." if ok else "✖ " + str(j),
+                               fg="#176548" if ok else "#B5463A")
+                if ok:
+                    who.focus_force()
+
+            def go_send():
+                send.configure(state="disabled")
+                line.configure(text="Sending…", fg="#667085")
+                self._mail_bg(d, lambda: self.pub.tk_mail("forgot"), sent)
+            send.configure(command=go_send)
+            line.pack(pady=(4, 4), **P)
+            shown()
+            if not mail["to"]:                            # another computer: the service knows whether there is one
+                self._mail_bg(d, lambda: self.pub.tk_mail("status"), lambda ok, j: ok and j.get("email") and (mail.update(to=j["email"]), shown()))
         else:
             q, tip = "1.  The code on your phone", "On your phone: My schools  →  🔑 New password for my PC.  Or type your owner key here."
         lab(q, font=("Segoe UI Semibold", 11)).pack(pady=(6, 0), **P)
@@ -5764,7 +5946,7 @@ class App:
                 who.delete(0, "end")
                 who.insert(0, whole.group(1))
             if not who.get().strip():
-                return bad("Fill in number 1 first.", who)
+                return bad("Type the code from your email first (number 1)." if school else "Fill in number 1 first.", who)
             if len(a) < 4:
                 return bad("The new password needs at least 4 characters.", p1)
             if a != b:
@@ -5785,7 +5967,6 @@ class App:
                 w = self.pub.forgot_wait()
                 SEC.audit("ALERT", "Forgot password: wrong proof")
                 return bad((f"Too many wrong tries. Wait {w} minute(s), then try again." if w else
-                            f"That is not the number saved with this password. Try again, or call Cyrus Ireri, {core.LOCKED_CONTACT}." if mine else
                             "That code is not right. Check it and try again." + ("" if school else " This computer's time must be right too.")), who)
             res["code"] = school and self.pub.reset_code_ok(who.get())
             self.pub.set_tk_password(a)
@@ -5816,30 +5997,144 @@ class App:
         self.pub.s.set("tk_pw_forgot_at", datetime.now().isoformat(timespec="minutes"))     # told to anyone whose old password then fails
         if school:                                       # the app's Cover list asks for the new one from now on
             threading.Thread(target=self.pub.send_cover_pw, daemon=True).start()
-        if res["code"]:                                  # no number, or it changed: save today's, so that next time no call is needed
-            self._add_tk_phone()
         try:
             self.pub.autosave()
         except Exception:
             pass
+        if res["code"]:                                  # no email, or it was lost: save one now, so that next time no call is needed
+            self._add_tk_mail("You had to call this time. Add an email, and next time a code comes there.")
         return True
 
-    def _add_tk_phone(self):
-        """Schools whose password was made before: save the admin's number once, for a forgotten password."""
-        err = ""
-        while True:
-            k = self._pw_box("PREPFIX — your phone number", "Add your phone number to this password. If you ever forget the password, "
-                             "type this number to make a new one - no need to call anyone.", err=err, plain=True)
-            if k is None:
-                return False
+    def _mail_bg(self, d, work, done):
+        """Ask the service without freezing the window d. done(ok, answer or the reason in plain words)."""
+        box = []
+
+        def run():
             try:
-                self.pub.set_tk_phone(k)
-                self.pub.autosave()
-                return True
+                box.append((True, work()))
             except core.PublishError as e:
-                err = str(e)
+                box.append((False, str(e)))
             except Exception:
-                return True
+                box.append((False, "It did not work just now. Check the internet and try again."))
+
+        def look():
+            try:
+                if not d.winfo_exists():
+                    return
+                if box:
+                    return done(*box[0])
+                d.after(150, look)
+            except tk.TclError:
+                pass
+        threading.Thread(target=run, daemon=True).start()
+        d.after(150, look)
+
+    def _offer_mail(self, now=False):
+        """A school's copy with no email for a forgotten password: offered after signing in, once a week, three times at most."""
+        s = self.pub.s
+        if not self.pub.is_school or s.get("tk_mail"):
+            return
+        try:
+            n, at = int(s.get("tk_mail_n") or 0), float(s.get("tk_mail_at") or 0)
+        except (TypeError, ValueError):
+            n, at = 0, 0
+        if not now and (n >= 3 or datetime.now().timestamp() - at < 7 * 86400):
+            return
+        s.set("tk_mail_n", n + 1)
+        s.set("tk_mail_at", datetime.now().timestamp())
+        self._add_tk_mail("", later=True)
+
+    def change_tk_mail(self):
+        if self.need_pw("Change the email for a forgotten password."):
+            self._add_tk_mail("")
+
+    def _add_tk_mail(self, why="", later=False):
+        """The email for a forgotten password, all in one window: type it, press Send, type the code that came. Returns True when it is saved."""
+        d = tk.Toplevel(self.root)
+        d.title("PREPFIX — your email")
+        d.configure(bg=U.CREAM)
+        d.resizable(False, False)
+        res = {"ok": False}
+        P = dict(anchor="w", padx=18)
+        lab = lambda x, **k: tk.Label(d, text=x, bg=U.CREAM, justify="left", wraplength=430, **k)
+        lab("Your email for a forgotten password", fg=U.GREEN, font=("Segoe UI Black", 15)).pack(pady=(14, 2), **P)
+        have = self.pub.s.get("tk_mail") or ""
+        lab((why + "\n\n" if why else "") + "If you ever forget the PREPFIX password, a code is sent to this email and you make a new one yourself."
+            + (f"\n\nSaved now: {have}" if have else ""), font=("Segoe UI", 11)).pack(pady=(0, 6), **P)
+        lab("1.  Your email", font=("Segoe UI Semibold", 11)).pack(pady=(6, 0), **P)
+        e1 = ttk.Entry(d, width=36, font=("Segoe UI", 13))
+        e1.pack(pady=(2, 4), **P)
+        b1 = ttk.Button(d, text="📧  Send me a code", style="Accent.TButton")
+        b1.pack(**P)
+        lab("2.  The code in that email (6 numbers)", font=("Segoe UI Semibold", 11)).pack(pady=(12, 0), **P)
+        e2 = ttk.Entry(d, width=14, font=("Segoe UI", 13))
+        e2.pack(pady=(2, 0), **P)
+        msg = lab("", fg="#B5463A", font=("Segoe UI Semibold", 11))
+        msg.pack(pady=(6, 0), **P)
+        say = lambda x, good=False: msg.configure(text=x, fg="#176548" if good else "#B5463A")
+
+        def sent(ok, j):
+            b1.configure(state="normal", text="📧  Send another code")
+            if ok:
+                say(f"✓ Code sent to {e1.get().strip()}. Look in Spam too.", True)
+                e2.focus_force()
+            else:
+                say("✖ " + str(j))
+
+        def send(_=None):
+            m = e1.get().strip()
+            if not re.match(r"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$", m):
+                say("✖ " + self.pub.MAIL_SAY["bad-email"])
+                return e1.focus_force()
+            b1.configure(state="disabled")
+            say("Sending…", True)
+            self._mail_bg(d, lambda: self.pub.tk_mail("start", email=m), sent)
+
+        def saved(ok, j):
+            b2.configure(state="normal")
+            if not ok:
+                return say("✖ " + str(j))
+            res["ok"] = True
+            d.destroy()
+
+        def save(_=None):
+            c = re.sub(r"\D", "", e2.get())
+            if len(c) != 6:
+                say("✖ Press Send first, then type the 6 numbers in the email.")
+                return (e2 if e1.get().strip() else e1).focus_force()
+            b2.configure(state="disabled")
+            say("Checking…", True)
+            self._mail_bg(d, lambda: self.pub.tk_mail("verify", code=c), saved)
+        b1.configure(command=send)
+        bar = tk.Frame(d, bg=U.CREAM)
+        bar.pack(fill="x", padx=18, pady=(10, 14))
+        b2 = ttk.Button(bar, text="Save my email", style="Accent.TButton", command=save)
+        b2.pack(side="right")
+        ttk.Button(bar, text="Later" if later else "Cancel", command=d.destroy).pack(side="right", padx=8)
+        if later:
+            tk.Label(bar, text="Later: Backup & password → Email", bg=U.CREAM, fg="#667085", font=("Segoe UI", 9)).pack(side="left")
+        e1.bind("<Return>", send)
+        e2.bind("<Return>", save)
+        d.bind("<Escape>", lambda e: d.destroy())
+        sp = getattr(self.root, "_splash", None)
+        try:
+            if sp is not None and getattr(sp, "w", None) is not None:
+                sp.w.withdraw()
+            d.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        d.update_idletasks()
+        d.geometry(f"+{max(0, (d.winfo_screenwidth() - d.winfo_reqwidth()) // 2)}+{max(0, (d.winfo_screenheight() - d.winfo_reqheight()) // 3)}")
+        d.grab_set()
+        U.type_here(d, e1)
+        self.root.wait_window(d)
+        if res["ok"]:
+            SEC.audit("info", "an email for a forgotten password was saved")
+            try:
+                self.pub.autosave()
+            except Exception:
+                pass
+        return res["ok"]
 
     def setup_guard(self, what):
         """Setup (once) is locked: EVERY change in it asks for the owner's PREPFIX password (and the 6-digit code when
