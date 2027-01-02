@@ -2521,3 +2521,11 @@ html.is-preview [data-act="getapp"],html.is-preview [data-act="share"],html.is-p
 @media (max-width:760px){.land .lput summary,.lfoot button,.lfoot a{min-height:44px;display:flex;align-items:center}.land .lput summary::before{content:'\25B8';margin-right:8px}.land .lput[open] summary::before{content:'\25BE'}.land .lput summary::marker{content:''}.land .lput summary::-webkit-details-marker{display:none}}
 /* a menu item brings its heading below the bar that stays on top, on every screen */
 .landpg #demo,.landpg #features,.landpg #how,.landpg #trial,.landpg #faq,.landpg #contact{scroll-margin-top:86px}
+/* the website's main heading: gold, like the pictures Cyrus posts */
+.landpg .lhero h1{color:#FFC933!important;font-weight:900}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){.landpg .lhero h1{background:linear-gradient(180deg,#FFF0A8 8%,#FFC933 48%,#FF9A1F 92%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}}
+@media (forced-colors:active){.landpg .lhero h1{background:none;-webkit-text-fill-color:currentColor;filter:none}}
+/* Cyrus beside his name and number in Contact */
+.lcontact .lface{display:block;flex:none;margin:0 auto 14px;width:190px;height:190px;border-radius:50%;object-fit:cover;border:5px solid #F4C84A;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+@media (max-width:760px){.lcontact .lface{width:150px;height:150px}}
+@media (min-width:900px){.lcontact .lface{margin:0}}
