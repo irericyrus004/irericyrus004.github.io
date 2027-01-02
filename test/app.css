@@ -2210,9 +2210,9 @@ h3.sect{font-size:15px;color:#24324A}
 .ltrial .muted{color:#C9D3E6!important}
 .ltrial form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;max-width:620px;margin:0 auto 10px;text-align:left}
 .ltrial label{grid-column:1/-1;font-weight:700;font-size:15px}
-.ltrial #tname{min-width:0;min-height:52px;border:2px solid #fff;border-radius:12px;padding:10px 14px;font:700 17px/1.2 Poppins,Arial,sans-serif;color:#12284C;background:#fff;text-transform:uppercase}
-.ltrial #tname::placeholder{color:#7B869B;font-weight:500}
-.ltrial #tname:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ltrial #tname,.ltrial #tphone{min-width:0;min-height:52px;border:2px solid #fff;border-radius:12px;padding:10px 14px;font:700 17px/1.2 Poppins,Arial,sans-serif;color:#12284C;background:#fff;text-transform:uppercase}
+.ltrial #tname::placeholder,.ltrial #tphone::placeholder{color:#7B869B;font-weight:500}
+.ltrial #tname:focus-visible,.ltrial #tphone:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .ltrial form .btn{min-height:52px;padding:10px 22px;font-size:16px}
 .ltrial .btn.ghost{background:#fff;color:#12284C}
 .ltrial .btn[disabled]{opacity:.75}
@@ -2511,3 +2511,9 @@ html.theme-black .swg th.lh,html.theme-black .swg td.na,html.theme-black .swg td
 /* preview on the computer: nothing is published yet, so what needs a teacher's own phone is left out */
 html.is-preview [data-act="getapp"],html.is-preview [data-act="share"],html.is-preview [data-act="install"],html.is-preview [data-act="alertSheet"],html.is-preview #banners{display:none!important}
 #pvstrip.pub,html.is-desktop #pvstrip.pub{background:#1E7F5C}
+
+.picp{margin:auto;flex:none;display:flex;flex-direction:column;gap:10px}.picp canvas{display:block;background:#fff;flex:none}.picv header b small{display:block;font-size:12px;font-weight:500;opacity:.85}
+.zr{align-items:center;padding:7px 0}.zr .zo{flex:1;min-width:0;display:flex;align-items:center;gap:11px;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}.zr .btn{flex:none;margin:0}
+#savedbar{position:fixed;left:10px;right:10px;bottom:calc(var(--brandh,84px) + env(safe-area-inset-bottom) + 10px);max-width:560px;margin:0 auto;z-index:100000;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:#12284C;color:#fff;border:2px solid #E3B23C;box-shadow:0 8px 28px rgba(0,0,0,.45)}#savedbar b{flex:1;min-width:0;font:700 15px Poppins,Arial}#savedbar small{display:block;font:500 12px Poppins,Arial;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#savedbar .btn{margin:0;min-height:42px;flex:none}#savedbar .btn.ghost{background:#fff;color:#12284C}#savedbar .x{flex:none;width:36px;height:42px;border:0;background:none;color:#fff;font:700 18px Arial}
+@media print{#savedbar,.picv{display:none!important}}
+.picv header button[data-z=s],.picv header button[data-z='0']{font-size:14px;padding:0 10px}
