@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "9a5b5119c1651789",
- "made": "2027-01-02T15:58:05+03:00",
+ "version": "0c0cb8f422260ed5",
+ "made": "2027-01-02T16:23:32+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,7 +24,7 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "b09edc909765ad7cc80b8b9539f55ec167059cad5d99dce1f97a13b7d9c49632",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "994e1919655e4e51678c941bd0af046e635b20b942914eecc9eda4186149c876",
+  "prepfix_core.py": "c3cab9c75211d2e0515ac318cffcd5053385d1d335cfb5ec3c96a09113c730d6",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
@@ -78,24 +78,11 @@
  },
  "notes": [
   {
-   "t": "Demo: timetable names stay as cyrus types them",
+   "t": "The website's link card: view demo and do trial on their own lines",
    "p": [
-    "The name typed for a demo timetable is kept exactly, also when it has a school's name in it. Teachers' names are still changed to made-up ones."
-   ]
-  },
-  {
-   "t": "Demo: change the name of a timetable that is already there",
-   "p": [
-    "In the DEMO school window, click one timetable and press \"Change name\". Its lessons and its place in the list stay. Nothing is uploaded again by hand."
-   ]
-  },
-  {
-   "t": "The whole demo follows the real day and time",
-   "p": [
-    "On a Saturday the demo says \"No lessons today\", in the evening \"lessons are over for today\", as in every school's app. Before, its home page stood at a Tuesday morning outside school hours.",
-    "Only the Live board can show an example, when a visitor presses \"See it during lessons\". It is marked EXAMPLE and ends when the board is closed."
+    "Under the three steps: a bullet with View Demo, a bullet with Do Trial, then Call Cyrus Ireri and the number, each on its own line."
    ]
   }
  ],
- "sig": "3df6bd99473a4ed438b0bc917e999baa97e947d0da71923b2d33dde847c2e1dd91decff7f3bf8441f1b2bb1d61d88403d3147a8f26a3f36189534ca80dfdcd60c677ee0192acf8174fdb08f2d7f6676e824b834fc420e4a640a852628c063d0f9909aff575f4078ba3ee9f0bac9a05ea258c6d4a82bde44f213481511b17c10457f84fc720785255709ddd8231647cd49de7c332faecbf08f4b1a31e982fbd8dcbeeb85ceab93c862ffa0cf475f62aed0aa6eb888e9ac11b4795192dcbe240ade0028920107a2d7909cf84ccedf9086067c9a1ee48eaee90810195e246d9b8f3ad6108ad29709df2bd7b3f8b501ea4398ce2c1adaf7ebdd0915fcba6f55ee14"
+ "sig": "6e01bf39141350fdfaca636ec153dfd62691fc9f6050c79c5a05df5056d8e3471591086947da60f8a1fcdecefa63698aa8c147e59061b95ccc4873ebcc74a1927edcd5dddd005dc8ae67c10884148d5c8652d27831258532ed5a4e2e699e9c3dc84bb2aefdb0d23ab16e1b7298fe1f9361c0ef40542c88d8c4bf99688361f758015d99f10afa2d490e1d4168418ae9a4629202d68e2982edbdd70efe0c3de2f4ab9d3ea52c24670b38be1b0598afd3e2e7525cf43d6c9053a87d060ffaf909e41803b41ea7dee6deaf0b47366cbd8acc01e5edd9175c854242f8fa4d6b01a5af03ff6a0384610e2c1649be39b4754b9bb0697505626e4ed7fdf6b8672e8dcf62"
 }
