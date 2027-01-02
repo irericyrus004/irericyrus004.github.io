@@ -469,7 +469,7 @@ const own = isOwner();
   // THE WEBSITE'S WORDS: [name, part of the page, label, the first words]. Cyrus changes them in My schools -> Edit website words; what he
   // changed is in /site_words.json (only the changed ones) and is put over these. Words only: never HTML. *stars* = bold.
   const SITE_WORDS = [
-    ['h1', 'Top of the page', 'Heading', 'Your school timetable, now an app that helps you every day'],
+    ['h1', 'Top of the page', 'Heading', 'ORDINARY TIMETABLES PRESENTED BETTER'],
     ['sub', 'Top of the page', 'Words under the heading', 'Teachers are used to a soft copy or a hard copy: a file on the phone, or a paper on the wall. PREPFIX turns that same timetable into an app on your phone and computer, with tools a school depends on.'],
     ['have', 'Top of the page', 'Grey box: heading', 'The timetable you have'],
     ['same', 'Top of the page', 'Grey box: small words', 'Lessons, times and names stay the same.'],
@@ -516,7 +516,7 @@ const own = isOwner();
       'Easy to read: Bigger text, dark mode and reading aloud.',
       'Works offline: A timetable you have opened stays on your phone.'].join('\n')],
     ['dn', 'Features', 'Group D: name', 'School office'],
-    ['ds', 'Features', 'Group D: small words', 'Ready in four steps'],
+    ['ds', 'Features', 'Group D: small words', 'Ready in five steps'],
     ['dl', 'Features', 'Group D: features (one per line, Name: explanation)', [
       'Uses what you have: FET folder, aSc PDF, PDF, Excel or Word.',
       'Every kind of timetable: Teachers, classes, labs and fields, and the whole school.',
@@ -567,6 +567,7 @@ const own = isOwner();
       const r = await Promise.race([fetch('/site_words.json?v=' + Date.now(), { cache: 'no-store' }), new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
       let W = r.ok ? (await r.json()).words || {} : r.status === 404 ? {} : null; if (!W) throw new Error('busy');
       try { const z = JSON.parse(localStorage.getItem('pf:wlast') || 'null'); if (z && Date.now() - z.at < 9e5) W = z.W; } catch { }           // saved here a moment ago: the website may still give the older ones
+      if (/^your ordinary timetable, better presented/i.test(W.h1 || '')) delete W.h1;      // 2 Jan 2027: Cyrus's new heading (in SITE_WORDS) in place of the one saved before; what he saves later still wins
       try { localStorage.setItem('pf:words', JSON.stringify(W)); } catch { } return W;
     } catch (e) { if (ms > 5000) throw e; try { return JSON.parse(localStorage.getItem('pf:words') || '{}') || {}; } catch { return {}; } }
   }
@@ -2412,7 +2413,7 @@ const own = isOwner();
     if (tourAt >= 0) { tourAt = -1; tourBar(); }
     closeSheet(); closeRail(); freshStart();            // Home: what was picked or looked at is put away
     const d = depthNow();
-    if (d > 0) { state.homing = true; history.go(-d); } else if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); render(); window.scrollTo(0, 0); }
+    if (d > 0) { state.homing = true; history.go(-d); } else if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); state.curHash = ''; render(); window.scrollTo(0, 0); }
   }
   setTimeout(() => { if (!document.hidden && route().name === 'home' && state.data) mailOffer(false); }, 12000);      // signed in before: the email is offered now and then
   function render() { const r = render0(); try { peekBar(); } catch { } readableSoon(); daytabsInView(); return r; }
@@ -3064,7 +3065,7 @@ const own = isOwner();
   // the things already tried, and the small strip (LIST / NEXT) that stays while the visitor looks at one of them
   const tourDone = () => new Set(store.get('tourDone', []) || []);
   function tourLeft() { const D = tourDone(); return DEMO_TOUR.filter(x => !D.has(x[0])).length; }
-  let tourAt = -1;
+  let tourAt = -1, tourIn = false, tourD = 0;              // tourIn: on the way to the chosen page; tourD: how deep that page is
   const tourPage = i => { const me = meTeacher(); return DEMO_TOUR[i][3].replace('ME', me ? me.id : (B.teachers[0] || {}).id); };
   function tourBar() {
     let b = document.getElementById('tourbar'); const on = DEMO && tourAt >= 0;
@@ -3076,14 +3077,22 @@ const own = isOwner();
   }
   function tourGo(i) {
     const it = DEMO_TOUR[i]; if (!it) return; const D = tourDone(); D.add(it[0]); store.set('tourDone', [...D]); tourAt = i; closeSheet(); tourBar();
+    tourIn = it[3][0] !== '@' && tourPage(i) !== decodeURIComponent(location.hash.slice(1)); if (!tourIn) tourD = depthNow();
     const b = document.createElement('button'); b.hidden = true; if (it[3][0] === '@') b.dataset.act = it[3].slice(1); else b.dataset.go = tourPage(i);
     freshStart(); document.body.appendChild(b); b.click(); b.remove();                    // opened just as if its own tile was tapped
   }
   function tourNext() { const D = tourDone(), n = DEMO_TOUR.length; for (let k = 1; k <= n; k++) { const i = (tourAt + k) % n; if (!D.has(DEMO_TOUR[i][0])) return tourGo(i); } demoTour(); }
-  addEventListener('hashchange', () => {                  // Home ends it; the phone's Back shows the right name again
-    if (tourAt < 0) return; const h = decodeURIComponent(location.hash.slice(1)); if (!h) { tourAt = -1; tourBar(); return; }
-    const i = DEMO_TOUR.findIndex((x, k) => x[3][0] !== '@' && tourPage(k) === h); if (i >= 0 && i !== tourAt) { tourAt = i; tourBar(); }
-  });
+  // BACK (the phone's or the app's) from the thing being tried: the list again, to choose another. HOME ends it and shows the home page.
+  function tourList() {
+    const away = !!location.hash; if (away) goHome(); tourAt = -1; tourBar();
+    let n = 0; const open = () => { if (location.hash && n++ < 20) return setTimeout(open, 60); if (!location.hash && !$('.sheet-bg')) demoTour(); }; setTimeout(open, away ? 120 : 60);
+  }
+  addEventListener('hashchange', () => setTimeout(() => {  // (after the page itself has changed)
+    if (tourAt < 0) return; if (tourIn) { tourIn = false; tourD = depthNow(); return; }
+    if (!location.hash || depthNow() < tourD) tourList();
+  }, 0));
+  // the same for the things that open as a pop-up (print, ask, bigger text): closed = the list again
+  function tourShut() { if (tourAt < 0 || DEMO_TOUR[tourAt][3][0] !== '@') return; setTimeout(() => { if (tourAt >= 0 && !$('.sheet-bg') && !$('.picv')) { tourAt = -1; tourBar(); demoTour(); } }, 120); }
   function demoTour() {
     store.set('toured', 1); const me = meTeacher(), D = tourDone(), left = tourLeft(), nx = DEMO_TOUR.findIndex(x => !D.has(x[0]));
     openSheet(`<div class="grab"></div><h3>${left ? '👋 See what PREPFIX does' : '🎉 You have tried them all'}</h3><p class="muted small">${!left ? 'Tap any to see it again.' : D.size ? `${DEMO_TOUR.length - left} of ${DEMO_TOUR.length} tried. Tap any one.` : `You are ${esc(me ? teacherLabel(me) : 'a teacher')} at a made-up school. Tap any one. <b>☰ LIST</b> at the bottom brings you back here.`}</p>
@@ -3124,7 +3133,7 @@ const own = isOwner();
       ['More', [
         ...(isOwner() ? [['schools', 'grid', 'My schools', 'All links', 'schools']] : []),
         ['cal', 'clock', 'Calendar', 'Add your events', '@calOpen'],
-        ['review', 'star', 'Reviews', isOwner() ? 'Read and reply' : 'Read or give one', '@review'],
+        ['review', 'star', privRev() ? 'Your review' : 'Reviews', isOwner() ? 'Read and reply' : privRev() ? 'Tell Cyrus on WhatsApp' : 'Read or give one', '@review'],
         ['print', 'print', 'Print', 'View or print all', '@printSheet'],
       ]],
     ];
@@ -7479,6 +7488,7 @@ const own = isOwner();
   async function reviewCall(body) { const r = await fetch(SERVICE, { method: 'POST', body: JSON.stringify({ action: 'ttReview', ...body }) }); return await r.json(); }
   const rvStars = n => `<span class="rvst" role="img" aria-label="${n} out of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
   async function reviewsSheet(quiet) {
+    if (privRev()) return openSheet(`<div class="grab"></div><h3>⭐ Your review</h3>${privForm()}<button class="btn ghost wide" data-act="closeSheet">Close</button>`);      // demo and trial: only to Cyrus; the reviews of schools that pay are not shown
     const own = isOwner();
     if (!quiet) openSheet('<div class="grab"></div><h3>⭐ Reviews</h3><p class="muted">Loading…</p><button class="btn ghost wide" data-act="closeSheet">Close</button>');
     if (own) ownerAlerts().then(() => { const x = $('#ownAl'); if (x) x.innerHTML = ownAlHTML(); });
@@ -7486,7 +7496,6 @@ const own = isOwner();
     try { const r = own ? await ownerCall({ op: 'reviews', mark: 1 }) : await reviewCall({ op: 'list' }); if (r.ok) L = r.reviews; }
     catch (e) { if (own && e.message === 'not ready') say = 'Open PREPFIX on your computer once, then turn owner mode on again here.'; }
     if (!$('.sheet-bg') || !/Reviews/.test(($('.sheet h3') || {}).textContent || '')) return;      // closed meanwhile
-    if (!L && privRev()) L = [];                            // the visitor can still write to Cyrus
     if (!L) { openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3><p>${esc(say)}</p><button class="btn wide" data-act="review">Try again</button><button class="btn ghost wide" data-act="closeSheet">Close</button>`); return; }
     const mine = rvMine(); state.rvFresh = 0; state.rvReply = 0;
     rvKeep(mine.map(m => { const x = L.find(r => r.id === m.id); return x && x.reply ? { ...m, seen: x.reply } : m; }));
@@ -7499,12 +7508,12 @@ const own = isOwner();
         <div class="btnrow"><button class="btn small" data-act="reviewReply" data-id="${esc(r.id)}">${r.reply ? 'Change reply' : 'Send reply'}</button><button class="btn small ghost" data-act="reviewDel" data-id="${esc(r.id)}">Delete review</button></div>`
         : `${r.reply ? `<p class="rvr"><b>Cyrus Ireri replied</b> <small>${esc(niceDate(r.rday))}</small><br>${esc(r.reply)}</p>` : ''}${m ? `<button class="txt-btn" data-act="reviewUndo" data-id="${esc(r.id)}">Delete my review</button>` : ''}`}</article>`; }).join('');
     const gave = mine.find(m => m.s === CODE), here = gave && L.some(r => r.id === gave.id);
-    const form = privRev() ? privForm() : own || CFG.preview || DEMO ? '' : gave ? `<p class="hint-box">✓ You have given your review. Each teacher gives one.${here ? ' To change it, delete yours below and write it again.' : ''}</p>` : `<div class="rvform"><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
+    const form = own || CFG.preview || DEMO ? '' : gave ? `<p class="hint-box">✓ You have given your review. Each teacher gives one.${here ? ' To change it, delete yours below and write it again.' : ''}</p>` : `<div class="rvform"><div class="rvpick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? 's' : ''}" data-act="rvStar" data-n="${n}">☆</button>`).join('')}</div>
       <textarea id="rvText" rows="3" maxlength="600" aria-label="Your review" placeholder="What do you like? What should change?"></textarea>
       <p class="muted small">Your school's name is shown. Your own name and number are never shown or kept with it. Please do not name anyone. Each teacher gives one review.</p>
       <button class="btn wide" data-act="reviewSend">Post review</button></div>`;
     openSheet(`<div class="grab"></div><h3>⭐ Reviews</h3>${L.length ? `<p class="rvavg">${rvStars(Math.round(avg))} <b>${avg.toFixed(1)}</b> from ${L.length} review${L.length === 1 ? '' : 's'}</p>` : ''}
-      ${own && !CFG.preview ? `<div id="ownAl">${ownAlHTML()}</div>` : ''}${form}${cards || privRev() ? cards : `<p>${own ? 'No reviews yet. They will show here as soon as a teacher writes one.' : 'No reviews yet. Be the first.'}</p>`}
+      ${own && !CFG.preview ? `<div id="ownAl">${ownAlHTML()}</div>` : ''}${form}${cards || `<p>${own ? 'No reviews yet. They will show here as soon as a teacher writes one.' : 'No reviews yet. Be the first.'}</p>`}
       <button class="btn ghost wide" data-act="closeSheet">Close</button>`);
     if (route().name === 'home') renderBanners();
   }
@@ -7763,7 +7772,7 @@ const own = isOwner();
   function openSheet(html) {
     closeSheet(); { const pv = document.getElementById('pvclbox'); if (pv) pv.classList.remove('open'); }
     const d = document.createElement('div'); d.className = 'sheet-bg'; d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
-    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-act="closeSheet"]')) closeSheet(); }); document.body.appendChild(d); pushGuard(); requestAnimationFrame(() => d.classList.add('show'));
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-act="closeSheet"]')) { const list = d.querySelector('.demotr'); closeSheet(); if (!list) tourShut(); } }); document.body.appendChild(d); pushGuard(); requestAnimationFrame(() => d.classList.add('show'));
     focusCode();                                          // at once, inside the tap: an iPhone opens its keyboard only then
     new MutationObserver(ms => { wrongCode(ms); focusCode(); }).observe(d, { childList: true, subtree: true });
   }
@@ -8618,12 +8627,12 @@ const own = isOwner();
     if (!state.homing) {                                // the PHONE's Back button
       const open = $('.sheet-bg') || document.body.classList.contains('rail-open');
       if (location.hash === state.curHash) {            // same page: it was a pop-up's step
-        if (open) { closeSheet(); closeRail(); } else history.back();   // nothing open: go back one page, like the app's Back
+        if (open) { const list = $('.demotr'); closeSheet(); closeRail(); if (!list) tourShut(); } else history.back();   // nothing open: go back one page, like the app's Back
       }
       return;
     }
     state.homing = false;
-    setTimeout(() => { if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); state.lastDepth = 0; render(); window.scrollTo(0, 0); } }, 0);
+    setTimeout(() => { if (location.hash) { history.replaceState({ d: 0 }, '', location.pathname + location.search); state.curHash = ''; state.lastDepth = 0; render(); window.scrollTo(0, 0); } }, 0);
   });
   addEventListener('hashchange', () => {
     const r = route(); state.curHash = location.hash; closeSheet(true);
