@@ -812,6 +812,13 @@ const own = isOwner();
   const knownSchools = () => { try { return (JSON.parse(localStorage.getItem('ireri:schools') || '{}') || {}).schools || []; } catch { return []; } };
   const linkFor = () => DEMO ? `https://${NAME_DOMAIN}/demo` : (location.hostname === NAME_DOMAIN || location.hostname.endsWith('.' + NAME_DOMAIN)) ? schoolShareLink({ code: CODE }, knownSchools())
     : (!pathMatch && pfCode()) ? `${location.origin}/` : `${location.origin}/s/${encodeURIComponent(CODE)}/`;
+  // the BROWSER's own share button (Chrome's ⋮ menu, Safari) sends the address named here: the school's name first, as in the app's Share
+  function shareAddress() {
+    if (!/^https:/.test(location.origin) || !(location.hostname === NAME_DOMAIN || location.hostname.endsWith('.' + NAME_DOMAIN))) return;
+    let l = document.querySelector('link[rel="canonical"]'); if (!l) { l = document.createElement('link'); l.rel = 'canonical'; document.head.appendChild(l); }
+    l.href = linkFor();
+  }
+  try { shareAddress(); } catch { }
   const isLandscape = () => state.force || matchMedia('(orientation: landscape)').matches || innerWidth >= 760;
   function fmtDate(iso) {
     if (!iso) return '';
@@ -7842,7 +7849,22 @@ const own = isOwner();
   // ---- the school's round SEAL: a faint background on every timetable (screen, saved, printed - colour and B&W).
   // The school's name runs round the top, from "20 to" (8 o'clock) to "20 past" (4 o'clock); 4 stars below.
   const SEAL_A = 2 * Math.PI / 3;                       // 120°: the name goes from -120° to +120° (12 o'clock = 0)
-  function sealName() { return String(state.data?.school?.name || instLines()[0] || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  // ONLY on the seal: SCHOOL is written SCH., and a long name keeps the words nearest to SCHOOL, so the letters stay big enough to read.
+  // ST. AUGUSTUS THE CHOSEN GAICHANJIRU BOYS SEN. SCHOOL -> GAICHANJIRU BOYS SEN. SCH.   (everywhere else the full name is shown)
+  const SEAL_MAX = 30, SEAL_KIND = /^(BOYS|GIRLS|BOYS'|GIRLS'|BOY'S|GIRL'S|MIXED|DAY|BOARDING|AND|&|SEN\.?|SENIOR|SEC\.?|SECONDARY|HIGH|JUN\.?|JUNIOR|JSS|PRI\.?|PRIMARY|COMPREHENSIVE|COMP\.?|NATIONAL|COUNTY|SPECIAL|INTERNATIONAL|CENTRE|CENTER|ACADEMY|SCH\.)$/;
+  function sealShort(full) {
+    const nm = String(full || '').toUpperCase().replace(/[\u2018\u2019`]/g, "'").replace(/\s+/g, ' ').trim();
+    let w = nm.replace(/ (SCHOOL|SCH)\b\.?(?= |$)/g, ' SCH.').split(' ').filter(Boolean); const len = () => w.join(' ').length;
+    if (len() <= SEAL_MAX) return w.join(' ');
+    const at = w.lastIndexOf('SCH.'); if (at > 0) w = w.slice(0, at + 1);                         // words after SCHOOL go first (a town, a box number)
+    const AB = { SENIOR: 'SEN.', SEN: 'SEN.', SECONDARY: 'SEC.', SEC: 'SEC.', PRIMARY: 'PRI.', PRI: 'PRI.', JUNIOR: 'JUN.', JUN: 'JUN.', COMPREHENSIVE: 'COMP.', INTERNATIONAL: 'INT.' };
+    let k = w.length; while (k > 0 && SEAL_KIND.test(w[k - 1].replace(/^(BOYS|GIRLS|MIXED|DAY)\.$/, '$1'))) k--;      // from here on: BOYS, SEN., SCH. …
+    const kind = w.slice(k).map(x => AB[x.replace(/\.$/, '')] || x.replace(/^(BOYS|GIRLS|MIXED|DAY)\.$/, '$1')), own = [];
+    w.slice(0, k).forEach(x => { const last = own[own.length - 1]; if (last && /^(ST\.?|SAINT|MT\.?|MOUNT|OUR|DR\.?|FR\.?|SR\.?)$/.test(last)) own[own.length - 1] += ' ' + x; else own.push(x); });      // ST. MARY'S stays together
+    while (own.length > 1 && (own.join(' ') + ' ' + kind.join(' ')).length > SEAL_MAX) { own.shift(); while (own.length > 1 && /^(THE|OF|AND|&|-|FOR|DE|LA)$/.test(own[0])) own.shift(); }
+    return [...own, ...kind].join(' ');
+  }
+  function sealName() { return sealShort(state.data?.school?.name || instLines()[0] || ''); }
   // the middle of the seal: © Cyrus Ireri (it took the place of the old diagonal mark)
   function sealSub() { return WATERMARK; }
   function sealFit(n, R, width) {                       // letter size so the name fills the arc without crowding
@@ -8246,8 +8268,8 @@ const own = isOwner();
   async function qrSvg(text) { try { await loadQR(); const qr = self.qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag(6, 24); /* a full 4-module white border: every phone camera finds it */ } catch { return ''; } }
   async function openShare() {
     if (!knownSchools().length) await Promise.race([fetchSchools().catch(() => 0), new Promise(r => setTimeout(r, 2500))]);   // (two schools of one name: the full code)
-    const link = linkFor(), name = state.data?.school?.name || 'our school';
-    const msg = DEMO ? `*See the PREPFIX timetable app*\nOpen a demo school on your phone. Nothing to register, nothing to pay.\n${link}\n\nFor your school: call or WhatsApp ${LOCKED_CONTACT}` : `PREPFIX · ${name} timetables — open on your phone, it updates automatically: ${link}`;
+    const link = linkFor(), name = state.data?.school?.name || 'our school'; try { shareAddress(); } catch { }
+    const msg = DEMO ? `*See the PREPFIX timetable app*\nOpen a demo school on your phone. Nothing to register, nothing to pay.\n${link}\n\nFor your school: call or WhatsApp ${LOCKED_CONTACT}` : `*${name}* timetables\n${link}\n\nOpen it on your phone. It updates by itself.\nPREPFIX Timetable Toolkit`;
     openSheet(`<div class="grab"></div><h3>Share with colleagues</h3><div class="qr" id="qrBox"><span class="muted">Loading QR code…</span></div>
       <p class="linktext"><a href="${esc(link)}" target="_blank" rel="noopener">${esc(link.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a></p>
       <div class="sharebtns"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
@@ -8563,7 +8585,7 @@ const own = isOwner();
       case 'appUpdate': if (state.appWaits) location.reload(); else await applyAppUpdate(); break;
       case 'share': openShare(); break;
       case 'copy': try { await navigator.clipboard.writeText(linkFor()); toast('Link copied'); } catch { toast(linkFor(), 6000); } break;
-      case 'nativeShare': try { await navigator.share({ title: 'School timetables', url: linkFor() }); } catch { } break;
+      case 'nativeShare': try { await navigator.share({ title: `${(state.data && state.data.school && state.data.school.name) || 'School'} timetables`, url: linkFor() }); } catch { } break;
       case 'about': openAbout(); break;
       case 'signOut': openSignOut(); break;
       case 'admCode': showCode(); break;
