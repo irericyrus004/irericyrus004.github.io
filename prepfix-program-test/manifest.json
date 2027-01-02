@@ -1,8 +1,8 @@
 {
  "v": 1,
  "what": "PREPFIX program",
- "version": "1fe9c97e01bc5d6a",
- "made": "2027-01-02T12:57:29+03:00",
+ "version": "a9c011a3e2368df1",
+ "made": "2027-01-02T13:36:28+03:00",
  "build": "2026-12-20T18:30:00+03:00",
  "files": {
   "HOW TO USE.html": "e5d902331478447f397a2c67fd249946c882fd8ca9b21c4eba867428e385f5ef",
@@ -24,7 +24,7 @@
   "notes_word.py": "63e967db11aa74fe8daa75b03eb66e049b498f0208d71f0090c4e8dcf6a9b5c2",
   "phones_ui.py": "b09edc909765ad7cc80b8b9539f55ec167059cad5d99dce1f97a13b7d9c49632",
   "pin_sheet.py": "65394608fe73ddff5f2e8c842af2bfdba4762f36abb2e85d06665cb049c685fc",
-  "prepfix_core.py": "b297be086bd2b99d4e1fc56110ba8b02ea0ced16164ab9125390a43db8fc85b9",
+  "prepfix_core.py": "77bed5aefe6f09db9a422ee847d6b0be80824ffc6912c09473034ebfb2daac54",
   "prepfix_licence.py": "d818aa46dd5c7e4fd84b432bd1591ceb199931956925e90562374c2fedb74873",
   "prepfix_lock.py": "5d520df9c0002026fb685a20783c02e39098425a4f203c7785782d59f3107d99",
   "prepfix_security.py": "48c6a1ec2abd2394f497891c52f6fae5a90ad1a5156c433757fa980c3a605119",
@@ -35,8 +35,8 @@
   "rules_word.py": "9678365a95680aebcaa75fd1ce40065c3befa0022f7b137c82bac951ee0e3e01",
   "security_ui.py": "9d4fd1362182d763ed6a2700ff7ba282871c071aff42c50309eb257baefff4df",
   "subject_rules.py": "5a9f3505159d4b1b2cdf9e1ada3955b21bb44605853f73acd6cc8256c5ff978a",
-  "teacher_app/app.css": "0843fe9479a4601c82a3d2897b98c84cbab368a9cb9b774c6879f103e9d80048",
-  "teacher_app/app.js": "44028af28504deda6a24e5cf4cd3eb66aa64b314f8033465ab7b05ef6aada182",
+  "teacher_app/app.css": "fd3caefe7a3441ba2375abca7c95ba9d297673b58cd74f26f67b5c87e9f9d2f6",
+  "teacher_app/app.js": "9eba4f7c2845f3b6259ed442211e793e8f73431c058cccf0a287dc454f5db592",
   "teacher_app/brand/inter-latin-400-normal.woff2": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
   "teacher_app/brand/inter-latin-600-normal.woff2": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
   "teacher_app/brand/inter-latin-800-normal.woff2": "a7d0a50f15d389cad679238466bdb5fc9787aa0715719064ce25abaff042820d",
@@ -78,20 +78,36 @@
  },
  "notes": [
   {
-   "t": "Demo and trial reviews also come on whatsapp",
+   "t": "Demo: back returns to \"what to try\"",
    "p": [
-    "After Send to Cyrus, WhatsApp opens on the visitor's phone with the review ready to Cyrus's number; the visitor presses Send. On a computer there is a button. Free.",
-    "The review is in My schools, Demo and trial visitors in any case, even if the visitor does not press Send in WhatsApp."
+    "After trying anything in the list (cover, swap, print...), Back or Close shows the list again, to choose another. Home still goes to the home page."
    ]
   },
   {
-   "t": "DEMO AND TRIAL: NO PHONE NUMBER IS ASKED (this replaces (jl) and (jp))",
+   "t": "Demo and trial: only their own review form",
    "p": [
-    "The demo opens at once. The free trial form asks only for the school's name. The notice about keeping the number is gone.",
-    "Who wishes sends a review to Cyrus on WhatsApp: stars and a few words, then Send on WhatsApp. The app keeps nothing.",
-    "\"Demo and trial visitors\" is removed from My schools. Schools on trial still show there by name."
+    "They no longer see the reviews of schools that pay. Their review goes only to Cyrus's WhatsApp."
+   ]
+  },
+  {
+   "t": "HOME, THEN THE SAME PAGE AGAIN: after a pop-up, Home and then tapping the same page sent t",
+   "p": []
+  },
+  {
+   "t": "The website, checked on phone, tablet and computer",
+   "p": [
+    "The top heading is now ORDINARY TIMETABLES PRESENTED BETTER, in place of the one saved from the phone. It can still be changed in the website words.",
+    "A menu item now stops with its heading in sight (on phones, and Questions on a computer, it was hidden behind the bar).",
+    "Small links are easier to tap on a phone. School office says five steps, like How it works."
+   ]
+  },
+  {
+   "t": "A shared link says what it is, before it is opened",
+   "p": [
+    "The website's link (WhatsApp, Facebook) shows a picture, \"PREPFIX: ordinary timetables presented better\" and three steps: Import your normal timetable, Publish, View on phone and PC. Then View Demo, Do Trial, and Cyrus Ireri 0720872582 for more information.",
+    "A school's link shows the school's name, a picture and what teachers get. The demo's link keeps its own card."
    ]
   }
  ],
- "sig": "aa7b7b41a03f1827822bf5debf619650c981e80aabde9c01f09674bfb9fc6922e58543a9f8d713bdea6d6243b8020f1e6b662702f72f226dbc480c5dc9ba8cb8b800c4a49604fa6b0b8bf326aeb3b46d78912a630dec3d11f6169a1be3c45a2f2cefea8a97b83359fa5aa89ddcc6819a6d881ab8ec4a882d5409d79164100373316b36f40bcbbcf6c0757b76e762e2d77ac44c3323fc7b0b21f1f5bf6e4956147c0f425f72557a39754cbb554af79715a163f410ea9dc9cd26b541fca2673e3e309c06186b173fab7f8e4f3b810f89380057a270607c84d3b6c11891e496c4d641b1795add79c4de6812ca4f83eb3c6fda90882a5243396a53416a7acad4e197"
+ "sig": "899c25e8f4e915e2866c84734935d8ad64574935b9288adede6d84f350fcc8952a86623909a73d5278dfe9387384cbbe5d241ab288bdc5933a5d6cef912cf8fab2a5d4ced846d353577b7aa348c272f8b366412ae7a834c8bf89e358061ef711d33e3e47606b82925f16766c1e4f843976ed9caf6d96e291551746cc794ba4ab17709bed3c5ed8a8c68aec7b5c399666593b3c78b8fafaa75bfc145aa2f80d12b4bb01021dce640b4d429619813c46de9ca5b1e2d77253faa5d2747058e87e7418901555bd53694643316b1eacf6f1f01e0e936b06ec287609adc019b3087800aa8ba98714c1a083f71f9f29b735bb57dd29386a0d2fb6fa74ebc2e4b17edc5a"
 }
